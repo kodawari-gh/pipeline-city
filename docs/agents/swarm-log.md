@@ -172,3 +172,4 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #118 | 6 | sonnet medium | FAIL | runner check failed: npm run check |
 | #118 | 7 | sonnet high | FAIL | tools/menu-matrix.mjs: 1042 oxlint violations remain in .baseline/oxlint.json. In total 26 files under tools/ still hold 6405 violations (top: no-unsafe-member-access 2054, no-unsafe-call 932, no-unsafe-assignment 800, strict-boolean-expressions 492, curly 352, no-unsafe-return 278).; tools/bench-gr |
 | #118 | 11 | sonnet medium | PASS | This result replaces the earlier submissions.; git diff parent/115...HEAD: reviewed; .oxlintrc.json unchanged; the remaining tools/ baseline entries are only bench-groups, bench-modes, bench3d and ... |
+| #189 | 2 | sonnet medium | PASS | git diff parent/115...HEAD --stat, git log parent/115..HEAD: empty. The branch has no commits. HEAD equals parent/115 (928e2de9).; git log parent/115 -- outside folder, git diff --stat 12d321c4^1 ... |
