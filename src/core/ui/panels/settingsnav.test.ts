@@ -49,7 +49,7 @@ describe('the tab model', () => {
       'Sounds',
       'Ambience',
     ]) {
-      expect(labels, name).toContain(name);
+      expect(labels).toContain(name);
     }
   });
 });

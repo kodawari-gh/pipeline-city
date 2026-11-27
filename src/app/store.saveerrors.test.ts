@@ -69,33 +69,34 @@ function runGame(): FakeWorker {
   startSim(null);
   const w = FakeWorker.made.at(-1);
   assert.exists(w);
-  snapshot.value = new Game({ seed: 7 }).snapshot() as never;
+  snapshot.value = new Game({ seed: 7 }).snapshot();
   return w;
 }
 
 describe('a save file that cannot be read', () => {
   it('(not JSON) says so, and gives a way forward', async () => {
-    expect(await readSaveFile(file('not json'))).toBeNull();
+    await expect(readSaveFile(file('not json'))).resolves.toBeNull();
     expect(shown()).toMatch(/not a Pipeline City save/iu);
     expect(shown()).toMatch(NEXT_STEP);
     expect(shown()).not.toMatch(/^Not now:/u);
   });
 
   it('(wrong shape) says it may be another version, leaves the save alone, and gives a way forward', async () => {
-    expect(await readSaveFile(file('{"version": 99}'))).toBeNull();
+    await expect(readSaveFile(file('{"version": 99}'))).resolves.toBeNull();
     expect(shown()).toMatch(/another version|damaged/iu);
     expect(shown()).toMatch(/unchanged/iu);
     expect(shown()).toMatch(NEXT_STEP);
     expect(shown()).not.toMatch(/^Not now:/u);
   });
 
-  it('(JSON that is not an object) is a corrupt save, with a way forward', async () => {
-    for (const body of ['null', '[]', '42', '"save"']) {
+  it.each(['null', '[]', '42', '"save"'])(
+    '(JSON that is not an object: %s) is a corrupt save, with a way forward',
+    async (body) => {
       lastError.value = null;
-      expect(await readSaveFile(file(body))).toBeNull();
+      await expect(readSaveFile(file(body))).resolves.toBeNull();
       expect(shown()).toMatch(NEXT_STEP);
-    }
-  });
+    },
+  );
 
   it('the two messages differ, so the player learns which problem it is', async () => {
     await readSaveFile(file('not json'));
@@ -166,13 +167,13 @@ describe('offline', () => {
   });
 });
 
-describe('return to the menu after each error', () => {
-  // The menu is shown when no game runs: no snapshot, no worker, not "starting".
-  const menuIsShown = () => {
-    expect(snapshot.value).toBeNull();
-    expect(starting.value).toBe(false);
-  };
+// The menu is shown when no game runs: no snapshot, no worker, not "starting".
+const menuIsShown = () => {
+  expect(snapshot.value).toBeNull();
+  expect(starting.value).toBe(false);
+};
 
+describe('return to the menu after each error', () => {
   it('after a bad save file read in a running game', async () => {
     const w = runGame();
     await readSaveFile(file('not json'));
@@ -186,7 +187,8 @@ describe('return to the menu after each error', () => {
   it('after a bad save file with no game running', async () => {
     await readSaveFile(file('{"version": 99}'));
     leaveSim();
-    menuIsShown();
+    expect(snapshot.value).toBeNull();
+    expect(starting.value).toBe(false);
   });
 
   it('after a failed export', async () => {
@@ -218,13 +220,15 @@ describe('return to the menu after each error', () => {
     leaveSim();
     w.onmessage?.({ data: { type: 'saved', save: new Game({ seed: 7 }).toSave() } });
     await vi.runAllTimersAsync();
-    menuIsShown();
+    expect(snapshot.value).toBeNull();
+    expect(starting.value).toBe(false);
   });
 
   it('a sim that does not answer cannot trap the player in the game', async () => {
     runGame();
     leaveSim();
     await vi.runAllTimersAsync();
-    menuIsShown();
+    expect(snapshot.value).toBeNull();
+    expect(starting.value).toBe(false);
   });
 });

@@ -8,7 +8,8 @@ import type { Snapshot } from '@/worker/protocol';
 import { fmtMoney } from '@/core/ui/logic';
 import type * as storeApi from '@/app/store';
 
-vi.mock('preact/hooks', () => ({
+// @ts-expect-error -- partial fake of the hooks: only the ones the component calls, with simpler signatures
+vi.mock(import('preact/hooks'), () => ({
   useEffect: () => {
     /* no-op */
   },
@@ -23,19 +24,22 @@ vi.mock('preact/hooks', () => ({
 
 interface VEl {
   type: unknown;
-  props: Record<string, any>;
+  props: Record<string, unknown>;
 }
-type Node = VEl | string | number | boolean | null | undefined | Node[];
 /** A rendered host element (a button, a div) and its rendered children. */
 interface Box {
   tag: string;
-  props: Record<string, any>;
+  props: Record<string, unknown>;
   kids: Kid[];
 }
 type Kid = Box | string;
 
+const isVEl = (v: unknown): v is VEl => typeof v === 'object' && v !== null && 'props' in v;
+const isComponent = (t: unknown): t is (p: Record<string, unknown>) => unknown => typeof t === 'function';
+const isHandler = (f: unknown): f is (e?: unknown) => void => typeof f === 'function';
+
 /** Expands components by calling them (their hooks are stubbed). Host elements stay as boxes, so an onClick can be called. */
-function render(v: Node, depth = 0): Kid[] {
+function render(v: unknown, depth = 0): Kid[] {
   if (v === null || v === undefined || typeof v === 'boolean') {
     return [];
   }
@@ -45,28 +49,36 @@ function render(v: Node, depth = 0): Kid[] {
   if (Array.isArray(v)) {
     return v.flatMap((x) => render(x, depth));
   }
-  if (typeof v !== 'object' || !('props' in v)) {
+  if (!isVEl(v)) {
     return [];
   }
-  const el = v;
-  if (typeof el.type === 'function') {
+  if (isComponent(v.type)) {
     if (depth > 80) {
       return [];
     }
     let out: unknown;
     try {
-      out = (el.type as (p: Record<string, unknown>) => unknown)(el.props);
+      out = v.type(v.props);
     } catch {
       return [];
     }
-    return render(out as Node, depth + 1);
+    return render(out, depth + 1);
   }
-  return [{ tag: String(el.type), props: el.props, kids: render(el.props['children'] as Node, depth + 1) }];
+  return [
+    {
+      tag: String(v.type),
+      props: v.props,
+      kids: render(v.props['children'], depth + 1),
+    },
+  ];
 }
 
 const hostsIn = (b: Box): Box[] => [b, ...b.kids.flatMap((k) => (typeof k === 'string' ? [] : hostsIn(k)))];
 const textOf = (k: Kid): string => (typeof k === 'string' ? k : k.kids.map(textOf).join(''));
-const labelOf = (b: Box): string => String(b.props['aria-label'] ?? '');
+const labelOf = (b: Box): string => {
+  const { 'aria-label': label } = b.props;
+  return typeof label === 'string' ? label : '';
+};
 const find = (box: Box, pred: (b: Box) => boolean): Box | undefined => hostsIn(box).find((b) => pred(b));
 const last = (xs: Box[]): Box => {
   const xsItem = xs.at(-1);
@@ -162,7 +174,7 @@ async function loadHud(phoneQuery = true, width = 1920): Promise<void> {
       },
     }),
   });
-  ({ Hud } = (await import('@/core/ui/Hud')) as unknown as { Hud: () => unknown });
+  ({ Hud } = await import('@/core/ui/Hud'));
   store = await import('@/app/store');
   base = new Game({ seed: 7 }).snapshot();
   store.snapshot.value = base;
@@ -173,7 +185,7 @@ async function loadHud(phoneQuery = true, width = 1920): Promise<void> {
  * (the box that holds the Inventory and the Job log) and the buttons. All come from one render, so boxes compare by identity.
  */
 function hud() {
-  const tree = render(Hud() as Node);
+  const tree = render(Hud());
   const money = pathTo(tree, (b) => b.props['data-hud'] === 'money');
   const menu = pathTo(tree, (b) => b.tag === 'button' && labelOf(b) === 'Menu');
   const shop = pathTo(tree, (b) => b.props['data-hud'] === 'shop');
@@ -207,7 +219,10 @@ function tapText(box: Box, label: string): void {
   const ev = { target: { closest: () => null } };
   assert.exists(path);
   for (const b of [...path].toReversed()) {
-    (b.props['onClick'] as ((e: unknown) => void) | undefined)?.(ev);
+    const { onClick } = b.props;
+    if (isHandler(onClick)) {
+      onClick(ev);
+    }
   }
 }
 
@@ -216,8 +231,12 @@ function pressNamed(box: Box, name: RegExp): void {
   const b = find(box, (x) => typeof x.props['onClick'] === 'function' && name.test(labelOf(x)));
   expect(b, `a control named ${name} is in the top tab`).toBeDefined();
   assert.exists(b);
-  (b.props['onClick'] as () => void)();
+  const { onClick } = b.props;
+  assert(isHandler(onClick), `${name} has a click handler`);
+  onClick();
 }
+
+const isInventoryButton = (b: Box): boolean => b.tag === 'button' && labelOf(b).startsWith('Inventory, ');
 
 describe('HUD on a phone: the top tab, the dock and the taps', () => {
   beforeEach(async () => loadHud());
@@ -240,7 +259,7 @@ describe('HUD on a phone: the top tab, the dock and the taps', () => {
     expect(hostsIn(h.topTab)).not.toContain(h.shop);
     const inDock = (ok: (b: Box) => boolean) => find(h.dock, ok) !== undefined;
     expect(
-      inDock((b) => b.tag === 'button' && labelOf(b).startsWith('Inventory, ')),
+      inDock((b) => isInventoryButton(b)),
       'Inventory is in the dock',
     ).toBe(true);
     expect(

@@ -28,19 +28,28 @@ class FakeStorage {
   }
 }
 /** A storage that throws on every call, as a blocked or private window does. */
-class BlockedStorage {
-  getItem(): string | null {
+const blockedStorage = {
+  getItem: (): string | null => {
     throw new Error('blocked');
-  }
-  setItem(): void {
+  },
+  setItem: (): void => {
     throw new Error('blocked');
-  }
-  removeItem(): void {
+  },
+  removeItem: (): void => {
     throw new Error('blocked');
-  }
-}
+  },
+};
 
-const all = (v: number): volumeMix.Volumes => ({ master: v, music: v, sounds: v, ambience: v, muted: false });
+const all = (v: number): volumeMix.Volumes => ({
+  master: v,
+  music: v,
+  sounds: v,
+  ambience: v,
+  muted: false,
+});
+
+const isBus = (id: string): id is keyof typeof MIX.buses => id in MIX.buses;
+const BUS_IDS = Object.keys(MIX.buses).filter((id) => isBus(id));
 
 describe('gain mapping', () => {
   it('a slider at 100 is unity gain, at 0 is silent', () => {
@@ -95,7 +104,7 @@ describe('each slider changes only its buses', () => {
   const defaults = volumeMix.busGains(volumeMix.defaultVolumes());
 
   it('the default bus gains are the bus default dB (the sliders at 100 add nothing)', () => {
-    for (const id of Object.keys(MIX.buses) as (keyof typeof MIX.buses)[]) {
+    for (const id of BUS_IDS) {
       expect(defaults[id]).toBeCloseTo(dB(MIX.buses[id].defaultDb), 6);
     }
   });
@@ -104,12 +113,13 @@ describe('each slider changes only its buses', () => {
     const v = { ...volumeMix.defaultVolumes(), [key]: 0 };
     const got = volumeMix.busGains(v);
     const driven = MIX.sliders[key].buses as readonly string[];
-    for (const id of Object.keys(MIX.buses)) {
-      if (driven.includes(id)) {
-        expect(got[id as keyof typeof got]).toBe(0);
-      } else {
-        expect(got[id as keyof typeof got]).toBeCloseTo(defaults[id as keyof typeof defaults], 10);
-      }
+    const drivenIds = BUS_IDS.filter((id) => driven.includes(id));
+    const otherIds = BUS_IDS.filter((id) => !driven.includes(id));
+    for (const id of drivenIds) {
+      expect(got[id]).toBe(0);
+    }
+    for (const id of otherIds) {
+      expect(got[id]).toBeCloseTo(defaults[id], 10);
     }
   });
 
@@ -132,8 +142,8 @@ describe('0 is silent and Mute silences everything', () => {
 
   it('Mute on gives zero on every bus, whatever the sliders say', () => {
     const got = volumeMix.busGains({ ...all(100), muted: true });
-    for (const id of Object.keys(MIX.buses)) {
-      expect(got[id as keyof typeof got]).toBe(0);
+    for (const id of BUS_IDS) {
+      expect(got[id]).toBe(0);
     }
   });
 
@@ -183,7 +193,7 @@ describe('persistence (per device, outside the save)', () => {
   });
 
   it('a blocked storage reads as the defaults and writes quietly', () => {
-    const store = new BlockedStorage();
+    const store = blockedStorage;
     expect(() => {
       volumeMix.writeVolumes(store, all(20));
     }).not.toThrow();

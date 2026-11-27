@@ -4,9 +4,9 @@ import { assert, describe, expect, it } from 'vitest';
 // rule shortens or stops it. Reads the UI sheets (tokens.css and ui.css), the boot screen (index.html) and the 3D cues' CSS
 // (cues3d.ts): no DOM, no browser.
 // No @types/node in this project: the file system is reached through untyped imports (tests only).
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project
 import * as fsMod from 'node:fs';
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project
 import * as urlMod from 'node:url';
 
 interface NodeFs {
@@ -24,8 +24,7 @@ const nodeUrl = urlMod;
 
 const fs = fsMod;
 
-const read = (name: string): string =>
-  fs.readFileSync(nodeUrl.fileURLToPath(new URL(`./${name}`, import.meta.url)), 'utf8');
+const read = (name: string): string => fs.readFileSync(nodeUrl.fileURLToPath(new URL(name, import.meta.url)), 'utf8');
 const strip = (s: string): string => s.replaceAll(/\/\*[\s\S]*?\*\//gu, '');
 const tokens = strip(read('tokens.css'));
 const ui = strip(read('ui.css'));
@@ -93,13 +92,20 @@ function globalReducedRule(text: string): string | null {
   return null;
 }
 
+const isStopped = (v: string | undefined): boolean => /^(?:none|0(?:ms|s)?|var\(\s*--d-none\s*\))$/u.test(String(v));
+
+/** Whether a reduced-motion block of ui.css sets `animation: none` on the selector. */
+const stopsAnimation = (selector: string): boolean =>
+  reducedBlocks(ui).some((b) => new RegExp(`${selector}\\s*\\{[^}]*animation\\s*:\\s*none`, 'u').test(b));
+
 describe('UI motion: transitions and animations use the duration tokens (ticket #46, criterion 1)', () => {
   const sources: Record<string, string> = { 'the UI sheets': sheet, 'index.html': html, 'cues3d.ts': cues };
 
   it('finds the motion declarations in each source (the check is not empty)', () => {
-    for (const [name, text] of Object.entries(sources)) {
-      expect(motionDecls(text).length, name).toBeGreaterThan(0);
-    }
+    const empty = Object.entries(sources)
+      .filter(([, text]) => motionDecls(text).length === 0)
+      .map(([name]) => name);
+    expect(empty, 'sources with no motion declaration').toStrictEqual([]);
   });
 
   it('every transition and animation declaration uses a var() duration token, except none', () => {
@@ -131,10 +137,10 @@ describe('UI motion: reduced motion shortens or stops motion (ticket #46, criter
   it('the reduced-motion rule overrides the duration tokens, or sets transition to none', () => {
     const blocks = reducedBlocks(sheet);
     const overridesTokens = blocks.some((b) => /--d-[\w-]+\s*:\s*0(?:ms|s)?\s*[;}]?/u.test(b));
-    const stopsTransitions = blocks.some((b) =>
-      motionDecls(b).some((d) => d.prop === 'transition' && d.value === 'none'),
-    );
-    expect(overridesTokens || stopsTransitions, 'no reduced-motion rule shortens or stops transitions').toBe(true);
+    const stopsTransitions = blocks
+      .flatMap((b) => motionDecls(b))
+      .some((d) => `${d.prop}: ${d.value}` === 'transition: none');
+    expect([overridesTokens, stopsTransitions], 'no reduced-motion rule shortens or stops transitions').toContain(true);
   });
 
   it('the reduced-motion rule sets every duration token defined on :root to 0', () => {
@@ -150,7 +156,7 @@ describe('UI motion: reduced motion shortens or stops motion (ticket #46, criter
     const missing = [...names].filter((n) => {
       const hit = new RegExp(`${n}\\s*:\\s*([^;}]+)`, 'u').exec(reduced);
       const declared = hit?.[1];
-      return declared === undefined || !/^0(?:ms|s)?$/u.test(declared.trim());
+      return !/^0(?:ms|s)?$/u.test(String(declared).trim());
     });
     expect(missing, 'duration tokens not set to 0 under reduced motion').toStrictEqual([]);
   });
@@ -160,15 +166,12 @@ describe('UI motion: reduced motion shortens or stops motion (ticket #46, criter
     expect(body, 'the global reduced-motion rule in ui.css').not.toBeNull();
     assert.exists(body);
     const value = (prop: string) => motionDecls(body).find((d) => d.prop === prop)?.value;
-    const stopped = (v: string | undefined) =>
-      v !== undefined && /^(?:none|0(?:ms|s)?|var\(\s*--d-none\s*\))$/u.test(v);
-    expect(stopped(value('transition-duration')) || stopped(value('transition')), 'transitions stopped').toBe(true);
-    expect(stopped(value('animation-duration')) || stopped(value('animation')), 'animations stopped').toBe(true);
+    const stopped = (...props: string[]) => props.map((prop) => isStopped(value(prop)));
+    expect(stopped('transition-duration', 'transition'), 'transitions stopped').toContain(true);
+    expect(stopped('animation-duration', 'animation'), 'animations stopped').toContain(true);
   });
 
   it('the praise pill and the level ring stop their fade under reduced motion, so they rest visible', () => {
-    const stopsAnimation = (selector: string) =>
-      reducedBlocks(ui).some((b) => new RegExp(`${selector}\\s*\\{[^}]*animation\\s*:\\s*none`, 'u').test(b));
     expect(stopsAnimation(String.raw`\.tut-praise`), '.tut-praise').toBe(true);
     expect(stopsAnimation(String.raw`\.lvl-hero \.ring`), '.lvl-hero .ring').toBe(true);
   });

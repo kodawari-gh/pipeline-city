@@ -2,7 +2,14 @@
 import { describe, expect, it } from 'vitest';
 import * as layoutRects from './layoutRects';
 
-const box = (x: number, y: number, w: number, h: number): layoutRects.Box => ({ x, y, r: x + w, b: y + h });
+// oxlint-disable-next-line eslint/max-params -- a box is four numbers, written in the order x, y, width, height
+const box = (x: number, y: number, w: number, h: number): layoutRects.Box => ({
+  x,
+  y,
+  r: x + w,
+  b: y + h,
+});
+// oxlint-disable-next-line eslint/max-params -- a fixture: the id, label, box and optional ancestors and clips, in that order
 const ctl = (
   id: number,
   label: string,
@@ -91,21 +98,20 @@ describe('overlappingControls', () => {
   });
 
   it('reports nothing for controls apart', () => {
-    expect(
-      layoutRects.overlappingControls([ctl(1, 'A', box(0, 0, 10, 10)), ctl(2, 'B', box(0, 20, 10, 10))]),
-    ).toStrictEqual([]);
+    const apart = [ctl(1, 'A', box(0, 0, 10, 10)), ctl(2, 'B', box(0, 20, 10, 10))];
+    expect(layoutRects.overlappingControls(apart)).toStrictEqual([]);
   });
 });
 
 describe('controlProblems', () => {
   it('is empty for a control inside the window and not clipped', () => {
-    expect(layoutRects.controlProblems(ctl(1, 'Build my PC', box(10, 10, 100, 40)), 390, 844)).toStrictEqual([]);
+    const inside = ctl(1, 'Build my PC', box(10, 10, 100, 40));
+    expect(layoutRects.controlProblems(inside, 390, 844)).toStrictEqual([]);
   });
 
   it('names a control outside the window', () => {
-    expect(layoutRects.controlProblems(ctl(1, 'Settings', box(300, 10, 120, 40)), 390, 844)).toStrictEqual([
-      'Settings is outside the viewport',
-    ]);
+    const outside = ctl(1, 'Settings', box(300, 10, 120, 40));
+    expect(layoutRects.controlProblems(outside, 390, 844)).toStrictEqual(['Settings is outside the viewport']);
   });
 
   it('names a control clipped by a non-scrolling ancestor', () => {

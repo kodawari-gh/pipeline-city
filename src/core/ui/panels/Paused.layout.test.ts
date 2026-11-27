@@ -4,9 +4,9 @@
 import { assert, describe, expect, it } from 'vitest';
 
 // No @types/node in this project: the file system is reached through untyped imports (tests only).
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as fsMod from 'node:fs';
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as urlMod from 'node:url';
 
 interface NodeFs {
@@ -107,7 +107,11 @@ function rulesOf(text: string): Rule[] {
 
 const RULES = rulesOf(css);
 
+/** A media-query length in px (1em = 16px). */
+const px = (v: string) => Number(/^[\d.]+/u.exec(v)?.[0]) * (v.endsWith('em') ? 16 : 1);
+
 /** Whether one feature of a media query holds at `c`. Features the test does not know do not hold. */
+// oxlint-disable-next-line unicorn/consistent-function-scoping -- the media-query helper is a named, testable unit; queryHolds is its only caller
 function featureHolds(feature: string, c: Ctx): boolean {
   // Range notation `(width <= 48em)` reads as `(max-width: 48em)`.
   const old = feature
@@ -120,7 +124,6 @@ function featureHolds(feature: string, c: Ctx): boolean {
   }
   const name = m[1] ?? '';
   const value = m[2] ?? '';
-  const px = (v: string) => (v.endsWith('em') ? Number.parseFloat(v) * 16 : Number.parseFloat(v));
   switch (name) {
     case 'max-width': {
       return c.w <= px(value);

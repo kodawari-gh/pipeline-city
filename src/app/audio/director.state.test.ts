@@ -6,6 +6,19 @@ import { describe, expect, it } from 'vitest';
 import * as audioDirector from './director';
 import type { GameEvent } from '../../worker/game/types';
 
+/** A sink with any other method (suspend, stop, ...) throws on access, so the test fails on such a call. */
+function strictSink(base: { playCue: (id: string) => void; setKeyPc: () => void }): audioDirector.CueSink {
+  const proxy = new Proxy(base, {
+    get(t, p) {
+      if (typeof p === 'string' && !(p in t)) {
+        throw new Error(`unexpected sink call: ${p}`);
+      }
+      return (t as Record<string | symbol, unknown>)[p];
+    },
+  });
+  return proxy;
+}
+
 function fakeSink() {
   const plays: { id: string; delayS: number }[] = [];
   /** The music note cues (ticket #65) are read in music.notes.test.ts: this file reads the game cues only. */
@@ -13,7 +26,8 @@ function fakeSink() {
   const sink: audioDirector.CueSink = {
     playCue(id, opts) {
       if (id.startsWith('music_note_')) {
-        return void notes.push(id);
+        notes.push(id);
+        return;
       }
       plays.push({ id, delayS: opts?.delayS ?? 0 });
     },
@@ -44,11 +58,21 @@ const IDLE: Fields = {
 
 /** A director snapshot: the fields the state rules read, over the idle machine. */
 const snap = (over: Partial<Fields> = {}, log: GameEvent[] = []) =>
-  ({ log, level: { level: 1 }, pendingSwaps: [], ...IDLE, ...over }) as unknown as audioDirector.DirectorSnap;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the state rules read only these fields: the snapshot is partial on purpose
+  ({
+    log,
+    level: { level: 1 },
+    pendingSwaps: [],
+    ...IDLE,
+    ...over,
+  }) as unknown as audioDirector.DirectorSnap;
 
 /** A UI input: the clock's speed, its hold and the crash, as index.ts reads them. */
 const UI_IDLE: audioDirector.UiInput = { speed: 4, hold: null, crashed: false };
-const ui = (over: Partial<audioDirector.UiInput> = {}): audioDirector.UiInput => ({ ...UI_IDLE, ...over });
+const ui = (over: Partial<audioDirector.UiInput> = {}): audioDirector.UiInput => ({
+  ...UI_IDLE,
+  ...over,
+});
 
 /** The cues one change in the snapshot plays: a baseline snapshot (plays nothing), then the changed one. */
 function cuesFor(from: Partial<Fields>, to: Partial<Fields>, log: GameEvent[] = []): string[] {
@@ -264,15 +288,7 @@ describe('the clock and the cues', () => {
         /* no-op */
       },
     };
-    // A sink with any other method (suspend, stop, ...) throws on access, so the test fails on such a call.
-    const sink = new Proxy(base, {
-      get(t, p) {
-        if (typeof p === 'string' && !(p in t)) {
-          throw new Error(`unexpected sink call: ${p}`);
-        }
-        return (t as Record<string | symbol, unknown>)[p];
-      },
-    }) as unknown as audioDirector.CueSink;
+    const sink = strictSink(base);
     const d = audioDirector.createDirector(sink);
     d.onSnapshot(snap());
     d.onUi(ui({ speed: 4 }));

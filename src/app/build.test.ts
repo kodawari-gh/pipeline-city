@@ -2,9 +2,9 @@
 // Written before the code: fails until vite.config.ts defines it and a .d.ts declares it.
 import { assert, describe, expect, it } from 'vitest';
 
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as fsMod from 'node:fs';
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as urlMod from 'node:url';
 
 interface DirEntry {
@@ -57,13 +57,13 @@ describe('build hash', () => {
   });
 
   it('reads "dev" under the dev server (vitest runs the config in serve mode)', () => {
-    const build = (globalThis as any).__BUILD__;
+    const build: unknown = Reflect.get(globalThis, '__BUILD__');
     expect(build).toBe('dev');
   });
 
   it('is a short git hash or "dev"', () => {
-    const build = (globalThis as any).__BUILD__;
-    expect(typeof build).toBe('string');
+    const build: unknown = Reflect.get(globalThis, '__BUILD__');
+    expect(build).toBeTypeOf('string');
     expect(build).toMatch(/^(?:dev|[0-9a-f]{7,12})$/u);
   });
 });

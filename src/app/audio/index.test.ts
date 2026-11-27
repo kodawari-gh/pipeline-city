@@ -3,7 +3,9 @@
 // error before the first gesture; the first snapshot plays nothing; a fresh payout note plays one payout cue in
 // the current level's key. With ?debug, the cue board's files also wait for `booted`. Ticket #58: the room loop
 // waits for the boot screen to go (sceneOf, the readScene of main.tsx).
+// oxlint-disable-next-line max-classes-per-file -- the fake Web Audio graph needs one class per node type
 import { assert, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Snapshot } from '../../worker/protocol';
 import { MIX } from './mixTokens';
 
 class Param {
@@ -33,9 +35,11 @@ class Param {
   }
 }
 class Node {
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the node
   connect<T>(n: T): T {
     return n;
   }
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the node
   disconnect(): void {
     /* no-op */
   }
@@ -76,6 +80,7 @@ class FakeCtx {
     this.gains.push(g);
     return g;
   }
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the context
   createDelay() {
     return Object.assign(new Gain(), { delayTime: new Param() });
   }
@@ -84,28 +89,38 @@ class FakeCtx {
     this.sources.push(s);
     return s;
   }
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the context
   createBiquadFilter(): Filter {
     return new Filter();
   }
-  resume(): Promise<void> {
+  async resume(): Promise<void> {
     this.state = 'running';
-    return Promise.resolve();
+    await Promise.resolve();
   }
-  suspend(): Promise<void> {
+  async suspend(): Promise<void> {
     this.state = 'suspended';
-    return Promise.resolve();
+    await Promise.resolve();
   }
 }
 /** A stand-in OfflineAudioContext: engine.ts decodes each fetched file with it. The decoded "buffer" keeps the path. */
 class FakeOffline {
-  decodeAudioData(data: { path: string }): Promise<{ path: string }> {
-    return Promise.resolve(data);
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the context
+  async decodeAudioData(data: { path: string }): Promise<{ path: string }> {
+    await Promise.resolve();
+    return data;
   }
 }
 
 const fetched: string[] = [];
 let inFlight = 0;
 let maxInFlight = 0;
+/** The `arrayBuffer` method of a response that holds `data`. */
+const bytesOf =
+  <T>(data: T) =>
+  async (): Promise<T> => {
+    await Promise.resolve();
+    return data;
+  };
 async function fakeFetch(url: string) {
   const path = url.slice(url.indexOf('audio/') + 'audio/'.length);
   fetched.push(path);
@@ -113,15 +128,16 @@ async function fakeFetch(url: string) {
   maxInFlight = Math.max(maxInFlight, inFlight);
   await Promise.resolve();
   inFlight--;
-  return { ok: true, status: 200, arrayBuffer: async () => ({ path }) };
+  return { ok: true, status: 200, arrayBuffer: bytesOf({ path }) };
 }
 
 let target: EventTarget;
 const gesture = (type: string): boolean => target.dispatchEvent(new Event(type));
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 30; i++) {
-    await new Promise((r) => {
-      setTimeout(r, 0);
+    // oxlint-disable-next-line no-await-in-loop -- each turn is one task, in sequence
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
     });
   }
 };
@@ -129,28 +145,52 @@ const flush = async (): Promise<void> => {
 const started = (): Source[] => FakeCtx.last?.sources.filter((s) => s.started) ?? [];
 const playedFiles = (): (string | undefined)[] => started().map((s) => s.buffer?.path);
 /** The sfx sources started so far. A payout also starts its glint notes (music bus), which these tests do not check. */
-const sfxSources = (): Source[] => started().filter((s) => s.buffer?.path?.startsWith('sfx/'));
+const sfxSources = (): Source[] => started().filter((s) => s.buffer?.path.startsWith('sfx/') === true);
+const roomStarted = (): boolean => started().some((s) => s.buffer?.path.includes('amb_room_city_loop') === true);
 
 /** A log note as the sim writes it: `Game.note(kind, text)` at a tick. */
 const note = (tick: number, text: string, kind = 'payout') => ({ tick, kind, text });
 /** A snapshot with only the fields the audio reads. */
-const snap = (level: number, tick: number, log: ReturnType<typeof note>[] = []): any => ({
-  tick,
-  level: { level, name: `Level ${level}`, clientBase: 0, floor: 0, next: null, progress: 0 },
-  log,
-});
+const snap = (level: number, tick: number, log: ReturnType<typeof note>[] = []): Snapshot => {
+  const fields = {
+    tick,
+    level: { level, name: `Level ${level}`, clientBase: 0, floor: 0, next: null, progress: 0 },
+    log,
+  };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the fake stands in for the sim snapshot, with the members the audio reads
+  return fields as unknown as Snapshot;
+};
+/** An element stand-in with the few members the cue board uses. */
+const fakeEl = () =>
+  Object.assign(new EventTarget(), {
+    id: '',
+    type: '',
+    textContent: '',
+    style: {},
+    setAttribute() {
+      /* no-op */
+    },
+    append() {
+      /* empty */
+    },
+  });
+/** Spies on a console method and keeps its output out of the test log. */
+const silence = (method: 'warn' | 'error') =>
+  vi.spyOn(console, method).mockImplementation(() => {
+    /* no-op */
+  });
 
-let warn: any;
-let error: any;
+let warn: ReturnType<typeof silence>;
+let error: ReturnType<typeof silence>;
 
 beforeEach(() => {
   target = new EventTarget();
   vi.stubGlobal('window', target);
-  vi.stubGlobal('addEventListener', (t: string, f: any, o?: any) => {
-    target.addEventListener(t, f, o);
+  vi.stubGlobal('addEventListener', (...args: Parameters<EventTarget['addEventListener']>) => {
+    target.addEventListener(...args);
   });
-  vi.stubGlobal('removeEventListener', (t: string, f: any, o?: any) => {
-    target.removeEventListener(t, f, o);
+  vi.stubGlobal('removeEventListener', (...args: Parameters<EventTarget['removeEventListener']>) => {
+    target.removeEventListener(...args);
   });
   vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
   vi.stubGlobal('AudioContext', FakeCtx);
@@ -161,12 +201,8 @@ beforeEach(() => {
   inFlight = 0;
   maxInFlight = 0;
   vi.resetModules();
-  warn = vi.spyOn(console, 'warn').mockImplementation(() => {
-    /* no-op */
-  });
-  error = vi.spyOn(console, 'error').mockImplementation(() => {
-    /* no-op */
-  });
+  warn = silence('warn');
+  error = silence('error');
 });
 afterEach(async () => {
   await flush(); // a gesture or a snapshot can start loads that the test does not wait for: they finish while fetch is still the fake
@@ -267,20 +303,6 @@ describe('payout note plays its cue in the current level key', () => {
 
 describe('?debug cue board: files wait for booted', () => {
   // The board is plain DOM. Give it the few calls it makes (createElement, body.append); no layout is needed.
-  const fakeEl = (): any =>
-    Object.assign(new EventTarget(), {
-      id: '',
-      type: '',
-      textContent: '',
-      style: {},
-      setAttribute() {
-        /* no-op */
-      },
-      append() {
-        /* empty */
-      },
-    });
-
   it('fetches no cue file before booted; after booted the board files load', async () => {
     vi.stubGlobal(
       'document',
@@ -353,8 +375,6 @@ describe('the clock and holds reach the director (readUi), with the real engine'
 describe('ticket #58: the room loop waits for the boot screen', () => {
   // main.tsx passes `sceneOf` the boot screen's state: the room loop may not start while the boot screen shows,
   // even after the first gesture.
-  const roomStarted = (): boolean => started().some((s) => s.buffer?.path?.includes('amb_room_city_loop'));
-
   it('sceneOf: the boot screen is its own scene until booted, then the room scenes follow', async () => {
     const idx = await import('./index');
     const base = { booted: false, build: false, gallery: false, game: false };

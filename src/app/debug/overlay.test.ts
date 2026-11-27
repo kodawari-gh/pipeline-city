@@ -24,9 +24,9 @@ interface Fake {
   type?: string;
   children: Fake[];
   handlers: Record<string, (e?: unknown) => void>;
-  append(...nodes: Fake[]): void;
-  addEventListener(type: string, fn: (e?: unknown) => void): void;
-  remove(): void;
+  append: (...nodes: Fake[]) => void;
+  addEventListener: (type: string, fn: (e?: unknown) => void) => void;
+  remove: () => void;
 }
 
 const made: Fake[] = [];
@@ -65,6 +65,46 @@ const click = (label: string): void => {
   handler();
 };
 
+/** The overlay's panel: the fixed-position div. */
+const fixedPanel = (): Fake | undefined =>
+  made.find((e) => e.tag === 'div' && e.style.cssText.includes('position:fixed'));
+
+/** A renderer stub that draws nothing (the readout still runs). `render` is its call counter. */
+function fakeRenderer(counter?: { calls: number }): WebGLRenderer {
+  const render = counter ?? { calls: 0 };
+  const fake = {
+    info: {
+      autoReset: true,
+      render,
+      reset() {
+        render.calls = 0;
+      },
+    },
+    getPixelRatio: () => 1,
+  };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the fake stands in for the renderer, with the members the overlay uses
+  return fake as unknown as WebGLRenderer;
+}
+
+/** A square canvas stub. */
+const fakeCanvas = (size = 1): HTMLCanvasElement =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the fake stands in for the canvas, with the members the overlay uses
+  ({ width: size, height: size }) as unknown as HTMLCanvasElement;
+
+/** A city stub: the layers that are off (the module's `debugLayer` keeps them in `off`), and the module's fixed count. */
+const cityStub = () => {
+  const city = { off: new Set<string>() };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the stub stands in for the city view: the mocked `debugLayer` uses only `off`
+  return city as unknown as OutsideView & typeof city;
+};
+
+/** The game draws every 4th rAF, in its own rAF, before the overlay reads the calls. */
+function gameDraws(render: { calls: number }, i: number): void {
+  if (i % 4 === 0) {
+    render.calls = 10;
+  }
+}
+
 describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
   let frame: ((now: number) => void) | null = null;
   const ms = 1000 / 120;
@@ -81,8 +121,8 @@ describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
       },
     });
     vi.stubGlobal('window', { devicePixelRatio: 1 });
-    vi.stubGlobal('requestAnimationFrame', (cb: (now: number) => void) => {
-      frame = cb;
+    vi.stubGlobal('requestAnimationFrame', (tick: (now: number) => void) => {
+      frame = tick;
       return 1;
     });
   });
@@ -94,23 +134,9 @@ describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
   it('reads about 30 fps when the game draws every 4th rAF at 120 Hz, not the rAF rate', () => {
     setAutoTier({ tier: 'low', reason: 'test' });
     const render = { calls: 0 };
-    const renderer = {
-      info: {
-        autoReset: true,
-        render,
-        reset() {
-          render.calls = 0;
-        },
-      },
-      getPixelRatio: () => 1,
-    } as unknown as WebGLRenderer;
-    const canvas = { width: 100, height: 100 } as unknown as HTMLCanvasElement;
-    mountDebug({ renderer, canvas });
+    mountDebug({ renderer: fakeRenderer(render), canvas: fakeCanvas(100) });
     for (let i = 0; i < 600; i++) {
-      // the game draws in its own rAF, before the overlay reads the calls
-      if (i % 4 === 0) {
-        render.calls = 10;
-      }
+      gameDraws(render, i);
       assert.exists(frame);
       frame(i * ms);
     }
@@ -125,18 +151,7 @@ describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
 
   it('the Auto button goes to auto mode, and is lit only in auto mode', () => {
     setAutoTier({ tier: 'low', reason: 'test' });
-    const render = { calls: 0 };
-    const renderer = {
-      info: {
-        autoReset: true,
-        render,
-        reset() {
-          render.calls = 0;
-        },
-      },
-      getPixelRatio: () => 1,
-    } as unknown as WebGLRenderer;
-    mountDebug({ renderer, canvas: { width: 1, height: 1 } as unknown as HTMLCanvasElement });
+    mountDebug({ renderer: fakeRenderer(), canvas: fakeCanvas() });
     assert.exists(frame);
     frame(0);
     const lit = '#3a7d44';
@@ -153,26 +168,10 @@ describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
     expect(button('Auto').style.cssText).toContain(lit);
   });
 
-  /** A renderer stub that draws nothing (the readout still runs). */
-  const rig = () => {
-    const render = { calls: 0 };
-    return {
-      info: {
-        autoReset: true,
-        render,
-        reset() {
-          render.calls = 0;
-        },
-      },
-      getPixelRatio: () => 1,
-    } as unknown as WebGLRenderer;
-  };
-  const cvs = () => ({ width: 1, height: 1 }) as unknown as HTMLCanvasElement;
-
   it('the Shadows button turns the sun shadow off and back on, without touching the setting', () => {
     setPreset('high');
     debugOverride.value = {};
-    mountDebug({ renderer: rig(), canvas: cvs() });
+    mountDebug({ renderer: fakeRenderer(), canvas: fakeCanvas() });
     assert.exists(frame);
     frame(0);
     expect(button('Shadows on')).toBeDefined();
@@ -187,7 +186,7 @@ describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
   it('the Lights button cycles 4, 1 and All; Auto drops the toggle', () => {
     setPreset('high');
     debugOverride.value = {};
-    mountDebug({ renderer: rig(), canvas: cvs() });
+    mountDebug({ renderer: fakeRenderer(), canvas: fakeCanvas() });
     assert.exists(frame);
     frame(0);
     click('Lights All');
@@ -211,7 +210,7 @@ describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
   it('Auto shows the city and the machine again, and the hide buttons are off', () => {
     const city = { visible: true },
       machine = { visible: true };
-    mountDebug({ renderer: rig(), canvas: cvs(), roots: () => ({ city, machine }) });
+    mountDebug({ renderer: fakeRenderer(), canvas: fakeCanvas(), roots: () => ({ city, machine }) });
     assert.exists(frame);
     frame(0);
     click('Hide city');
@@ -234,7 +233,7 @@ describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
     setPreset('high');
     const city = { visible: true },
       machine = { visible: true };
-    mountDebug({ renderer: rig(), canvas: cvs(), roots: () => ({ city, machine }) });
+    mountDebug({ renderer: fakeRenderer(), canvas: fakeCanvas(), roots: () => ({ city, machine }) });
     assert.exists(frame);
     frame(0);
     const before = graphics.value;
@@ -250,7 +249,7 @@ describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
 
   it('a machine root that is replaced while hidden is hidden too', () => {
     let machine = { visible: true };
-    mountDebug({ renderer: rig(), canvas: cvs(), roots: () => ({ city: null, machine }) });
+    mountDebug({ renderer: fakeRenderer(), canvas: fakeCanvas(), roots: () => ({ city: null, machine }) });
     assert.exists(frame);
     frame(0);
     click('Hide machine');
@@ -259,9 +258,6 @@ describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
     frame(1000);
     expect(next.visible).toBe(false);
   });
-
-  /** A city stub: the layers that are off (the module's `debugLayer` keeps them in `off`), and the module's fixed count. */
-  const cityStub = () => ({ off: new Set<string>() }) as unknown as OutsideView;
 
   it.each([
     ['No city lights', 'lights'],
@@ -278,7 +274,7 @@ describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
   ])('the %s button turns off only the %s layer, lights up, and Auto turns it on again', (label, key) => {
     const layers = cityStub(),
       city = { visible: true };
-    mountDebug({ renderer: rig(), canvas: cvs(), roots: () => ({ city, machine: null, layers }) });
+    mountDebug({ renderer: fakeRenderer(), canvas: fakeCanvas(), roots: () => ({ city, machine: null, layers }) });
     assert.exists(frame);
     frame(0);
     const lit = '#3a7d44';
@@ -300,7 +296,7 @@ describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
   it('Hide city still hides the city root only, and leaves the layers as they were', () => {
     const layers = cityStub(),
       city = { visible: true };
-    mountDebug({ renderer: rig(), canvas: cvs(), roots: () => ({ city, machine: null, layers }) });
+    mountDebug({ renderer: fakeRenderer(), canvas: fakeCanvas(), roots: () => ({ city, machine: null, layers }) });
     assert.exists(frame);
     frame(0);
     click('Hide city');
@@ -310,7 +306,11 @@ describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
 
   it('a city built after a layer was turned off gets it at the next frame', () => {
     let layers: ReturnType<typeof cityStub> | null = null;
-    mountDebug({ renderer: rig(), canvas: cvs(), roots: () => ({ city: null, machine: null, layers }) });
+    mountDebug({
+      renderer: fakeRenderer(),
+      canvas: fakeCanvas(),
+      roots: () => ({ city: null, machine: null, layers }),
+    });
     assert.exists(frame);
     frame(0);
     click('No cars');
@@ -321,7 +321,11 @@ describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
 
   it('the readout has the city tris line when the city is built, and not before', () => {
     let layers: ReturnType<typeof cityStub> | null = null;
-    mountDebug({ renderer: rig(), canvas: cvs(), roots: () => ({ city: null, machine: null, layers }) });
+    mountDebug({
+      renderer: fakeRenderer(),
+      canvas: fakeCanvas(),
+      roots: () => ({ city: null, machine: null, layers }),
+    });
     assert.exists(frame);
     frame(0);
     const pre = made.find((e) => e.tag === 'pre');
@@ -340,10 +344,11 @@ describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
       screen: { width: 1920, height: 1080 },
     });
     const city = { visible: true };
-    mountDebug({ renderer: rig(), canvas: cvs(), roots: () => ({ city, machine: null, layers: cityStub() }) });
+    const roots = () => ({ city, machine: null, layers: cityStub() });
+    mountDebug({ renderer: fakeRenderer(), canvas: fakeCanvas(), roots });
     assert.exists(frame);
     frame(0);
-    const panel = made.find((e) => e.tag === 'div' && e.style.cssText.includes('position:fixed'));
+    const panel = fixedPanel();
     assert.exists(panel);
     expect(panel.style.cssText).toContain(`max-width:${PANEL_MAX_WIDTH};`);
     expect(panel.style.cssText).toContain('box-sizing:border-box;');
@@ -354,9 +359,8 @@ describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
       vw = 1920 / 100;
     const left = 0.25 * rem;
     const cap = 50 * vw - 9.5 * rem;
-    // the box model: a border-box cap includes the padding; a content-box cap adds it outside
-    const padding = 2 * 0.4 * rem;
-    const panelRight = left + (panel.style.cssText.includes('box-sizing:border-box;') ? cap : cap + padding);
+    // the box model: the cap is a border-box width (checked above), so it includes the padding
+    const panelRight = left + cap;
     const btnWidth = Math.min(Math.max(13 * rem, 24 * vw), 17 * rem);
     const newGameLeft = 1920 / 2 - btnWidth / 2;
     expect(panelRight).toBeLessThan(newGameLeft);
@@ -371,7 +375,7 @@ describe('mountDebug (stub DOM, 120 Hz rAFs)', () => {
       innerHeight: 997,
       screen: { width: 485, height: 997 },
     });
-    mountDebug({ renderer: rig(), canvas: cvs() });
+    mountDebug({ renderer: fakeRenderer(), canvas: fakeCanvas() });
     assert.exists(frame);
     frame(0);
     const preMade = made.find((e) => e.tag === 'pre');

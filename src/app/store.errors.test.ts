@@ -4,18 +4,20 @@ import { assert, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { booted } from './boot';
 import { lastError, startSim, starting } from './store';
 
+const noop = (): void => {
+  /* no-op */
+};
+
 class FakeWorker {
   static made: FakeWorker[] = [];
   onmessage: unknown = null;
   onerror: (() => void) | null = null;
+  postMessage: () => void;
+  terminate: () => void;
   constructor() {
     FakeWorker.made.push(this);
-  }
-  postMessage(): void {
-    /* no-op */
-  }
-  terminate(): void {
-    /* no-op */
+    this.postMessage = noop;
+    this.terminate = noop;
   }
 }
 
@@ -91,9 +93,8 @@ describe('the browser goes offline', () => {
     for (const fn of offlineListeners) {
       fn();
     }
-    const said = [store.lastError.value && friendlyError(store.lastError.value), ...toasts.value.map((t) => t.text)]
-      .filter(Boolean)
-      .join(' ');
+    const lastErrorText = [store.lastError.value].filter((e): e is string => e !== null).map((e) => friendlyError(e));
+    const said = [...lastErrorText, ...toasts.value.map((t) => t.text)].filter(Boolean).join(' ');
     expect(said).toMatch(/offline/iu);
     expect(said).toMatch(/still|keep|menu|online|reconnect|try/iu);
     expect(said).not.toMatch(/^Not now:/u);

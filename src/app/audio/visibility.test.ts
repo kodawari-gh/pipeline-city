@@ -3,8 +3,10 @@
 // the master fades back to its mix level over fadeInMs. Cues asked for while hidden are dropped. A Pause or a Hold never
 // suspends the context (only a hidden tab does). The tests use a fake AudioContext with a timeline for each gain param,
 // a fake document, and fake timers. The clock is stepped 1 ms at a time, so each ramp is sampled at its own time.
+// oxlint-disable-next-line max-classes-per-file -- the fake Web Audio graph needs one class per node type
 import { assert, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signal } from '@preact/signals';
+import type * as audioDirector from './director';
 import { MIX } from './mixTokens';
 import { busGains, defaultVolumes } from './volume';
 
@@ -84,9 +86,11 @@ class Param {
   }
 }
 class Node {
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the node
   connect<T>(n: T): T {
     return n;
   }
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the node
   disconnect(): void {
     /* no-op */
   }
@@ -117,6 +121,7 @@ class FakeCtx {
   constructor() {
     FakeCtx.last = this;
   }
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine reads it on the context
   get currentTime(): number {
     return clock.t;
   }
@@ -125,6 +130,7 @@ class FakeCtx {
     this.gains.push(g);
     return g;
   }
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the context
   createDelay() {
     return Object.assign(new Gain(), { delayTime: new Param() });
   }
@@ -133,24 +139,31 @@ class FakeCtx {
     this.sources.push(s);
     return s;
   }
-  resume(): Promise<void> {
+  async resume(): Promise<void> {
     this.state = 'running';
-    return Promise.resolve();
+    await Promise.resolve();
   }
-  suspend(): Promise<void> {
+  async suspend(): Promise<void> {
     this.state = 'suspended';
-    return Promise.resolve();
+    await Promise.resolve();
   }
 }
 class FakeOffline {
-  decodeAudioData(data: { path: string }): Promise<{ path: string }> {
-    return Promise.resolve(data);
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the context
+  async decodeAudioData(data: { path: string }): Promise<{ path: string }> {
+    await Promise.resolve();
+    return data;
   }
 }
 
 async function fakeFetch(url: string) {
   const path = url.slice(url.indexOf('audio/') + 'audio/'.length);
-  return { ok: true, status: 200, arrayBuffer: async () => ({ path }) };
+  await Promise.resolve();
+  const arrayBuffer = async () => {
+    await Promise.resolve();
+    return { path };
+  };
+  return { ok: true, status: 200, arrayBuffer };
 }
 
 let target: EventTarget;
@@ -159,6 +172,7 @@ const gesture = (type: string): boolean => target.dispatchEvent(new Event(type))
 /** Microtasks only (fake timers stop setTimeout). Enough for the fake fetch and decode to settle. */
 const flushMicrotasks = async (): Promise<void> => {
   for (let i = 0; i < 50; i++) {
+    // oxlint-disable-next-line no-await-in-loop -- each turn lets one more microtask run, in sequence
     await Promise.resolve();
   }
 };
@@ -200,11 +214,11 @@ beforeEach(() => {
   target = new EventTarget();
   doc = Object.assign(new EventTarget(), { visibilityState: 'visible' });
   vi.stubGlobal('window', target);
-  vi.stubGlobal('addEventListener', (t: string, f: any, o?: any) => {
-    target.addEventListener(t, f, o);
+  vi.stubGlobal('addEventListener', (...args: Parameters<EventTarget['addEventListener']>) => {
+    target.addEventListener(...args);
   });
-  vi.stubGlobal('removeEventListener', (t: string, f: any, o?: any) => {
-    target.removeEventListener(t, f, o);
+  vi.stubGlobal('removeEventListener', (...args: Parameters<EventTarget['removeEventListener']>) => {
+    target.removeEventListener(...args);
   });
   vi.stubGlobal('document', doc);
   vi.stubGlobal('AudioContext', FakeCtx);
@@ -226,14 +240,12 @@ afterEach(() => {
 });
 
 /** Open the context on a gesture, and load the payout and stinger files so cues can play. */
-async function openAudio(readUi?: () => any): Promise<void> {
+async function openAudio(readUi?: () => audioDirector.UiInput): Promise<void> {
   const idx = await import('./index');
   const eng = await import('./engine');
   idx.initAudio('', readUi);
   gesture('pointerdown');
-  for (const id of ['payout', 'level_up']) {
-    await eng.preload(filesOf(id));
-  }
+  await Promise.all(['payout', 'level_up'].map(async (id) => eng.preload(filesOf(id))));
   await flushMicrotasks();
 }
 

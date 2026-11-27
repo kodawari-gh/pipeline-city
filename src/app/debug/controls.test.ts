@@ -253,6 +253,8 @@ describe('setLights', () => {
   });
 });
 
+const detect = () => ({ tier: 'high' as const, reason: 'test' });
+
 describe('the toggles are never saved', () => {
   const store = new Map<string, string>();
   const writes: string[] = [];
@@ -263,7 +265,6 @@ describe('the toggles are never saved', () => {
       store.set(k, v);
     },
   };
-  const detect = () => ({ tier: 'high' as const, reason: 'test' });
   beforeEach(() => {
     store.clear();
     vi.stubGlobal('localStorage', stub);
@@ -298,7 +299,7 @@ describe('the toggles are never saved', () => {
     setGraphic('textures', 1);
     const graphicsValue = store.get('pipeline-city.graphics');
     assert.exists(graphicsValue);
-    const saved = JSON.parse(graphicsValue);
+    const saved: unknown = JSON.parse(graphicsValue);
     expect(saved).toMatchObject({
       textures: 1,
       shadows: PRESETS.high.shadows,

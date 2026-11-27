@@ -11,6 +11,115 @@ const dev = (o: Partial<graphicsTier.DeviceInfo>): graphicsTier.DeviceInfo => ({
   ...o,
 });
 
+type Decision = 'down' | 'up' | null;
+
+/** A fresh window on `w`, then steady frames from 5 s on. First decision. */
+const watchRun = (w: graphicsTier.TierWatch, f: { frameS: number; workMs: number; fps?: number }) => {
+  w.reset(0);
+  let out: Decision = null;
+  for (let t = 5000, i = 0; i < 600 && !out; i++, t += f.frameS * 1000) {
+    out = w.tick(f.frameS, f.workMs, t, f.fps ?? 60);
+  }
+  return out;
+};
+
+/** Replay of drawn frames `gapMs` apart on the clock, each with its own `rawDtMs`. Idle ticks between them take their time in the gap. First decision. */
+const replay = (gapMs: number, f: { rawDtMs: number; workMs: number }) => {
+  const w = new graphicsTier.TierWatch();
+  w.reset(0);
+  let out: Decision = null;
+  for (let t = 5000, i = 0; i < 2000 && !out; i++, t += gapMs) {
+    out = w.tick(f.rawDtMs / 1000, f.workMs, t, 60);
+  }
+  return out;
+};
+
+/** 30 fps frames of an unfocused page: the limit is 30 against the player's 60, and held frames are not counted. */
+const unfocusedRun = () => {
+  const w = new graphicsTier.TierWatch();
+  w.reset(0);
+  let out: Decision = null;
+  for (let t = 5000, i = 0; i < 600; i++, t += 1000 / 30) {
+    const limit = graphicsTier.loopLimit(60, false);
+    if (!graphicsTier.awayHeld(limit, 60)) {
+      out = w.tick(1 / 30, 3, t, 60) ?? out;
+    }
+  }
+  return out;
+};
+
+const detect = (tier: graphicsTier.Tier) => () => ({ tier, reason: 'test' });
+
+/** A storage that keeps its items in `m`. */
+const mapStore = (m: Map<string, string>) => ({
+  getItem: (k: string) => m.get(k) ?? null,
+  setItem: (k: string, v: string) => void m.set(k, v),
+});
+
+/** The start environment at `now`, on a fixed device. */
+const envAt = (now: number) => ({ now, fp: () => 'gpu|1920x1080' });
+
+/** The tier record that a start at `now` on the device `fp` makes from the record `r`. */
+const startRec = (r: object, now: number, fp = 'gpu|1920x1080') =>
+  graphicsTier.resolveStart({ ...graphicsTier.DEFAULTS, v: 2 }, r, '', detect('high'), { now, fp: () => fp }).rec;
+
+const detectHigh = () => ({ tier: 'high' as const, reason: '' });
+
+/** The index of `v` among the choices of `k`. */
+const rank = (k: keyof typeof graphicsTier.CHOICES, v: number) => graphicsTier.CHOICES[k].findIndex(([x]) => x === v);
+
+/** Frames a limit lets through out of a second of a screen at `hz`. */
+const drawn = (hz: number, fps: number) => {
+  const g = new graphicsTier.FrameGate();
+  let n = 0;
+  for (let i = 0; i < hz; i++) {
+    if (g.ready((i * 1000) / hz, fps)) {
+      n++;
+    }
+  }
+  return n;
+};
+
+/** Frames a 120 Hz screen lets draw in `s` seconds under the limit at each frame (the frame loop: `loopLimit`, then `FrameGate`). */
+const drawnIn = (s: number, limitAt: (t: number) => number) => {
+  const g = new graphicsTier.FrameGate();
+  let n = 0;
+  for (let i = 0; i < 120 * s; i++) {
+    const t = (i * 1000) / 120;
+    if (g.ready(t, limitAt(t))) {
+      n++;
+    }
+  }
+  return n;
+};
+
+/** Did `SlowWatch` ask for a step down in `secs` of steady `fps` frames, judged as board3d judges them? */
+const slowSteps = (fps: number, f: { limit: number; g: graphicsTier.Graphics; secs: number }) => {
+  const w = new graphicsTier.SlowWatch();
+  w.reset(0);
+  let fired = 0;
+  for (let t = 5000; t < 5000 + f.secs * 1000; t += 1000 / fps) {
+    if (w.tick(1 / fps, t, graphicsTier.watchFps(f.g, f.limit))) {
+      fired++;
+    }
+  }
+  return fired;
+};
+
+/** The one decision `TierWatch` makes from steady frames, judged as board3d judges them. */
+const tierDecision = (fps: number, f: { workMs: number; limit: number; g: graphicsTier.Graphics }) => {
+  const w = new graphicsTier.TierWatch();
+  w.reset(0);
+  let out: Decision = null;
+  for (let t = 5000, i = 0; i < 600 && !out; i++, t += 1000 / fps) {
+    out = w.tick(1 / fps, f.workMs, t, graphicsTier.watchFps(f.g, f.limit));
+  }
+  return out;
+};
+
+/** Frame times that go from fast to slow and back. */
+const alternating = (i: number) => (i % 2 ? 0.04 : 0.02);
+
 describe('pickTier', () => {
   it('RTX 5080 4K desktop is high', () => {
     expect(
@@ -66,14 +175,6 @@ describe('pickTier', () => {
 });
 
 describe('TierWatch', () => {
-  const run = (w: graphicsTier.TierWatch, frameS: number, workMs: number, fps = 60, from = 5000) => {
-    w.reset(0);
-    let out: 'down' | 'up' | null = null;
-    for (let t = from, i = 0; i < 600 && !out; i++, t += frameS * 1000) {
-      out = w.tick(frameS, workMs, t, fps);
-    }
-    return out;
-  };
   it('waits out the settle time', () => {
     const w = new graphicsTier.TierWatch();
     w.reset(0);
@@ -82,69 +183,49 @@ describe('TierWatch', () => {
     }
   });
   it('steps down on slow frames', () => {
-    expect(run(new graphicsTier.TierWatch(), 1 / 20, 45)).toBe('down');
+    expect(watchRun(new graphicsTier.TierWatch(), { frameS: 1 / 20, workMs: 45 })).toBe('down');
   });
   it('steps up when the limit holds and the work is small', () => {
-    expect(run(new graphicsTier.TierWatch(), 1 / 60, 3)).toBe('up');
+    expect(watchRun(new graphicsTier.TierWatch(), { frameS: 1 / 60, workMs: 3 })).toBe('up');
   });
   it('does not step up when the work is heavy, and stops after one window', () => {
     const w = new graphicsTier.TierWatch();
-    expect(run(w, 1 / 60, 10)).toBeNull();
+    expect(watchRun(w, { frameS: 1 / 60, workMs: 10 })).toBeNull();
     expect(w.tick(0.05, 45, 20_000, 60)).toBeNull();
   });
   it('makes one decision and then stops', () => {
     const w = new graphicsTier.TierWatch();
-    expect(run(w, 1 / 20, 45)).toBe('down');
+    expect(watchRun(w, { frameS: 1 / 20, workMs: 45 })).toBe('down');
     for (let t = 20_000; t < 40_000; t += 50) {
       expect(w.tick(0.05, 45, t, 60)).toBeNull();
     }
   });
   it('reads a 30 fps limit against the limit, not 60', () => {
-    expect(run(new graphicsTier.TierWatch(), 1 / 30, 3, 30)).toBe('up');
+    expect(watchRun(new graphicsTier.TierWatch(), { frameS: 1 / 30, workMs: 3, fps: 30 })).toBe('up');
   });
 
-  /** Replay of drawn frames `gapMs` apart on the clock, each with its own `rawDtMs`. Idle ticks between them take their time in the gap. First decision. */
-  const replay = (gapMs: number, rawDtMs: number, workMs: number, fps = 60) => {
-    const w = new graphicsTier.TierWatch();
-    w.reset(0);
-    let out: 'down' | 'up' | null = null;
-    for (let t = 5000, i = 0; i < 2000 && !out; i++, t += gapMs) {
-      out = w.tick(rawDtMs / 1000, workMs, t, fps);
-    }
-    return out;
-  };
   // (a) 16 ms drawn frames 100 ms apart (84 ms idle between): a device that is not slow, on a screen that draws little. Neither up nor down.
   it('16 ms drawn frames with 84 ms idle between are neither up nor down', () => {
-    expect(replay(100, 16, 3)).toBeNull();
+    expect(replay(100, { rawDtMs: 16, workMs: 3 })).toBeNull();
   });
   // (new) a fast device on a screen that draws only on change (the title, about every 45 ms, each frame 8 ms): no tier decision. Fails on dbb6cb1 (down).
   it('drawn frames 45 ms apart, 8 ms each, light work: no decision', () => {
-    expect(replay(45, 8, 3)).toBeNull();
+    expect(replay(45, { rawDtMs: 8, workMs: 3 })).toBeNull();
   });
   // (b) steady 60 fps drawn frames stay up
   it('steady 60 fps drawn frames with light work are up', () => {
-    expect(replay(1000 / 60, 1000 / 60, 3)).toBe('up');
+    expect(replay(1000 / 60, { rawDtMs: 1000 / 60, workMs: 3 })).toBe('up');
   });
   // (c) 200 ms frames are never fast
   it('200 ms frames are not up', () => {
-    expect(replay(200, 200, 3)).not.toBe('up');
+    expect(replay(200, { rawDtMs: 200, workMs: 3 })).not.toBe('up');
   });
   it('a real slow frame still steps down when idle ticks sit between them', () => {
-    expect(replay(100, 50, 40)).toBe('down');
+    expect(replay(100, { rawDtMs: 50, workMs: 40 })).toBe('down');
   });
 
   it('ignores frames the away limit holds down', () => {
-    const w2 = new graphicsTier.TierWatch();
-    w2.reset(0);
-    let out: 'down' | 'up' | null = null;
-    // unfocused: the limit is 30 against the player's 60; 30 fps frames must not count
-    for (let t = 5000, i = 0; i < 600; i++, t += 1000 / 30) {
-      const limit = graphicsTier.loopLimit(60, false);
-      if (!graphicsTier.awayHeld(limit, 60)) {
-        out = w2.tick(1 / 30, 3, t, 60) ?? out;
-      }
-    }
-    expect(out).toBeNull();
+    expect(unfocusedRun()).toBeNull();
   });
   it('awayHeld: only a limit under the player fps holds', () => {
     expect(graphicsTier.awayHeld(30, 60)).toBe(true);
@@ -159,15 +240,11 @@ describe('tier persistence', () => {
   const store = new Map<string, string>();
   beforeEach(() => {
     store.clear();
-    vi.stubGlobal('localStorage', {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => void store.set(k, v),
-    });
+    vi.stubGlobal('localStorage', mapStore(store));
     graphicsTier.resetTierSteps();
     graphicsTier.setAutoTier({ tier: 'high', reason: 'test' });
     store.clear();
   });
-  const detect = (tier: graphicsTier.Tier) => () => ({ tier, reason: 'test' });
 
   it('a first start applies the detected tier, in auto mode', () => {
     const s = graphicsTier.resolveStart(null, null, '', detect('low'));
@@ -190,8 +267,8 @@ describe('tier persistence', () => {
     assert.exists(savedText);
     const recText = store.get('pipeline-city.graphics.tier');
     assert.exists(recText);
-    const saved = JSON.parse(savedText),
-      rec = JSON.parse(recText);
+    const saved: unknown = JSON.parse(savedText),
+      rec: unknown = JSON.parse(recText);
     expect(graphicsTier.parseTierRecord(rec)).toMatchObject({ mode: 'auto' });
     const next = graphicsTier.resolveStart(saved, rec, '', detect('high'));
     expect(next.rec.tier).toBe(graphicsTier.tierRecord.value.tier);
@@ -217,8 +294,8 @@ describe('tier persistence', () => {
     assert.exists(savedText);
     const recText = store.get('pipeline-city.graphics.tier');
     assert.exists(recText);
-    const saved = JSON.parse(savedText),
-      rec = JSON.parse(recText);
+    const saved: unknown = JSON.parse(savedText),
+      rec: unknown = JSON.parse(recText);
     const s = graphicsTier.resolveStart(saved, rec, '', detect('low'));
     expect(s.rec.tier).toBe('low');
     graphicsTier.tierRecord.value = s.rec; // the new load's state
@@ -252,24 +329,22 @@ describe('tier persistence', () => {
       maxUpFp: 'gpu|1920x1080',
       ...o,
     });
-    const run = (r: object, now: number, fp = 'gpu|1920x1080') =>
-      graphicsTier.resolveStart({ ...graphicsTier.DEFAULTS, v: 2 }, r, '', detect('high'), { now, fp: () => fp }).rec;
     it('is kept inside 3 days on the same device', () => {
-      expect(run(rec(), T0 + 2 * DAY)).toMatchObject({ tier: 'low', maxUp: 'low', maxUpAt: T0 });
+      expect(startRec(rec(), T0 + 2 * DAY)).toMatchObject({ tier: 'low', maxUp: 'low', maxUpAt: T0 });
     });
     it('expires after 3 days', () => {
-      const r = run(rec(), T0 + 3 * DAY + 1);
+      const r = startRec(rec(), T0 + 3 * DAY + 1);
       expect(r.maxUp).toBeUndefined();
       expect(r.tier).toBe('high');
     });
     it('is cleared on a new GPU name', () => {
-      expect(run(rec(), T0 + DAY, 'other gpu|1920x1080').maxUp).toBeUndefined();
+      expect(startRec(rec(), T0 + DAY, 'other gpu|1920x1080').maxUp).toBeUndefined();
     });
     it('is cleared on a new screen size', () => {
-      expect(run(rec(), T0 + DAY, 'gpu|2560x1440').maxUp).toBeUndefined();
+      expect(startRec(rec(), T0 + DAY, 'gpu|2560x1440').maxUp).toBeUndefined();
     });
     it('an old record with no date is kept and dated now', () => {
-      expect(run({ mode: 'auto', tier: 'high', reason: '', maxUp: 'low' }, T0 + 9 * DAY)).toMatchObject({
+      expect(startRec({ mode: 'auto', tier: 'high', reason: '', maxUp: 'low' }, T0 + 9 * DAY)).toMatchObject({
         tier: 'low',
         maxUp: 'low',
         maxUpAt: T0 + 9 * DAY,
@@ -286,13 +361,12 @@ describe('tier persistence', () => {
         ['pipeline-city.graphics', JSON.stringify({ ...graphicsTier.DEFAULTS, v: 2 })],
         [TK, JSON.stringify({ mode: 'auto', tier: 'high', reason: '', maxUp: 'low' })],
       ]);
-      const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
-      const env = (now: number) => ({ now, fp: () => 'gpu|1920x1080' });
-      graphicsTier.loadStart(store, '', detect('high'), env(T0));
+      const storage = mapStore(m);
+      graphicsTier.loadStart(storage, '', detect('high'), envAt(T0));
       const mValue = m.get(TK);
       assert.exists(mValue);
       expect(JSON.parse(mValue)).toMatchObject({ maxUp: 'low', maxUpAt: T0, maxUpFp: 'gpu|1920x1080' });
-      const later = graphicsTier.loadStart(store, '', detect('high'), env(T0 + 4 * DAY));
+      const later = graphicsTier.loadStart(storage, '', detect('high'), envAt(T0 + 4 * DAY));
       expect(later.rec.maxUp).toBeUndefined();
     });
   });
@@ -302,8 +376,7 @@ describe('tier persistence', () => {
         ['pipeline-city.graphics', JSON.stringify({ ...graphicsTier.DEFAULTS, v: 2 })],
         ['pipeline-city.graphics.tier', JSON.stringify({ mode: 'auto', tier: 'high', reason: '', maxUp: 'medium' })],
       ]);
-      const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
-      graphicsTier.loadStart(store, '', detect('high'), { now: 5, fp: () => 'f' });
+      graphicsTier.loadStart(mapStore(m), '', detect('high'), { now: 5, fp: () => 'f' });
       const tierValue = m.get('pipeline-city.graphics.tier');
       assert.exists(tierValue);
       expect(JSON.parse(tierValue)).toStrictEqual({
@@ -332,31 +405,31 @@ describe('tier persistence', () => {
       particles: 0,
     };
     const lowRec = { mode: 'manual', tier: 'low', reason: 'chosen' };
-    const high = () => ({ tier: 'high' as const, reason: '' });
     it('a v3 save at the old Low parses to the new Low, which is Low', () => {
-      const s = graphicsTier.resolveStart({ ...OLD_LOW, fps: 60, brightness: 1, auto: false, v: 3 }, lowRec, '', high);
+      const stored = { ...OLD_LOW, fps: 60, brightness: 1, auto: false, v: 3 };
+      const s = graphicsTier.resolveStart(stored, lowRec, '', detectHigh);
       expect(s.g).toMatchObject({ scale: 0.75, shadows: 0, fps: 60, lights: 4 });
       expect(graphicsTier.presetOf(s.g)).toBe('low');
     });
     it('a v2 old Low at 30 fps moves to the new Low and to 60 fps', () => {
-      const s = graphicsTier.resolveStart({ ...OLD_LOW, fps: 30, v: 2 }, null, '', high);
+      const s = graphicsTier.resolveStart({ ...OLD_LOW, fps: 30, v: 2 }, null, '', detectHigh);
       expect(s.rec.mode).toBe('manual');
       expect(s.g).toMatchObject({ scale: 0.75, shadows: 0, fps: 60 });
       expect(graphicsTier.presetOf(s.g)).toBe('low');
     });
     it('a v2 old Low with no lamp keys moves to the new Low, lamps included', () => {
       const { lights: _l, lightShadows: _s, ...noLamps } = OLD_LOW;
-      const s = graphicsTier.resolveStart({ ...noLamps, fps: 60, v: 2 }, null, '', high);
+      const s = graphicsTier.resolveStart({ ...noLamps, fps: 60, v: 2 }, null, '', detectHigh);
       expect(s.g).toMatchObject({ scale: 0.75, shadows: 0, lights: 4, lightShadows: 0 });
       expect(graphicsTier.presetOf(s.g)).toBe('low');
     });
     it("a v4 Custom at 0.6 / shadows 1 stays the player's", () => {
-      const s = graphicsTier.resolveStart({ ...OLD_LOW, fps: 60, v: 4 }, lowRec, '', high);
+      const s = graphicsTier.resolveStart({ ...OLD_LOW, fps: 60, v: 4 }, lowRec, '', detectHigh);
       expect(s.g).toMatchObject({ scale: 0.6, shadows: 1 });
       expect(graphicsTier.presetOf(s.g)).toBeNull();
     });
     it("a v3 save at 0.6 with another shadow level stays the player's", () => {
-      const s = graphicsTier.resolveStart({ ...OLD_LOW, shadows: 2, fps: 60, v: 3 }, lowRec, '', high);
+      const s = graphicsTier.resolveStart({ ...OLD_LOW, shadows: 2, fps: 60, v: 3 }, lowRec, '', detectHigh);
       expect(s.g).toMatchObject({ scale: 0.6, shadows: 2 });
     });
   });
@@ -377,20 +450,18 @@ describe('tier persistence', () => {
       expect(s.rec).toMatchObject({ mode: 'auto', tier: 'low' });
       expect(s.g).toMatchObject({ lights: 4, lightShadows: 0, scale: 0.75, shadows: 0, fps: 60 });
     });
-    it('a save that differs in any key stays manual', () => {
-      // a picture key off the touch default makes it Custom: no lamps. fps and brightness are not picture keys, so the save keeps Low's 4 lamps
-      for (const [k, v] of [
-        ['scale', 0.8],
-        ['shadows', 1],
-        ['msaa', 2],
-        ['particles', 1],
-        ['fps', 60],
-        ['brightness', 1.1],
-      ] as const) {
-        const s = graphicsTier.resolveStart({ ...old, [k]: v }, null, '', detect('low'));
-        expect(s.rec.mode, k).toBe('manual');
-        expect(s.g.lights, k).toBe(['fps', 'brightness'].includes(k) ? 4 : 0);
-      }
+    // a picture key off the touch default makes it Custom: no lamps. fps and brightness are not picture keys, so the save keeps Low's 4 lamps
+    it.each([
+      ['scale', 0.8, 0],
+      ['shadows', 1, 0],
+      ['msaa', 2, 0],
+      ['particles', 1, 0],
+      ['fps', 60, 4],
+      ['brightness', 1.1, 4],
+    ] as const)('a save that differs in %s stays manual', (k, v, lights) => {
+      const s = graphicsTier.resolveStart({ ...old, [k]: v }, null, '', detect('low'));
+      expect(s.rec.mode).toBe('manual');
+      expect(s.g.lights).toBe(lights);
     });
   });
   it('a bench start (stored preset, no tier record, or ?tier) is manual: no auto step can change it', () => {
@@ -508,8 +579,6 @@ describe('presets', () => {
   });
 
   it('every preset value is on offer, and no preset is cheaper than the one before', () => {
-    const rank = (k: keyof typeof graphicsTier.CHOICES, v: number) =>
-      graphicsTier.CHOICES[k].findIndex(([x]) => x === v);
     const ids = graphicsTier.PRESET_NAMES.map(([id]) => id);
     const keys = ['msaa', 'ao', 'bloom', 'shadows', 'textures', 'filtering', 'live', 'particles'] as const;
     for (const id of ids) {
@@ -727,18 +796,6 @@ describe('the settings signal', () => {
 });
 
 describe('FrameGate', () => {
-  /** Frames a limit lets through out of a second of a screen at `hz`. */
-  const drawn = (hz: number, fps: number) => {
-    const g = new graphicsTier.FrameGate();
-    let n = 0;
-    for (let i = 0; i < hz; i++) {
-      if (g.ready((i * 1000) / hz, fps)) {
-        n++;
-      }
-    }
-    return n;
-  };
-
   it('no limit draws every frame', () => {
     expect(drawn(144, 0)).toBe(144);
   });
@@ -756,19 +813,6 @@ describe('FrameGate', () => {
 });
 
 describe('the frame limit', () => {
-  // frames a 120 Hz screen lets draw in `s` seconds under the limit at each frame (the frame loop: `loopLimit`, then `FrameGate`)
-  const drawnIn = (s: number, limitAt: (t: number) => number) => {
-    const g = new graphicsTier.FrameGate();
-    let n = 0;
-    for (let i = 0; i < 120 * s; i++) {
-      const t = (i * 1000) / 120;
-      if (g.ready(t, limitAt(t))) {
-        n++;
-      }
-    }
-    return n;
-  };
-
   it('Low runs at 60, not held to 30', () => {
     graphicsTier.setTier('low');
     expect(graphicsTier.graphics.value.fps).toBe(60);
@@ -800,44 +844,23 @@ describe('the frame limit', () => {
 describe('the watches at the Low limit', () => {
   const lowSave: graphicsTier.Graphics = { ...graphicsTier.DEFAULTS, ...graphicsTier.PRESETS.low, fps: 60 }; // a Low save at 60 fps
   const lowTier = graphicsTier.tierGraphics('low', graphicsTier.DEFAULTS); // the phone's Low tier: the Low preset's picture at 60 fps
-  /** Did `SlowWatch` ask for a step down in `secs` of steady `fps` frames, judged as board3d judges them? */
-  const slowSteps = (fps: number, limit: number, g: graphicsTier.Graphics, secs: number) => {
-    const w = new graphicsTier.SlowWatch();
-    w.reset(0);
-    let fired = 0;
-    for (let t = 5000, i = 0; t < 5000 + secs * 1000; i++, t += 1000 / fps) {
-      if (w.tick(1 / fps, t, graphicsTier.watchFps(g, limit))) {
-        fired++;
-      }
-    }
-    return fired;
-  };
-  /** The one decision `TierWatch` makes from steady frames, judged as board3d judges them. */
-  const tierDecision = (fps: number, workMs: number, limit: number, g: graphicsTier.Graphics) => {
-    const w = new graphicsTier.TierWatch();
-    w.reset(0);
-    let out: 'down' | 'up' | null = null;
-    for (let t = 5000, i = 0; i < 600 && !out; i++, t += 1000 / fps) {
-      out = w.tick(1 / fps, workMs, t, graphicsTier.watchFps(g, limit));
-    }
-    return out;
-  };
 
   it('a Low save at 60 fps does not step down at a steady 27 fps', () => {
-    expect(slowSteps(27, 60, lowSave, 10)).toBe(0);
-    expect(slowSteps(27, 60, lowTier, 10)).toBe(0);
+    expect(slowSteps(27, { limit: 60, g: lowSave, secs: 10 })).toBe(0);
+    expect(slowSteps(27, { limit: 60, g: lowTier, secs: 10 })).toBe(0);
   });
   it('a Low save at 60 fps steps down at a steady 22 fps', () => {
-    expect(slowSteps(22, 60, lowSave, 10)).toBeGreaterThan(0);
-    expect(slowSteps(22, 60, lowTier, 10)).toBeGreaterThan(0);
+    expect(slowSteps(22, { limit: 60, g: lowSave, secs: 10 })).toBeGreaterThan(0);
+    expect(slowSteps(22, { limit: 60, g: lowTier, secs: 10 })).toBeGreaterThan(0);
   });
   it('a Low tier at 60 fps steps up at a steady 28 fps with light work', () => {
-    expect(tierDecision(28, 5, 60, lowTier)).toBe('up');
-    expect(tierDecision(28, 5, 60, lowSave)).toBe('up');
+    expect(tierDecision(28, { workMs: 5, limit: 60, g: lowTier })).toBe('up');
+    expect(tierDecision(28, { workMs: 5, limit: 60, g: lowSave })).toBe('up');
   });
   it('Medium and High at 60 fps keep their thresholds: a steady 27 fps steps down', () => {
-    expect(slowSteps(27, 60, { ...graphicsTier.DEFAULTS, ...graphicsTier.PRESETS.medium }, 10)).toBeGreaterThan(0);
-    expect(slowSteps(27, 60, graphicsTier.DEFAULTS, 10)).toBeGreaterThan(0);
+    const medium = { ...graphicsTier.DEFAULTS, ...graphicsTier.PRESETS.medium };
+    expect(slowSteps(27, { limit: 60, g: medium, secs: 10 })).toBeGreaterThan(0);
+    expect(slowSteps(27, { limit: 60, g: graphicsTier.DEFAULTS, secs: 10 })).toBeGreaterThan(0);
   });
 });
 
@@ -852,10 +875,10 @@ describe('isLow: Low alone takes the cheap materials, probe and shadows', () => 
     );
     expect(graphicsTier.isLow(old.g)).toBe(true);
   });
-  it('Medium, High and the defaults are not Low', () => {
-    for (const t of ['medium', 'high'] as const) {
-      expect(graphicsTier.isLow(graphicsTier.tierGraphics(t, graphicsTier.DEFAULTS)), t).toBe(false);
-    }
+  it.each(['medium', 'high'] as const)('the %s tier is not Low', (t) => {
+    expect(graphicsTier.isLow(graphicsTier.tierGraphics(t, graphicsTier.DEFAULTS))).toBe(false);
+  });
+  it('the defaults are not Low', () => {
     expect(graphicsTier.isLow(graphicsTier.DEFAULTS)).toBe(false);
   });
 });
@@ -873,21 +896,14 @@ describe('SlowWatch', () => {
     const w = new graphicsTier.SlowWatch();
     w.reset(0);
     expect(w.tick(0.1, 1000, 0)).toBe(false);
-    let t = 5000,
-      fired = 0;
-    for (let i = 0; i < 26; i++) {
-      t += 100;
-      if (w.tick(0.1, t, 0)) {
-        fired++;
-      }
-    }
-    expect(fired).toBe(1);
+    const asked = Array.from({ length: 26 }, (_, i) => w.tick(0.1, 5100 + i * 100, 0));
+    expect(asked.filter(Boolean)).toHaveLength(1);
   });
 
   it('good frames pay the slow ones back', () => {
     const w = new graphicsTier.SlowWatch();
     for (let i = 0; i < 500; i++) {
-      expect(w.tick(i % 2 ? 0.04 : 0.02, 1e4 + i, 0)).toBe(false);
+      expect(w.tick(alternating(i), 1e4 + i, 0)).toBe(false);
     }
   });
 

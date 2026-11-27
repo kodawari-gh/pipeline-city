@@ -1,8 +1,8 @@
 // Ticket #56 round 4: keyboard activation of data-cue elements, and data-cue coverage on specific controls.
 // The attribute checks read the .tsx source (a render test needs a DOM; the vitest environment is node).
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as fsMod from 'node:fs';
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as urlMod from 'node:url';
 import { assert, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -56,6 +56,40 @@ function openingTags(code: string, tag: string): string[] {
 // 1. Enter and Space on a focused data-cue element play the cue; a click plays it once.
 // ---------------------------------------------------------------------------
 
+/** A stand-in for the document or the window: it keeps listeners and calls them. */
+function fakeTarget() {
+  const listeners = new Map<string, ((e: unknown) => void)[]>();
+  return {
+    addEventListener(t: string, f: (e: unknown) => void): void {
+      listeners.set(t, [...(listeners.get(t) ?? []), f]);
+    },
+    removeEventListener(t: string, f: (e: unknown) => void): void {
+      listeners.set(
+        t,
+        (listeners.get(t) ?? []).filter((x) => x !== f),
+      );
+    },
+    dispatch(type: string, ev: Record<string, unknown> = {}): void {
+      const e = {
+        type,
+        target: null,
+        relatedTarget: null,
+        ...ev,
+        preventDefault() {
+          /* no-op */
+        },
+      };
+      // add and remove replace the array, so a listener that changes the list does not change this loop.
+      for (const f of listeners.get(type) ?? []) {
+        f(e);
+      }
+    },
+    querySelector: (): null => null,
+    matchMedia: (): { matches: boolean } => ({ matches: true }),
+  };
+}
+type FakeTarget = ReturnType<typeof fakeTarget>;
+
 class FakeEl {
   parentNode: FakeEl | null = null;
   constructor(
@@ -66,7 +100,7 @@ class FakeEl {
     return this.attrs[n] ?? null;
   }
   closest(): FakeEl | null {
-    return this.getAttribute('data-cue') !== null ? this : null;
+    return this.attrs['data-cue'] === undefined ? null : this;
   }
   contains(o: unknown): boolean {
     return o === this;
@@ -74,39 +108,6 @@ class FakeEl {
   /** A native click: a focused button turns Enter or Space into this itself. */
   click(): void {
     this.doc.dispatch('click', { target: this });
-  }
-}
-
-class FakeTarget {
-  private readonly h = new Map<string, ((e: unknown) => void)[]>();
-  addEventListener(t: string, f: (e: unknown) => void): void {
-    this.h.set(t, [...(this.h.get(t) ?? []), f]);
-  }
-  removeEventListener(t: string, f: (e: unknown) => void): void {
-    this.h.set(
-      t,
-      (this.h.get(t) ?? []).filter((x) => x !== f),
-    );
-  }
-  dispatch(type: string, ev: Record<string, unknown> = {}): void {
-    const e = {
-      type,
-      target: null,
-      relatedTarget: null,
-      ...ev,
-      preventDefault() {
-        /* no-op */
-      },
-    };
-    for (const f of [...(this.h.get(type) ?? [])]) {
-      f(e);
-    }
-  }
-  querySelector(): null {
-    return null;
-  }
-  matchMedia(): { matches: boolean } {
-    return { matches: true };
   }
 }
 
@@ -120,10 +121,11 @@ describe('the listener: keyboard and mouse activation', () => {
     played.length = 0;
     vi.stubGlobal('Element', FakeEl);
     vi.stubGlobal('Node', FakeEl);
-    vi.stubGlobal('HTMLInputElement', class {});
-    doc = new FakeTarget();
-    win = new FakeTarget();
+    vi.stubGlobal('HTMLInputElement', vi.fn<() => void>());
+    doc = fakeTarget();
+    win = fakeTarget();
     const { installUiCues } = await import('./uiListener');
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the test has no DOM: the fakes stand in for Document and Window, with the members the listener uses
     off = installUiCues(doc as unknown as Document, win as unknown as Window);
     // A NewGame choice: a div with role="radio", so the browser does not turn Enter or Space into a click.
     choice = new FakeEl({ role: 'radio', 'data-cue': 'ui_value_change' }, doc);

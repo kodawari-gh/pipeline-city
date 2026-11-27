@@ -23,6 +23,7 @@ type Call =
 
 /** The calls that make sound (decode, release and preload only load). */
 const SOUND: ReadonlySet<Call['kind']> = new Set(['start', 'stop', 'gain', 'tone', 'stinger']);
+const isSound = (c: Call): c is Extract<Call, { quantise: Quant }> => SOUND.has(c.kind);
 
 function fakeBackend() {
   const calls: Call[] = [];
@@ -40,9 +41,11 @@ function fakeBackend() {
     stopMusic(id: string, fadeOutMs: number, quantise: Quant) {
       calls.push({ kind: 'stop', id, fadeOutMs, quantise });
     },
+    // oxlint-disable-next-line eslint/max-params -- the director's backend takes these four arguments by position
     setMusicGain(id: string, gainDb: number, fadeMs: number, quantise: Quant) {
       calls.push({ kind: 'gain', id, gainDb, fadeMs, quantise });
     },
+    // oxlint-disable-next-line eslint/max-params -- the director's backend takes these four arguments by position
     setMusicLowpass(id: string, hz: number, fadeMs: number, quantise: Quant) {
       calls.push({ kind: 'tone', id, hz, fadeMs, quantise });
     },
@@ -65,7 +68,7 @@ function fakeBackend() {
     calls,
     cues,
     /** Calls from index `from` on that make sound. */
-    sound: (from = 0) => calls.slice(from).filter((c) => SOUND.has(c.kind)),
+    sound: (from = 0) => calls.slice(from).filter((c) => isSound(c)),
     starts: (from = 0) => calls.slice(from).filter((c): c is Of<'start'> => c.kind === 'start'),
     stops: (from = 0) => calls.slice(from).filter((c): c is Of<'stop'> => c.kind === 'stop'),
     stingers: () => calls.filter((c): c is Of<'stinger'> => c.kind === 'stinger'),
@@ -88,12 +91,12 @@ function fakeBackend() {
 
 const snap = (
   level: number,
-  phase = 'idle-os',
+  phase: audioDirector.DirectorSnap['phase'] = 'idle-os',
   extra: Partial<audioDirector.DirectorSnap> = {},
 ): audioDirector.DirectorSnap => ({
   log: [],
   level: { level },
-  phase: phase as audioDirector.DirectorSnap['phase'],
+  phase,
   ...extra,
 });
 
@@ -111,7 +114,7 @@ const OPEN_HZ = MIX.sampleRate / 2;
 const ERROR_FADE_MS = 2000;
 
 /** A director in the game at `level`, unlocked, the first game frame played, and the clock running. */
-function inGame(level = 1, phase = 'running') {
+function inGame(level = 1, phase: audioDirector.DirectorSnap['phase'] = 'running') {
   const b = fakeBackend();
   const d = audioDirector.createDirector(b.sink);
   d.onUnlock();
@@ -142,7 +145,11 @@ describe('music under pause and hold: the clock stopped', () => {
       quantise: 'beat',
     });
     expect(b.gains(keyed('pausebed', 1)).at(-1)).toStrictEqual(
-      expect.objectContaining({ gainDb: tokenDb('pausebed'), fadeMs: PAUSE_FADE_MS, quantise: 'beat' }),
+      expect.objectContaining({
+        gainDb: tokenDb('pausebed'),
+        fadeMs: PAUSE_FADE_MS,
+        quantise: 'beat',
+      }),
     );
   });
 
@@ -167,12 +174,10 @@ describe('music under pause and hold: the clock stopped', () => {
     const { b, d } = inGame(1, 'running');
     const from = b.calls.length;
     d.onUi(PAUSED);
-    expect(b.stops(from)).toContainEqual({
-      kind: 'stop',
-      id: keyed('bass', 1),
-      fadeOutMs: expect.any(Number),
-      quantise: 'beat',
-    });
+    const anyFade: unknown = expect.any(Number);
+    expect(b.stops(from)).toContainEqual(
+      expect.objectContaining({ kind: 'stop', id: keyed('bass', 1), fadeOutMs: anyFade, quantise: 'beat' }),
+    );
     expect(b.starts(from).some((c) => c.id === keyed('bass', 1))).toBe(false);
     expect(b.gains(keyed('bass', 1))).toStrictEqual([expect.objectContaining({ gainDb: tokenDb('bass') })]);
   });
@@ -181,10 +186,10 @@ describe('music under pause and hold: the clock stopped', () => {
     const { b, d } = inGame(1, 'running');
     const from = b.calls.length;
     d.onUi(PAUSED);
-    const layerCalls = b.calls.slice(from).filter((c) => SOUND.has(c.kind));
+    const layerCalls = b.sound(from);
     expect(layerCalls.length).toBeGreaterThan(0);
     for (const c of layerCalls) {
-      expect((c as { quantise: Quant }).quantise).toBe('beat');
+      expect(c.quantise).toBe('beat');
     }
   });
 
@@ -282,7 +287,10 @@ describe('music on failure', () => {
   it('a soft fault (POST failed) plays the pausebed only, and no stinger', () => {
     const { b, d } = inGame(1, 'running');
     const from = b.calls.length;
-    d.onSnapshot({ ...snap(1, 'error', { postFailed: true }), log: [note(3, 'fault', 'POST failed: no RAM')] });
+    d.onSnapshot({
+      ...snap(1, 'error', { postFailed: true }),
+      log: [note(3, 'fault', 'POST failed: no RAM')],
+    });
     expect(b.stingers()).toStrictEqual([]);
     expect(b.starts(from)).toStrictEqual([expect.objectContaining({ id: keyed('pausebed', 1) })]);
   });
@@ -341,14 +349,20 @@ describe('music while the tab is hidden', () => {
     d.onSnapshot(snap(1, 'idle-os'));
     const from = b.calls.length;
     d.onHidden(false);
+    const pluckDb = Math.round((tokenDb('pluck') + 20 * Math.log10(0.6)) * 10) / 10;
     expect(b.gains(keyed('pluck', 1)).at(-1)).toStrictEqual(
       expect.objectContaining({
-        gainDb: Math.round((tokenDb('pluck') + 20 * Math.log10(0.6)) * 10) / 10,
+        gainDb: pluckDb,
         fadeMs: 0,
         quantise: 'now',
       }),
     );
-    expect(b.stops(from)).toContainEqual({ kind: 'stop', id: keyed('bass', 1), fadeOutMs: 0, quantise: 'now' });
+    expect(b.stops(from)).toContainEqual({
+      kind: 'stop',
+      id: keyed('bass', 1),
+      fadeOutMs: 0,
+      quantise: 'now',
+    });
   });
 
   it('on return: a level change sets the key directly, with no fade and no stinger', () => {
@@ -358,8 +372,18 @@ describe('music while the tab is hidden', () => {
     const from = b.calls.length;
     const cuesBefore = b.cues.length;
     d.onHidden(false);
-    expect(b.stops(from)).toContainEqual({ kind: 'stop', id: keyed('bed', 1), fadeOutMs: 0, quantise: 'now' });
-    expect(b.starts(from)).toContainEqual({ kind: 'start', id: keyed('bed', 2), fadeInMs: 0, quantise: 'now' });
+    expect(b.stops(from)).toContainEqual({
+      kind: 'stop',
+      id: keyed('bed', 1),
+      fadeOutMs: 0,
+      quantise: 'now',
+    });
+    expect(b.starts(from)).toContainEqual({
+      kind: 'start',
+      id: keyed('bed', 2),
+      fadeInMs: 0,
+      quantise: 'now',
+    });
     expect(b.stingers()).toStrictEqual([]);
     expect(b.cues.slice(cuesBefore)).not.toContain('level_up');
   });
@@ -393,7 +417,12 @@ describe('music while the tab is hidden', () => {
     d.onUi(PAUSED);
     const from = b.calls.length;
     d.onHidden(false);
-    expect(b.starts(from)).toContainEqual({ kind: 'start', id: keyed('pausebed', 1), fadeInMs: 0, quantise: 'now' });
+    expect(b.starts(from)).toContainEqual({
+      kind: 'start',
+      id: keyed('pausebed', 1),
+      fadeInMs: 0,
+      quantise: 'now',
+    });
     expect(b.tones(keyed('pluck', 1)).at(-1)).toStrictEqual(
       expect.objectContaining({ hz: LOW_HZ, fadeMs: 0, quantise: 'now' }),
     );
@@ -405,7 +434,12 @@ describe('music while the tab is hidden', () => {
     d.onScene('menu');
     const from = b.calls.length;
     d.onHidden(false);
-    expect(b.starts(from)).toContainEqual({ kind: 'start', id: 'music_menu_F', fadeInMs: 0, quantise: 'now' });
+    expect(b.starts(from)).toContainEqual({
+      kind: 'start',
+      id: 'music_menu_F',
+      fadeInMs: 0,
+      quantise: 'now',
+    });
   });
 
   it('on return after the engine dropped queued calls: every layer call goes out again, and a stem that should be off is stopped', () => {
@@ -419,8 +453,16 @@ describe('music while the tab is hidden', () => {
         .map((c) => c.id)
         .toSorted(),
     ).toStrictEqual([keyed('bed', 1), keyed('pluck', 1)].toSorted());
-    expect(b.starts(from).every((c) => c.fadeInMs === 0 && c.quantise === 'now')).toBe(true);
-    expect(b.stops(from)).toContainEqual({ kind: 'stop', id: keyed('bass', 1), fadeOutMs: 0, quantise: 'now' });
+    expect(b.starts(from).map((c) => [c.fadeInMs, c.quantise])).toStrictEqual([
+      [0, 'now'],
+      [0, 'now'],
+    ]);
+    expect(b.stops(from)).toContainEqual({
+      kind: 'stop',
+      id: keyed('bass', 1),
+      fadeOutMs: 0,
+      quantise: 'now',
+    });
   });
 
   it('on return without dropped calls the same state sends no stop: nothing was lost', () => {
@@ -438,7 +480,12 @@ describe('music while the tab is hidden', () => {
     const from = b.calls.length;
     d.onHidden(false);
     for (const l of ['bed', 'pluck', 'bass'] as const) {
-      expect(b.stops(from)).toContainEqual({ kind: 'stop', id: keyed(l, 1), fadeOutMs: 0, quantise: 'now' });
+      expect(b.stops(from)).toContainEqual({
+        kind: 'stop',
+        id: keyed(l, 1),
+        fadeOutMs: 0,
+        quantise: 'now',
+      });
       expect(b.starts(from)).toContainEqual(expect.objectContaining({ id: keyed(l, 2), fadeInMs: 0, quantise: 'now' }));
     }
   });

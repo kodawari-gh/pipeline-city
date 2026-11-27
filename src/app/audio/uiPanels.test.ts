@@ -1,9 +1,9 @@
 // Ticket #57: UI cues on toasts, panels, drag, tutorial typing and sliders.
 // The checks read the source files (a render test needs a DOM; the vitest environment is node).
 // The notify rule is checked on the pure mapping (events.ts).
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as fsMod from 'node:fs';
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as urlMod from 'node:url';
 import { assert, describe, expect, it } from 'vitest';
 import { cueForNote } from './events';
@@ -24,6 +24,9 @@ const nodeUrl = urlMod;
 
 const ROOT: string = nodeUrl.fileURLToPath(new URL('../../../', import.meta.url));
 const src = (p: string): string => fs.readFileSync(`${ROOT}${p}`, 'utf8');
+
+/** The start index of each match of `re` in `code`. */
+const indexesOf = (code: string, re: RegExp): number[] => [...code.matchAll(re)].map((m) => m.index ?? 0);
 
 /** Opening tags `<tag ...>` of a source, scanning past `{...}` so an arrow `=>` in a handler does not end the tag. */
 function openingTags(code: string, tag: string): string[] {
@@ -91,6 +94,7 @@ const PANELS: [string, string][] = [
   ['OS', 'src/features/os/ui/OsPanel.tsx'],
   ['Paused menu', 'src/core/ui/panels/Paused.ts'],
 ];
+const CLOSABLE = PANELS.filter(([name]) => name !== 'machine list' && name !== 'Paused menu');
 
 describe('panels', () => {
   // (Paused.ts builds its tree with h(): the marker reads 'data-cue': 'ui_panel_open')
@@ -112,12 +116,9 @@ describe('panels', () => {
   });
 
   // The machine list has no close X of its own: the Build flyout's X closes it. The Paused menu closes with Resume (ui_back).
-  it.each(PANELS.filter(([name]) => name !== 'machine list' && name !== 'Paused menu'))(
-    'the %s panel plays ui_panel_close',
-    (_name, file) => {
-      expect(src(file)).toMatch(/data-cue="ui_panel_close"/u);
-    },
-  );
+  it.each(CLOSABLE)('the %s panel plays ui_panel_close', (_name, file) => {
+    expect(src(file)).toMatch(/data-cue="ui_panel_close"/u);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -129,7 +130,7 @@ describe('drag', () => {
     const code = src('src/features/board/render/three/drag3d.ts');
     expect(code).toContain('ui_pickup');
     // Each place a part drag starts (dragging.value = { kind: 'part', ... }) must have the pickup cue close by.
-    const starts = [...code.matchAll(/dragging\.value = \{ kind: 'part'/gu)].map((m) => m.index ?? 0);
+    const starts = indexesOf(code, /dragging\.value = \{ kind: 'part'/gu);
     expect(starts.length).toBeGreaterThan(0);
     for (const at of starts) {
       const window = code.slice(Math.max(0, at - 300), at + 300);

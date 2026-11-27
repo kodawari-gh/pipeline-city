@@ -6,12 +6,12 @@
 //   - the panel still opens from the dock and closes with its Close control (behaviour kept).
 // Gated: runs only with T44_BROWSER=1 (like layout.menu.browser.test.ts). The harness is layout.harness.ts.
 // Screenshots at the five sizes (dev and prod) are not a test: they are checked by eye (tools/shot.mjs).
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { Browser, Page } from 'playwright-core';
+import { afterAll, afterEach, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Browser, Locator, Page } from 'playwright-core';
 import * as layoutRects from './layoutRects';
 import * as harness from './layout.harness';
 
-declare const process: any;
+declare const process: { stderr: { write: (text: string) => boolean } };
 const TEST_MS = 60_000 + harness.BOOT_MS + 6 * harness.STEP_MS;
 const FIVE = [
   { w: 1920, h: 1080 },
@@ -38,6 +38,100 @@ function boxesOf(sel: string): layoutRects.Box[] {
     });
 }
 
+/** Runs in the page: every visible button of the Almanac panel, with how it sits in its list. */
+function almanacControls(): {
+  name: string;
+  box: { x: number; y: number; r: number; b: number };
+  inList: boolean;
+  nested: boolean;
+  scrolledOut: boolean;
+}[] {
+  const els = [...document.querySelectorAll('.almanac button')].filter((e) => {
+    const cs = getComputedStyle(e);
+    const r = e.getBoundingClientRect();
+    return cs.display !== 'none' && cs.visibility === 'visible' && r.width > 0 && r.height > 0;
+  });
+  return els.map((e, i) => {
+    const r = e.getBoundingClientRect();
+    const scroller = e.closest('.alm-main, .alm-list');
+    const inList = Boolean(scroller);
+    // a row scrolled out of its list is clipped by the list: it is not on screen, so it cannot overlap
+    const sr = scroller?.getBoundingClientRect();
+    const scrolledOut =
+      sr !== undefined &&
+      (r.bottom <= sr.top + 0.5 || r.top >= sr.bottom - 0.5 || r.right <= sr.left + 0.5 || r.left >= sr.right - 0.5);
+    const nested = els.some((o, j) => j !== i && o.contains(e));
+    const name = [e.textContent.trim().slice(0, 24), e.getAttribute('aria-label') ?? ''].find((s) => s !== '') ?? '?';
+    return {
+      name,
+      box: { x: r.left, y: r.top, r: r.right, b: r.bottom },
+      inList,
+      nested,
+      scrolledOut,
+    };
+  });
+}
+
+/** Runs in the page: the computed look of the Almanac panel and its backing, and the in-game shade. */
+function almanacLook(): {
+  backdrop: string;
+  shadow: string;
+  text: string;
+  image: string;
+  border: string;
+  radius: string;
+  panelBg: string;
+  shade: string;
+  backBg: string;
+} {
+  const panel = document.querySelector('.almanac');
+  const back = document.querySelector('.almanac-back');
+  if (!panel || !back) {
+    throw new Error('the Almanac panel or its backing is missing');
+  }
+  const cs = getComputedStyle(panel);
+  const probe = document.createElement('i');
+  probe.style.background = 'var(--c-shade-86)';
+  document.body.append(probe);
+  const shade = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return {
+    backdrop: cs.backdropFilter,
+    shadow: cs.boxShadow,
+    text: cs.textShadow,
+    image: cs.backgroundImage,
+    border: `${cs.borderTopWidth} ${cs.borderTopStyle}`,
+    radius: cs.borderTopLeftRadius,
+    panelBg: cs.backgroundColor,
+    shade,
+    backBg: getComputedStyle(back).backgroundColor,
+  };
+}
+
+/** True when the box reaches an edge of a window of this size. */
+function touchesAnEdge(p: layoutRects.Box, w: number, h: number): boolean {
+  return p.x <= 1 || p.y <= 1 || p.r >= w - 1 || p.b >= h - 1;
+}
+
+/** The names of every pair of controls whose boxes overlap. */
+function overlapPairs(controls: { name: string; box: layoutRects.Box }[]): string[] {
+  const pairs: string[] = [];
+  for (const [i, a] of controls.entries()) {
+    for (const c of controls.slice(i + 1)) {
+      if (layoutRects.overlaps(a.box, c.box)) {
+        pairs.push(`${a.name} / ${c.name}`);
+      }
+    }
+  }
+  return pairs;
+}
+
+async function clickIfThere(locator: Locator): Promise<void> {
+  if ((await locator.count()) > 0) {
+    await locator.first().click();
+  }
+}
+
 /** Starts a campaign game and gets past the welcome card to the bare HUD (as layout.menu.browser.test.ts does). */
 async function intoGame(page: Page): Promise<void> {
   await page.getByRole('button', { name: /^New game/u }).click();
@@ -45,12 +139,11 @@ async function intoGame(page: Page): Promise<void> {
   await page.click('.pl-menu.newgame .pl-row.hero');
   await page.waitForSelector('header.hud', { timeout: harness.BOOT_MS });
   await page.waitForTimeout(1500);
-  const skip = page.locator('button', { hasText: /^Skip$/u });
-  if (await skip.count()) {
-    await skip.first().click();
-  }
+  await clickIfThere(page.locator('button', { hasText: /^Skip$/u }));
   await page
-    .waitForFunction(() => !document.querySelector('.modal-back.dlg-back'), null, { timeout: harness.STEP_MS })
+    .waitForFunction(() => !document.querySelector('.modal-back.dlg-back'), null, {
+      timeout: harness.STEP_MS,
+    })
     .catch(() => {
       /* no-op */
     });
@@ -66,14 +159,17 @@ async function openAlmanac(page: Page): Promise<void> {
   await page.waitForTimeout(800);
 }
 
+/** A booted main menu on a window of this size. */
+async function openAt(w: number, h: number) {
+  assert.exists(browser);
+  assert.exists(dev);
+  return harness.openBooted(browser, dev, w, h, []);
+}
+
 describe.skipIf(!harness.GATE)('the Almanac edge tab in the browser (ticket #74)', () => {
   beforeAll(async () => {
     dev = await harness.startServer();
   }, 120_000);
-  afterAll(() => {
-    harness.killTree(dev?.child);
-    dev = null;
-  });
   beforeEach(async () => {
     process.stderr.write(`  running: ${expect.getState().currentTestName}\n`);
     browser = await harness.launchChrome();
@@ -84,133 +180,72 @@ describe.skipIf(!harness.GATE)('the Almanac edge tab in the browser (ticket #74)
     });
     browser = null;
   }, 60_000);
+  afterAll(() => {
+    harness.killTree(dev?.child);
+    dev = null;
+  });
 
-  for (const vp of FIVE) {
-    it(
-      `${vp.w} x ${vp.h}: the open Almanac touches a screen edge and stays in the window`,
-      async () => {
-        const errors: string[] = [];
-        const { page, ctxClose } = await harness.openBooted(browser!, dev!, vp.w, vp.h, errors);
-        try {
-          await intoGame(page);
-          await openAlmanac(page);
-          const [panel] = await page.evaluate(boxesOf, '.almanac');
-          expect(panel, 'the Almanac panel is visible').toBeDefined();
-          const p = panel!;
-          const touchesEdge = p.x <= 1 || p.y <= 1 || p.r >= vp.w - 1 || p.b >= vp.h - 1;
-          expect(touchesEdge, `the panel ${JSON.stringify(p)} touches no screen edge`).toBe(true);
-          expect(layoutRects.outsideViewport(p, vp.w, vp.h), 'the panel reaches past the window').toBe(false);
-          expect(
-            await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-            'no horizontal page scroll',
-          ).toBe(true);
-        } finally {
-          await ctxClose().catch(() => {
-            /* no-op */
-          });
-        }
-      },
-      TEST_MS,
-    );
+  it.each(FIVE)(
+    '$w x $h: the open Almanac touches a screen edge and stays in the window',
+    async (vp) => {
+      const { page, ctxClose } = await openAt(vp.w, vp.h);
+      try {
+        await intoGame(page);
+        await openAlmanac(page);
+        const [p] = await page.evaluate(boxesOf, '.almanac');
+        assert.exists(p, 'the Almanac panel is visible');
+        expect(touchesAnEdge(p, vp.w, vp.h), `the panel ${JSON.stringify(p)} touches no screen edge`).toBe(true);
+        expect(layoutRects.outsideViewport(p, vp.w, vp.h), 'the panel reaches past the window').toBe(false);
+        await expect(
+          page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+          'no horizontal page scroll',
+        ).resolves.toBe(true);
+      } finally {
+        await ctxClose().catch(() => {
+          /* no-op */
+        });
+      }
+    },
+    TEST_MS,
+  );
 
-    it(
-      `${vp.w} x ${vp.h}: no overlapping or clipped control in the Almanac`,
-      async () => {
-        const errors: string[] = [];
-        const { page, ctxClose } = await harness.openBooted(browser!, dev!, vp.w, vp.h, errors);
-        try {
-          await intoGame(page);
-          await openAlmanac(page);
-          // every visible button of the panel; a button inside another button (a chip in a tile) is not an overlap
-          const controls = await page.evaluate(() => {
-            const els = [...document.querySelectorAll('.almanac button')].filter((e) => {
-              const cs = getComputedStyle(e);
-              const r = e.getBoundingClientRect();
-              return cs.display !== 'none' && cs.visibility === 'visible' && r.width > 0 && r.height > 0;
-            });
-            return els.map((e, i) => {
-              const r = e.getBoundingClientRect();
-              const scroller = e.closest('.alm-main, .alm-list');
-              const inList = Boolean(scroller);
-              // a row scrolled out of its list is clipped by the list: it is not on screen, so it cannot overlap
-              const sr = scroller?.getBoundingClientRect();
-              const scrolledOut =
-                sr !== undefined &&
-                (r.bottom <= sr.top + 0.5 ||
-                  r.top >= sr.bottom - 0.5 ||
-                  r.right <= sr.left + 0.5 ||
-                  r.left >= sr.right - 0.5);
-              const nested = els.some((o, j) => j !== i && o.contains(e));
-              return {
-                name: (e.textContent ?? '').trim().slice(0, 24) || e.getAttribute('aria-label') || '?',
-                box: { x: r.left, y: r.top, r: r.right, b: r.bottom },
-                inList,
-                nested,
-                scrolledOut,
-              };
-            });
-          });
-          const flat = controls.filter((c) => !c.nested && !c.scrolledOut);
-          const pairs: string[] = [];
-          for (let i = 0; i < flat.length; i++) {
-            for (let j = i + 1; j < flat.length; j++) {
-              const a = flat[i]!,
-                c = flat[j]!;
-              if (layoutRects.overlaps(a.box, c.box)) {
-                pairs.push(`${a.name} / ${c.name}`);
-              }
-            }
-          }
-          expect(pairs, 'overlapping controls').toStrictEqual([]);
-          // a control outside the scrolling list must be on screen; inside it the list scrolls
-          const cut = flat
-            .filter((c) => !c.inList && layoutRects.outsideViewport(c.box, vp.w, vp.h))
-            .map((c) => c.name);
-          expect(cut, 'controls cut off by the window').toStrictEqual([]);
-          expect(
-            await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1),
-            'no vertical page scroll',
-          ).toBe(true);
-        } finally {
-          await ctxClose().catch(() => {
-            /* no-op */
-          });
-        }
-      },
-      TEST_MS,
-    );
-  }
+  it.each(FIVE)(
+    '$w x $h: no overlapping or clipped control in the Almanac',
+    async (vp) => {
+      const { page, ctxClose } = await openAt(vp.w, vp.h);
+      try {
+        await intoGame(page);
+        await openAlmanac(page);
+        // every visible button of the panel; a button inside another button (a chip in a tile) is not an overlap
+        const controls = await page.evaluate(almanacControls);
+        const flat = controls.filter((c) => [c.nested, c.scrolledOut].every((hidden) => !hidden));
+        expect(overlapPairs(flat), 'overlapping controls').toStrictEqual([]);
+        // a control outside the scrolling list must be on screen; inside it the list scrolls
+        const fixed = flat.filter((c) => !c.inList);
+        const cut = fixed.filter((c) => layoutRects.outsideViewport(c.box, vp.w, vp.h)).map((c) => c.name);
+        expect(cut, 'controls cut off by the window').toStrictEqual([]);
+        await expect(
+          page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1),
+          'no vertical page scroll',
+        ).resolves.toBe(true);
+      } finally {
+        await ctxClose().catch(() => {
+          /* no-op */
+        });
+      }
+    },
+    TEST_MS,
+  );
 
   it(
     '1920 x 1080: no glass, no shadow, and the backing is the in-game shade',
     async () => {
-      const errors: string[] = [];
-      const { page, ctxClose } = await harness.openBooted(browser!, dev!, 1920, 1080, errors);
+      const { page, ctxClose } = await openAt(1920, 1080);
       try {
         await intoGame(page);
         await openAlmanac(page);
-        const look = await page.evaluate(() => {
-          const panel = document.querySelector('.almanac') as HTMLElement;
-          const back = document.querySelector('.almanac-back') as HTMLElement;
-          const cs = getComputedStyle(panel);
-          const probe = document.createElement('i');
-          probe.style.background = 'var(--c-shade-86)';
-          document.body.appendChild(probe);
-          const shade = getComputedStyle(probe).backgroundColor;
-          probe.remove();
-          return {
-            backdrop: cs.backdropFilter,
-            shadow: cs.boxShadow,
-            text: cs.textShadow,
-            image: cs.backgroundImage,
-            border: `${cs.borderTopWidth} ${cs.borderTopStyle}`,
-            radius: cs.borderTopLeftRadius,
-            panelBg: cs.backgroundColor,
-            shade,
-            backBg: getComputedStyle(back).backgroundColor,
-          };
-        });
-        expect(look.backdrop === 'none' || look.backdrop === '', 'backdrop-filter').toBe(true);
+        const look = await page.evaluate(almanacLook);
+        expect(['none', ''], 'backdrop-filter').toContain(look.backdrop);
         expect(look.shadow, 'box-shadow').toBe('none');
         expect(look.text, 'text-shadow').toBe('none');
         expect(look.image, 'gradient or image behind the panel').toBe('none');
@@ -229,14 +264,15 @@ describe.skipIf(!harness.GATE)('the Almanac edge tab in the browser (ticket #74)
   it(
     '1920 x 1080: the Almanac opens from the dock and closes with its Close control',
     async () => {
-      const errors: string[] = [];
-      const { page, ctxClose } = await harness.openBooted(browser!, dev!, 1920, 1080, errors);
+      const { page, ctxClose } = await openAt(1920, 1080);
       try {
         await intoGame(page);
         await openAlmanac(page);
         await page.locator('.almanac-back .alm-head .close').first().click();
         await expect
-          .poll(async () => page.locator('.almanac-back .almanac').count(), { timeout: harness.STEP_MS })
+          .poll(async () => page.locator('.almanac-back .almanac').count(), {
+            timeout: harness.STEP_MS,
+          })
           .toBe(0);
       } finally {
         await ctxClose().catch(() => {

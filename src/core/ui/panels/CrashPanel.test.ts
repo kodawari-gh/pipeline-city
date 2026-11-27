@@ -5,7 +5,8 @@ import { assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CrashReport } from '@/worker/crash';
 
 const hooks = vi.hoisted(() => ({ effects: [] as (() => unknown)[] }));
-vi.mock('preact/hooks', () => ({
+// @ts-expect-error -- partial fake of the hooks: only the ones the component calls, with simpler signatures
+vi.mock(import('preact/hooks'), () => ({
   useEffect: (fn: () => unknown) => {
     hooks.effects.push(fn);
   },
@@ -20,7 +21,7 @@ vi.mock('preact/hooks', () => ({
 
 interface VEl {
   type: unknown;
-  props: Record<string, any>;
+  props: { children?: Node; onClick?: () => void; [key: string]: unknown };
 }
 type Node = VEl | string | number | boolean | null | undefined | Node[];
 
@@ -29,8 +30,8 @@ function all(v: Node): VEl[] {
   if (Array.isArray(v)) {
     return v.flatMap((child) => all(child));
   }
-  if (v && typeof v === 'object' && 'props' in v) {
-    return [v, ...all(v.props['children'] as Node)];
+  if (typeof v === 'object' && v !== null && 'props' in v) {
+    return [v, ...all(v.props.children)];
   }
   return [];
 }
@@ -39,13 +40,14 @@ function text(v: Node): string {
   if (Array.isArray(v)) {
     return v.map((child) => text(child)).join('');
   }
-  if (v && typeof v === 'object' && 'props' in v) {
-    return text(v.props['children'] as Node);
+  if (typeof v === 'object' && v !== null && 'props' in v) {
+    return text(v.props.children);
   }
   return typeof v === 'string' || typeof v === 'number' ? String(v) : '';
 }
 const buttons = (tree: Node) => all(tree).filter((el) => el.type === 'button');
 
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- partial fixture: the panel reads only the fields set here
 const report = {
   version: 1,
   headline: 'The simulation stopped on a bad jump at tick 412.',
@@ -103,17 +105,18 @@ describe('the crash state', () => {
   it('gives a way forward: copy, download and close are each a button', async () => {
     const store = await import('@/app/store');
     store.crash.value = report;
-    const labels = buttons(CrashPanel()).map((b) => text(b.props['children'] as Node).trim());
+    const labels = buttons(CrashPanel()).map((b) => text(b.props.children).trim());
     expect(labels).toStrictEqual(expect.arrayContaining(['Copy report', 'Download report', 'Close']));
   });
 
   it('Close clears the crash and the panel goes away (no dead end)', async () => {
     const store = await import('@/app/store');
     store.crash.value = report;
-    const close = buttons(CrashPanel()).find((b) => text(b.props['children'] as Node).trim() === 'Close');
-    expect(close?.props['onClick']).toBeTypeOf('function');
+    const close = buttons(CrashPanel()).find((b) => text(b.props.children).trim() === 'Close');
+    expect(close?.props.onClick).toBeTypeOf('function');
     assert.exists(close);
-    close.props['onClick']();
+    assert.exists(close.props.onClick);
+    close.props.onClick();
     expect(store.crash.value).toBeNull();
     expect(CrashPanel()).toBeNull();
   });

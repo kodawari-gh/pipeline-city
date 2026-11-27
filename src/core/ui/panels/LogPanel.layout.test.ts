@@ -5,9 +5,9 @@
 import { assert, describe, expect, it } from 'vitest';
 
 // No @types/node in this project: the file system is reached through untyped imports (tests only).
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project
 import * as fsMod from 'node:fs';
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project
 import * as urlMod from 'node:url';
 
 interface NodeFs {
@@ -106,6 +106,9 @@ function rulesOf(text: string): Rule[] {
 
 const RULES = rulesOf(css);
 
+/** A media-query length in px (1em = 16px). */
+const px = (v: string) => Number(/^[\d.]+/u.exec(v)?.[0]) * (v.endsWith('em') ? 16 : 1);
+
 function featureHolds(feature: string, c: Ctx): boolean {
   const m = /^\(\s*(?<feature>[\w-]+)\s*:\s*(?<value>[^)]+?)\s*\)$/u.exec(feature.trim());
   if (!m) {
@@ -113,7 +116,6 @@ function featureHolds(feature: string, c: Ctx): boolean {
   }
   const name = m[1] ?? '';
   const value = m[2] ?? '';
-  const px = (v: string) => (v.endsWith('em') ? Number.parseFloat(v) * 16 : Number.parseFloat(v));
   switch (name) {
     case 'max-width': {
       return c.w <= px(value);
@@ -198,9 +200,7 @@ const NO_BORDER = new Set([undefined, 'none', '0', '0px']);
 const NO_GLASS = new Set([undefined, 'none']);
 
 describe('the Log panel look (ui.css, ADR 0001, SPEC §1 rules 5 to 7)', () => {
-  for (const c of CONTEXTS) {
-    const at = `${c.w} x ${c.h}`;
-
+  describe.each(CONTEXTS.map((c) => ({ c, at: `${c.w} x ${c.h}` })))('at $at', ({ c, at }) => {
     it(`has no border, at ${at} (SPEC rule 5)`, () => {
       expect(NO_BORDER.has(cascade('border', LOG, c)), `border at ${at}`).toBe(true);
       expect(NO_BORDER.has(cascade('border-width', LOG, c)), `border-width at ${at}`).toBe(true);
@@ -218,12 +218,11 @@ describe('the Log panel look (ui.css, ADR 0001, SPEC §1 rules 5 to 7)', () => {
     });
 
     it(`fills with the one in-game backing, not a gradient, at ${at} (ADR 0001, SPEC rules 6 and 7)`, () => {
-      const bg = cascade('background-color', LOG, c) ?? '';
-      expect(bg, `background-color at ${at}`).toBe('var(--c-shade-86)');
-      expect(cascade('background-image', LOG, c) ?? 'none', `background-image at ${at}`).toBe('none');
-      expect(cascade('background', LOG, c) ?? '', `background at ${at}`).not.toMatch(
+      expect(cascade('background-color', LOG, c), `background-color at ${at}`).toBe('var(--c-shade-86)');
+      expect([undefined, 'none'], `background-image at ${at}`).toContain(cascade('background-image', LOG, c));
+      expect(String(cascade('background', LOG, c)), `background at ${at}`).not.toMatch(
         /gradient|--c-void|--c-stage|--c-panel/u,
       );
     });
-  }
+  });
 });

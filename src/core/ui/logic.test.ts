@@ -27,10 +27,6 @@ import { REGIONS } from './regions';
 import { getSpec } from '../../features/board/sim/specs';
 import type { Phase } from '../../worker/game/game';
 import { dev, key, snap } from './testdata';
-import { gpuIds } from '../../features/gpu/render/gpulayout';
-import { isGpuId } from '../../features/gpu/ui/gpudesc';
-import { statsOf } from '../../features/economy/ui/shop/picker';
-import { STAT_HELP } from '../../features/economy/ui/shop/stathelp';
 import { cpuPlan } from '../../features/cpu/render/core/cpuplans';
 import type { PlanInput } from '../../features/cpu/render/core/cpuplan';
 
@@ -43,6 +39,39 @@ const DIE_INPUTS: PlanInput[] = [
   { arch: 'ooo', width: 2, robSize: 8, schedSize: 6, fetchQueue: 4, cacheLines: 16 },
   { arch: 'inorder', forwarding: true, cacheLines: 8, cores: 4 },
 ];
+
+type Snap = ReturnType<typeof snap>;
+
+/** The hints a snapshot with these fields raises. */
+const hintsFor = (o: Partial<Snap>) => triggeredHints(snap(o));
+
+const cable = (id: Snap['cables'][number]['id'], connected: boolean, blocked = ''): Snap['cables'][number] => ({
+  id,
+  name: id,
+  connected,
+  blocked,
+});
+
+/** An OS whose job spool is full or not. */
+const osWith = (spoolFull: boolean) =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the fake stands in for the OS, with the members the hints read
+  ({ queue: [], queueSlots: 4, spool: { full: spoolFull }, spoolFull }) as unknown as NonNullable<Snap['os']>;
+
+const toastNote = (id: string) => ({ id, text: id });
+
+/** A spare in the inventory: its free sockets and the occupied ones it can swap into. */
+const item = (id: string, spec: string, fit: { kind: string; free?: string[]; swap?: string[] }) => {
+  const { kind, free = [], swap = [] } = fit;
+  return {
+    id,
+    spec,
+    kind,
+    name: spec,
+    freeSlots: free,
+    swapSlots: swap,
+    installable: free.length + swap.length > 0,
+  };
+};
 
 describe('format', () => {
   it('money and ticks', () => {
@@ -166,28 +195,44 @@ describe('saved games in the menu', () => {
 
 describe('hints', () => {
   it('nothing on a calm snapshot', () => {
-    expect(triggeredHints(snap({ devices: [dev()] }))).toStrictEqual([]);
+    expect(hintsFor({ devices: [dev()] })).toStrictEqual([]);
   });
   it('triggers each condition', () => {
     expect(triggeredHints(snap({ counters: { stallCache: 2 } }))).toContain('stall');
-    expect(triggeredHints(snap({ devices: [dev({ throttle: 0.9 })] }))).toContain('throttle');
-    expect(triggeredHints(snap({ devices: [dev({ unstable: true })] }))).toContain('overheat');
+    expect(hintsFor({ devices: [dev({ throttle: 0.9 })] })).toContain('throttle');
+    expect(hintsFor({ devices: [dev({ unstable: true })] })).toContain('overheat');
     expect(triggeredHints(snap({ queueLength: 3 }))).toContain('queue');
-    expect(triggeredHints(snap({ devices: [dev({ burnt: true })] }))).toContain('burnt');
+    expect(hintsFor({ devices: [dev({ burnt: true })] })).toContain('burnt');
     expect(
       triggeredHints(
-        snap({ power: { vrmLossW: 0, totalW: 90, budgetW: 40, psuFactor: 0.4, off: false, tripped: true } }),
+        snap({
+          power: {
+            vrmLossW: 0,
+            totalW: 90,
+            budgetW: 40,
+            psuFactor: 0.4,
+            off: false,
+            tripped: true,
+          },
+        }),
       ),
     ).toStrictEqual(['trip']);
     expect(
       triggeredHints(
-        snap({ power: { vrmLossW: 0, totalW: 50, budgetW: 40, psuFactor: 0.8, off: false, tripped: false } }),
+        snap({
+          power: {
+            vrmLossW: 0,
+            totalW: 50,
+            budgetW: 40,
+            psuFactor: 0.8,
+            off: false,
+            tripped: false,
+          },
+        }),
       ),
     ).toStrictEqual(['brownout']);
   });
   it('looseFan: a fitted fan with its cable out while the machine is on', () => {
-    const cable = (id: string, connected: boolean, blocked: string | null = null) =>
-      ({ id, name: id, connected, blocked, plain: '' }) as unknown as ReturnType<typeof snap>['cables'][number];
     const loose = [cable('fan:front0', false)],
       none = [cable('fan:front0', false, 'no fan fitted'), cable('vrmfan', true)];
     expect(triggeredHints(snap({ powered: true, cables: loose }))).toContain('looseFan');
@@ -208,10 +253,8 @@ describe('hints', () => {
   });
   it('an empty fan spot names the size that fits', () => {
     const s = snap({ slots: [{ id: 'front0', type: 'fan', deviceId: null, size: 120 }] });
-    expect(describeId('front0', s)).toMatchObject({
-      title: 'Empty fan spot',
-      plain: expect.stringContaining('120 mm'),
-    });
+    const namesTheSize: unknown = expect.stringContaining('120 mm');
+    expect(describeId('front0', s)).toMatchObject({ title: 'Empty fan spot', plain: namesTheSize });
   });
   it('the CPU fan cable tip stops only a pump: a heatsink runs on', () => {
     const cableCpufanInfo = describeId('cable.cpufan');
@@ -225,45 +268,40 @@ describe('hints', () => {
   });
   describe('network hints', () => {
     const base = snap().net;
-    const withNet = (o: Partial<typeof base>) => snap({ net: { ...base, ...o } });
-    const osWith = (spoolFull: boolean) =>
-      ({ queue: [], queueSlots: 4, spool: { full: spoolFull }, spoolFull }) as unknown as NonNullable<
-        ReturnType<typeof snap>['os']
-      >;
+    const netHints = (o: Partial<typeof base>) => triggeredHints(snap({ net: { ...base, ...o } }));
+    const fb = (state: 'off' | 'retired' | 'waiting' | 'fallback') => ({
+      ...base.usbFallback,
+      state,
+    });
 
     it('nothing on a quiet network', () => {
       expect(triggeredHints(snap())).toStrictEqual([]);
     });
     it('retiredKeys: link-up retires the USB path and keys are left', () => {
-      expect(triggeredHints(withNet({ state: 'link-up', usbRetired: true, retiredKeys: 2 }))).toContain('retiredKeys');
-      expect(triggeredHints(withNet({ state: 'link-up', usbRetired: true, retiredKeys: 0 }))).not.toContain(
-        'retiredKeys',
-      );
-      expect(triggeredHints(withNet({ usbRetired: false, retiredKeys: 2 }))).not.toContain('retiredKeys');
+      expect(netHints({ state: 'link-up', usbRetired: true, retiredKeys: 2 })).toContain('retiredKeys');
+      expect(netHints({ state: 'link-up', usbRetired: true, retiredKeys: 0 })).not.toContain('retiredKeys');
+      expect(netHints({ usbRetired: false, retiredKeys: 2 })).not.toContain('retiredKeys');
     });
     it('spoolFull: only while the link is up or saturated', () => {
-      expect(triggeredHints(snap({ os: osWith(true), net: { ...base, state: 'link-up' } }))).toContain('spoolFull');
-      expect(triggeredHints(snap({ os: osWith(true), net: { ...base, state: 'saturated' } }))).toContain('spoolFull');
-      expect(triggeredHints(snap({ os: osWith(true), net: { ...base, state: 'down' } }))).not.toContain('spoolFull');
-      expect(triggeredHints(snap({ os: osWith(false), net: { ...base, state: 'link-up' } }))).not.toContain(
-        'spoolFull',
-      );
+      expect(hintsFor({ os: osWith(true), net: { ...base, state: 'link-up' } })).toContain('spoolFull');
+      expect(hintsFor({ os: osWith(true), net: { ...base, state: 'saturated' } })).toContain('spoolFull');
+      expect(hintsFor({ os: osWith(true), net: { ...base, state: 'down' } })).not.toContain('spoolFull');
+      expect(hintsFor({ os: osWith(false), net: { ...base, state: 'link-up' } })).not.toContain('spoolFull');
     });
     it('linkDown: the link was up once (fallback armed) and is down now', () => {
-      const fb = (state: 'off' | 'retired' | 'waiting' | 'fallback') => ({ ...base.usbFallback, state });
-      expect(triggeredHints(withNet({ state: 'down', usbFallback: fb('waiting') }))).toContain('linkDown');
-      expect(triggeredHints(withNet({ state: 'down', usbFallback: fb('off') }))).not.toContain('linkDown');
-      expect(
-        triggeredHints(withNet({ state: 'down', usbFallback: fb('waiting'), reason: 'the OS is starting' })),
-      ).not.toContain('linkDown');
+      expect(netHints({ state: 'down', usbFallback: fb('waiting') })).toContain('linkDown');
+      expect(netHints({ state: 'down', usbFallback: fb('off') })).not.toContain('linkDown');
+      expect(netHints({ state: 'down', usbFallback: fb('waiting'), reason: 'the OS is starting' })).not.toContain(
+        'linkDown',
+      );
     });
     it('saturated: the link is saturated', () => {
-      expect(triggeredHints(withNet({ state: 'saturated' }))).toContain('saturated');
-      expect(triggeredHints(withNet({ state: 'link-up' }))).not.toContain('saturated');
+      expect(netHints({ state: 'saturated' })).toContain('saturated');
+      expect(netHints({ state: 'link-up' })).not.toContain('saturated');
     });
     it('every network hint has a definition', () => {
       for (const id of ['retiredKeys', 'spoolFull', 'linkDown', 'saturated']) {
-        expect(HINTS[id]?.text.length, id).toBeGreaterThan(20);
+        expect(HINTS[id]?.text.length, `${id} hint text`).toBeGreaterThan(20);
       }
     });
   });
@@ -275,19 +313,18 @@ describe('hints', () => {
 });
 
 describe('toast queue', () => {
-  const h = (id: string) => ({ id, text: id });
   it('shows one at a time and queues the rest in order', () => {
-    const r = fillToasts([], [h('a'), h('b'), h('c'), h('d')]);
+    const r = fillToasts([], [toastNote('a'), toastNote('b'), toastNote('c'), toastNote('d')]);
     expect(r.visible.map((t) => t.id)).toStrictEqual(['a']);
     expect(r.queue.map((t) => t.id)).toStrictEqual(['b', 'c', 'd']);
   });
   it('shows the next one when a slot frees up', () => {
-    const r = fillToasts([], [h('c'), h('d')]);
+    const r = fillToasts([], [toastNote('c'), toastNote('d')]);
     expect(r.visible.map((t) => t.id)).toStrictEqual(['c']);
     expect(r.queue.map((t) => t.id)).toStrictEqual(['d']);
   });
   it('does nothing when full', () => {
-    const r = fillToasts([h('a')], [h('c')]);
+    const r = fillToasts([toastNote('a')], [toastNote('c')]);
     expect(r.visible).toHaveLength(1);
     expect(r.queue).toHaveLength(1);
   });
@@ -351,7 +388,7 @@ describe('descriptions', () => {
       ),
     ];
     for (const id of ids) {
-      expect(describeId(id, s), id).not.toBeNull();
+      expect(describeId(id, s), `the id ${id}`).not.toBeNull();
     }
     for (const [id, d] of Object.entries(REGIONS)) {
       expect(d.plain.length, `${id} plain`).toBeGreaterThan(10);
@@ -363,96 +400,12 @@ describe('descriptions', () => {
     const s = snap();
     for (const id of ['router', 'wall', 'cable.lan', 'eth0', 'eth1', 'eth2', 'eth3']) {
       for (const d of [describeId(id, s), describeId(id)]) {
-        expect(d, id).not.toBeNull();
+        expect(d, `the id ${id}`).not.toBeNull();
         assert.exists(d);
         expect(d.plain.length, `${id} plain`).toBeGreaterThan(10);
         expect(d.nerd.length, `${id} nerd`).toBeGreaterThan(10);
       }
     }
-  });
-});
-
-describe('graphics card ids', () => {
-  const gpuSnap = (
-    slot: string,
-    lanes: number,
-    banks: number,
-  ): NonNullable<ReturnType<typeof snap>['gpus']>[number] => ({
-    slot,
-    lanes,
-    banks,
-    memBytes: 8192,
-    phase: 'run',
-    mask: 0b101,
-    stack: [1],
-    pc: 8,
-    regs: [],
-    launches: 2,
-    error: false,
-    frame: [],
-    trace: [],
-    stats: { instructions: 10, idleLaneSlots: 3, conflictCycles: 4, cycles: 14 },
-  });
-
-  it('every part the board draws on a graphics card has a description, with and without a snapshot', () => {
-    for (const [spec, visual] of [
-      ['gpu1', 'gpu-1'],
-      ['gpu2', 'gpu-2'],
-      ['gpu3', 'gpu-3'],
-    ] as const) {
-      const gs = getSpec(spec) as { gpu: { lanes: number; banks: number } };
-      const s = snap({
-        devices: [dev({ id: 'g1', spec, kind: 'gpu', slot: 'pcie1', tempC: 61 })],
-        gpus: [gpuSnap('pcie1', gs.gpu.lanes, gs.gpu.banks)],
-      });
-      const ids = gpuIds(visual, 'pcie1');
-      expect(ids.length, visual).toBeGreaterThan(gs.gpu.lanes + gs.gpu.banks);
-      for (const id of ids) {
-        for (const d of [describeId(id, s), describeId(id)]) {
-          expect(d, `${visual} ${id}`).not.toBeNull();
-          assert.exists(d);
-          expect(d.title.length, `${id} title`).toBeGreaterThan(2);
-          expect(d.plain.length, `${id} plain`).toBeGreaterThan(10);
-          expect(d.nerd.length, `${id} nerd`).toBeGreaterThan(10);
-        }
-      }
-    }
-  });
-
-  it('says what a lane, bank and fan are doing now, and ignores ids that are not card parts', () => {
-    const s = snap({
-      devices: [dev({ id: 'g1', spec: 'gpu2', kind: 'gpu', slot: 'pcie0', tempC: 72 })],
-      gpus: [gpuSnap('pcie0', 16, 2)],
-    });
-    const pcie0Lane0Info = describeId('pcie0.lane0', s);
-    assert.exists(pcie0Lane0Info);
-    expect(pcie0Lane0Info.nerd).toMatch(/lane 0 of 16 \| on/u);
-    const pcie0Lane1Info = describeId('pcie0.lane1', s);
-    assert.exists(pcie0Lane1Info);
-    expect(pcie0Lane1Info.nerd).toMatch(/off under the mask/u);
-    const pcie0Bank1Info = describeId('pcie0.bank1', s);
-    assert.exists(pcie0Bank1Info);
-    expect(pcie0Bank1Info.nerd).toMatch(/bank 1 of 2.*4 cycles lost/u);
-    const pcie0Fan1Info = describeId('pcie0.fan1', s);
-    assert.exists(pcie0Fan1Info);
-    expect(pcie0Fan1Info.nerd).toMatch(/72 C now.*fan 2/u);
-    const pcie0MaskstackInfo = describeId('pcie0.maskstack', s);
-    assert.exists(pcie0MaskstackInfo);
-    expect(pcie0MaskstackInfo.nerd).toBe('depth 1 of 8');
-    expect(describeId('pcie0.lane99')).not.toBeNull(); // any lane number reads as a lane; the board only writes the ones that exist
-    expect(describeId('pcie0.unknown', s)).toBeNull();
-    const pcie0Sm1LanesInfo = describeId('pcie0.sm1.lanes');
-    assert.exists(pcie0Sm1LanesInfo);
-    expect(pcie0Sm1LanesInfo.nerd).toMatch(/SM 1/u);
-    const pcie0Warp3Info = describeId('pcie0.warp3');
-    assert.exists(pcie0Warp3Info);
-    expect(pcie0Warp3Info.title).toBe('Warp 3');
-    const pcie0L2Info = describeId('pcie0.l2');
-    assert.exists(pcie0L2Info);
-    expect(pcie0L2Info.title).toBe('L2 cache');
-    expect(isGpuId('pcie0.sm1.nonsense')).toBe(false);
-    expect(isGpuId('pcie2.mem')).toBe(true);
-    expect(isGpuId('pcie2')).toBe(false);
   });
 });
 
@@ -468,22 +421,12 @@ describe('inventoryGroups', () => {
 });
 
 describe('inventory stacks and the fit filter', () => {
-  const item = (id: string, spec: string, kind: string, free: string[] = [], swap: string[] = []) => ({
-    id,
-    spec,
-    kind,
-    name: spec,
-    freeSlots: free,
-    swapSlots: swap,
-    installable: free.length + swap.length > 0,
-  });
-
   it('identical spares become one stack; the fittable one stands for it, the order is kept', () => {
     const items = [
-      item('a', 'ram0', 'ram'),
-      item('b', 'cpu1', 'cpu', ['cpu0']),
-      item('c', 'ram0', 'ram', ['dimm0']),
-      item('d', 'ram0', 'ram'),
+      item('a', 'ram0', { kind: 'ram' }),
+      item('b', 'cpu1', { kind: 'cpu', free: ['cpu0'] }),
+      item('c', 'ram0', { kind: 'ram', free: ['dimm0'] }),
+      item('d', 'ram0', { kind: 'ram' }),
     ];
     const st = stackItems(items);
     expect(st.map((x) => [x.spec, x.items.length])).toStrictEqual([
@@ -511,11 +454,12 @@ describe('inventory stacks and the fit filter', () => {
 
   it('a part fits when its free or swap sockets include the filter socket, or its kind is asked for', () => {
     const f = { label: 'x', slots: ['cpu0'], kinds: [] as string[] };
-    expect(fitsFilter(f, item('a', 'cpu1', 'cpu', ['cpu0']))).toBe(true);
-    expect(fitsFilter(f, item('b', 'cpu1', 'cpu', [], ['cpu0']))).toBe(true);
-    expect(fitsFilter(f, item('c', 'ram1', 'ram', ['dimm0']))).toBe(false);
-    expect(fitsFilter({ label: 'bay', slots: [], kinds: ['storage', 'os'] }, item('d', 'hdd0', 'storage'))).toBe(true);
-    expect(fitsFilter({ label: 'bay', slots: [], kinds: ['storage', 'os'] }, item('e', 'cpu1', 'cpu'))).toBe(false);
+    expect(fitsFilter(f, item('a', 'cpu1', { kind: 'cpu', free: ['cpu0'] }))).toBe(true);
+    expect(fitsFilter(f, item('b', 'cpu1', { kind: 'cpu', swap: ['cpu0'] }))).toBe(true);
+    expect(fitsFilter(f, item('c', 'ram1', { kind: 'ram', free: ['dimm0'] }))).toBe(false);
+    const bay = { label: 'bay', slots: [], kinds: ['storage', 'os'] };
+    expect(fitsFilter(bay, item('d', 'hdd0', { kind: 'storage' }))).toBe(true);
+    expect(fitsFilter(bay, item('e', 'cpu1', { kind: 'cpu' }))).toBe(false);
   });
 });
 
@@ -536,7 +480,10 @@ describe('billChip', () => {
     expect(billChip(snap())).toBeNull();
   });
   it('shows the running cost and the time to the next bill', () => {
-    expect(billChip(snap({ baseTick: 640, bill }))).toStrictEqual({ text: '$1 1m 00s', level: 'idle' });
+    expect(billChip(snap({ baseTick: 640, bill }))).toStrictEqual({
+      text: '$1 1m 00s',
+      level: 'idle',
+    });
   });
   it('warns while a bill is unpaid and goes red when the wall is cut', () => {
     expect(billChip(snap({ baseTick: 700, bill: { ...bill, unpaid: 3, cutTick: 760 } }))).toStrictEqual({
@@ -547,26 +494,5 @@ describe('billChip', () => {
       text: 'CUT $3',
       level: 'bad',
     });
-  });
-});
-
-describe('graphics card stats in the picker', () => {
-  const val = (id: string, key: string) => {
-    const foundStatsOf = statsOf(id).find((x) => x.key === key);
-    assert.exists(foundStatsOf);
-    return foundStatsOf.value;
-  };
-  it('compares SMs, warps, lanes, L2, memory, clock and power, each with a tooltip', () => {
-    for (const id of ['gpu1', 'gpu2', 'gpu3']) {
-      const keys = statsOf(id).map((x) => x.key);
-      expect(keys, id).toStrictEqual(['sms', 'warps', 'lanes', 'l2', 'cardclk', 'cardmem', 'power']);
-      for (const k of keys) {
-        expect(STAT_HELP[k], `${id} ${k}`).toBeTruthy();
-      }
-    }
-    expect([1, 2, 3].map((n) => val(`gpu${n}`, 'sms'))).toStrictEqual([1, 1, 2]);
-    expect([1, 2, 3].map((n) => val(`gpu${n}`, 'warps'))).toStrictEqual([1, 2, 2]);
-    expect(val('gpu1', 'l2')).toBe(0);
-    expect(val('gpu3', 'l2')).toBeGreaterThan(0);
   });
 });

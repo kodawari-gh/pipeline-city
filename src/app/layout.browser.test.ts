@@ -11,23 +11,13 @@
 //   - no page error was reported on the way.
 // Waits are bounded: LOAD_MS (the dev server answers), BOOT_MS (the world builds), STEP_MS (every other action). A timeout names what the
 // page said (page errors) instead of only the selector. Every server and port is the test's own, free at start (never a fixed one).
-// No @types/node in this tsconfig: the node modules are typed loosely, as errors.browser.test.ts does.
-// @ts-ignore
-import { spawn, spawnSync } from 'node:child_process';
-// @ts-ignore
-import { fileURLToPath } from 'node:url';
-// @ts-ignore
-import { createServer } from 'node:net';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import * as playwright from 'playwright-core';
+// The dev server and Chrome come from layout.harness.ts.
+import { afterAll, afterEach, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type * as playwright from 'playwright-core';
+import * as harness from './layout.harness';
 import * as layoutRects from './layoutRects';
 
-declare const process: any;
-const GATE = Boolean(process.env.T44_BROWSER);
-const ROOT: string = fileURLToPath(new URL('../../', import.meta.url));
-const LOAD_MS = 60_000;
-const BOOT_MS = 60_000;
-const STEP_MS = 20_000;
+declare const process: { stderr: { write: (text: string) => boolean } };
 const SCREEN_MS = 2000; // the fade-in of a screen before it is measured
 const VIEWPORTS = [
   { w: 1920, h: 1080, name: 'desktop' },
@@ -36,81 +26,9 @@ const VIEWPORTS = [
   { w: 412, h: 915, name: 'phone-large' },
   { w: 844, h: 390, name: 'landscape' },
 ];
-const TEST_MS = LOAD_MS + BOOT_MS + 12 * STEP_MS;
+const TEST_MS = harness.LOAD_MS + harness.BOOT_MS + 12 * harness.STEP_MS;
 
-const freePort = async (): Promise<number> =>
-  new Promise((res, rej) => {
-    const s = createServer();
-    s.once('error', rej);
-    s.listen(0, () => {
-      const p = s.address().port;
-      s.close(() => {
-        res(p);
-      });
-    });
-  });
-const sleep = async (ms: number) =>
-  new Promise<void>((r) => {
-    setTimeout(r, ms);
-  });
-const answers = async (url: string): Promise<boolean> => {
-  try {
-    return (await fetch(url)).ok;
-  } catch {
-    return false;
-  }
-};
-
-/** Stop a child and its children (on Windows `kill` stops only the child). */
-function killTree(child: any): void {
-  if (!child?.pid || child.exitCode !== null) {
-    return;
-  }
-  if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-  } else {
-    child.kill();
-  }
-}
-
-/** The dev server on a free port (`--strictPort`), waited for until it answers. */
-async function startServer(): Promise<{ child: any; url: string; exited: () => number | null }> {
-  const port = await freePort();
-  const url = `http://localhost:${port}/`;
-  const child = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(port), '--strictPort'], {
-    cwd: ROOT,
-    stdio: 'ignore',
-  });
-  let code: number | null = null;
-  child.on('exit', (c: number | null) => {
-    code = c ?? -1;
-  });
-  for (let i = 0; !(await answers(url)); i++) {
-    if (code !== null) {
-      throw new Error(`the dev server exited with ${code}`);
-    }
-    if (i > 100) {
-      killTree(child);
-      throw new Error('the dev server did not start');
-    }
-    await sleep(300);
-  }
-  return { child, url, exited: () => code };
-}
-
-const launchChrome = async (): Promise<playwright.Browser> =>
-  playwright.chromium.launch({
-    headless: true,
-    ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
-    args: [
-      ...(process.env.SOFTWARE
-        ? ['--use-gl=swiftshader', '--enable-unsafe-swiftshader']
-        : ['--enable-gpu', '--use-angle=d3d11', '--enable-gpu-rasterization']),
-      '--ignore-gpu-blocklist',
-    ],
-  });
-
-let dev: { child: any; url: string; exited: () => number | null } | null = null;
+let dev: harness.Dev | null = null;
 let browser: playwright.Browser | null = null;
 
 /** What one layout run found on a screen: the controls boxed in the page, and the elements that clip their content. */
@@ -126,6 +44,7 @@ interface Snap {
  * and lists the elements whose content is cut off with no scroll bar.
  */
 function snapshot(): Snap {
+  // oxlint-disable-next-line unicorn/consistent-function-scoping -- the page gets `snapshot` alone, so its helpers stay inside it
   const box = (e: Element): layoutRects.Box => {
     const r = e.getBoundingClientRect();
     return { x: r.left, y: r.top, r: r.right, b: r.bottom };
@@ -146,9 +65,9 @@ function snapshot(): Snap {
   const modal = document.querySelector('[aria-modal="true"]');
   const checked = modal ? visible.filter((e) => modal.contains(e)) : visible;
   const ids = new Map<Element, number>();
-  checked.forEach((e, i) => {
+  for (const [i, e] of checked.entries()) {
     ids.set(e, i);
-  });
+  }
   const controls = checked.map((e, i) => {
     const ancestors: number[] = [];
     const clips: { box: layoutRects.Box; scrolls: boolean }[] = [];
@@ -170,11 +89,13 @@ function snapshot(): Snap {
         scrollerAbove = true;
       }
     }
-    const text = ((e as HTMLElement).innerText || e.getAttribute('aria-label') || '')
+    // oxlint-disable-next-line unicorn/prefer-dom-node-text-content -- innerText is the visible label; textContent has the hidden text too
+    const visibleText = e instanceof HTMLElement ? e.innerText : '';
+    const text = (visibleText === '' ? (e.getAttribute('aria-label') ?? '') : visibleText)
       .trim()
       .replaceAll(/\s+/gu, ' ')
       .slice(0, 32);
-    return { id: i, label: text || e.tagName.toLowerCase(), box: box(e), ancestors, clips };
+    return { id: i, label: text === '' ? e.tagName.toLowerCase() : text, box: box(e), ancestors, clips };
   });
   const clippedLists: string[] = [];
   for (const e of document.querySelectorAll('body *')) {
@@ -189,7 +110,9 @@ function snapshot(): Snap {
       continue;
     }
     if (e.scrollHeight > e.clientHeight + 1 && e.clientHeight > 0) {
-      clippedLists.push(`${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0] || '-'}`);
+      // oxlint-disable-next-line typescript/no-unnecessary-type-conversion -- the className of an SVG element is not a string
+      const [first = ''] = String(e.className).split(' ');
+      clippedLists.push(`${e.tagName.toLowerCase()}.${first === '' ? '-' : first}`);
     }
   }
   return {
@@ -202,11 +125,10 @@ function snapshot(): Snap {
 
 /** The problems on the screen now: overlaps, controls outside or clipped, a page that scrolls, clipped lists and page errors so far. */
 async function screenProblems(
-  page: playwright.Page,
+  run: { page: playwright.Page; vp: { w: number; h: number }; errors: string[] },
   label: string,
-  vp: { w: number; h: number },
-  errors: string[],
 ): Promise<string[]> {
+  const { page, vp, errors } = run;
   await page.waitForTimeout(SCREEN_MS);
   const snap = await page.evaluate(snapshot);
   const problems: string[] = [];
@@ -230,45 +152,23 @@ async function screenProblems(
   return problems;
 }
 
-/** Opens a page at a size and waits until the main menu is booted (its rows enabled, Build my PC and Gallery too). */
-async function openBooted(
-  w: number,
-  h: number,
-  errors: string[],
-): Promise<{ page: playwright.Page; ctxClose: () => Promise<void> }> {
-  if (dev!.exited() !== null) {
-    throw new Error(`the dev server is gone (exit ${dev!.exited()})`);
+/** Clicks the first match, when the page has one. */
+async function clickIfThere(target: playwright.Locator): Promise<void> {
+  if ((await target.count()) > 0) {
+    await target.first().click();
   }
-  const ctx = await browser!.newContext({ viewport: { width: w, height: h } });
-  const page = await ctx.newPage();
-  page.on('pageerror', (e) => errors.push(e.message.slice(0, 200)));
-  page.on('crash', () => errors.push('PAGE CRASHED'));
-  page.setDefaultTimeout(STEP_MS);
-  try {
-    await page.goto(dev!.url, { timeout: LOAD_MS });
-    await page.waitForSelector('.pl-row', { timeout: LOAD_MS });
-    await page.waitForFunction(() => document.querySelectorAll('.pl-row:disabled').length === 0, null, {
-      timeout: BOOT_MS,
-    });
-  } catch (error) {
-    throw new Error(`${(error as Error).message}\nthe page said: ${errors.slice(-5).join(' | ') || 'nothing'}`, {
-      cause: error,
-    });
-  }
-  return { page, ctxClose: async () => ctx.close() };
 }
 
-describe.skipIf(!GATE)('layout at five viewport sizes in the browser (ticket #47)', () => {
+const firstLine = (error: unknown): string =>
+  String(error instanceof Error ? error.message : error).replace(/\n[\s\S]*/u, '');
+
+describe.skipIf(!harness.GATE)('layout at five viewport sizes in the browser (ticket #47)', () => {
   beforeAll(async () => {
-    dev = await startServer();
+    dev = await harness.startServer();
   }, 120_000);
-  afterAll(() => {
-    killTree(dev?.child);
-    dev = null;
-  });
   beforeEach(async () => {
-    process.stderr.write(`  running: ${expect.getState().currentTestName}\n`);
-    browser = await launchChrome();
+    process.stderr.write(`  running: ${String(expect.getState().currentTestName)}\n`);
+    browser = await harness.launchChrome();
   }, 60_000);
   afterEach(async () => {
     await browser?.close().catch(() => {
@@ -276,87 +176,94 @@ describe.skipIf(!GATE)('layout at five viewport sizes in the browser (ticket #47
     });
     browser = null;
   }, 60_000);
+  afterAll(() => {
+    harness.killTree(dev?.child);
+    dev = null;
+  });
 
-  for (const vp of VIEWPORTS) {
-    it(
-      `${vp.w} x ${vp.h} (${vp.name}): every screen fits, with no overlap, no clipped control and no page error`,
-      async () => {
-        const errors: string[] = [];
-        const problems: string[] = [];
-        const { page, ctxClose } = await openBooted(vp.w, vp.h, errors);
-        try {
-          // 01: the main menu
-          problems.push(...(await screenProblems(page, `${vp.name} main menu`, vp, errors)));
+  it.each(VIEWPORTS)(
+    '$w x $h ($name): every screen fits, with no overlap, no clipped control and no page error',
+    async (vp) => {
+      const errors: string[] = [];
+      const problems: string[] = [];
+      assert.exists(browser);
+      assert.exists(dev);
+      const { page, ctxClose } = await harness.openBooted(browser, dev, vp.w, vp.h, errors);
+      const run = { page, vp, errors };
+      const check = async (screen: string): Promise<void> => {
+        problems.push(...(await screenProblems(run, `${vp.name} ${screen}`)));
+      };
+      try {
+        // 01: the main menu
+        await check('main menu');
 
-          // 04: New game, then back to the menu (Esc closes the inner layer)
-          await page.getByRole('button', { name: /^New game/u }).click();
-          await page.waitForSelector('.pl-menu.newgame .pl-row.hero');
-          problems.push(...(await screenProblems(page, `${vp.name} new game`, vp, errors)));
-          await page.keyboard.press('Escape');
-          await page.waitForSelector('.pl-menu.newgame', { state: 'detached' });
+        // 04: New game, then back to the menu (Esc closes the inner layer)
+        await page.getByRole('button', { name: /^New game/u }).click();
+        await page.waitForSelector('.pl-menu.newgame .pl-row.hero');
+        await check('new game');
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('.pl-menu.newgame', { state: 'detached' });
 
-          // 06: Settings, opened from the menu's utility line, then Escape
-          await page.getByRole('button', { name: /^Settings/u }).click();
-          await page.waitForSelector('.pl-menu.settings');
-          problems.push(...(await screenProblems(page, `${vp.name} settings`, vp, errors)));
-          await page.keyboard.press('Escape');
-          await page.waitForSelector('.pl-menu.settings', { state: 'detached' });
+        // 06: Settings, opened from the menu's utility line, then Escape
+        await page.getByRole('button', { name: /^Settings/u }).click();
+        await page.waitForSelector('.pl-menu.settings');
+        await check('settings');
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('.pl-menu.settings', { state: 'detached' });
 
-          // 07: Build my PC (a studio screen: its shelf, its bin and its foot)
-          await page.getByRole('button', { name: /^Build my PC/u }).click();
-          await page.waitForSelector('.build.mode');
-          problems.push(...(await screenProblems(page, `${vp.name} build my pc`, vp, errors)));
-          await page.keyboard.press('Escape');
-          await page.waitForSelector('.build.mode', { state: 'detached' });
+        // 07: Build my PC (a studio screen: its shelf, its bin and its foot)
+        await page.getByRole('button', { name: /^Build my PC/u }).click();
+        await page.waitForSelector('.build.mode');
+        await check('build my pc');
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('.build.mode', { state: 'detached' });
 
-          // 08: Gallery (the turntable, its shelf and its stepper)
-          await page.getByRole('button', { name: /^Gallery/u }).click();
-          await page.waitForSelector('.gallery .bld-tile');
-          problems.push(...(await screenProblems(page, `${vp.name} gallery`, vp, errors)));
-          await page.keyboard.press('Escape');
-          await page.waitForSelector('.gallery', { state: 'detached' });
+        // 08: Gallery (the turntable, its shelf and its stepper)
+        await page.getByRole('button', { name: /^Gallery/u }).click();
+        await page.waitForSelector('.gallery .bld-tile');
+        await check('gallery');
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('.gallery', { state: 'detached' });
 
-          // 11 and 12: a campaign game, its first frame (the welcome card) and the HUD after Skip
-          await page.getByRole('button', { name: /^New game/u }).click();
-          await page.waitForSelector('.pl-menu.newgame .pl-row.hero');
-          await page.click('.pl-menu.newgame .pl-row.hero');
-          await page.waitForSelector('header.hud', { timeout: BOOT_MS });
-          await page.waitForSelector('[data-step="welcome"]', { timeout: BOOT_MS }).catch(() => {
+        // 11 and 12: a campaign game, its first frame (the welcome card) and the HUD after Skip
+        await page.getByRole('button', { name: /^New game/u }).click();
+        await page.waitForSelector('.pl-menu.newgame .pl-row.hero');
+        await page.click('.pl-menu.newgame .pl-row.hero');
+        await page.waitForSelector('header.hud', { timeout: harness.BOOT_MS });
+        await page.waitForSelector('[data-step="welcome"]', { timeout: harness.BOOT_MS }).catch(() => {
+          /* no-op */
+        });
+        await check('first frame');
+        await clickIfThere(page.locator('button', { hasText: /^Skip$/u }));
+        await page
+          .waitForFunction(() => !document.querySelector('.modal-back.dlg-back'), null, {
+            timeout: harness.STEP_MS,
+          })
+          .catch(() => {
             /* no-op */
           });
-          problems.push(...(await screenProblems(page, `${vp.name} first frame`, vp, errors)));
-          const skip = page.locator('button', { hasText: /^Skip$/u });
-          if (await skip.count()) {
-            await skip.first().click();
-          }
-          await page
-            .waitForFunction(() => !document.querySelector('.modal-back.dlg-back'), null, { timeout: STEP_MS })
-            .catch(() => {
-              /* no-op */
-            });
-          problems.push(...(await screenProblems(page, `${vp.name} hud`, vp, errors)));
+        await check('hud');
 
-          // Controls: "?" opens the card, Escape closes it
-          await page.keyboard.press('?');
-          await page.waitForSelector('[aria-label="Controls"]');
-          problems.push(...(await screenProblems(page, `${vp.name} controls`, vp, errors)));
-          await page.keyboard.press('Escape');
-          await page.waitForSelector('[aria-label="Controls"]', { state: 'detached' });
+        // Controls: "?" opens the card, Escape closes it
+        await page.keyboard.press('?');
+        await page.waitForSelector('[aria-label="Controls"]');
+        await check('controls');
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('[aria-label="Controls"]', { state: 'detached' });
 
-          // 10: Paused, opened by Esc in the game
-          await page.keyboard.press('Escape');
-          await page.waitForSelector('.pl-menu.paused');
-          problems.push(...(await screenProblems(page, `${vp.name} paused`, vp, errors)));
-        } catch (error) {
-          problems.push(`${vp.name}: the run stopped: ${(error as Error).message.split('\n')[0]}`);
-        } finally {
-          await ctxClose().catch(() => {
-            /* no-op */
-          });
-        }
-        expect(problems, problems.join('\n')).toStrictEqual([]);
-      },
-      TEST_MS,
-    );
-  }
+        // 10: Paused, opened by Esc in the game
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('.pl-menu.paused');
+        await check('paused');
+      } catch (error) {
+        problems.push(`${vp.name}: the run stopped: ${firstLine(error)}`);
+      } finally {
+        await ctxClose().catch(() => {
+          /* no-op */
+        });
+      }
+      expect(problems.join('\n')).toBe('');
+    },
+    TEST_MS,
+  );
 });

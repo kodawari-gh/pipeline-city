@@ -34,16 +34,20 @@ describe('placePopup', () => {
   });
   it('never covers the object and never leaves the free area', () => {
     for (let i = 0; i < 200; i++) {
-      const a: popupPlace.Rect = { x: (i * 37) % 950, y: 50 + ((i * 91) % 540), w: 20 + (i % 60), h: 20 + (i % 40) };
+      const a: popupPlace.Rect = {
+        x: (i * 37) % 950,
+        y: 50 + ((i * 91) % 540),
+        w: 20 + (i % 60),
+        h: 20 + (i % 40),
+      };
       const p = popupPlace.placePopup(a, size, free, 8);
       const box: popupPlace.Rect = { x: p.x, y: p.y, ...size };
       expect(box.x).toBeGreaterThanOrEqual(free.x);
       expect(box.y).toBeGreaterThanOrEqual(free.y);
       expect(box.x + box.w).toBeLessThanOrEqual(free.x + free.w);
       expect(box.y + box.h).toBeLessThanOrEqual(free.y + free.h);
-      if (p.side !== 'dock') {
-        expect(popupPlace.overlaps(box, a)).toBe(false);
-      }
+      const floatingOverlaps = [p].filter((q) => q.side !== 'dock').map(() => popupPlace.overlaps(box, a));
+      expect(floatingOverlaps).not.toContain(true);
     }
   });
   it('docks at the bottom right when nothing fits', () => {

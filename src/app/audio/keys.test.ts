@@ -4,9 +4,9 @@ import { assert, describe, expect, it } from 'vitest';
 import { MIX } from './mixTokens';
 import { keyName, keyPcForLevel, pickFile } from './keys';
 
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as fsMod from 'node:fs';
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as urlMod from 'node:url';
 
 interface NodeFs {
@@ -34,6 +34,8 @@ const cue = (id: string) => {
 const ROOTS = MIX.transpose.renderRoots as Record<string, number>;
 /** Signed distance from the key to a root, -6..5 (the rule in mix-tokens.json `transpose`). */
 const dist = (keyPc: number, pc: number): number => ((((keyPc - pc + 6) % 12) + 12) % 12) - 6;
+/** The render root named in a payout file path ('' when the path has none). */
+const rootOf = (path: string): string => /payout__(?<root>\w+)\.ogg$/u.exec(path)?.[1] ?? '';
 
 describe('level to key', () => {
   it('levels 1 to 12 walk up a fifth each, F Lydian first', () => {
@@ -67,7 +69,7 @@ describe('file choice for pitched cues', () => {
   it.each(Array.from({ length: 12 }, (_, i) => i + 1))('level %i: the nearest root is within one semitone', (level) => {
     const keyPc = keyPcForLevel(level);
     const pick = pickFile(cue('payout'), keyPc, new Map());
-    const root = /payout__(?<root>\w+)\.ogg$/u.exec(pick.path)?.[1] ?? '';
+    const root = rootOf(pick.path);
     expect(Object.keys(ROOTS)).toContain(root);
     const rootsItem = ROOTS[root];
     assert.exists(rootsItem);

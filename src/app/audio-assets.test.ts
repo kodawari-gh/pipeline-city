@@ -4,9 +4,9 @@ import { assert, describe, expect, it } from 'vitest';
 // Mix tokens are read-only app data: the generated TS module (from mix-tokens.json).
 import { MIX } from './audio/mixTokens';
 
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as fsMod from 'node:fs';
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as urlMod from 'node:url';
 
 interface DirEntry {
@@ -79,10 +79,10 @@ function strings(node: unknown, out: string[] = []): string[] {
   if (typeof node === 'string') {
     out.push(node);
   } else if (Array.isArray(node)) {
-    node.forEach((v) => {
+    for (const v of node) {
       strings(v, out);
-    });
-  } else if (node && typeof node === 'object') {
+    }
+  } else if (typeof node === 'object' && node !== null) {
     for (const [k, v] of Object.entries(node)) {
       if (!k.startsWith('_')) {
         strings(v, out);
@@ -108,38 +108,47 @@ function walk(dir: string, rel = '', out: string[] = []): string[] {
   return out;
 }
 
+/** The members of music-spec.json that name files. */
+interface MusicSpec {
+  transposition: { keys_in_level_order: string[] };
+  layers: Record<string, { file: string }>;
+  notes: Record<string, { file: string; range?: string } | string | null>;
+}
+const isMusicSpec = (v: unknown): v is MusicSpec =>
+  typeof v === 'object' && v !== null && 'transposition' in v && 'layers' in v && 'notes' in v;
+
 /** Paths relative to public/audio that the mix tokens and the music spec name. */
 function namedFiles(): Set<string> {
-  const mix: any = MIX;
-  const music = JSON.parse(fs.readFileSync(MUSIC_SPEC, 'utf8'));
+  const music: unknown = JSON.parse(fs.readFileSync(MUSIC_SPEC, 'utf8'));
+  assert(isMusicSpec(music), 'music-spec.json has transposition, layers and notes');
   const named = new Set<string>();
 
   // The mix tokens name full paths from "audio/" (sound files, and the music spec in the music lane).
-  for (const s of strings(mix)) {
+  for (const s of strings(MIX)) {
     if (/^audio\/.+\.(?:ogg|json)$/u.test(s)) {
       named.add(s.slice('audio/'.length));
     }
   }
   // Ambience loops are named by their cue id: ambience.<id> plays ambience/<id>.ogg.
-  for (const id of Object.keys(mix.ambience)) {
+  for (const id of Object.keys(MIX.ambience)) {
     named.add(`ambience/${id}.ogg`);
   }
 
   // music-spec.json names paths relative to audio/music/.
   // Key tokens follow the files: the spec's file_key_tokens says "F#" for Fs, but the
   // files are named "Fs" (music_bed_Fs.ogg), so keys_in_level_order is used as-is.
-  const keys: string[] = music.transposition.keys_in_level_order;
+  const keys = music.transposition.keys_in_level_order;
   const add = (file: string, note: string[] = []) => {
     for (const f of expand(file, { KEY: keys, NEW_KEY: keys, NOTE: note })) {
       named.add(`music/${f}`);
     }
   };
-  for (const layer of Object.values(music.layers) as any[]) {
+  for (const layer of Object.values(music.layers)) {
     add(layer.file);
   }
-  for (const spec of Object.values(music.notes) as any[]) {
-    if (spec && typeof spec === 'object') {
-      add(spec.file, spec.range ? noteTokens(spec.range) : []);
+  for (const spec of Object.values(music.notes)) {
+    if (typeof spec === 'object' && spec !== null) {
+      add(spec.file, spec.range === undefined ? [] : noteTokens(spec.range));
     }
   }
   return named;

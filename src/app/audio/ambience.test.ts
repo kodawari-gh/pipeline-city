@@ -30,7 +30,7 @@ function fakeSink() {
 const HUM = 'amb_machine_hum_loop';
 const ROOM = 'amb_room_city_loop';
 const lastHum = (calls: Call[]) => {
-  const popResult = calls.filter((c): c is Extract<Call, { kind: 'hum' }> => c.kind === 'hum').pop();
+  const popResult = calls.findLast((c): c is Extract<Call, { kind: 'hum' }> => c.kind === 'hum');
   assert.exists(popResult);
   return popResult;
 };

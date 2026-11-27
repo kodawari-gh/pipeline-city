@@ -13,19 +13,23 @@ interface Sent {
 }
 
 /** A stand-in for the sim's worker: it keeps what it is sent. */
+const noop = (): void => {
+  /* no-op */
+};
+
 class FakeWorker {
   static made: FakeWorker[] = [];
   sent: Sent[] = [];
   onmessage: unknown = null;
   onerror: unknown = null;
+  postMessage: (m: Sent) => void;
+  terminate: () => void;
   constructor() {
     FakeWorker.made.push(this);
-  }
-  postMessage(m: Sent): void {
-    this.sent.push(m);
-  }
-  terminate(): void {
-    /* no-op */
+    this.postMessage = (m: Sent) => {
+      this.sent.push(m);
+    };
+    this.terminate = noop;
   }
 }
 
@@ -54,7 +58,7 @@ function saveText(seed: number, ticks: number): string {
   for (let i = 0; i < ticks; i++) {
     g.advanceBaseTick();
   }
-  return JSON.stringify(JSON.parse(JSON.stringify(g.toSave())));
+  return JSON.stringify(g.toSave());
 }
 
 /** The keys whose text is the given save (the backup, if any). */
@@ -112,6 +116,7 @@ describe('Previous save: the backup of the autosave New game replaces', () => {
     assert.exists(backupKey);
     const storeValue = store.get(backupKey);
     assert.exists(storeValue);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- JSON.parse gives any: the test reads back the save the store itself wrote
     const backup = JSON.parse(storeValue) as SaveV1;
     startSim(backup); // the one click on Previous save
 

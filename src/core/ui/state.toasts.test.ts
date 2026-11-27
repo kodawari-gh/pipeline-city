@@ -66,30 +66,30 @@ const shown = async (): Promise<string[]> => {
 describe('game toasts and the menu family', () => {
   it('shows a hint at once when no menu is open (control case)', async () => {
     store.snapshot.value = hintSnap();
-    expect(await shown()).toStrictEqual(['queue']);
+    await expect(shown()).resolves.toStrictEqual(['queue']);
   });
 
   it('holds a hint while Paused is open', async () => {
     st.gameMenuOpen.value = true;
     store.snapshot.value = hintSnap();
-    expect(await shown()).toStrictEqual([]);
+    await expect(shown()).resolves.toStrictEqual([]);
   });
 
   it('shows the held hint after Paused closes', async () => {
     st.gameMenuOpen.value = true;
     store.snapshot.value = hintSnap();
     st.gameMenuOpen.value = false;
-    expect(await shown()).toStrictEqual(['queue']);
+    await expect(shown()).resolves.toStrictEqual(['queue']);
   });
 
   it('holds a hint while Settings opened from Paused is open, and while Controls is', async () => {
     st.gameMenuOpen.value = true;
     nav.settingsOpener.value = 'paused';
     store.snapshot.value = hintSnap();
-    expect(await shown()).toStrictEqual([]);
+    await expect(shown()).resolves.toStrictEqual([]);
     nav.settingsOpener.value = null;
     st.controlsFromMenu.value = true;
     st.controlsOpen.value = true;
-    expect(await shown()).toStrictEqual([]);
+    await expect(shown()).resolves.toStrictEqual([]);
   });
 });

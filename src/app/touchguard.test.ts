@@ -19,10 +19,12 @@ function fakeDoc() {
       ...e,
     };
     for (const fn of on.get(type) ?? []) {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the test has no DOM: a plain object stands in for the Event
       fn(ev as unknown as Event);
     }
     return { prevented: ev.prevented };
   };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the test has no DOM: the fake document stands in for Document, with the one member guardPage uses
   return { doc: doc as unknown as Document, on, fire };
 }
 

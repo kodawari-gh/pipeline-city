@@ -9,13 +9,13 @@ import { assert, describe, expect, it } from 'vitest';
 // Runtime positions computed from measurements (`${x}px` built from getBoundingClientRect, no literal number before
 // `px`) are not literals and are not matched.
 
-const ROOT_CLAMP = 'clamp(15px, min(0.85vw, 1.5vmin), 64px)';
-
 // No @types/node in this project: the file system is reached through untyped imports (tests only).
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as fsMod from 'node:fs';
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as urlMod from 'node:url';
+
+const ROOT_CLAMP = 'clamp(15px, min(0.85vw, 1.5vmin), 64px)';
 
 interface DirEntry {
   name: string;
@@ -80,38 +80,38 @@ export function violations(path: string, text: string): string[] {
   const clean = strip(path, text).split(ROOT_CLAMP).join('ROOT_CLAMP');
   const out: string[] = [];
   const lines = clean.split('\n');
-  lines.forEach((line, i) => {
+  for (const [i, line] of lines.entries()) {
     for (const m of line.matchAll(/(?<![\w.-])-?(?<amount>\d*\.?\d+)\s*px\b/gu)) {
       const v = Number(m[1]);
       if (v !== 1 && v !== 0) {
         out.push(`${i + 1}: fixed pixel length: ${m[0]}`);
       }
     }
-  });
+  }
   // Numeric width/height attributes on the <svg> element itself (the viewBox coordinates inside are fine).
   for (const m of clean.matchAll(/<svg\b[^>]*?\s(?<attr>width|height)\s*=\s*(?:\{\s*)?["']?\d[^>]*>/gu)) {
     out.push(`svg: numeric ${m[1]} attribute: ${m[0].slice(0, 60)}`);
   }
   // Preact turns a number in a style object into px.
   if (path.endsWith('.tsx')) {
-    clean.split('\n').forEach((line, i) => {
+    for (const [i, line] of clean.split('\n').entries()) {
       for (const m of line.matchAll(
         /\b(?:width|height|top|left|right|bottom|fontSize|gap|margin\w*|padding\w*|borderRadius|min\w*(?:Width|Height)|max\w*(?:Width|Height))\s*:\s*(?!0\s*[,}])-?\d+(?:\.\d+)?\s*[,}]/gu,
       )) {
         out.push(`${i + 1}: numeric style value (becomes px): ${m[0]}`);
       }
-    });
+    }
   }
   return out;
 }
 
 describe('UI scaling: no fixed pixel sizes', () => {
   it('scans a sensible set of files', () => {
-    const names = files.map((f) => f.slice(1));
-    expect(names).toContain('src/core/ui/ui.css');
-    expect(names).toContain('src/core/ui/Hud.tsx');
-    expect(names).toContain('index.html');
-    expect(names).toContain('src/app/main.tsx');
+    const scanned = files.map((f) => f.slice(1));
+    expect(scanned).toContain('src/core/ui/ui.css');
+    expect(scanned).toContain('src/core/ui/Hud.tsx');
+    expect(scanned).toContain('index.html');
+    expect(scanned).toContain('src/app/main.tsx');
   });
 
   it('the root font-size rule is the one allowed clamp', () => {
@@ -120,14 +120,11 @@ describe('UI scaling: no fixed pixel sizes', () => {
     expect(css).toContain(`font-size: calc(var(--ui-scale, 1) * ${ROOT_CLAMP})`);
   });
 
-  for (const f of files) {
-    const name = f.slice(1);
-    it(`${name} has only relative sizes`, () => {
-      const rawItem = raw[f];
-      assert.exists(rawItem);
-      expect(violations(f, rawItem)).toStrictEqual([]);
-    });
-  }
+  it.each(files.map((f) => ({ name: f.slice(1), f })))('$name has only relative sizes', ({ f }) => {
+    const rawItem = raw[f];
+    assert.exists(rawItem);
+    expect(violations(f, rawItem)).toStrictEqual([]);
+  });
 
   it('catches what it should', () => {
     expect(violations('a.css', '.a { width: 12px; }')).toHaveLength(1);
@@ -146,9 +143,9 @@ describe('UI scaling: no fixed pixel sizes', () => {
     expect(
       violations('a.tsx', '<svg style={{ width: rem(14) }} viewBox="0 0 16 16"><rect width={4} height={6}/></svg>'),
     ).toStrictEqual([]);
-    expect(
-      violations('a.tsx', '<div style={{ transform: `translate(${x}px, ${y}px)`, width: `${w}%` }} />'),
-    ).toStrictEqual([]);
+    // oxlint-disable-next-line eslint/no-template-curly-in-string -- the input is UI source text: `${x}px` is a runtime template, the scan must allow it
+    const runtimeTemplate = '<div style={{ transform: `translate(${x}px, ${y}px)`, width: `${w}%` }} />';
+    expect(violations('a.tsx', runtimeTemplate)).toStrictEqual([]);
     expect(violations('a.tsx', '// 12px in a comment\nconst a = 1;')).toStrictEqual([]);
   });
 });

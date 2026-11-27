@@ -1,9 +1,9 @@
 // The `?debug` flag and its source rules. Reads source text only (node, no DOM).
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as fsMod from 'node:fs';
-// @ts-ignore
-import * as pathMod from 'node:path';
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
+import pathMod from 'node:path';
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as urlMod from 'node:url';
 import { assert, describe, expect, it, vi } from 'vitest';
 import { debugOn, whenDebug } from './debugflag';
@@ -90,6 +90,13 @@ function walk(dir: string, out: string[] = []): string[] {
 
 const SPEC = /(?:\bfrom\s*|\bimport\s+)(?<quote>['"])(?<spec>[^'"]+)\k<quote>/gu;
 
+/**
+ * A line that starts at column 0 and is not a comment, a brace, an import or an export.
+ * A line that opens with `)` closes a signature that the formatter wrapped: it is not a statement.
+ */
+const isTopLevelStatement = (l: string): boolean =>
+  /^\S/u.test(l) && !/^(?:\/\/|\/\*|\*|\}|\)|import\b|export\b)/u.test(l);
+
 /** The absolute path a static import names, or null for a package. */
 function resolveSpec(file: string, spec: string): string | null {
   if (spec.startsWith('@/')) {
@@ -101,24 +108,25 @@ function resolveSpec(file: string, spec: string): string | null {
   return null;
 }
 
+/** True when a resolved import path lies inside the debug folder. */
+const isDebugTarget = (target: string | null, debugDir: string): boolean =>
+  target !== null && (target + path.sep).startsWith(debugDir);
+
+/** The static imports of one file that name the debug folder, as `file -> spec` lines. */
+const debugImports = (file: string, text: string, debugDir: string): string[] =>
+  [...text.matchAll(SPEC)]
+    .map((m) => m[2] ?? '')
+    .filter((spec) => isDebugTarget(resolveSpec(file, spec), debugDir))
+    .map((spec) => `${path.relative(SRC, file)} -> ${spec}`);
+
 describe('the debug overlay is only loaded dynamically', () => {
   const debugDir = path.join(SRC, 'app', 'debug') + path.sep;
 
   it('no module outside src/app/debug imports it statically', () => {
-    const offenders: string[] = [];
-    for (const file of walk(SRC)) {
-      if (path.normalize(file).startsWith(debugDir)) {
-        continue;
-      } // (`walk` joins with `/`; on Windows the folder has `\`)
-      const text = fs.readFileSync(file, 'utf8');
-      for (const m of text.matchAll(SPEC)) {
-        assert.exists(m[2]);
-        const target = resolveSpec(file, m[2]);
-        if (target && (target + path.sep).startsWith(debugDir)) {
-          offenders.push(`${path.relative(SRC, file)} -> ${m[2]}`);
-        }
-      }
-    }
+    // (`walk` joins with `/`; on Windows the folder has `\`, so the path is normalized first)
+    const offenders = walk(SRC)
+      .filter((file) => !path.normalize(file).startsWith(debugDir))
+      .flatMap((file) => debugImports(file, fs.readFileSync(file, 'utf8'), debugDir));
     expect(offenders).toStrictEqual([]);
   });
 
@@ -132,8 +140,7 @@ describe('the debug overlay is only loaded dynamically', () => {
 
   it('debugflag.ts has no top-level statements besides its exports and imports', () => {
     const lines = fs.readFileSync(path.join(SRC, 'app', 'debugflag.ts'), 'utf8').split('\n');
-    // A line that opens with `)` closes a signature that the formatter wrapped: it is not a statement.
-    const bad = lines.filter((l) => /^\S/u.test(l) && !/^(?:\/\/|\/\*|\*|\}|\)|import\b|export\b)/u.test(l));
+    const bad = lines.filter((l) => isTopLevelStatement(l));
     expect(bad).toStrictEqual([]);
   });
 });

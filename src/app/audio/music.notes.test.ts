@@ -53,7 +53,8 @@ describe('music notes: the event map (director, fake backend)', () => {
     const f = one('install', 'CPU installed in socket');
     const cue = cueForNote(note(5, 'install', 'CPU installed in socket'));
     expect(cue).not.toBeNull();
-    expect(f.ids()).toStrictEqual(expect.arrayContaining([cue as string, `${NOTE_PREFIX}pluck_F4`]));
+    assert.exists(cue);
+    expect(f.ids()).toStrictEqual(expect.arrayContaining([cue, `${NOTE_PREFIX}pluck_F4`]));
     expect(notesIn(f.ids())).toStrictEqual([`${NOTE_PREFIX}pluck_F4`]);
   });
 
@@ -122,10 +123,10 @@ describe('music notes: the mix tokens', () => {
     expect(notes.length).toBeGreaterThan(0);
     for (const fam of FAMILIES) {
       const of = notes.filter((c) => c.id.startsWith(`${NOTE_PREFIX}${fam}_`));
-      expect(of.length, fam).toBeGreaterThan(0);
+      expect(of.length, `family ${fam}`).toBeGreaterThan(0);
     }
     for (const c of notes) {
-      expect(c.bus, c.id).toBe('music');
+      expect(c.bus, `cue ${c.id}`).toBe('music');
     }
   });
 
@@ -134,7 +135,7 @@ describe('music notes: the mix tokens', () => {
     const sfxDb = MIX.buses.sfx.defaultDb;
     for (const fam of FAMILIES) {
       const level = MIX.buses.music.defaultDb + MIX.music.cueGainDb[fam] + MIX.music.trimDb;
-      expect(level, fam).toBeLessThan(sfxDb);
+      expect(level, `family ${fam}`).toBeLessThan(sfxDb);
     }
   });
 
@@ -151,11 +152,12 @@ describe('music notes: the mix tokens', () => {
     ];
     for (const [kind, text] of kinds) {
       const id = cueForNote(note(5, kind, text));
-      expect(id, kind).not.toBeNull();
+      expect(id, `kind ${kind}`).not.toBeNull();
       const cue = MIX.cues.find((c) => c.id === id);
       assert.exists(cue);
-      expect(cue.duckClass, kind).not.toBeNull();
-      expect(MIX.ducking.cueDuckDb[cue.duckClass as keyof typeof MIX.ducking.cueDuckDb], kind).toBeLessThan(0);
+      expect(cue.duckClass, `kind ${kind}`).not.toBeNull();
+      const duckDb: Record<string, number> = MIX.ducking.cueDuckDb;
+      expect(duckDb[String(cue.duckClass)], `kind ${kind}`).toBeLessThan(0);
     }
   });
 
@@ -165,37 +167,37 @@ describe('music notes: the mix tokens', () => {
       for (let pc = 0; pc < 12; pc++) {
         const pick = keyFiles.pickFile(c, pc, new Map());
         expect(pick.rate, `${c.id} in pc ${pc}`).toBe(1);
-        expect(pick.path, c.id).toContain(c.id);
+        expect(pick.path, `cue ${c.id}`).toContain(c.id);
       }
     }
   });
 });
 
-describe('music notes: the voice cap (8 note voices, oldest stolen first)', () => {
-  /** Admit `c` at `now` as the engine does: an admitted cue adds its own voice. */
-  function admit(pool: VoicePool, c: keyFiles.Cue, now: number) {
-    const adm = pool.admit(c, now);
-    if (adm.ok) {
-      pool.add({
-        cue: c.id,
-        bus: c.bus,
-        prio: c.priority,
-        t: now,
-        stop: () => {
-          /* no-op */
-        },
-      });
-    }
-    return adm;
+/** Admit `c` at `now` as the engine does: an admitted cue adds its own voice. */
+function admit(pool: VoicePool, c: keyFiles.Cue, now: number) {
+  const adm = pool.admit(c, now);
+  if (adm.ok) {
+    pool.add({
+      cue: c.id,
+      bus: c.bus,
+      prio: c.priority,
+      t: now,
+      stop: () => {
+        /* no-op */
+      },
+    });
   }
+  return adm;
+}
 
-  /** Nine distinct pluck notes of one priority, 1 s apart (no rate limit between them). */
-  const nine = (): keyFiles.Cue[] => {
-    const same = noteCues().filter((c) => c.id.startsWith(`${NOTE_PREFIX}pluck_`));
-    const pr = same[0]?.priority;
-    return same.filter((c) => c.priority === pr).slice(0, 9);
-  };
+/** Nine distinct pluck notes of one priority, 1 s apart (no rate limit between them). */
+const nine = (): keyFiles.Cue[] => {
+  const same = noteCues().filter((c) => c.id.startsWith(`${NOTE_PREFIX}pluck_`));
+  const pr = same[0]?.priority;
+  return same.filter((c) => c.priority === pr).slice(0, 9);
+};
 
+describe('music notes: the voice cap (8 note voices, oldest stolen first)', () => {
   it('eight note voices play; the ninth steals the oldest', () => {
     const cs = nine();
     expect(cs).toHaveLength(9);
@@ -208,8 +210,7 @@ describe('music notes: the voice cap (8 note voices, oldest stolen first)', () =
     expect(pool.list).toHaveLength(8);
     assert.exists(cs[8]);
     const adm = admit(pool, cs[8], 9000);
-    expect(adm.ok).toBe(true);
-    expect(adm.ok ? adm.evict.map((v) => v.t) : null).toStrictEqual([1000]);
+    expect(adm).toMatchObject({ ok: true, evict: [{ t: 1000 }] });
     expect(pool.list.map((v) => v.t).toSorted((a, b) => a - b)).toStrictEqual([
       2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000,
     ]);
@@ -227,8 +228,7 @@ describe('music notes: the voice cap (8 note voices, oldest stolen first)', () =
     admit(pool, cs[8], 9000);
     assert.exists(cs[0]);
     const adm = admit(pool, cs[0], 10_000);
-    expect(adm.ok).toBe(true);
-    expect(adm.ok ? adm.evict.map((v) => v.t) : null).toStrictEqual([2000]);
+    expect(adm).toMatchObject({ ok: true, evict: [{ t: 2000 }] });
     expect(pool.list.length).toBeLessThanOrEqual(8);
   });
 });

@@ -11,7 +11,13 @@ const rt = vi.hoisted(() => ({
   pending: [] as { k: number; fn: () => unknown; deps: unknown[] | undefined }[],
 }));
 
-vi.mock('preact/hooks', () => ({
+/** A state updater or an effect cleanup: the stand-in calls it. */
+function isCallback(v: unknown): v is (prev?: unknown) => unknown {
+  return typeof v === 'function';
+}
+
+// @ts-expect-error -- partial fake of the hooks: only the ones the component calls, with simpler signatures
+vi.mock(import('preact/hooks'), () => ({
   useRef: (init: unknown) => {
     const k = rt.at++;
     if (!(k in rt.slots)) {
@@ -25,7 +31,7 @@ vi.mock('preact/hooks', () => ({
       rt.slots[k] = init;
     }
     const set = (v: unknown) => {
-      rt.slots[k] = typeof v === 'function' ? (v as (prev: unknown) => unknown)(rt.slots[k]) : v;
+      rt.slots[k] = isCallback(v) ? v(rt.slots[k]) : v;
     };
     return [rt.slots[k], set];
   },
@@ -46,37 +52,44 @@ vi.mock('preact/hooks', () => ({
   },
 }));
 
+interface Props extends Record<string, unknown> {
+  children?: unknown;
+  class?: string;
+  className?: string;
+  onPointerDown?: (e: { type: string; button: number; pointerType: string }) => void;
+}
 interface VEl {
   type: unknown;
-  props: Record<string, any>;
+  props: Props;
 }
-type Node = VEl | string | number | boolean | null | undefined | Node[];
 
-const elements = (v: Node): VEl[] => {
+const isVEl = (v: unknown): v is VEl => typeof v === 'object' && v !== null && 'props' in v;
+
+const elements = (v: unknown): VEl[] => {
   if (Array.isArray(v)) {
-    return v.flatMap((child) => elements(child));
+    return v.flatMap((child: unknown) => elements(child));
   }
-  if (v && typeof v === 'object' && 'props' in v) {
-    return [v];
-  }
-  return [];
+  return isVEl(v) ? [v] : [];
 };
-const childrenOf = (el: VEl): Node => el.props['children'] as Node;
-function all(v: Node): VEl[] {
-  return elements(v).flatMap((el) => [el, ...all(childrenOf(el))]);
+const childrenOf = (el: VEl): unknown => el.props.children;
+function all(v: unknown): VEl[] {
+  const out: VEl[] = [];
+  for (const el of elements(v)) {
+    out.push(el, ...all(childrenOf(el)));
+  }
+  return out;
 }
-function text(v: Node): string {
+function text(v: unknown): string {
   if (typeof v === 'string' || typeof v === 'number') {
     return String(v);
   }
   if (Array.isArray(v)) {
-    return v.map((child) => text(child)).join('');
+    return v.map((child: unknown) => text(child)).join('');
   }
-  if (v && typeof v === 'object' && 'props' in v) {
-    return text(childrenOf(v));
-  }
-  return '';
+  return isVEl(v) ? text(childrenOf(v)) : '';
 }
+const classOf = (el: VEl): string => el.props.class ?? el.props.className ?? '';
+const styleOf = (el: VEl): string => JSON.stringify(el.props['style'] ?? '');
 
 let Settings: () => unknown;
 let graphics: typeof graphicsApi;
@@ -93,31 +106,56 @@ beforeEach(async () => {
   winListeners = {};
   vi.stubGlobal('window', {
     addEventListener: (type: string, fn: (e: unknown) => void) => {
-      (winListeners[type] ??= []).push(fn);
+      winListeners[type] = [...(winListeners[type] ?? []), fn];
     },
     removeEventListener: (type: string, fn: (e: unknown) => void) => {
       winListeners[type] = (winListeners[type] ?? []).filter((f) => f !== fn);
     },
   });
-  ({ Settings } = (await import('@/core/ui/panels/Settings')) as unknown as { Settings: () => unknown });
+  ({ Settings } = await import('@/core/ui/panels/Settings'));
   graphics = await import('@/app/graphics');
 });
 
 /** One render, as Preact does it here: the state slots are kept, and the effects whose inputs changed run after the render. */
-function render(): Node {
+function render(): unknown {
   rt.at = 0;
   rt.pending = [];
-  const out = Settings() as Node;
+  const out = Settings();
   for (const p of rt.pending) {
     rt.effects[p.k]?.cleanup?.();
     const cleanup = p.fn();
-    rt.effects[p.k] = { deps: p.deps, cleanup: typeof cleanup === 'function' ? (cleanup as () => unknown) : undefined };
+    rt.effects[p.k] = {
+      deps: p.deps,
+      cleanup: isCallback(cleanup) ? cleanup : undefined,
+    };
   }
   return out;
 }
 
 const tree = () => render();
 const tabsOf = () => all(tree()).filter((el) => el.props['role'] === 'tab');
+const peekButton = (): VEl => {
+  const button = all(tree()).find((el) => el.type === 'button' && /peek/iu.test(text(childrenOf(el))));
+  assert.exists(button);
+  return button;
+};
+const peeking = (): boolean => {
+  const dialog = all(tree()).find((el) => el.props['role'] === 'dialog');
+  assert.exists(dialog);
+  return classOf(dialog).split(/\s+/u).includes('peek');
+};
+/** A pointer press on the Peek button, with the mouse button `button`. */
+const press = (button: number): void => {
+  const { onPointerDown } = peekButton().props;
+  assert.exists(onPointerDown, 'Peek takes a pointer press');
+  onPointerDown({ type: 'pointerdown', button, pointerType: 'mouse' });
+};
+/** A window event, such as a release the pointer made off the Peek button. */
+const onWindow = (type: string): void => {
+  for (const fn of winListeners[type] ?? []) {
+    fn({ type, key: undefined });
+  }
+};
 
 describe('the five tabs', () => {
   it('are a tab list, Quality first and selected', () => {
@@ -183,50 +221,35 @@ describe('no alarm colour for low fps', () => {
     const shown = els.map((el) => text(childrenOf(el)).trim()).join('|');
     expect(shown).toContain('12');
     for (const el of els) {
-      const cls = String(el.props['class'] ?? el.props['className'] ?? '');
-      expect(cls, cls).not.toMatch(/\b(?:bad|warn|warning|alarm|danger|error)\b/iu);
-      const style = JSON.stringify(el.props['style'] ?? '');
-      expect(style, style).not.toMatch(/red|--c-bad|--c-warn|--c-alarm|#f[0-9a-f]{2}[0-9a-f]{2}|rgb\(\s*2[0-9]{2}/iu);
+      const cls = classOf(el);
+      expect(cls, `class "${cls}"`).not.toMatch(/\b(?:bad|warn|warning|alarm|danger|error)\b/iu);
+      const style = styleOf(el);
+      expect(style, `style ${style}`).not.toMatch(
+        /red|--c-bad|--c-warn|--c-alarm|#f[0-9a-f]{2}[0-9a-f]{2}|rgb\(\s*2[0-9]{2}/iu,
+      );
     }
   });
 });
 
 describe('Peek with the mouse: held while the button is down, and the release ends it, also off the button', () => {
-  const peekButton = () => {
-    const buttonAll = all(tree()).find((el) => el.type === 'button' && /peek/iu.test(text(childrenOf(el))));
-    assert.exists(buttonAll);
-    return buttonAll;
-  };
-  const peeking = () => {
-    const roleAll = all(tree()).find((el) => el.props['role'] === 'dialog');
-    assert.exists(roleAll);
-    return String(roleAll.props['class']).split(/\s+/u).includes('peek');
-  };
-  /** A window event, such as a release the pointer made off the Peek button. */
-  const onWindow = (type: string) => {
-    for (const fn of [...(winListeners[type] ?? [])]) {
-      fn({ type, key: undefined });
-    }
-  };
-
   it('a mouse press holds Peek on, and the release lets go (the window hears it, so it need not be over the button)', () => {
-    peekButton().props['onPointerDown']({ type: 'pointerdown', button: 0, pointerType: 'mouse' });
+    press(0);
     expect(peeking()).toBe(true);
     onWindow('pointerup');
     expect(peeking()).toBe(false);
   });
 
   it('a second press holds Peek on again, and its release lets go', () => {
-    peekButton().props['onPointerDown']({ type: 'pointerdown', button: 0, pointerType: 'mouse' });
+    press(0);
     onWindow('pointerup');
-    peekButton().props['onPointerDown']({ type: 'pointerdown', button: 0, pointerType: 'mouse' });
+    press(0);
     expect(peeking()).toBe(true);
     onWindow('pointerup');
     expect(peeking()).toBe(false);
   });
 
   it('a right-button press does not hold Peek on', () => {
-    peekButton().props['onPointerDown']({ type: 'pointerdown', button: 2, pointerType: 'mouse' });
+    press(2);
     expect(peeking()).toBe(false);
   });
 });

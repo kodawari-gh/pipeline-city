@@ -14,14 +14,15 @@ class FakeWorker {
   sent: Sent[] = [];
   onmessage: unknown = null;
   onerror: unknown = null;
-  constructor() {
-    FakeWorker.made.push(this);
-  }
   postMessage(m: Sent): void {
     this.sent.push(m);
   }
-  terminate(): void {
-    /* no-op */
+  terminate: () => void;
+  constructor() {
+    FakeWorker.made.push(this);
+    this.terminate = () => {
+      /* no-op */
+    };
   }
 }
 

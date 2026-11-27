@@ -15,7 +15,8 @@ import type * as stateApi from '@/core/ui/state';
 import type * as storeApi from '@/app/store';
 
 const hooks = vi.hoisted(() => ({ effects: [] as (() => unknown)[] }));
-vi.mock('preact/hooks', () => ({
+// @ts-expect-error -- partial fake of the hooks: only the ones the component calls, with simpler signatures
+vi.mock(import('preact/hooks'), () => ({
   useEffect: (fn: () => unknown) => {
     hooks.effects.push(fn);
   },
@@ -28,11 +29,17 @@ vi.mock('preact/hooks', () => ({
   ],
 }));
 
+interface Props extends Record<string, unknown> {
+  children?: unknown;
+  role?: string;
+  onClick?: () => void;
+  onKeyDown?: (e: { key: string; code: string; target: null; preventDefault: () => void }) => void;
+}
 interface VEl {
   type: unknown;
-  props: Record<string, any>;
+  props: Props;
 }
-type Node = VEl | string | number | boolean | null | undefined | Node[];
+type Component = () => unknown;
 interface Key {
   type: 'keydown' | 'keyup';
   code: string;
@@ -40,13 +47,6 @@ interface Key {
   target: object;
   repeat: boolean;
   preventDefault: () => void;
-}
-interface PausedMod {
-  PAUSE_SPINE: readonly string[];
-  PAUSED_ANNOUNCE: string;
-  utilityLists: (phone: boolean) => { files: string[]; tools: string[]; help: string[] };
-  escTarget: (layers: { list: boolean; menu: boolean }) => 'list' | 'menu' | null;
-  Paused: () => unknown;
 }
 type State = typeof stateApi;
 type Store = typeof storeApi;
@@ -58,37 +58,46 @@ let base: Snapshot;
 let onPage: Set<string>;
 let listeners: Record<string, ((e: Key) => void)[]>;
 
-const elements = (v: Node): VEl[] => {
+const isVEl = (v: unknown): v is VEl => typeof v === 'object' && v !== null && 'props' in v;
+const isComponent = (v: unknown): v is Component => typeof v === 'function';
+
+const elements = (v: unknown): VEl[] => {
   if (Array.isArray(v)) {
-    return v.flatMap((child) => elements(child));
+    return v.flatMap((child: unknown) => elements(child));
   }
-  if (v && typeof v === 'object' && 'props' in v) {
-    return [v];
-  }
-  return [];
+  return isVEl(v) ? [v] : [];
 };
-const childrenOf = (el: VEl): Node => el.props['children'] as Node;
-function all(v: Node): VEl[] {
-  return elements(v).flatMap((el) => [el, ...all(childrenOf(el))]);
+function all(v: unknown): VEl[] {
+  const out: VEl[] = [];
+  for (const el of elements(v)) {
+    out.push(el, ...all(el.props.children));
+  }
+  return out;
 }
 /** The text a rendered node shows, in order. */
-function textOf(v: Node): string {
-  if (v === null || v === undefined || typeof v === 'boolean') {
-    return '';
-  }
+function textOf(v: unknown): string {
   if (typeof v === 'string' || typeof v === 'number') {
     return String(v);
   }
   if (Array.isArray(v)) {
-    return v.map((child) => textOf(child)).join('');
+    return v.map((child: unknown) => textOf(child)).join('');
   }
-  if ('props' in v) {
-    return textOf(childrenOf(v));
-  }
-  return '';
+  return isVEl(v) ? textOf(v.props.children) : '';
 }
+/** The first menu row of a tree whose text holds the label. */
+const menuRow = (tree: unknown, label: string): VEl | undefined =>
+  all(tree).find((el) => el.props.role === 'menuitem' && textOf(el.props.children).includes(label));
 
-const importPaused = async () => import('@/core/ui/panels/Paused') as unknown as Promise<PausedMod>;
+const importPaused = async () => import('@/core/ui/panels/Paused');
+/** Opens the Paused menu and returns the text of its Save now row. */
+const saveRowText = async (): Promise<string> => {
+  const P = await importPaused();
+  st.gameMenuOpen.value = true;
+  const row = menuRow(P.Paused(), 'Save now');
+  expect(row, 'a Save now row').toBeDefined();
+  assert.exists(row);
+  return textOf(row.props.children);
+};
 
 beforeEach(async () => {
   vi.resetModules();
@@ -140,7 +149,7 @@ beforeEach(async () => {
     }),
   });
   hooks.effects = [];
-  ({ Hud } = (await import('@/core/ui/Hud')) as unknown as { Hud: () => unknown });
+  ({ Hud } = await import('@/core/ui/Hud'));
   st = await import('@/core/ui/state');
   store = await import('@/app/store');
   base = new Game({ seed: 7 }).snapshot();
@@ -149,13 +158,12 @@ beforeEach(async () => {
 
 /** Calls the HUD's PauseKey child by hand, so its window key listeners are added. */
 function mountPauseKey(): void {
-  const pk = all(Hud() as Node).find(
-    (el) => typeof el.type === 'function' && (el.type as { name?: string }).name === 'PauseKey',
-  );
+  const pk = all(Hud()).find((el) => typeof el.type === 'function' && el.type.name === 'PauseKey');
   expect(pk, 'PauseKey is in the HUD').toBeDefined();
   hooks.effects = [];
   assert.exists(pk);
-  (pk.type as () => unknown)();
+  assert(isComponent(pk.type), 'PauseKey is a component');
+  pk.type();
   for (const fn of hooks.effects) {
     fn();
   }
@@ -239,24 +247,12 @@ describe('Space while the menu is open', () => {
 });
 
 describe('the Save now row while a save is in flight (SPEC 5.10)', () => {
-  const saveMeta = async (): Promise<string> => {
-    const P = await importPaused();
-    st.gameMenuOpen.value = true;
-    const row = all(P.Paused() as Node).find(
-      (el) => el.props['role'] === 'menuitem' && textOf(el.props['children'] as Node).includes('Save now'),
-    );
-    expect(row, 'a Save now row').toBeDefined();
-    assert.exists(row);
-    return textOf(row.props['children'] as Node);
-  };
-  const pending = () => store.saving;
-
   it('shows "saving" while pending and "saved" once it completes', async () => {
     store.autosaveAt.value = Date.now() - 10_000;
-    pending().value = true;
-    expect(await saveMeta()).toMatch(/saving/u);
-    pending().value = false;
-    const after = await saveMeta();
+    store.saving.value = true;
+    await expect(saveRowText()).resolves.toMatch(/saving/u);
+    store.saving.value = false;
+    const after = await saveRowText();
     expect(after).toMatch(/saved/u);
     expect(after).not.toMatch(/saving/u);
   });
@@ -266,10 +262,10 @@ describe('Enter activates and Space does nothing on the open menu', () => {
   it('Resume closes the menu on activation; Space on the menu layer is not handled as a key', async () => {
     const P = await importPaused();
     st.gameMenuOpen.value = true;
-    const tree = P.Paused() as Node;
-    const layer = all(tree).find((el) => typeof el.props['onKeyDown'] === 'function');
+    const tree = P.Paused();
+    const layer = all(tree).find((el) => typeof el.props.onKeyDown === 'function');
     let prevented = false;
-    layer?.props['onKeyDown']({
+    layer?.props.onKeyDown?.({
       key: ' ',
       code: 'Space',
       target: null,
@@ -279,12 +275,10 @@ describe('Enter activates and Space does nothing on the open menu', () => {
     });
     expect(prevented, 'the menu does not act on Space').toBe(false);
     expect(st.gameMenuOpen.value).toBe(true);
-    const resume = all(tree).find(
-      (el) => el.props['role'] === 'menuitem' && textOf(el.props['children'] as Node).includes('Resume'),
-    );
-    expect(typeof resume?.props['onClick'], 'Resume is a button, so Enter clicks it').toBe('function');
-    assert.exists(resume);
-    resume.props['onClick']();
+    const resume = menuRow(tree, 'Resume');
+    expect(resume?.props.onClick, 'Resume is a button, so Enter clicks it').toBeTypeOf('function');
+    assert.exists(resume?.props.onClick);
+    resume.props.onClick();
     expect(st.gameMenuOpen.value).toBe(false);
   });
 });
@@ -316,20 +310,20 @@ describe('the Paused screen', () => {
   it('the first menu row rendered is Resume', async () => {
     const P = await importPaused();
     st.gameMenuOpen.value = true;
-    const rows = all(P.Paused() as Node).filter((el) => el.props['role'] === 'menuitem');
+    const rows = all(P.Paused()).filter((el) => el.props.role === 'menuitem');
     expect(rows.length).toBeGreaterThan(0);
     assert.exists(rows[0]);
-    expect(textOf(rows[0].props['children'] as Node)).toContain('Resume');
+    expect(textOf(rows[0].props.children)).toContain('Resume');
   });
 
   it('opening it announces "Paused. Clock stopped." as a status', async () => {
     const P = await importPaused();
     expect(P.PAUSED_ANNOUNCE).toBe('Paused. Clock stopped.');
     st.gameMenuOpen.value = true;
-    const status = all(P.Paused() as Node).find((el) => el.props['role'] === 'status');
+    const status = all(P.Paused()).find((el) => el.props.role === 'status');
     expect(status, 'a role="status" element on open').toBeDefined();
     assert.exists(status);
-    expect(textOf(status.props['children'] as Node)).toBe('Paused. Clock stopped.');
+    expect(textOf(status.props.children)).toBe('Paused. Clock stopped.');
   });
 });
 

@@ -34,13 +34,18 @@ describe('crash report pieces', () => {
   });
 });
 
+/** Advances the game by base ticks until the OS is idle, at most 400 ticks. */
+function tickToIdleOs(g: ReturnType<typeof rig>): void {
+  for (let t = 0; t < 400 && g.currentPhase() !== 'idle-os'; t++) {
+    g.advanceBaseTick();
+  }
+}
+
 describe('a crash report from a running game', () => {
   it('names the address, what is there, the cores and the OS, and carries a save that loads', () => {
     const g = rig('ssd1', { keys: [{ template: 'cli.log' }] });
     g.powerButton();
-    for (let t = 0; t < 400 && g.currentPhase() !== 'idle-os'; t++) {
-      g.advanceBaseTick();
-    }
+    tickToIdleOs(g);
     const r = crashReport(g, FAULT);
     expect(r.fault.pc).toBe(0xd3_10);
     expect(r.fault.where).toMatch(/past the end of/u);
@@ -61,7 +66,9 @@ describe('a crash report from a running game', () => {
     expect(r.text).toContain('regression test');
     g.machine.bus.core = 7; // a stale index, as after a CPU swap
     expect(crashReport(g, FAULT).text).toContain('OUT OF RANGE');
+    // oxlint-disable-next-line unicorn/prefer-structured-clone -- the test checks JSON semantics: the report crosses the worker boundary and downloads as JSON
     expect(JSON.parse(JSON.stringify(r))).toStrictEqual(r); // plain data: it crosses the worker boundary and downloads as JSON
+    // oxlint-disable-next-line unicorn/prefer-structured-clone -- the save is read back as the JSON download gives it
     expect(() => parseSave(JSON.parse(JSON.stringify(r.save)))).not.toThrow();
   });
 
@@ -72,13 +79,13 @@ describe('a crash report from a running game', () => {
   });
 });
 
-describe('the host on a crash', () => {
-  const started = () => {
-    const h = newHost();
-    handleMessage(h, { type: 'init', seed: 1 });
-    return h;
-  };
+const started = () => {
+  const h = newHost();
+  handleMessage(h, { type: 'init', seed: 1 });
+  return h;
+};
 
+describe('the host on a crash', () => {
   it('pauses the sim, keeps the report and posts it once instead of throwing again every tick', () => {
     const h = started();
     assert.exists(h.game);

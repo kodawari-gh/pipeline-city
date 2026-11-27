@@ -38,20 +38,6 @@
   "unicorn(prefer-string-replace-all)": 2,
   "unicorn(prefer-top-level-await)": 1
  },
- "src/app/audio-assets.test.ts": {
-  "typescript(ban-ts-comment)": 2,
-  "typescript(no-explicit-any)": 3,
-  "typescript(no-unnecessary-type-assertion)": 2,
-  "typescript(no-unsafe-argument)": 6,
-  "typescript(no-unsafe-assignment)": 2,
-  "typescript(no-unsafe-member-access)": 8,
-  "typescript(prefer-ts-expect-error)": 2,
-  "typescript(strict-boolean-expressions)": 3,
-  "unicorn(no-array-for-each)": 1
- },
- "src/app/audio/ambience.test.ts": {
-  "unicorn(prefer-array-find)": 1
- },
  "src/app/audio/ambience.ts": {
   "eslint(max-lines-per-function)": 1,
   "typescript(method-signature-style)": 9,
@@ -61,36 +47,6 @@
   "typescript(no-confusing-void-expression)": 1,
   "typescript(no-unnecessary-type-assertion)": 1,
   "unicorn(consistent-function-scoping)": 1
- },
- "src/app/audio/director.ambience.test.ts": {
-  "vitest(no-conditional-in-test)": 8
- },
- "src/app/audio/director.levelup.test.ts": {
-  "vitest(no-conditional-in-test)": 2,
-  "vitest(warn-todo)": 1
- },
- "src/app/audio/director.musicPauseHidden.test.ts": {
-  "eslint(max-params)": 2,
-  "typescript(no-unsafe-assignment)": 1,
-  "typescript(no-unsafe-type-assertion)": 2,
-  "unicorn(max-nested-calls)": 2,
-  "vitest(no-conditional-in-test)": 1
- },
- "src/app/audio/director.notes.test.ts": {
-  "typescript(method-signature-style)": 2,
-  "unicorn(consistent-function-scoping)": 1
- },
- "src/app/audio/director.state.test.ts": {
-  "typescript(consistent-return)": 1,
-  "typescript(no-unsafe-type-assertion)": 2,
-  "vitest(no-conditional-in-test)": 2
- },
- "src/app/audio/director.studio.test.ts": {
-  "typescript(no-unsafe-type-assertion)": 1,
-  "vitest(no-conditional-in-test)": 1
- },
- "src/app/audio/director.test.ts": {
-  "typescript(consistent-return)": 1
  },
  "src/app/audio/director.ts": {
   "eslint(complexity)": 1,
@@ -105,25 +61,6 @@
   "typescript(no-redundant-type-constituents)": 1,
   "typescript(no-unsafe-type-assertion)": 1,
   "unicorn(prefer-set-has)": 1
- },
- "src/app/audio/engine.test.ts": {
-  "eslint(class-methods-use-this)": 5,
-  "eslint(max-classes-per-file)": 1,
-  "eslint(no-await-in-loop)": 1,
-  "eslint(no-shadow)": 2,
-  "promise(param-names)": 4,
-  "typescript(no-explicit-any)": 6,
-  "typescript(no-unsafe-argument)": 4,
-  "typescript(no-unsafe-call)": 1,
-  "typescript(no-unsafe-member-access)": 1,
-  "typescript(no-unsafe-type-assertion)": 2,
-  "typescript(promise-function-async)": 3,
-  "typescript(require-await)": 2,
-  "unicorn(consistent-function-scoping)": 5,
-  "unicorn(no-array-for-each)": 1,
-  "vitest(no-conditional-in-test)": 4,
-  "vitest(prefer-expect-resolves)": 2,
-  "vitest(prefer-strict-boolean-matchers)": 2
  },
  "src/app/audio/engine.ts": {
   "eslint(max-lines)": 1,
@@ -145,85 +82,18 @@
   "unicorn(no-array-sort)": 1,
   "unicorn(prefer-add-event-listener)": 4
  },
- "src/app/audio/events.test.ts": {
-  "eslint(max-params)": 1,
-  "eslint(no-template-curly-in-string)": 5,
-  "typescript(ban-ts-comment)": 3,
-  "typescript(prefer-ts-expect-error)": 3
- },
  "src/app/audio/events.ts": {
   "typescript(explicit-module-boundary-types)": 1,
   "typescript(no-non-null-assertion)": 2
- },
- "src/app/audio/index.test.ts": {
-  "eslint(class-methods-use-this)": 5,
-  "eslint(max-classes-per-file)": 1,
-  "eslint(no-await-in-loop)": 1,
-  "promise(param-names)": 1,
-  "typescript(no-explicit-any)": 8,
-  "typescript(no-unsafe-argument)": 4,
-  "typescript(no-unsafe-assignment)": 15,
-  "typescript(promise-function-async)": 3,
-  "typescript(require-await)": 1,
-  "typescript(strict-boolean-expressions)": 2,
-  "unicorn(consistent-function-scoping)": 2
  },
  "src/app/audio/index.ts": {
   "eslint(no-nested-ternary)": 2,
   "promise(prefer-await-to-then)": 1,
   "typescript(no-confusing-void-expression)": 3
  },
- "src/app/audio/keys.test.ts": {
-  "typescript(ban-ts-comment)": 2,
-  "typescript(prefer-ts-expect-error)": 2,
-  "vitest(no-conditional-in-test)": 1
- },
  "src/app/audio/keys.ts": {
   "typescript(no-non-null-assertion)": 1,
   "typescript(no-unnecessary-type-assertion)": 1
- },
- "src/app/audio/music.dataStress.test.ts": {
-  "typescript(no-unsafe-type-assertion)": 7,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(max-nested-calls)": 1,
-  "unicorn(prefer-array-find)": 4,
-  "vitest(no-conditional-in-test)": 6
- },
- "src/app/audio/music.levelKey.test.ts": {
-  "eslint(no-use-before-define)": 15,
-  "typescript(no-unsafe-type-assertion)": 16,
-  "unicorn(consistent-function-scoping)": 2,
-  "unicorn(max-nested-calls)": 4,
-  "vitest(no-conditional-in-test)": 12
- },
- "src/app/audio/music.menuGame.test.ts": {
-  "eslint(max-params)": 1,
-  "typescript(no-unsafe-assignment)": 5,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "unicorn(max-nested-calls)": 1,
-  "unicorn(prefer-array-find)": 1,
-  "vitest(no-conditional-in-test)": 2
- },
- "src/app/audio/music.notes.test.ts": {
-  "typescript(no-unsafe-type-assertion)": 2,
-  "typescript(non-nullable-type-assertion-style)": 1,
-  "unicorn(consistent-function-scoping)": 2,
-  "vitest(no-conditional-in-test)": 2,
-  "vitest(valid-expect)": 7
- },
- "src/app/audio/music.speed.test.ts": {
-  "typescript(no-unsafe-type-assertion)": 7,
-  "unicorn(consistent-function-scoping)": 2,
-  "unicorn(new-for-builtins)": 3,
-  "unicorn(prefer-array-find)": 1,
-  "vitest(no-conditional-expect)": 1,
-  "vitest(no-conditional-in-test)": 3
- },
- "src/app/audio/music.test.ts": {
-  "typescript(no-unsafe-type-assertion)": 2,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(no-useless-undefined)": 1,
-  "unicorn(prefer-array-find)": 1
  },
  "src/app/audio/music.ts": {
   "eslint(max-lines)": 1,
@@ -247,30 +117,6 @@
   "typescript(prefer-string-starts-ends-with)": 3,
   "unicorn(prefer-string-starts-ends-with)": 3
  },
- "src/app/audio/uiAttributes.test.ts": {
-  "eslint(class-methods-use-this)": 2,
-  "eslint(max-classes-per-file)": 1,
-  "eslint(no-negated-condition)": 1,
-  "typescript(ban-ts-comment)": 2,
-  "typescript(no-extraneous-class)": 1,
-  "typescript(no-unsafe-type-assertion)": 2,
-  "typescript(prefer-ts-expect-error)": 2,
-  "unicorn(no-useless-spread)": 1,
-  "unicorn(prefer-dom-node-dataset)": 1
- },
- "src/app/audio/uiCues.test.ts": {
-  "eslint(class-methods-use-this)": 6,
-  "eslint(max-classes-per-file)": 1,
-  "typescript(no-explicit-any)": 4,
-  "typescript(no-this-alias)": 1,
-  "typescript(no-unsafe-argument)": 4,
-  "typescript(no-unsafe-type-assertion)": 2,
-  "typescript(promise-function-async)": 3,
-  "typescript(require-await)": 2,
-  "unicorn(no-this-assignment)": 1,
-  "unicorn(no-useless-spread)": 1,
-  "unicorn(no-useless-undefined)": 1
- },
  "src/app/audio/uiCues.ts": {
   "eslint(default-case)": 1,
   "eslint(eqeqeq)": 1,
@@ -285,75 +131,20 @@
   "typescript(strict-boolean-expressions)": 3,
   "unicorn(consistent-function-scoping)": 2
  },
- "src/app/audio/uiPanels.test.ts": {
-  "typescript(ban-ts-comment)": 2,
-  "typescript(prefer-ts-expect-error)": 2,
-  "vitest(no-conditional-in-test)": 2
- },
- "src/app/audio/visibility.test.ts": {
-  "eslint(class-methods-use-this)": 5,
-  "eslint(max-classes-per-file)": 1,
-  "eslint(no-await-in-loop)": 2,
-  "typescript(no-explicit-any)": 5,
-  "typescript(no-unsafe-argument)": 4,
-  "typescript(promise-function-async)": 3,
-  "typescript(require-await)": 2
- },
- "src/app/audio/voices.test.ts": {
-  "eslint(max-params)": 1,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "typescript(non-nullable-type-assertion-style)": 1,
-  "unicorn(consistent-function-scoping)": 1,
-  "vitest(no-conditional-in-test)": 2
- },
  "src/app/audio/voices.ts": {
   "eslint(no-nested-ternary)": 1,
   "typescript(prefer-readonly)": 1,
   "unicorn(no-array-reduce)": 2,
   "unicorn(no-useless-undefined)": 2
  },
- "src/app/audio/volume.test.ts": {
-  "eslint(class-methods-use-this)": 3,
-  "eslint(max-classes-per-file)": 1,
-  "typescript(no-unsafe-type-assertion)": 5,
-  "vitest(no-conditional-expect)": 2,
-  "vitest(no-conditional-in-test)": 1
- },
  "src/app/audio/volume.ts": {
   "typescript(method-signature-style)": 2,
   "typescript(no-unsafe-type-assertion)": 1,
   "typescript(strict-boolean-expressions)": 1
  },
- "src/app/boot.test.ts": {
-  "typescript(no-explicit-any)": 2,
-  "typescript(no-unsafe-call)": 2,
-  "typescript(no-unsafe-member-access)": 4,
-  "typescript(no-unsafe-type-assertion)": 4
- },
  "src/app/boot.ts": {
   "typescript(no-confusing-void-expression)": 1,
   "unicorn(prefer-query-selector)": 4
- },
- "src/app/bootpage.test.ts": {
-  "typescript(ban-ts-comment)": 2,
-  "typescript(prefer-ts-expect-error)": 2,
-  "vitest(no-conditional-in-test)": 1
- },
- "src/app/build.test.ts": {
-  "typescript(ban-ts-comment)": 2,
-  "typescript(no-explicit-any)": 2,
-  "typescript(no-unsafe-assignment)": 2,
-  "typescript(no-unsafe-member-access)": 2,
-  "typescript(no-unsafe-type-assertion)": 2,
-  "typescript(prefer-ts-expect-error)": 2,
-  "vitest(prefer-expect-type-of)": 1
- },
- "src/app/debug/city-layers.test.ts": {
-  "typescript(no-unsafe-type-assertion)": 1,
-  "vitest(no-conditional-expect)": 1,
-  "vitest(no-conditional-in-test)": 1,
-  "vitest(prefer-each)": 1,
-  "vitest(valid-expect)": 1
  },
  "src/app/debug/city-layers.ts": {
   "typescript(no-confusing-void-expression)": 1,
@@ -361,20 +152,9 @@
   "typescript(no-unsafe-type-assertion)": 3,
   "unicorn(no-array-for-each)": 1
  },
- "src/app/debug/controls.test.ts": {
-  "typescript(no-unsafe-assignment)": 1,
-  "unicorn(consistent-function-scoping)": 1
- },
  "src/app/debug/controls.ts": {
   "typescript(no-dynamic-delete)": 1,
   "typescript(no-non-null-assertion)": 1
- },
- "src/app/debug/overlay.test.ts": {
-  "promise(prefer-await-to-callbacks)": 1,
-  "typescript(method-signature-style)": 3,
-  "typescript(no-unsafe-type-assertion)": 7,
-  "unicorn(consistent-function-scoping)": 3,
-  "vitest(no-conditional-in-test)": 3
  },
  "src/app/debug/overlay.ts": {
   "eslint(max-lines-per-function)": 1,
@@ -385,70 +165,15 @@
   "typescript(no-non-null-assertion)": 2,
   "unicorn(no-array-for-each)": 2
  },
- "src/app/debug/stats.test.ts": {
-  "vitest(no-conditional-in-test)": 3
- },
  "src/app/debug/stats.ts": {
   "eslint(max-classes-per-file)": 1,
   "typescript(no-non-null-assertion)": 1,
   "typescript(prefer-readonly)": 2,
   "unicorn(no-array-sort)": 1
  },
- "src/app/debugflag.test.ts": {
-  "typescript(ban-ts-comment)": 3,
-  "typescript(prefer-ts-expect-error)": 3,
-  "typescript(strict-boolean-expressions)": 1,
-  "unicorn(import-style)": 1,
-  "vitest(no-conditional-in-test)": 4
- },
  "src/app/debugflag.ts": {
   "typescript(method-signature-style)": 1,
   "typescript(no-confusing-void-expression)": 1
- },
- "src/app/errors.browser.test.ts": {
-  "eslint(max-params)": 1,
-  "eslint(no-await-in-loop)": 10,
-  "promise(param-names)": 3,
-  "typescript(ban-ts-comment)": 3,
-  "typescript(no-explicit-any)": 8,
-  "typescript(no-non-null-assertion)": 5,
-  "typescript(no-unsafe-argument)": 1,
-  "typescript(no-unsafe-assignment)": 7,
-  "typescript(no-unsafe-call)": 13,
-  "typescript(no-unsafe-member-access)": 21,
-  "typescript(no-unsafe-return)": 1,
-  "typescript(no-unsafe-type-assertion)": 5,
-  "typescript(prefer-ts-expect-error)": 3,
-  "typescript(restrict-template-expressions)": 1,
-  "typescript(strict-boolean-expressions)": 3,
-  "typescript(unbound-method)": 1,
-  "unicorn(no-await-expression-member)": 3,
-  "unicorn(prefer-dom-node-text-content)": 2,
-  "unicorn(prefer-number-coercion)": 2,
-  "vitest(no-conditional-in-test)": 1,
-  "vitest(prefer-expect-resolves)": 12,
-  "vitest(prefer-hooks-in-order)": 2,
-  "vitest(valid-expect)": 1
- },
- "src/app/gallery.flat.browser.test.ts": {
-  "eslint(no-loop-func)": 1,
-  "typescript(no-explicit-any)": 1,
-  "typescript(no-non-null-assertion)": 2,
-  "typescript(no-unsafe-call)": 1,
-  "typescript(no-unsafe-member-access)": 1,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "unicorn(prefer-number-coercion)": 2,
-  "vitest(prefer-each)": 1,
-  "vitest(prefer-hooks-in-order)": 2
- },
- "src/app/graphics.test.ts": {
-  "eslint(max-params)": 4,
-  "eslint(no-shadow)": 2,
-  "eslint(no-unused-vars)": 1,
-  "typescript(no-unsafe-assignment)": 4,
-  "unicorn(consistent-function-scoping)": 11,
-  "vitest(no-conditional-in-test)": 7,
-  "vitest(valid-expect)": 3
  },
  "src/app/graphics.ts": {
   "eslint(complexity)": 1,
@@ -468,48 +193,6 @@
   "typescript(strict-boolean-expressions)": 4,
   "unicorn(no-object-as-default-parameter)": 1,
   "unicorn(prefer-set-has)": 1
- },
- "src/app/layout.almanac.browser.test.ts": {
-  "eslint(no-loop-func)": 2,
-  "typescript(no-explicit-any)": 1,
-  "typescript(no-non-null-assertion)": 11,
-  "typescript(no-unsafe-call)": 1,
-  "typescript(no-unsafe-member-access)": 1,
-  "typescript(no-unsafe-type-assertion)": 2,
-  "typescript(non-nullable-type-assertion-style)": 2,
-  "typescript(prefer-nullish-coalescing)": 1,
-  "typescript(strict-boolean-expressions)": 1,
-  "unicorn(prefer-dom-node-append)": 1,
-  "vitest(no-conditional-in-test)": 18,
-  "vitest(prefer-each)": 1,
-  "vitest(prefer-expect-resolves)": 2,
-  "vitest(prefer-hooks-in-order)": 2
- },
- "src/app/layout.browser.test.ts": {
-  "eslint(max-params)": 1,
-  "eslint(no-await-in-loop)": 2,
-  "promise(param-names)": 3,
-  "typescript(ban-ts-comment)": 3,
-  "typescript(no-explicit-any)": 4,
-  "typescript(no-non-null-assertion)": 4,
-  "typescript(no-unnecessary-type-conversion)": 1,
-  "typescript(no-unsafe-argument)": 1,
-  "typescript(no-unsafe-assignment)": 6,
-  "typescript(no-unsafe-call)": 11,
-  "typescript(no-unsafe-member-access)": 17,
-  "typescript(no-unsafe-type-assertion)": 3,
-  "typescript(prefer-nullish-coalescing)": 2,
-  "typescript(prefer-ts-expect-error)": 3,
-  "typescript(restrict-template-expressions)": 1,
-  "typescript(strict-boolean-expressions)": 5,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(no-array-for-each)": 1,
-  "unicorn(no-await-expression-member)": 1,
-  "unicorn(prefer-dom-node-text-content)": 1,
-  "vitest(no-conditional-in-test)": 1,
-  "vitest(prefer-each)": 1,
-  "vitest(prefer-hooks-in-order)": 2,
-  "vitest(valid-expect)": 1
  },
  "src/app/layout.harness.ts": {
   "eslint(max-params)": 1,
@@ -533,42 +216,6 @@
   "unicorn(catch-error-name)": 1,
   "unicorn(no-await-expression-member)": 1
  },
- "src/app/layout.menu.browser.test.ts": {
-  "eslint(no-loop-func)": 3,
-  "typescript(no-explicit-any)": 1,
-  "typescript(no-non-null-assertion)": 20,
-  "typescript(no-unsafe-assignment)": 2,
-  "typescript(no-unsafe-call)": 2,
-  "typescript(no-unsafe-member-access)": 2,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "unicorn(no-await-expression-member)": 2,
-  "unicorn(prefer-dom-node-text-content)": 1,
-  "vitest(no-conditional-in-test)": 20,
-  "vitest(prefer-each)": 2,
-  "vitest(prefer-expect-resolves)": 1,
-  "vitest(prefer-hooks-in-order)": 2
- },
- "src/app/layout.shop.browser.test.ts": {
-  "eslint(complexity)": 1,
-  "eslint(no-loop-func)": 1,
-  "typescript(no-explicit-any)": 2,
-  "typescript(no-non-null-assertion)": 12,
-  "typescript(no-unnecessary-type-assertion)": 2,
-  "typescript(no-unsafe-call)": 1,
-  "typescript(no-unsafe-member-access)": 2,
-  "typescript(no-unsafe-type-assertion)": 2,
-  "typescript(prefer-nullish-coalescing)": 3,
-  "typescript(strict-boolean-expressions)": 3,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(prefer-dom-node-text-content)": 1,
-  "vitest(no-conditional-in-test)": 4,
-  "vitest(prefer-each)": 1,
-  "vitest(prefer-hooks-in-order)": 2
- },
- "src/app/layoutRects.test.ts": {
-  "eslint(max-params)": 2,
-  "unicorn(max-nested-calls)": 4
- },
  "src/app/layoutRects.ts": {
   "eslint(max-params)": 2,
   "typescript(no-non-null-assertion)": 2,
@@ -583,80 +230,8 @@
   "unicorn(prefer-query-selector)": 2,
   "unicorn(prefer-top-level-await)": 1
  },
- "src/app/menu.style.browser.test.ts": {
-  "eslint(complexity)": 1,
-  "eslint(no-await-in-loop)": 5,
-  "eslint(no-loop-func)": 1,
-  "typescript(no-explicit-any)": 1,
-  "typescript(no-non-null-assertion)": 2,
-  "typescript(no-unsafe-call)": 1,
-  "typescript(no-unsafe-member-access)": 1,
-  "unicorn(prefer-number-coercion)": 2,
-  "unicorn(prefer-spread)": 1,
-  "vitest(no-conditional-in-test)": 3,
-  "vitest(prefer-each)": 1,
-  "vitest(prefer-hooks-in-order)": 2
- },
- "src/app/motion.browser.test.ts": {
-  "eslint(no-await-in-loop)": 2,
-  "promise(param-names)": 3,
-  "typescript(ban-ts-comment)": 3,
-  "typescript(no-explicit-any)": 4,
-  "typescript(no-non-null-assertion)": 4,
-  "typescript(no-unsafe-argument)": 1,
-  "typescript(no-unsafe-assignment)": 6,
-  "typescript(no-unsafe-call)": 11,
-  "typescript(no-unsafe-member-access)": 17,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "typescript(prefer-ts-expect-error)": 3,
-  "typescript(restrict-template-expressions)": 1,
-  "typescript(strict-boolean-expressions)": 3,
-  "unicorn(no-await-expression-member)": 1,
-  "vitest(no-conditional-in-test)": 3,
-  "vitest(prefer-expect-resolves)": 2,
-  "vitest(prefer-hooks-in-order)": 2
- },
- "src/app/os.edge.browser.test.ts": {
-  "eslint(no-loop-func)": 1,
-  "eslint(no-unused-vars)": 1,
-  "typescript(no-explicit-any)": 3,
-  "typescript(no-non-null-assertion)": 13,
-  "typescript(no-unnecessary-type-assertion)": 1,
-  "typescript(no-unnecessary-type-conversion)": 2,
-  "typescript(no-unsafe-member-access)": 2,
-  "typescript(no-unsafe-type-assertion)": 3,
-  "typescript(prefer-nullish-coalescing)": 3,
-  "typescript(strict-boolean-expressions)": 3,
-  "unicorn(consistent-function-scoping)": 2,
-  "unicorn(prefer-dom-node-text-content)": 1,
-  "unicorn(prefer-number-coercion)": 6,
-  "vitest(no-conditional-in-test)": 10,
-  "vitest(prefer-each)": 1,
-  "vitest(valid-expect)": 1
- },
  "src/app/scrub.ts": {
   "eslint(no-use-before-define)": 3
- },
- "src/app/store.errors.test.ts": {
-  "eslint(class-methods-use-this)": 2,
-  "typescript(strict-boolean-expressions)": 1,
-  "vitest(no-conditional-in-test)": 1
- },
- "src/app/store.previous.test.ts": {
-  "eslint(class-methods-use-this)": 1,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "unicorn(max-nested-calls)": 1,
-  "unicorn(prefer-structured-clone)": 1
- },
- "src/app/store.saveerrors.test.ts": {
-  "eslint(no-await-in-loop)": 1,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "unicorn(consistent-function-scoping)": 1,
-  "vitest(expect-expect)": 3,
-  "vitest(prefer-expect-resolves)": 3
- },
- "src/app/store.test.ts": {
-  "eslint(class-methods-use-this)": 1
  },
  "src/app/store.ts": {
   "eslint(max-lines)": 1,
@@ -679,41 +254,8 @@
   "unicorn(prefer-dom-node-append)": 1,
   "unicorn(require-post-message-target-origin)": 1
  },
- "src/app/toast.menu.browser.test.ts": {
-  "eslint(no-await-in-loop)": 5,
-  "eslint(no-loop-func)": 2,
-  "typescript(no-explicit-any)": 1,
-  "typescript(no-non-null-assertion)": 4,
-  "typescript(no-unsafe-call)": 1,
-  "typescript(no-unsafe-member-access)": 1,
-  "vitest(no-conditional-in-test)": 5,
-  "vitest(prefer-each)": 2,
-  "vitest(prefer-hooks-in-order)": 4
- },
- "src/app/touchguard.test.ts": {
-  "typescript(no-unsafe-type-assertion)": 2
- },
  "src/app/touchguard.ts": {
   "typescript(no-unsafe-type-assertion)": 1
- },
- "src/architecture.test.ts": {
-  "eslint(curly)": 7,
-  "eslint(prefer-named-capture-group)": 7,
-  "eslint(require-unicode-regexp)": 8,
-  "typescript(ban-ts-comment)": 2,
-  "typescript(no-explicit-any)": 1,
-  "typescript(no-non-null-assertion)": 2,
-  "typescript(no-unnecessary-type-assertion)": 2,
-  "typescript(no-unsafe-argument)": 3,
-  "typescript(no-unsafe-assignment)": 3,
-  "typescript(no-unsafe-call)": 5,
-  "typescript(no-unsafe-member-access)": 10,
-  "typescript(prefer-string-starts-ends-with)": 2,
-  "typescript(prefer-ts-expect-error)": 2,
-  "typescript(strict-boolean-expressions)": 1,
-  "unicorn(prefer-string-starts-ends-with)": 2,
-  "vitest(no-conditional-in-test)": 2,
-  "vitest(prefer-strict-equal)": 1
  },
  "src/core/render/accelart.ts": {
   "eslint(max-lines-per-function)": 1,
@@ -1347,12 +889,6 @@
  "src/core/sim/index.ts": {
   "oxc(no-barrel-file)": 1
  },
- "src/core/sim/machine.test.ts": {
-  "typescript(no-unsafe-type-assertion)": 1,
-  "unicorn(consistent-function-scoping)": 2,
-  "unicorn(prefer-structured-clone)": 1,
-  "vitest(no-conditional-in-test)": 4
- },
  "src/core/sim/machine.ts": {
   "eslint(class-methods-use-this)": 2,
   "eslint(max-depth)": 1,
@@ -1367,13 +903,6 @@
  },
  "src/core/sim/memmap.ts": {
   "eslint(max-lines)": 1
- },
- "src/core/ui/Hud.test.ts": {
-  "oxc(no-map-spread)": 1,
-  "typescript(no-explicit-any)": 1,
-  "typescript(no-unsafe-type-assertion)": 4,
-  "typescript(strict-boolean-expressions)": 1,
-  "vitest(prefer-import-in-mock)": 1
  },
  "src/core/ui/Hud.tsx": {
   "eslint(max-lines)": 1,
@@ -1394,42 +923,6 @@
   "unicorn(consistent-function-scoping)": 1,
   "unicorn(prefer-number-coercion)": 1,
   "unicorn(prefer-query-selector)": 1
- },
- "src/core/ui/HudPhone.test.ts": {
-  "typescript(no-explicit-any)": 2,
-  "typescript(no-unsafe-type-assertion)": 7,
-  "vitest(no-conditional-in-test)": 1,
-  "vitest(prefer-import-in-mock)": 1
- },
- "src/core/ui/HudTabs.test.ts": {
-  "eslint(class-methods-use-this)": 2,
-  "oxc(no-map-spread)": 1,
-  "typescript(no-explicit-any)": 2,
-  "typescript(no-unsafe-call)": 7,
-  "typescript(no-unsafe-member-access)": 2,
-  "typescript(no-unsafe-return)": 2,
-  "typescript(no-unsafe-type-assertion)": 11,
-  "typescript(strict-boolean-expressions)": 2,
-  "vitest(no-conditional-in-test)": 3,
-  "vitest(prefer-import-in-mock)": 1
- },
- "src/core/ui/cssprefix.test.ts": {
-  "typescript(ban-ts-comment)": 2,
-  "typescript(no-explicit-any)": 1,
-  "typescript(no-unsafe-assignment)": 2,
-  "typescript(no-unsafe-call)": 2,
-  "typescript(no-unsafe-member-access)": 2,
-  "typescript(prefer-ts-expect-error)": 2,
-  "vitest(no-conditional-in-test)": 2
- },
- "src/core/ui/errortext.test.ts": {
-  "typescript(ban-ts-comment)": 2,
-  "typescript(prefer-ts-expect-error)": 2,
-  "unicorn(consistent-function-scoping)": 1,
-  "vitest(expect-expect)": 5,
-  "vitest(no-conditional-in-test)": 3,
-  "vitest(prefer-strict-boolean-matchers)": 1,
-  "vitest(valid-expect)": 1
  },
  "src/core/ui/kit/Hover.tsx": {
   "typescript(explicit-module-boundary-types)": 2,
@@ -1470,20 +963,6 @@
   "typescript(no-non-null-assertion)": 2,
   "typescript(strict-boolean-expressions)": 3
  },
- "src/core/ui/kit/clearance.test.ts": {
-  "eslint(max-params)": 1
- },
- "src/core/ui/logic.test.ts": {
-  "eslint(max-params)": 1,
-  "eslint(no-shadow)": 1,
-  "import(max-dependencies)": 1,
-  "typescript(no-unsafe-assignment)": 1,
-  "typescript(no-unsafe-type-assertion)": 3,
-  "unicorn(consistent-function-scoping)": 7,
-  "unicorn(max-nested-calls)": 11,
-  "vitest(prefer-strict-boolean-matchers)": 1,
-  "vitest(valid-expect)": 5
- },
  "src/core/ui/logic.ts": {
   "eslint(complexity)": 4,
   "eslint(default-case)": 1,
@@ -1501,19 +980,6 @@
   "typescript(strict-boolean-expressions)": 14,
   "unicorn(prefer-single-call)": 1
  },
- "src/core/ui/motion.test.ts": {
-  "typescript(ban-ts-comment)": 2,
-  "typescript(prefer-ts-expect-error)": 2,
-  "unicorn(consistent-function-scoping)": 2,
-  "unicorn(relative-url-style)": 1,
-  "vitest(no-conditional-in-test)": 6,
-  "vitest(valid-expect)": 1
- },
- "src/core/ui/panels/Controls.test.ts": {
-  "vitest(prefer-called-with)": 1,
-  "vitest(prefer-import-in-mock)": 1,
-  "vitest(require-mock-type-parameters)": 2
- },
  "src/core/ui/panels/Controls.tsx": {
   "eslint(max-lines-per-function)": 1,
   "jsx-a11y(click-events-have-key-events)": 1,
@@ -1525,13 +991,6 @@
   "typescript(explicit-module-boundary-types)": 1,
   "typescript(no-confusing-void-expression)": 1,
   "typescript(no-unsafe-type-assertion)": 1
- },
- "src/core/ui/panels/CrashPanel.test.ts": {
-  "typescript(no-explicit-any)": 1,
-  "typescript(no-unsafe-call)": 1,
-  "typescript(no-unsafe-type-assertion)": 5,
-  "typescript(strict-boolean-expressions)": 2,
-  "vitest(prefer-import-in-mock)": 1
  },
  "src/core/ui/panels/CrashPanel.tsx": {
   "eslint(eqeqeq)": 1,
@@ -1562,30 +1021,6 @@
   "typescript(no-unsafe-type-assertion)": 1,
   "unicorn(consistent-function-scoping)": 1
  },
- "src/core/ui/panels/LogPanel.browser.test.ts": {
-  "eslint(no-loop-func)": 1,
-  "eslint(no-unused-vars)": 1,
-  "typescript(no-explicit-any)": 1,
-  "typescript(no-non-null-assertion)": 12,
-  "typescript(no-unnecessary-type-conversion)": 1,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "typescript(prefer-nullish-coalescing)": 2,
-  "typescript(strict-boolean-expressions)": 2,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(no-array-for-each)": 1,
-  "unicorn(prefer-dom-node-text-content)": 1,
-  "vitest(no-conditional-in-test)": 1,
-  "vitest(prefer-each)": 1,
-  "vitest(prefer-hooks-in-order)": 2
- },
- "src/core/ui/panels/LogPanel.layout.test.ts": {
-  "typescript(ban-ts-comment)": 2,
-  "typescript(prefer-ts-expect-error)": 2,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(prefer-number-coercion)": 2,
-  "vitest(no-conditional-in-test)": 3,
-  "vitest(prefer-each)": 1
- },
  "src/core/ui/panels/LogPanel.tsx": {
   "eslint(max-lines)": 1,
   "eslint(max-lines-per-function)": 3,
@@ -1603,20 +1038,6 @@
   "typescript(no-non-null-assertion)": 2,
   "typescript(strict-boolean-expressions)": 3,
   "unicorn(no-array-sort)": 2
- },
- "src/core/ui/panels/MainMenu.test.ts": {
-  "oxc(no-map-spread)": 1,
-  "typescript(no-explicit-any)": 1,
-  "typescript(no-unsafe-assignment)": 4,
-  "typescript(no-unsafe-call)": 1,
-  "typescript(no-unsafe-return)": 1,
-  "typescript(no-unsafe-type-assertion)": 3,
-  "typescript(strict-boolean-expressions)": 2,
-  "unicorn(prefer-structured-clone)": 1,
-  "vitest(prefer-import-in-mock)": 1,
-  "vitest(prefer-strict-boolean-matchers)": 1,
-  "vitest(require-mock-type-parameters)": 1,
-  "vitest(valid-expect)": 5
  },
  "src/core/ui/panels/MainMenu.tsx": {
   "eslint(max-lines-per-function)": 1,
@@ -1636,17 +1057,6 @@
   "unicorn(consistent-function-scoping)": 1,
   "unicorn(prefer-single-call)": 2
  },
- "src/core/ui/panels/NewGame.test.ts": {
-  "oxc(no-map-spread)": 1,
-  "typescript(no-explicit-any)": 1,
-  "typescript(no-unsafe-assignment)": 2,
-  "typescript(no-unsafe-call)": 6,
-  "typescript(no-unsafe-return)": 2,
-  "typescript(no-unsafe-type-assertion)": 5,
-  "typescript(strict-boolean-expressions)": 3,
-  "unicorn(prefer-structured-clone)": 1,
-  "vitest(prefer-import-in-mock)": 1
- },
  "src/core/ui/panels/NewGame.tsx": {
   "eslint(max-lines-per-function)": 1,
   "eslint(max-params)": 1,
@@ -1663,24 +1073,6 @@
   "typescript(no-non-null-assertion)": 1,
   "typescript(no-unsafe-type-assertion)": 1,
   "typescript(strict-boolean-expressions)": 4
- },
- "src/core/ui/panels/Paused.layout.test.ts": {
-  "typescript(ban-ts-comment)": 2,
-  "typescript(prefer-ts-expect-error)": 2,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(prefer-number-coercion)": 2
- },
- "src/core/ui/panels/Paused.test.ts": {
-  "oxc(no-map-spread)": 1,
-  "typescript(no-explicit-any)": 1,
-  "typescript(no-unsafe-call)": 2,
-  "typescript(no-unsafe-type-assertion)": 14,
-  "typescript(strict-boolean-expressions)": 1,
-  "unicorn(consistent-function-scoping)": 2,
-  "vitest(no-conditional-in-test)": 1,
-  "vitest(prefer-expect-resolves)": 1,
-  "vitest(prefer-expect-type-of)": 1,
-  "vitest(prefer-import-in-mock)": 1
  },
  "src/core/ui/panels/Paused.ts": {
   "eslint(complexity)": 1,
@@ -1705,18 +1097,6 @@
   "unicorn(consistent-function-scoping)": 1,
   "unicorn(max-nested-calls)": 7,
   "unicorn(no-array-callback-reference)": 1
- },
- "src/core/ui/panels/Settings.test.ts": {
-  "oxc(no-map-spread)": 1,
-  "typescript(no-explicit-any)": 1,
-  "typescript(no-unsafe-call)": 4,
-  "typescript(no-unsafe-type-assertion)": 5,
-  "typescript(strict-boolean-expressions)": 2,
-  "unicorn(consistent-function-scoping)": 3,
-  "unicorn(no-useless-spread)": 1,
-  "vitest(no-conditional-in-test)": 3,
-  "vitest(prefer-import-in-mock)": 1,
-  "vitest(valid-expect)": 2
  },
  "src/core/ui/panels/Settings.tsx": {
   "eslint(max-lines)": 1,
@@ -1751,36 +1131,15 @@
   "typescript(no-confusing-void-expression)": 2,
   "typescript(strict-boolean-expressions)": 2
  },
- "src/core/ui/panels/graphicsui.test.ts": {
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(no-array-for-each)": 1
- },
  "src/core/ui/panels/graphicsui.ts": {
   "typescript(no-non-null-assertion)": 1
- },
- "src/core/ui/panels/loadgame.test.ts": {
-  "eslint(no-loop-func)": 2,
-  "typescript(no-unsafe-assignment)": 1,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(prefer-structured-clone)": 1,
-  "vitest(no-conditional-in-test)": 1,
-  "vitest(prefer-each)": 1,
-  "vitest(prefer-import-in-mock)": 1,
-  "vitest(require-mock-type-parameters)": 1
  },
  "src/core/ui/panels/loadgame.ts": {
   "eslint(no-nested-ternary)": 1,
   "typescript(strict-boolean-expressions)": 2
  },
- "src/core/ui/panels/settingsnav.test.ts": {
-  "vitest(valid-expect)": 1
- },
  "src/core/ui/panels/settingsnav.ts": {
   "eslint(max-params)": 1
- },
- "src/core/ui/place.test.ts": {
-  "vitest(no-conditional-expect)": 1,
-  "vitest(no-conditional-in-test)": 1
  },
  "src/core/ui/place.ts": {
   "eslint(max-params)": 2,
@@ -1788,18 +1147,6 @@
  },
  "src/core/ui/regions.ts": {
   "eslint(max-lines)": 1
- },
- "src/core/ui/scaling.test.ts": {
-  "eslint(no-shadow)": 1,
-  "eslint(no-template-curly-in-string)": 1,
-  "import(first)": 2,
-  "typescript(ban-ts-comment)": 2,
-  "typescript(prefer-ts-expect-error)": 2,
-  "unicorn(no-array-for-each)": 2,
-  "vitest(prefer-each)": 1
- },
- "src/core/ui/state.toasts.test.ts": {
-  "vitest(prefer-expect-resolves)": 5
  },
  "src/core/ui/state.ts": {
   "eslint(max-lines)": 1,
@@ -1816,16 +1163,6 @@
   "eslint(max-lines-per-function)": 2,
   "typescript(no-non-null-assertion)": 3,
   "typescript(no-unsafe-type-assertion)": 1
- },
- "src/core/ui/tokens.test.ts": {
-  "typescript(ban-ts-comment)": 2,
-  "typescript(no-unsafe-type-assertion)": 4,
-  "typescript(non-nullable-type-assertion-style)": 4,
-  "typescript(prefer-ts-expect-error)": 2,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(prefer-spread)": 1,
-  "vitest(no-conditional-in-test)": 6,
-  "vitest(valid-expect)": 6
  },
  "src/features/board/render/air.ts": {
   "eslint(max-lines-per-function)": 1,
@@ -4912,11 +4249,6 @@
   "unicorn(prefer-array-flat-map)": 1,
   "unicorn(prefer-set-has)": 2
  },
- "src/worker/crash.test.ts": {
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(prefer-structured-clone)": 2,
-  "vitest(no-conditional-in-test)": 1
- },
  "src/worker/crash.ts": {
   "eslint(max-lines-per-function)": 1,
   "eslint(max-params)": 1,
@@ -4927,17 +4259,6 @@
   "unicorn(no-immediate-mutation)": 1,
   "unicorn(no-useless-undefined)": 1,
   "unicorn(prefer-single-call)": 7
- },
- "src/worker/game/game.test.ts": {
-  "eslint(max-params)": 1,
-  "typescript(no-unsafe-assignment)": 2,
-  "typescript(no-unsafe-type-assertion)": 12,
-  "typescript(strict-boolean-expressions)": 2,
-  "unicorn(consistent-function-scoping)": 3,
-  "unicorn(prefer-structured-clone)": 1,
-  "vitest(no-conditional-expect)": 4,
-  "vitest(no-conditional-in-test)": 37,
-  "vitest(prefer-strict-boolean-matchers)": 1
  },
  "src/worker/game/game.ts": {
   "eslint(complexity)": 1,
@@ -4971,18 +4292,6 @@
   "unicorn(no-array-callback-reference)": 2,
   "unicorn(no-array-sort)": 2,
   "unicorn(prefer-structured-clone)": 8
- },
- "src/worker/game/save.test.ts": {
-  "eslint(no-unused-vars)": 5,
-  "typescript(no-dynamic-delete)": 1,
-  "typescript(no-unsafe-assignment)": 1,
-  "typescript(no-unsafe-member-access)": 3,
-  "typescript(no-unsafe-type-assertion)": 15,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(max-nested-calls)": 2,
-  "unicorn(prefer-native-coercion-functions)": 1,
-  "unicorn(prefer-structured-clone)": 2,
-  "vitest(no-conditional-in-test)": 7
  },
  "src/worker/game/save.ts": {
   "eslint(complexity)": 2,
@@ -5030,15 +4339,6 @@
  "src/worker/game/types.ts": {
   "eslint(max-lines)": 1,
   "import(max-dependencies)": 1
- },
- "src/worker/host.test.ts": {
-  "typescript(no-unsafe-assignment)": 2,
-  "typescript(no-unsafe-type-assertion)": 4,
-  "typescript(non-nullable-type-assertion-style)": 2,
-  "unicorn(consistent-function-scoping)": 2,
-  "unicorn(max-nested-calls)": 1,
-  "unicorn(prefer-structured-clone)": 1,
-  "vitest(no-conditional-in-test)": 1
  },
  "src/worker/host.ts": {
   "eslint(complexity)": 1,

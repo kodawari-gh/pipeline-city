@@ -45,7 +45,7 @@ function fakeBackend() {
     stopMusic(id: string, fadeOutMs: number, quantise: Quant) {
       calls.push({ kind: 'stop', id, fadeOutMs, quantise });
     },
-    setMusicGain(id: string, gainDb: number, fadeMs: number, quantise: Quant) {
+    setMusicGain(...[id, gainDb, fadeMs, quantise]: [id: string, gainDb: number, fadeMs: number, quantise: Quant]) {
       calls.push({ kind: 'gain', id, gainDb, fadeMs, quantise });
     },
     preloadMusic(id: string) {
@@ -80,10 +80,15 @@ function fakeBackend() {
   };
 }
 
-const snap = (level: number, phase = 'idle-os'): audioDirector.DirectorSnap => ({
+type Phase = audioDirector.DirectorSnap['phase'];
+/** Matches any number in a deep-equality check. */
+const anyNumber: unknown = expect.any(Number);
+const isMenuPreload = (c: Call): boolean => c.kind === 'preload' && c.id === MENU;
+
+const snap = (level: number, phase: Phase = 'idle-os'): audioDirector.DirectorSnap => ({
   log: [],
   level: { level },
-  phase: phase as audioDirector.DirectorSnap['phase'],
+  phase,
 });
 
 const keyOf = (level: number) => keyName(keyPcForLevel(level));
@@ -100,7 +105,7 @@ function setup() {
 }
 
 /** A director in the game at `level`, unlocked, with the first game frame played (the game stems are up). */
-function inGame(level = 1, phase = 'running') {
+function inGame(level = 1, phase: Phase = 'running') {
   const { b, d } = setup();
   d.onUnlock();
   d.onScene('game');
@@ -139,10 +144,10 @@ describe('menu music: the menu loop', () => {
     d.onUnlock();
     d.onSnapshot(snap(1, 'off'));
     d.onSnapshot(snap(1, 'posting'));
-    expect(b.calls.filter((c) => c.kind === 'preload' && c.id === MENU)).toStrictEqual([]);
+    expect(b.calls.filter((c) => isMenuPreload(c))).toStrictEqual([]);
     d.onSnapshot(snap(1, 'booting-os'));
     d.onSnapshot(snap(1, 'idle-os'));
-    expect(b.calls.filter((c) => c.kind === 'preload' && c.id === MENU)).toHaveLength(1);
+    expect(b.calls.filter((c) => isMenuPreload(c))).toHaveLength(1);
   });
 });
 
@@ -172,12 +177,8 @@ describe('game music: leaving the game for the main menu', () => {
     d.onScene('menu');
     expect(GAME_OUT_MS).toBe(1500);
     expect(b.stops()).toContainEqual(expect.objectContaining({ id: keyed('bed', 2), fadeOutMs: GAME_OUT_MS }));
-    expect(
-      b
-        .starts()
-        .filter((c) => c.id === MENU)
-        .at(-1),
-    ).toStrictEqual(expect.objectContaining({ id: MENU }));
+    const lastMenuStart = b.starts().findLast((c) => c.id === MENU);
+    expect(lastMenuStart).toStrictEqual(expect.objectContaining({ id: MENU }));
   });
 
   it('going back to the game stops the menu loop on the next bar; leaving again stops the game stems', () => {
@@ -201,19 +202,17 @@ describe('game music: phase table (bed, pluck, bass)', () => {
     d.onSnapshot(snap(1, 'off'));
     const bed = b.gains(keyed('bed', 1)).at(-1);
     assert.exists(bed);
-    expect(bed).toStrictEqual(
-      expect.objectContaining({
-        id: keyed('bed', 1),
-        gainDb: expect.closeTo(gainFor('bed', 0.5), 1),
-        fadeMs: ENTRY_FADE_MS,
-      }),
-    );
-    expect(b.stops()).toStrictEqual(
-      expect.arrayContaining([
-        { kind: 'stop', id: keyed('pluck', 1), fadeOutMs: expect.any(Number), quantise: 'beat' },
-        { kind: 'stop', id: keyed('bass', 1), fadeOutMs: expect.any(Number), quantise: 'beat' },
-      ]),
-    );
+    const target = gainFor('bed', 0.5);
+    const gainDb: unknown = expect.closeTo(target, 1);
+    expect(bed).toStrictEqual(expect.objectContaining({ id: keyed('bed', 1), gainDb, fadeMs: ENTRY_FADE_MS }));
+    const exits = ['pluck', 'bass'] as const;
+    const expected = exits.map((layer) => ({
+      kind: 'stop',
+      id: keyed(layer, 1),
+      fadeOutMs: anyNumber,
+      quantise: 'beat',
+    }));
+    expect(b.stops()).toStrictEqual(expect.arrayContaining(expected));
   });
 
   it('boot: the bed at 1 and the pluck at 0.5 (token dB plus 20 log10 of the target)', () => {
@@ -242,7 +241,7 @@ describe('game music: phase table (bed, pluck, bass)', () => {
     expect(b.starts()).toContainEqual({
       kind: 'start',
       id: keyed('bass', 1),
-      fadeInMs: expect.any(Number),
+      fadeInMs: anyNumber,
       quantise: 'bar',
     });
     const lastBassGain = b.gains(keyed('bass', 1)).at(-1);
@@ -259,7 +258,7 @@ describe('game music: phase table (bed, pluck, bass)', () => {
     expect(b.stops()).toContainEqual({
       kind: 'stop',
       id: keyed('bass', 1),
-      fadeOutMs: expect.any(Number),
+      fadeOutMs: anyNumber,
       quantise: 'beat',
     });
   });

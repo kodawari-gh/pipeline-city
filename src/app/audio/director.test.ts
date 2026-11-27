@@ -13,7 +13,8 @@ function fakeSink() {
   const sink: audioDirector.CueSink = {
     playCue(id, opts) {
       if (id.startsWith('music_note_')) {
-        return void notes.push(id);
+        notes.push(id);
+        return;
       }
       plays.push({ id, delayS: opts?.delayS ?? 0 });
     },

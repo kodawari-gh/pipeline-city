@@ -3,9 +3,9 @@
 import { assert, describe, expect, it } from 'vitest';
 
 // No @types/node in this project: the file system is reached through untyped imports (tests only).
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as fsMod from 'node:fs';
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as urlMod from 'node:url';
 
 interface DirEntry {
@@ -59,10 +59,24 @@ function fontFaces(css: string): string[] {
   return [...css.matchAll(/@font-face\s*\{(?<body>[^}]*)\}/gu)].map((m) => m[1] ?? '');
 }
 
+/** One attribute of a tag. Attribute order does not matter: each attribute is read on its own. */
+const attr = (tag: string, name: string): string | undefined => new RegExp(`\\s${name}="([^"]*)"`, 'u').exec(tag)?.[1];
+
+/** A link tag that preloads the font file with this base name. */
+const preloadsFont = (tag: string, base: string): boolean =>
+  attr(tag, 'rel') === 'preload' &&
+  attr(tag, 'as') === 'font' &&
+  /\scrossorigin\b/u.test(tag) &&
+  (attr(tag, 'href') ?? '').includes(base);
+
+/** The font is preloaded by a link in index.html, or by main.tsx. */
+const isPreloaded = (base: string, linkTags: string[], main: string): boolean =>
+  linkTags.some((tag) => preloadsFont(tag, base)) || (main.includes('preload') && main.includes(base));
+
 describe('fonts are self-hosted', () => {
   it('ships the five Plex woff2 files and the OFL licence next to them', () => {
     for (const f of FACES) {
-      expect(exists(`${FONT_DIR}/${f.file}`), f.file).toBe(true);
+      expect(exists(`${FONT_DIR}/${f.file}`), `${f.file} ships`).toBe(true);
     }
     expect(exists(`${FONT_DIR}/LICENSE.txt`)).toBe(true);
     expect(read(`${FONT_DIR}/LICENSE.txt`)).toMatch(/SIL Open Font License/u);
@@ -74,11 +88,12 @@ describe('fonts are self-hosted', () => {
     expect(rules).toHaveLength(FACES.length);
     for (const f of FACES) {
       const rule = rules.find((r) => r.includes(f.file));
-      expect(rule, f.file).toBeDefined();
-      expect(rule as string).toMatch(new RegExp(`font-family:\\s*'${f.family}'`, 'u'));
-      expect(rule as string).toMatch(new RegExp(`font-weight:\\s*${f.weight}\\b`, 'u'));
-      expect(rule as string).toMatch(/url\('\.\/fonts\/[^']+\.woff2'\)\s*format\('woff2'\)/u);
-      expect(rule as string).toMatch(/font-display:\s*swap/u);
+      expect(rule, `the rule for ${f.file}`).toBeDefined();
+      assert.exists(rule);
+      expect(rule).toMatch(new RegExp(`font-family:\\s*'${f.family}'`, 'u'));
+      expect(rule).toMatch(new RegExp(`font-weight:\\s*${f.weight}\\b`, 'u'));
+      expect(rule).toMatch(/url\('\.\/fonts\/[^']+\.woff2'\)\s*format\('woff2'\)/u);
+      expect(rule).toMatch(/font-display:\s*swap/u);
     }
   });
 
@@ -104,19 +119,8 @@ describe('fonts are preloaded', () => {
     const html = read('index.html');
     const main = read('src/app/main.tsx');
     const tags = [...html.matchAll(/<link\b[^>]*>/gu)].map((m) => m[0]);
-    // Attribute order does not matter: each attribute is read on its own.
-    const attr = (tag: string, name: string): string | undefined =>
-      new RegExp(`\\s${name}="([^"]*)"`, 'u').exec(tag)?.[1];
     for (const base of ['IBMPlexSansCondensed-SemiBold', 'IBMPlexMono-Medium']) {
-      const inHtml = tags.some(
-        (tag) =>
-          attr(tag, 'rel') === 'preload' &&
-          attr(tag, 'as') === 'font' &&
-          /\scrossorigin\b/u.test(tag) &&
-          (attr(tag, 'href') ?? '').includes(base),
-      );
-      const inMain = main.includes('preload') && main.includes(base);
-      expect(inHtml || inMain, `preload for ${base}`).toBe(true);
+      expect(isPreloaded(base, tags, main), `preload for ${base}`).toBe(true);
     }
   });
 
@@ -141,18 +145,18 @@ describe('no CDN', () => {
     expect(css.length).toBeGreaterThan(0);
     for (const p of css) {
       const text = fs.readFileSync(p, 'utf8');
-      expect(text, p).not.toMatch(CDN);
+      expect(text, `a CDN url in ${p}`).not.toMatch(CDN);
       // No remote url() or @import: the only web fonts are the files above.
-      expect(text, p).not.toMatch(/@import\s+(?:url\()?['"]?https?:/u);
-      expect(text, p).not.toMatch(/url\(\s*['"]?https?:\/\/[^)]*\.(?:woff2?|ttf|otf)/iu);
+      expect(text, `a remote @import in ${p}`).not.toMatch(/@import\s+(?:url\()?['"]?https?:/u);
+      expect(text, `a remote font url in ${p}`).not.toMatch(/url\(\s*['"]?https?:\/\/[^)]*\.(?:woff2?|ttf|otf)/iu);
     }
   });
 
   it('no app source loads a remote font by URL', () => {
-    const ts = walk(`${ROOT}src/app`).concat(walk(`${ROOT}src/core/ui`));
+    const ts = [...walk(`${ROOT}src/app`), ...walk(`${ROOT}src/core/ui`)];
     for (const p of ts) {
       const text = fs.readFileSync(p, 'utf8');
-      expect(text, p).not.toMatch(/https?:\/\/[^'"`)\s]*\.(?:woff2?|ttf|otf)/iu);
+      expect(text, `a remote font url in ${p}`).not.toMatch(/https?:\/\/[^'"`)\s]*\.(?:woff2?|ttf|otf)/iu);
     }
   });
 });

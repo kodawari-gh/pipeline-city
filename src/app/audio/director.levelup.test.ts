@@ -37,6 +37,8 @@ function fakeSink() {
 
 const note = (tick: number, kind: string, text: string): GameEvent => ({ tick, kind, text });
 const snap = (log: GameEvent[], level = 1) => ({ log, level: { level } });
+const isKeyRowFor = (pc: number) => (r: { kind: string; pc?: number }) => r.kind === 'key' && r.pc === pc;
+const isStingerRow = (r: { kind: string; id?: string }) => r.kind === 'cue' && r.id === 'level_up';
 
 describe('level-up stinger: one level change', () => {
   it('a level note plays one level_up, after the new level key is set', () => {
@@ -47,8 +49,8 @@ describe('level-up stinger: one level change', () => {
     d.onSnapshot(snap([note(4, 'level', 'Level 2: Desk')], 2));
     expect(f.cues()).toStrictEqual(['level_up']);
     expect(f.keys()).toStrictEqual([keyPcForLevel(2)]);
-    const keyAt = f.log.findIndex((r) => r.kind === 'key' && r.pc === keyPcForLevel(2));
-    const stingerAt = f.log.findIndex((r) => r.kind === 'cue' && r.id === 'level_up');
+    const keyAt = f.log.findIndex(isKeyRowFor(keyPcForLevel(2)));
+    const stingerAt = f.log.findIndex(isStingerRow);
     expect(keyAt).toBeGreaterThanOrEqual(0);
     expect(keyAt).toBeLessThan(stingerAt);
   });
@@ -235,8 +237,5 @@ describe('level-up stinger: the level-up popup', () => {
   });
 });
 
-describe('level-up stinger: todo (the music, not built yet)', () => {
-  it.todo(
-    'the music key change and chord start on the same beat as the stinger (the music tickets use the beat clock hook)',
-  );
-});
+// Not built yet (the music): the music key change and chord start on the same beat as the stinger
+// (the music tickets use the beat clock hook).

@@ -4,21 +4,21 @@ import { nextIndex, PRESET_INFO, tierNote } from './graphicsui';
 
 describe('preset cards', () => {
   it('each preset has a card, one pip more than the one before, in a line that says what it is for', () => {
-    graphicsApi.PRESET_NAMES.forEach(([id], i) => {
+    for (const [i, [id]] of graphicsApi.PRESET_NAMES.entries()) {
       expect(PRESET_INFO[id].pips).toBe(i + 1);
       expect(PRESET_INFO[id].line.length).toBeGreaterThan(8);
-    });
+    }
   });
 });
 
-describe('tierNote', () => {
-  const rec = (o: Partial<graphicsApi.TierRecord>): graphicsApi.TierRecord => ({
-    mode: 'auto',
-    tier: 'high',
-    reason: 'discrete GPU',
-    ...o,
-  });
+const rec = (o: Partial<graphicsApi.TierRecord>): graphicsApi.TierRecord => ({
+  mode: 'auto',
+  tier: 'high',
+  reason: 'discrete GPU',
+  ...o,
+});
 
+describe('tierNote', () => {
   it('says what Auto picked and why', () => {
     expect(tierNote(rec({}))).toBe('Auto picked High: discrete GPU.');
     expect(tierNote(rec({ tier: 'medium', reason: 'slow frames, was High' }))).toBe(

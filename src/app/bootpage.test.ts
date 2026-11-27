@@ -2,9 +2,9 @@
 // Written before the code: these fail until the boot page is restyled.
 import { assert, describe, expect, it } from 'vitest';
 
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as fsMod from 'node:fs';
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as urlMod from 'node:url';
 
 interface NodeFs {
@@ -26,6 +26,9 @@ const html: string = fs.readFileSync(`${ROOT}index.html`, 'utf8');
 
 // The value the spec gives for the void background (docs/pipeline-city-menu-ui/IMPLEMENTATION.md, step 2).
 const VOID = '#04060f';
+
+/** The declarations of a matched rule (its `{...}` body), or '' when there is no match. */
+const ruleBody = (m: RegExpExecArray | null): string => m?.[1] ?? '';
 
 function meta(name: string): string | null {
   const m = new RegExp(`<meta\\s+name="${name}"\\s+content="([^"]*)"`, 'u').exec(html);
@@ -64,7 +67,7 @@ describe('boot page type and wordmark', () => {
     const boot = /#boot\s*\{(?<body>[^}]*)\}/u.exec(html);
     expect(boot).not.toBeNull();
     assert.exists(boot);
-    const family = /font-family:\s*(?<family>[^;]+);/u.exec(boot[1] ?? '');
+    const family = /font-family:\s*(?<family>[^;]+);/u.exec(ruleBody(boot));
     expect(family, 'font-family on #boot').not.toBeNull();
     assert.exists(family);
     expect(family[1]).toMatch(/Plex/u);

@@ -20,13 +20,16 @@ describe('viewportOf', () => {
   });
 });
 
+/** A draw of 5 ms on every `every`th rAF, else no draw. */
+const drawAt = (i: number, every: number): number => (i % every === 0 ? 5 : 0);
+
 describe('DrawnFrames', () => {
   const RAF = 1000 / 120;
 
   it('counts only drawn frames: a draw every 4th rAF at 120 Hz is 30 fps', () => {
     const d = new DrawnFrames();
     for (let i = 0; i <= 240; i++) {
-      d.tick(i * RAF, i % 4 === 0 ? 5 : 0);
+      d.tick(i * RAF, drawAt(i, 4));
     }
     expect(d.fps()).toBeCloseTo(30, 0);
     expect(d.avg()).toBeCloseTo(33.3, 0);
@@ -35,7 +38,7 @@ describe('DrawnFrames', () => {
   it('a draw every 2nd rAF at 120 Hz is 60 fps', () => {
     const d = new DrawnFrames();
     for (let i = 0; i <= 240; i++) {
-      d.tick(i * RAF, i % 2 === 0 ? 5 : 0);
+      d.tick(i * RAF, drawAt(i, 2));
     }
     expect(d.fps()).toBeCloseTo(60, 0);
     expect(d.avg()).toBeCloseTo(16.7, 0);
@@ -44,7 +47,7 @@ describe('DrawnFrames', () => {
   it('a 3 s still gap is not pushed: the readout reads still and 0, then resumes without the gap', () => {
     const d = new DrawnFrames();
     for (let i = 0; i <= 120; i++) {
-      d.tick(i * RAF, i % 4 === 0 ? 5 : 0);
+      d.tick(i * RAF, drawAt(i, 4));
     }
     const before = d.avg();
     const t0 = 120 * RAF;

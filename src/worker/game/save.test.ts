@@ -13,7 +13,30 @@ const run = (g: Game, n: number) => {
     g.advanceBaseTick();
   }
 };
-const json = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+/** A JSON round trip, as a save goes to storage and back. */
+const json = <T>(x: T): T =>
+  // oxlint-disable-next-line unicorn/prefer-structured-clone, typescript/no-unsafe-type-assertion -- a save travels as JSON: structuredClone keeps what JSON drops, and JSON gives back the shape it was given
+  JSON.parse(JSON.stringify(x)) as T;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** A value as a plain record: the shape of an old or a damaged save. */
+function record(x: unknown): Record<string, unknown> {
+  assert(isRecord(x), 'a save block is an object');
+  return x;
+}
+
+interface RawBoard extends Record<string, unknown> {
+  devices: { spec: string }[];
+}
+const isRawBoard = (v: unknown): v is RawBoard => isRecord(v) && Array.isArray(v['devices']);
+
+/** The board block of a raw save. */
+function boardOf(s: Record<string, unknown>): RawBoard {
+  const { board } = s;
+  assert(isRawBoard(board), 'the save has a board with devices');
+  return board;
+}
 
 /** The fields a save/load boundary preserves when nothing is in flight. */
 const core = (g: Game) => {
@@ -50,6 +73,27 @@ function idleGame(seed: number, min: number): Game {
   }
   expect(g.pluggedKey()).toBeNull();
   return g;
+}
+
+/** Step the bot until a job runs from a plugged key, for at most `max` ticks. */
+function playUntilRunning(g: Game, op: Operator, max: number): void {
+  for (let i = 0; i < max; i++) {
+    g.advanceBaseTick();
+    if (g.pluggedKey() && g.currentPhase() === 'running') {
+      return;
+    }
+    op.step();
+  }
+}
+
+/** Advance until the machine halts, for at most `max` ticks. Returns the phases it went through. */
+function phasesUntilHalted(g: Game, max: number): string[] {
+  const seen = new Set<string>();
+  for (let i = 0; i < max && g.currentPhase() !== 'halted'; i++) {
+    g.advanceBaseTick();
+    seen.add(g.currentPhase());
+  }
+  return [...seen];
 }
 
 describe('save/load v2', () => {
@@ -106,13 +150,7 @@ describe('save/load v2', () => {
     }
     g.money = 500;
     g.purchase('ram1');
-    for (let i = 0; i < 600; i++) {
-      g.advanceBaseTick();
-      if (g.pluggedKey() && g.currentPhase() === 'running') {
-        break;
-      }
-      op.step();
-    }
+    playUntilRunning(g, op, 600);
     expect(g.currentPhase()).toBe('running');
     const was = g.snapshot();
     const l = Game.fromSave(json(g.toSave()), { baseDemandPerTick: 0.3 });
@@ -132,12 +170,8 @@ describe('save/load v2', () => {
     expect(s.tray.map((k) => k.id)).toStrictEqual(was.tray.map((k) => k.id));
     // The job restarts from boot: power on and it completes, the key still plugged.
     l.powerButton();
-    const seen = new Set<string>();
-    for (let i = 0; i < 400 && l.currentPhase() !== 'halted'; i++) {
-      l.advanceBaseTick();
-      seen.add(l.currentPhase());
-    }
-    expect([...seen]).toStrictEqual(expect.arrayContaining(['posting', 'loading', 'running']));
+    const seen = phasesUntilHalted(l, 400);
+    expect(seen).toStrictEqual(expect.arrayContaining(['posting', 'loading', 'running']));
     expect(l.ejectKey()).toMatchObject({ ok: true, done: true });
   });
 
@@ -219,14 +253,19 @@ describe('save/load v2', () => {
     expect(b.install(firstInventory.id).ok).toBe(true);
     const c = Game.fromSave(json(b.toSave()), { baseDemandPerTick: 0.2 });
     expect(c.snapshot().boardTier).toBe(1);
-    expect(c.snapshot().devices.some((d) => d.spec === 'psu0' && d.slot === 'atx0')).toBe(true);
+    const psuSlots = c
+      .snapshot()
+      .devices.filter((d) => d.spec === 'psu0')
+      .map((d) => d.slot);
+    expect(psuSlots).toContain('atx0');
     expect(c.snapshot().inventory.map((i) => i.spec)).toStrictEqual(['board0']); // the Starter board it replaced is a spare
   });
 });
 
-describe('validation', () => {
-  const good = () => json(new Game({ seed: 1 }).toSave()) as unknown as Record<string, unknown>;
+/** A valid current save that a test can damage. */
+const good = () => record(json(new Game({ seed: 1 }).toSave()));
 
+describe('validation', () => {
   it('accepts a good save', () => {
     expect(() => parseSave(good())).not.toThrow();
   });
@@ -297,6 +336,18 @@ const V1 = {
   tripped: false,
 };
 
+/** The milestones that came after version 1. */
+const AFTER_V1 = new Set([
+  'storageInstalled',
+  'osInstalled',
+  'firstOsJob',
+  'ispBought',
+  'routerInstalled',
+  'lanConnected',
+  'linkUp',
+  'firstNetJob',
+]);
+
 describe('migration v1 -> v2', () => {
   it('turns an old save into a fully assembled, powered-off machine with its keys in the tray', () => {
     const l = Game.fromSave(json(V1));
@@ -333,19 +384,10 @@ describe('migration v1 -> v2', () => {
     expect(s.inventory.map((i) => i.spec)).toStrictEqual(['ram1']); // the purchase that was waiting for the next request
     expect(s.progress.poweredOn).toBe(true);
     // An existing player skips the tutorial: every milestone that existed in v1 is reached (the v3 storage/OS ones are not).
-    const {
-      storageInstalled,
-      osInstalled,
-      firstOsJob,
-      ispBought,
-      routerInstalled,
-      lanConnected,
-      linkUp,
-      firstNetJob,
-      ...legacy
-    } = s.progress;
+    const { storageInstalled, osInstalled, firstOsJob } = s.progress;
     expect([storageInstalled, osInstalled, firstOsJob]).toStrictEqual([false, false, false]);
-    expect(Object.values(legacy).every((v) => v)).toBe(true);
+    const legacy = Object.entries(s.progress).filter(([k]) => !AFTER_V1.has(k));
+    expect(legacy.every(([, reached]) => Boolean(reached))).toBe(true);
     expect(s.lastCompleted).toMatchObject({ id: 6, payout: 61 });
     expect(l.machine.prng.getState()).toBe(123_456_789);
     assert.exists(s.cpuClock);
@@ -353,10 +395,11 @@ describe('migration v1 -> v2', () => {
   });
 
   it('produces a valid current save that round-trips, and the migrated game plays', () => {
-    const m = migrate(json(V1)) as { version: number };
-    expect(m.version).toBe(5);
+    const m = record(migrate(json(V1)));
+    expect(m['version']).toBe(5);
     const l = Game.fromSave(json(V1));
-    expect(Game.fromSave(json(l.toSave())).toSave()).toStrictEqual(l.toSave());
+    const reloaded = Game.fromSave(json(l.toSave()));
+    expect(reloaded.toSave()).toStrictEqual(l.toSave());
     const op = new Operator(l, 1);
     for (let t = 0; t < 200; t++) {
       l.advanceBaseTick();
@@ -381,7 +424,7 @@ describe('migrate', () => {
 
 /** A save as a build from before the fan parts wrote it: no fan devices (the case and the heatsinks had them built in). */
 function fanless(s: Record<string, unknown>): Record<string, unknown> {
-  const b = s['board'] as { devices: { spec: string }[] };
+  const b = boardOf(s);
   return { ...s, board: { ...b, devices: b.devices.filter((d) => !d.spec.startsWith('fan')) } };
 }
 
@@ -389,11 +432,10 @@ function fanless(s: Record<string, unknown>): Record<string, unknown> {
 function v2Save(): Record<string, unknown> {
   const g = new Game({ seed: 21, preassembled: true });
   play(g, 300, 1);
-  const s = fanless(json(g.toSave()) as unknown as Record<string, unknown>);
-  const { storageInstalled, osInstalled, firstOsJob, ...old } = s['progress'] as Record<string, boolean>;
-  void storageInstalled;
-  void osInstalled;
-  void firstOsJob;
+  const saved = record(json(g.toSave()));
+  const s = fanless(saved);
+  const v3Milestones = new Set(['storageInstalled', 'osInstalled', 'firstOsJob']);
+  const old = Object.fromEntries(Object.entries(record(s['progress'])).filter(([k]) => !v3Milestones.has(k)));
   delete s['os'];
   return { ...s, version: 2, progress: old };
 }
@@ -402,10 +444,10 @@ describe('migration v2 -> v3', () => {
   it('adds no OS and three false milestones; the machine keeps the reboot-per-job flow', () => {
     const v2 = v2Save();
     expect(v2['version']).toBe(2);
-    const m = migrate(json(v2)) as { version: number; os: unknown; progress: Record<string, boolean> };
-    expect(m.version).toBe(5);
-    expect(m.os).toBeNull();
-    expect(m.progress).toMatchObject({
+    const m = record(migrate(json(v2)));
+    expect(m['version']).toBe(5);
+    expect(m['os']).toBeNull();
+    expect(m['progress']).toMatchObject({
       storageInstalled: false,
       osInstalled: false,
       firstOsJob: false,
@@ -427,13 +469,16 @@ describe('migration v2 -> v3', () => {
   it('loads, boots and earns money exactly as a fresh v3 save of the same game would', () => {
     const v2 = v2Save();
     const a = Game.fromSave(json(v2));
-    const b = Game.fromSave(json(migrate(json(v2))));
+    const migratedFirst = migrate(json(v2));
+    const b = Game.fromSave(json(migratedFirst));
     for (const g of [a, b]) {
       g.powerButton();
       play(g, 400, 1);
     }
     expect(a.money).toBe(b.money);
-    expect(a.completed).toBeGreaterThan(v2['completed'] as number);
+    const { completed } = v2;
+    assert(typeof completed === 'number', 'the old save counts its completed jobs');
+    expect(a.completed).toBeGreaterThan(completed);
     expect(JSON.stringify(a.toSave())).toBe(JSON.stringify(b.toSave()));
   });
 
@@ -443,28 +488,41 @@ describe('migration v2 -> v3', () => {
 });
 
 function g2specs(v2: Record<string, unknown>): string[] {
-  return (v2['board'] as { devices: { spec: string }[] }).devices.map((d) => d.spec).toSorted();
+  return boardOf(v2)
+    .devices.map((d) => d.spec)
+    .toSorted();
 }
 
 /** A version 3 save as the previous build wrote it: the old tier numbering (0 = 2 DIMM board, 1 = ATX+ board). */
 function v3Save(oldTier: number, inventory: { id: string; spec: string }[] = []): Record<string, unknown> {
   const g = new Game({ seed: 31, preassembled: true });
   play(g, 100, 1);
-  const s = fanless(json(g.toSave()) as unknown as Record<string, unknown>);
-  return { ...s, version: 3, board: { ...(s['board'] as object), tier: oldTier }, inventory };
+  const saved = record(json(g.toSave()));
+  const s = fanless(saved);
+  return { ...s, version: 3, board: { ...boardOf(s), tier: oldTier }, inventory };
+}
+
+interface Migrated {
+  version: number;
+  board: { tier: number };
+  inventory: { spec: string }[];
+}
+const isMigrated = (v: unknown): v is Migrated => isRecord(v) && isRecord(v['board']) && Array.isArray(v['inventory']);
+
+/** An old save after `migrate`, still as plain data. */
+function migrated(save: Record<string, unknown>): Migrated {
+  const m = migrate(json(save));
+  assert(isMigrated(m), 'a migrated save has a board and an inventory');
+  return m;
 }
 
 describe('migration v3 -> v4', () => {
   it('maps old tier 0 to Basic, old tier 1 to Mainstream, and shifts board ids in the inventory', () => {
-    const a = migrate(json(v3Save(0, [{ id: 'inv1', spec: 'board1' }]))) as {
-      version: number;
-      board: { tier: number };
-      inventory: { spec: string }[];
-    };
+    const a = migrated(v3Save(0, [{ id: 'inv1', spec: 'board1' }]));
     expect(a.version).toBe(5);
     expect(a.board.tier).toBe(1);
     expect(a.inventory.map((i) => i.spec)).toStrictEqual(['board2']);
-    const b = migrate(json(v3Save(1))) as { board: { tier: number } };
+    const b = migrated(v3Save(1));
     expect(b.board.tier).toBe(2);
   });
 
@@ -481,10 +539,9 @@ describe('migration v3 -> v4', () => {
 
 describe('coolerInstalled in older saves', () => {
   it('is derived from the board: a current-shape save without the flag loads with it true when a cooler is mounted', () => {
-    const save = json(new Game({ seed: 2, preassembled: true }).toSave()) as unknown as {
-      progress: Record<string, unknown>;
-    };
-    delete save.progress['coolerInstalled'];
+    const save = json(new Game({ seed: 2, preassembled: true }).toSave());
+    const progress: Partial<typeof save.progress> = save.progress;
+    delete progress.coolerInstalled;
     const l = Game.fromSave(save);
     expect(l.snapshot().progress.coolerInstalled).toBe(true);
     expect(l.snapshot().devices.some((d) => d.kind === 'cooler')).toBe(true);
@@ -493,8 +550,9 @@ describe('coolerInstalled in older saves', () => {
   it('is false when the loaded board has no cooler, and v1 saves have it', () => {
     const g = new Game({ seed: 2 });
     g.install('inv1');
-    const save = json(g.toSave()) as unknown as { progress: Record<string, unknown> };
-    delete save.progress['coolerInstalled'];
+    const save = json(g.toSave());
+    const progress: Partial<typeof save.progress> = save.progress;
+    delete progress.coolerInstalled;
     expect(Game.fromSave(save).snapshot().progress.coolerInstalled).toBe(false);
     expect(Game.fromSave(json(V1)).snapshot().progress.coolerInstalled).toBe(true);
   });
@@ -502,14 +560,16 @@ describe('coolerInstalled in older saves', () => {
 
 describe('pcie power lead in saves (additive, no version bump)', () => {
   it('a save from before the accelerators loads with the lead unplugged; a plugged lead survives', () => {
-    const save = JSON.parse(JSON.stringify(new Game({ seed: 9 }).toSave()));
-    expect(save.cables.pcie).toBe(false);
-    delete save.cables.pcie;
+    const save = json(new Game({ seed: 9 }).toSave());
+    expect(save.cables['pcie']).toBe(false);
+    delete save.cables['pcie'];
     expect(parseSave(save).cables['pcie']).toBe(false);
-    save.cables.pcie = true;
+    save.cables['pcie'] = true;
     expect(parseSave(save).cables['pcie']).toBe(true);
   });
 });
+
+const isFanCable = (id: string) => id === 'sysfan' || id === 'cpufan' || id.startsWith('fan:');
 
 describe('fan cables in saves', () => {
   it('a new machine has them unplugged and a save keeps that; a save from before them reads them plugged', () => {
@@ -521,12 +581,8 @@ describe('fan cables in saves', () => {
       .cables.find((c) => c.id === 'fan:front0');
     assert.exists(fanFront0Cable);
     expect(fanFront0Cable.connected).toBe(false);
-    const old = json(g.toSave()) as { cables: Record<string, boolean> };
-    for (const k of Object.keys(old.cables)) {
-      if (k === 'sysfan' || k === 'cpufan' || k.startsWith('fan:')) {
-        delete old.cables[k];
-      }
-    }
+    const old = json(g.toSave());
+    old.cables = Object.fromEntries(Object.entries(old.cables).filter(([k]) => !isFanCable(k)));
     const l = Game.fromSave(parseSave(old));
     const sysfanCable = l.snapshot().cables.find((c) => c.id === 'sysfan');
     assert.exists(sysfanCable);

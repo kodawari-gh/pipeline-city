@@ -4,10 +4,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as bootApi from '@/app/boot';
 
+interface FakeEl {
+  classList: { add: (c: string) => void; remove: (c: string) => void };
+  querySelector: (sel: string) => { textContent: string } | null;
+}
+
 interface Fake {
   classes: Set<string>;
   text: Record<string, string>;
-  el: unknown;
+  el: FakeEl;
 }
 
 function bootElement(): Fake {
@@ -34,8 +39,9 @@ beforeEach(async () => {
   ({ bootFail } = await import('@/app/boot'));
 });
 
-const stage = () => (fake.el as any).querySelector('.boot-stage').textContent as string;
-const help = () => (fake.el as any).querySelector('.boot-help').textContent as string;
+const textOf = (sel: string): string => fake.el.querySelector(sel)?.textContent ?? '';
+const stage = () => textOf('.boot-stage');
+const help = () => textOf('.boot-help');
 
 describe('boot failure', () => {
   it('the boot screen stays up, covers the menu again, and is marked failed', () => {

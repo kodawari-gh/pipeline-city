@@ -75,6 +75,9 @@ const snap = (powered: boolean, devices: { fan?: number }[] = []): audioDirector
 
 const UI_RUNNING: audioDirector.UiInput = { speed: 1, hold: null, crashed: false };
 
+/** The loop calls with the given op, in order. */
+const loopOps = (calls: Call[], op: 'start' | 'stop'): Call[] => calls.filter((c) => c.kind === 'loop' && c.op === op);
+
 function setup() {
   const b = fakeBackend();
   const d = audioDirector.createDirector(b.sink);
@@ -87,7 +90,7 @@ describe('ambience: machine hum while powered', () => {
     d.onSnapshot(snap(false));
     d.onSnapshot(snap(true));
     d.onSnapshot(snap(true));
-    const starts = b.loops(HUM).filter((c) => c.kind === 'loop' && c.op === 'start');
+    const starts = loopOps(b.loops(HUM), 'start');
     expect(starts).toStrictEqual([{ kind: 'loop', id: HUM, op: 'start', fadeInMs: MIX.ambience[HUM].fadeInMs }]);
     expect(MIX.ambience[HUM].fadeInMs).toBe(1200);
   });
@@ -103,7 +106,7 @@ describe('ambience: machine hum while powered', () => {
     const { b, d } = setup();
     d.onSnapshot(snap(true));
     d.onSnapshot(snap(false));
-    const stops = b.loops(HUM).filter((c) => c.kind === 'loop' && c.op === 'stop');
+    const stops = loopOps(b.loops(HUM), 'stop');
     expect(stops).toStrictEqual([{ kind: 'loop', id: HUM, op: 'stop', fadeOutMs: MIX.ambience[HUM].fadeOutMs }]);
     expect(MIX.ambience[HUM].fadeOutMs).toBe(900);
   });
@@ -114,14 +117,24 @@ describe('ambience: hum follows the mean fan speed', () => {
     const { b, d } = setup();
     d.onSnapshot(snap(true, [{}, {}]));
     const want = humAt(0.5);
-    expect(b.hums().at(-1)).toStrictEqual({ kind: 'hum', gainDb: want.gainDb, rate: want.rate, smoothMs: 800 });
+    expect(b.hums().at(-1)).toStrictEqual({
+      kind: 'hum',
+      gainDb: want.gainDb,
+      rate: want.rate,
+      smoothMs: 800,
+    });
   });
 
   it('the mean covers only the devices that have fans (a fanless device is not 0)', () => {
     const { b, d } = setup();
     d.onSnapshot(snap(true, [{ fan: 0.8 }, { fan: 0.4 }, {}]));
     const want = humAt(0.6);
-    expect(b.hums().at(-1)).toStrictEqual({ kind: 'hum', gainDb: want.gainDb, rate: want.rate, smoothMs: 800 });
+    expect(b.hums().at(-1)).toStrictEqual({
+      kind: 'hum',
+      gainDb: want.gainDb,
+      rate: want.rate,
+      smoothMs: 800,
+    });
   });
 
   it('a fan change moves the hum to the new mean, smoothed over 800 ms', () => {
@@ -144,7 +157,11 @@ describe('ambience: the clock stopped dips the hum', () => {
     d.onSnapshot(snap(true));
     d.onUi(UI_RUNNING);
     d.onUi({ ...UI_RUNNING, speed: 0 });
-    expect(b.ducks().at(-1)).toStrictEqual({ kind: 'humDuck', gainDb: PAUSE_DB, fadeMs: PAUSE_FADE });
+    expect(b.ducks().at(-1)).toStrictEqual({
+      kind: 'humDuck',
+      gainDb: PAUSE_DB,
+      fadeMs: PAUSE_FADE,
+    });
     expect(PAUSE_DB).toBe(-4);
     d.onUi(UI_RUNNING);
     expect(b.ducks().at(-1)).toStrictEqual({ kind: 'humDuck', gainDb: 0, fadeMs: PAUSE_FADE });
@@ -155,7 +172,11 @@ describe('ambience: the clock stopped dips the hum', () => {
     d.onSnapshot(snap(true));
     d.onUi(UI_RUNNING);
     d.onUi({ speed: 0, hold: 'levelUp', crashed: false });
-    expect(b.ducks().at(-1)).toStrictEqual({ kind: 'humDuck', gainDb: PAUSE_DB, fadeMs: PAUSE_FADE });
+    expect(b.ducks().at(-1)).toStrictEqual({
+      kind: 'humDuck',
+      gainDb: PAUSE_DB,
+      fadeMs: PAUSE_FADE,
+    });
   });
 
   it('the clock running: the hum is not ducked', () => {
@@ -190,7 +211,7 @@ describe('ambience: room loop', () => {
     d.onUnlock();
     expect(b.loops(ROOM)).toStrictEqual([]);
     d.onScene('game');
-    expect(b.loops(ROOM).filter((c) => c.kind === 'loop' && c.op === 'start')).toHaveLength(1);
+    expect(loopOps(b.loops(ROOM), 'start')).toHaveLength(1);
   });
 });
 
@@ -203,7 +224,7 @@ describe('ambience: room scene, not the studios', () => {
     d.onScene('gallery');
     expect(b.loops(ROOM)).toStrictEqual([]);
     d.onScene('game');
-    expect(b.loops(ROOM).filter((c) => c.kind === 'loop' && c.op === 'start')).toHaveLength(1);
+    expect(loopOps(b.loops(ROOM), 'start')).toHaveLength(1);
   });
 
   it('leaving the room scene for a studio fades the room loop out in 1.5 s; coming back fades it in again', () => {
@@ -211,11 +232,11 @@ describe('ambience: room scene, not the studios', () => {
     d.onUnlock();
     d.onScene('menu');
     d.onScene('build');
-    const stops = b.loops(ROOM).filter((c) => c.kind === 'loop' && c.op === 'stop');
+    const stops = loopOps(b.loops(ROOM), 'stop');
     expect(stops).toStrictEqual([{ kind: 'loop', id: ROOM, op: 'stop', fadeOutMs: MIX.ambience[ROOM].fadeOutMs }]);
     expect(MIX.ambience[ROOM].fadeOutMs).toBe(1500);
     d.onScene('game');
-    const starts = b.loops(ROOM).filter((c) => c.kind === 'loop' && c.op === 'start');
+    const starts = loopOps(b.loops(ROOM), 'start');
     expect(starts).toHaveLength(2);
   });
 
@@ -225,7 +246,7 @@ describe('ambience: room scene, not the studios', () => {
     d.onScene('menu');
     d.onScene('game');
     d.onScene('menu');
-    expect(b.loops(ROOM).filter((c) => c.kind === 'loop' && c.op === 'start')).toHaveLength(1);
-    expect(b.loops(ROOM).filter((c) => c.kind === 'loop' && c.op === 'stop')).toStrictEqual([]);
+    expect(loopOps(b.loops(ROOM), 'start')).toHaveLength(1);
+    expect(loopOps(b.loops(ROOM), 'stop')).toStrictEqual([]);
   });
 });

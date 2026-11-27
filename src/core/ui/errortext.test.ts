@@ -9,9 +9,9 @@
 import { assert, describe, expect, it } from 'vitest';
 
 // No @types/node in this project: the file system is reached through untyped imports (tests only).
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as fsMod from 'node:fs';
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as urlMod from 'node:url';
 
 interface NodeFs {
@@ -155,40 +155,48 @@ function sizesFor(text: string, matches: (selector: string) => boolean): { selec
     .flatMap((r) => sizesOf(r.body).map((size) => ({ selector: r.selector, size })));
 }
 
-function expectBigEnough(text: string, what: string, matches: (selector: string) => boolean): void {
+/** What is wrong with the size of the text these rules style: no rule sets a size, or a rule sets one under the floor. */
+function sizeProblems(text: string, what: string, matches: (selector: string) => boolean): string[] {
   const found = sizesFor(text, matches);
-  expect(found.length, `${what}: no rule sets a font size, so the size is the page's small default`).toBeGreaterThan(0);
-  for (const f of found) {
-    expect(
-      minRem(f.size),
-      `${what}: "${f.selector}" sets font-size ${f.size} (${resolve(f.size)}), under ${MIN_REM}rem`,
-    ).toBeGreaterThanOrEqual(MIN_REM);
+  if (found.length === 0) {
+    return [`${what}: no rule sets a font size, so the size is the page's small default`];
   }
+  return found
+    .filter((f) => !(minRem(f.size) >= MIN_REM))
+    .map((f) => `${what}: "${f.selector}" sets font-size ${f.size} (${resolve(f.size)}), under ${MIN_REM}rem`);
 }
+
+/** Matches the rule of a boot element in the failed boot state. */
+const bootFailRule =
+  (className: string) =>
+  (selector: string): boolean =>
+    selector.endsWith(className) && selector.includes('.fail');
 
 describe('the text of a message that decides an action is 1 rem or larger', () => {
   it('the notice (bad file, failed export, offline, a game that would not start)', () => {
-    expectBigEnough(css, 'the notice', (s) => s === '.notice');
+    expect(sizeProblems(css, 'the notice', (s) => s === '.notice')).toStrictEqual([]);
   });
 
   it('the hint toast', () => {
-    expectBigEnough(css, 'the toast', (s) => s === '.toast');
+    expect(sizeProblems(css, 'the toast', (s) => s === '.toast')).toStrictEqual([]);
   });
 
   it('the crash screen: the plain message and the headline', () => {
-    expectBigEnough(css, 'the crash message (.pplain in the crash modal)', (s) =>
-      /(?:\.modal|\.crash)\b.*\.pplain$/u.test(s),
-    );
-    expectBigEnough(css, 'the crash headline', (s) => s === '.crash-line');
+    expect(
+      sizeProblems(css, 'the crash message (.pplain in the crash modal)', (s) =>
+        /(?:\.modal|\.crash)\b.*\.pplain$/u.test(s),
+      ),
+    ).toStrictEqual([]);
+    expect(sizeProblems(css, 'the crash headline', (s) => s === '.crash-line')).toStrictEqual([]);
   });
 
   it('the Starting line', () => {
-    expectBigEnough(css, 'the Starting line', (s) => s === '.starting');
+    expect(sizeProblems(css, 'the Starting line', (s) => s === '.starting')).toStrictEqual([]);
   });
 
   it('the boot failure: the help text and the Try again button do not shrink with a small screen', () => {
-    expectBigEnough(html, 'the boot help', (s) => s.endsWith('.boot-help') && s.includes('.fail'));
-    expectBigEnough(html, 'the boot Try again button', (s) => s.endsWith('.boot-retry') && s.includes('.fail'));
+    expect(sizeProblems(html, 'the boot help', bootFailRule('.boot-help'))).toStrictEqual([]);
+    expect(sizeProblems(html, 'the boot Try again button', bootFailRule('.boot-retry'))).toStrictEqual([]);
   });
 
   it('the size reader itself: rem, px, max() and clamp() count; vmin and em do not', () => {
@@ -220,6 +228,16 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** The colour token the style sheet's rules for this selector give the text. */
+const colourToken = (sel: string): string | undefined =>
+  rules(css)
+    .filter((r) => r.selector === sel)
+    .map((r) => /(?:^|;)\s*color\s*:\s*var\((?<token>--[\w-]+)\)/u.exec(r.body)?.[1])
+    .find(Boolean);
+/** The first hex colour a pattern captures in the page. */
+const pageColour = (pattern: RegExp): string | undefined => pattern.exec(html)?.[1];
+const BOOT_BG = pageColour(/#boot\s*\{[^}]*?background:\s*(?<colour>#[0-9a-f]{6})/iu) ?? '#04060f';
+
 describe('the text of those messages has contrast on the panel behind it', () => {
   // (the panel is translucent glass: its worst case is the solid menu colour, `--menu-solid`, which the notice sits over)
   const panel = VARS.get('--menu-solid');
@@ -227,7 +245,7 @@ describe('the text of those messages has contrast on the panel behind it', () =>
 
   it('the page declares the colours this test reads', () => {
     for (const n of ['--ink', '--mute', '--warn', '--bad', '--menu-solid']) {
-      expect(VARS.get(n), n).toMatch(/^#[0-9a-f]{6}$/iu);
+      expect(VARS.get(n), `colour ${n}`).toMatch(/^#[0-9a-f]{6}$/iu);
     }
   });
 
@@ -240,20 +258,14 @@ describe('the text of those messages has contrast on the panel behind it', () =>
   });
 
   it('the notice and the crash headline use one of those colours', () => {
-    const colour = (sel: string) =>
-      rules(css)
-        .filter((r) => r.selector === sel)
-        .map((r) => /(?:^|;)\s*color\s*:\s*var\((?<token>--[\w-]+)\)/u.exec(r.body)?.[1])
-        .find(Boolean);
-    expect(colour('.notice')).toMatch(/^--(?:warn|bad|ink)$/u);
-    expect(colour('.crash-line')).toMatch(/^--(?:warn|bad|ink)$/u);
+    expect(colourToken('.notice')).toMatch(/^--(?:warn|bad|ink)$/u);
+    expect(colourToken('.crash-line')).toMatch(/^--(?:warn|bad|ink)$/u);
   });
 
   it('the boot failure help is light text on the dark boot screen', () => {
-    const help = /\.boot-help\s*\{[^}]*?color:\s*(?<colour>#[0-9a-f]{6})/iu.exec(html)?.[1];
-    const bg = /#boot\s*\{[^}]*?background:\s*(?<colour>#[0-9a-f]{6})/iu.exec(html)?.[1] ?? '#04060f';
-    expect(help, 'the boot help has a hex colour').toBeTruthy();
+    const help = pageColour(/\.boot-help\s*\{[^}]*?color:\s*(?<colour>#[0-9a-f]{6})/iu);
+    expect(help, 'the boot help has a hex colour').toBeDefined();
     assert.exists(help);
-    expect(contrast(help, bg)).toBeGreaterThanOrEqual(MIN_CONTRAST);
+    expect(contrast(help, BOOT_BG)).toBeGreaterThanOrEqual(MIN_CONTRAST);
   });
 });

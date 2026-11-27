@@ -2,9 +2,9 @@
 // new-notes tracker (first snapshot, reset, tick going back); and a guard that scans the sim's log-note call
 // sites. A new or reworded note fails the guard until its row is added here with its cue (ADR-0002).
 // The guard reads source text only (like src/architecture.test.ts).
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as fsMod from 'node:fs';
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as urlMod from 'node:url';
 import { assert, describe, expect, it } from 'vitest';
 import { MIX } from './mixTokens';
@@ -148,7 +148,6 @@ describe('createNoteTracker: only unseen notes play', () => {
 
 // ---- Guard: every log-note call site in the sim has a cue (ADR-0002) ----
 
-// @ts-ignore
 const fs = fsMod;
 const SRC: string = nodeUrl.fileURLToPath(new URL('../../', import.meta.url)); // src/
 
@@ -262,6 +261,7 @@ function scanSim() {
  * [file, kind, text (as scanned), a representative sentence the sim writes, the cue it plays].
  * Add a row for each new note. A reworded note changes its text, so the row must change too.
  */
+// oxlint-disable eslint/no-template-curly-in-string -- the rows quote the sim's log text as written: `${}` and `{}` mark a value slot, not a JS template
 const LOG_NOTES: [string, string, string, string, string | null][] = [
   // board/game/machine.ts
   [
@@ -513,6 +513,7 @@ const LOG_NOTES: [string, string, string, string, string | null][] = [
 ];
 
 /** Call sites whose first argument is not a kind literal: another signature, not log notes. */
+// oxlint-enable eslint/no-template-curly-in-string
 const NOT_AUDIO: Record<string, number> = { 'npu/sim/port.ts': 2, 'tpm/sim/tpm.ts': 2 };
 
 const rowKey = (file: string, kind: string, text: string): string => `${file} | ${kind} | ${text}`;
@@ -530,6 +531,7 @@ describe('guard: every log note has a cue (ADR-0002)', () => {
     expect(scan.other).toStrictEqual(NOT_AUDIO);
   });
 
+  // oxlint-disable-next-line eslint/max-params -- each row of the table has five columns: file, kind, text, sample, cue
   it.each(LOG_NOTES)('%s %s "%s" plays its cue (%s)', (_file, kind, _text, sample, cue) => {
     expect(cueForNote({ kind, text: sample })).toBe(cue);
   });

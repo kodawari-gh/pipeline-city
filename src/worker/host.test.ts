@@ -7,6 +7,11 @@ import { ECONOMY } from '../features/economy/sim/economy';
 ECONOMY.levelGating = false;
 
 const types = (r: FromSim[]) => r.map((m) => m.type);
+const snap = (r: FromSim[]): Snapshot => {
+  const message = r.find((m) => m.type === 'snapshot');
+  assert(message?.type === 'snapshot', 'a snapshot reply');
+  return message.snapshot;
+};
 
 describe('host message handling', () => {
   it('errors before init', () => {
@@ -23,7 +28,8 @@ describe('host message handling', () => {
 
   it('init with a bad save reports an error and does not crash', () => {
     const h = newHost();
-    const r = handleMessage(h, { type: 'init', save: { version: 42 } as never });
+    // @ts-expect-error -- a save of an unknown version, which the types do not allow
+    const r = handleMessage(h, { type: 'init', save: { version: 42 } });
     expect(types(r)).toStrictEqual(['error']);
     expect(h.game).toBeNull();
   });
@@ -59,10 +65,10 @@ describe('host message handling', () => {
     expect(types(handleMessage(h, { type: 'setCpuClock', clock: 99 }))).toStrictEqual(['error', 'snapshot']);
     advance(h, 5000);
     const [saved] = handleMessage(h, { type: 'requestSave' });
-    assert.exists(saved);
-    expect(saved.type).toBe('saved');
+    assert(saved?.type === 'saved', 'a saved reply');
     const h2 = newHost();
-    const save = JSON.parse(JSON.stringify((saved as { save: unknown }).save));
+    // oxlint-disable-next-line unicorn/prefer-structured-clone, typescript/no-unsafe-type-assertion -- the app stores a save as JSON: structuredClone keeps what JSON drops, and JSON gives back the shape it was given
+    const save = JSON.parse(JSON.stringify(saved.save)) as typeof saved.save;
     expect(types(handleMessage(h2, { type: 'init', save }))).toStrictEqual(['ready', 'snapshot']);
     assert.exists(h2.game);
     expect(h2.game.baseTick).toBe(5);
@@ -73,8 +79,6 @@ describe('host message handling', () => {
   it('assembly and key messages reach the game, refusals come back as errors plus a snapshot', () => {
     const h = newHost();
     handleMessage(h, { type: 'init', seed: 1 });
-    const snap = (r: FromSim[]): Snapshot =>
-      (r.find((m) => m.type === 'snapshot') as Extract<FromSim, { type: 'snapshot' }>).snapshot;
     expect(types(handleMessage(h, { type: 'powerButton' }))).toStrictEqual(['error', 'snapshot']); // no PSU yet
     expect(types(handleMessage(h, { type: 'install', invId: 'nope' }))).toStrictEqual(['error', 'snapshot']);
     for (const id of ['inv1', 'inv5', 'inv2', 'inv3', 'inv4']) {
@@ -101,8 +105,6 @@ describe('host message handling', () => {
   });
 
   it('buys and installs a drive and an OS, and uninstalls the OS, through the same messages', () => {
-    const snap = (r: FromSim[]): Snapshot =>
-      (r.find((m) => m.type === 'snapshot') as Extract<FromSim, { type: 'snapshot' }>).snapshot;
     const h = newHost();
     handleMessage(h, { type: 'init', seed: 1 });
     assert.exists(h.game);
@@ -115,7 +117,8 @@ describe('host message handling', () => {
       assert.exists(purchaseInventory);
       return purchaseInventory;
     };
-    expect(types(handleMessage(h, { type: 'install', invId: bought('hdd0').id }))).toStrictEqual(['snapshot']);
+    const drive = bought('hdd0');
+    expect(types(handleMessage(h, { type: 'install', invId: drive.id }))).toStrictEqual(['snapshot']);
     const early = bought('os1'); // sold whatever the memory
     expect(types(handleMessage(h, { type: 'install', invId: early.id, slotId: 'sata0' }))).toStrictEqual([
       'error',
@@ -132,11 +135,8 @@ describe('host message handling', () => {
     expect(types(handleMessage(h, { type: 'uninstallOs' }))).toStrictEqual(['snapshot']);
     assert.exists(h.game);
     const { game } = h;
-    expect(
-      snap(
-        handleMessage(h, { type: 'requestSave' }).length > 0 ? [{ type: 'snapshot', snapshot: game.snapshot() }] : [],
-      ).os,
-    ).toBeNull();
+    expect(handleMessage(h, { type: 'requestSave' })).not.toHaveLength(0);
+    expect(game.snapshot().os).toBeNull();
     expect(types(handleMessage(h, { type: 'uninstallOs' }))).toStrictEqual(['error', 'snapshot']); // none left
   });
 });

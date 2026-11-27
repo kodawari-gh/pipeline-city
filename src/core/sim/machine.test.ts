@@ -18,6 +18,7 @@ describe('Prng', () => {
     for (let i = 0; i < 10; i++) {
       a.next();
     }
+    // oxlint-disable-next-line unicorn/prefer-structured-clone, typescript/no-unsafe-type-assertion -- the test is the JSON round trip: structuredClone keeps what JSON drops, and getState gives a number
     const saved = JSON.parse(JSON.stringify(a.getState())) as number;
     const expected = Array.from({ length: 20 }, () => a.nextInt(1000));
     const b = new Prng(0);
@@ -29,29 +30,58 @@ describe('Prng', () => {
     const p = new Prng(3);
     for (let i = 0; i < 1000; i++) {
       const n = p.nextInt(6);
-      expect(n >= 0 && n < 6).toBe(true);
+      expect(n).toBeGreaterThanOrEqual(0);
+      expect(n).toBeLessThan(6);
       const f = p.next();
-      expect(f >= 0 && f < 1).toBe(true);
+      expect(f).toBeGreaterThanOrEqual(0);
+      expect(f).toBeLessThan(1);
     }
   });
 });
 
-describe('ClockScheduler', () => {
-  function counts(rates: [number, number][], baseTicks: number): number[] {
-    const s = new ClockScheduler();
-    const c = rates.map(([mul, div], i) => {
-      const fired = { count: 0 };
-      s.addDomain(`d${i}`, { mul, div }, () => {
-        fired.count++;
-      });
-      return fired;
+/** Ticks per domain after `baseTicks` base ticks, for each [mul, div] rate. */
+function counts(rates: [number, number][], baseTicks: number): number[] {
+  const s = new ClockScheduler();
+  const c = rates.map(([mul, div], i) => {
+    const fired = { count: 0 };
+    s.addDomain(`d${i}`, { mul, div }, () => {
+      fired.count++;
     });
-    for (let i = 0; i < baseTicks; i++) {
-      s.advanceBaseTick();
-    }
-    return c.map((fired) => fired.count);
+    return fired;
+  });
+  for (let i = 0; i < baseTicks; i++) {
+    s.advanceBaseTick();
   }
+  return c.map((fired) => fired.count);
+}
 
+/** Advance the machine until the engine halts or `limit` base ticks pass. Returns the ticks run. */
+function runUntilHalted(m: Machine, e: RefEngine, limit: number): number {
+  let ticks = 0;
+  while (!e.halted && ticks < limit) {
+    m.advanceBaseTick();
+    ticks++;
+  }
+  return ticks;
+}
+
+/** One run of the two-domain clock log: the same input must give the same log. */
+function clockLog(): string[] {
+  const s = new ClockScheduler();
+  const log: string[] = [];
+  s.addDomain('a', { mul: 3, div: 2 }, (t) => {
+    log.push(`a${t}@${s.subTicks}`);
+  });
+  s.addDomain('b', { mul: 1, div: 3 }, (t) => {
+    log.push(`b${t}@${s.subTicks}`);
+  });
+  s.advance(5000);
+  s.setRate('a', { mul: 5, div: 3 });
+  s.advance(5000);
+  return log;
+}
+
+describe('ClockScheduler', () => {
   it('fires exact counts for divider and multiplier ratios', () => {
     // 1/1, 1/3, 4/1, 3/2, 1/7
     expect(
@@ -91,21 +121,7 @@ describe('ClockScheduler', () => {
   });
 
   it('is identical across runs, including interleaving', () => {
-    const run = (): string[] => {
-      const s = new ClockScheduler();
-      const log: string[] = [];
-      s.addDomain('a', { mul: 3, div: 2 }, (t) => {
-        log.push(`a${t}@${s.subTicks}`);
-      });
-      s.addDomain('b', { mul: 1, div: 3 }, (t) => {
-        log.push(`b${t}@${s.subTicks}`);
-      });
-      s.advance(5000);
-      s.setRate('a', { mul: 5, div: 3 });
-      s.advance(5000);
-      return log;
-    };
-    expect(run()).toStrictEqual(run());
+    expect(clockLog()).toStrictEqual(clockLog());
   });
 
   it('delivers cross-domain transfers after N destination ticks', () => {
@@ -182,11 +198,7 @@ describe('Machine', () => {
     const m = new Machine();
     const e = new RefEngine();
     m.attach(e, prog);
-    let ticks = 0;
-    while (!e.halted && ticks < 1000) {
-      m.advanceBaseTick();
-      ticks++;
-    }
+    const ticks = runUntilHalted(m, e, 1000);
     expect(m.display.text()).toBe('Hello');
     // la (2) + li (1) + 5 chars * 6 + final lbu, beq (2) + ecall (1)
     expect(ticks).toBe(2 + 1 + 5 * 6 + 2 + 1);
@@ -201,9 +213,7 @@ describe('Machine', () => {
     m.setCores(1);
     const e = new RefEngine();
     m.attach(e, assemble(HELLO).program);
-    for (let i = 0; i < 1000 && !e.halted; i++) {
-      m.advanceBaseTick();
-    }
+    runUntilHalted(m, e, 1000);
     expect(m.bus.core).toBe(0);
     expect(m.display.text()).toBe('Hello');
   });

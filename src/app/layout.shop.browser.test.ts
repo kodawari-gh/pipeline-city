@@ -3,12 +3,12 @@
 //   - the open Shop is a flat edge tab: its panel touches a screen edge, with no border, radius, shadow, blur or gradient;
 //   - behind the open Shop no navy shows: the backing is transparent or neutral;
 //   - at 1920 x 1080, 390 x 844, 360 x 800, 412 x 915 and 844 x 390 the Shop's controls are fully on screen, with no overlap and no page scroll.
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Browser, Page } from 'playwright-core';
 import * as layoutRects from './layoutRects';
 import * as harness from './layout.harness';
 
-declare const process: any;
+declare const process: { stderr: { write: (text: string) => boolean } };
 const TEST_MS = 60_000 + harness.BOOT_MS + 10 * harness.STEP_MS;
 const FIVE = [
   { w: 1920, h: 1080 },
@@ -33,7 +33,9 @@ async function intoGame(page: Page): Promise<void> {
     await skip.first().click();
   }
   await page
-    .waitForFunction(() => !document.querySelector('.modal-back.dlg-back'), null, { timeout: harness.STEP_MS })
+    .waitForFunction(() => !document.querySelector('.modal-back.dlg-back'), null, {
+      timeout: harness.STEP_MS,
+    })
     .catch(() => {
       /* no-op */
     });
@@ -58,21 +60,46 @@ function shopLook(): {
   bg: string;
   back: string;
 } {
-  const panel = document.querySelector('.card.shop') as HTMLElement | null;
-  const back = document.querySelector('.shop-back') as HTMLElement | null;
-  const cs = panel ? getComputedStyle(panel) : null;
-  const r = panel?.getBoundingClientRect();
+  const panel = document.querySelector('.card.shop');
+  const backdrop = document.querySelector('.shop-back');
+  const back = backdrop ? getComputedStyle(backdrop).backgroundColor : '';
+  if (!panel) {
+    return { box: null, border: [], radius: '', shadow: '', text: '', blur: '|', image: '', bg: '', back };
+  }
+  const cs = getComputedStyle(panel);
+  const r = panel.getBoundingClientRect();
+  const webkit: unknown = Reflect.get(cs, 'webkitBackdropFilter');
+  const prefixed = typeof webkit === 'string' && webkit !== '' ? webkit : cs.backdropFilter;
   return {
-    box: r ? { x: r.left, y: r.top, r: r.right, b: r.bottom } : null,
-    border: cs ? [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth] : [],
-    radius: cs?.borderTopLeftRadius ?? '',
-    shadow: cs?.boxShadow ?? '',
-    text: cs?.textShadow ?? '',
-    blur: `${cs?.backdropFilter ?? ''}|${(cs as any)?.webkitBackdropFilter || cs?.backdropFilter || ''}`,
-    image: cs?.backgroundImage ?? '',
-    bg: cs?.backgroundColor ?? '',
-    back: back ? getComputedStyle(back).backgroundColor : '',
+    box: { x: r.left, y: r.top, r: r.right, b: r.bottom },
+    border: [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth],
+    radius: cs.borderTopLeftRadius,
+    shadow: cs.boxShadow,
+    text: cs.textShadow,
+    blur: `${cs.backdropFilter}|${prefixed}`,
+    image: cs.backgroundImage,
+    bg: cs.backgroundColor,
+    back,
   };
+}
+
+/** How far the channels of a CSS color are apart; 0 for a fully transparent one. */
+function tint(css: string): number {
+  const [r = 0, g = 0, b = 0, a = 1] = (css.match(/[\d.]+/gu) ?? []).map(Number);
+  return a === 0 ? 0 : Math.max(r, g, b) - Math.min(r, g, b);
+}
+
+/** The names of every pair of controls whose boxes overlap. */
+function overlapPairs(controls: (layoutRects.Box & { name: string })[]): string[] {
+  const hits: string[] = [];
+  for (const [i, a] of controls.entries()) {
+    for (const c of controls.slice(i + 1)) {
+      if (layoutRects.overlaps(a, c)) {
+        hits.push(`${a.name} / ${c.name}`);
+      }
+    }
+  }
+  return hits;
 }
 
 /** Runs in the page: the boxes of the visible Shop controls, and whether the page scrolls. */
@@ -112,25 +139,35 @@ function shopControls(): {
     if (rr <= x || b <= y) {
       continue;
     }
+    // oxlint-disable-next-line unicorn/prefer-dom-node-text-content -- innerText is the visible label; textContent has the hidden text too
+    const visibleText = e instanceof HTMLElement ? e.innerText : '';
+    const name = [e.getAttribute('aria-label') ?? '', visibleText, e.className].find((s) => s !== '') ?? '';
     boxes.push({
-      name: (e.getAttribute('aria-label') || (e as HTMLElement).innerText || e.className || '').trim().slice(0, 30),
+      name: name.trim().slice(0, 30),
       x,
       y,
       r: rr,
       b,
     });
   }
-  return { boxes, sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight };
+  return {
+    boxes,
+    sw: document.documentElement.scrollWidth,
+    sh: document.documentElement.scrollHeight,
+  };
+}
+
+/** A booted main menu on a window of this size; `errors` collects the page errors. */
+async function openAt(w: number, h: number, errors: string[]) {
+  assert.exists(browser);
+  assert.exists(dev);
+  return harness.openBooted(browser, dev, w, h, errors);
 }
 
 describe.skipIf(!harness.GATE)('Shop as Edge tabs in the browser (ticket #73)', () => {
   beforeAll(async () => {
     dev = await harness.startServer();
   }, 120_000);
-  afterAll(() => {
-    harness.killTree(dev?.child);
-    dev = null;
-  });
   beforeEach(async () => {
     process.stderr.write(`  running: ${expect.getState().currentTestName}\n`);
     browser = await harness.launchChrome();
@@ -141,18 +178,21 @@ describe.skipIf(!harness.GATE)('Shop as Edge tabs in the browser (ticket #73)', 
     });
     browser = null;
   }, 60_000);
+  afterAll(() => {
+    harness.killTree(dev?.child);
+    dev = null;
+  });
 
   it(
     '1920 x 1080: the open Shop is a flat edge tab touching a screen edge, with no border, radius, shadow, blur or gradient',
     async () => {
-      const errors: string[] = [];
-      const { page, ctxClose } = await harness.openBooted(browser!, dev!, 1920, 1080, errors);
+      const { page, ctxClose } = await openAt(1920, 1080, []);
       try {
         await intoGame(page);
         await openShop(page);
         const look = await page.evaluate(shopLook);
-        expect(look.box, 'the Shop panel exists').not.toBeNull();
-        const b = look.box!;
+        assert.exists(look.box, 'the Shop panel exists');
+        const b = look.box;
         const touches = Math.min(b.x, b.y, 1920 - b.r, 1080 - b.b) <= 1;
         expect(touches, `the Shop panel touches no screen edge: ${JSON.stringify(b)}`).toBe(true);
         expect(
@@ -176,24 +216,16 @@ describe.skipIf(!harness.GATE)('Shop as Edge tabs in the browser (ticket #73)', 
   it(
     '1920 x 1080: no navy behind the 3D view (the Shop backing is transparent or neutral)',
     async () => {
-      const errors: string[] = [];
-      const { page, ctxClose } = await harness.openBooted(browser!, dev!, 1920, 1080, errors);
+      const { page, ctxClose } = await openAt(1920, 1080, []);
       try {
         await intoGame(page);
         await openShop(page);
         const look = await page.evaluate(shopLook);
-        const rgba = (s: string) => (s.match(/[\d.]+/gu) ?? []).map(Number);
-        const check = (label: string, css: string) => {
-          const [r = 0, g = 0, b = 0, a = 1] = rgba(css);
-          if (a === 0) {
-            return;
-          }
-          expect(Math.max(r, g, b) - Math.min(r, g, b), `${label} "${css}" is tinted, not neutral`).toBeLessThanOrEqual(
-            8,
-          );
-        };
-        check('Shop panel background', look.bg);
-        check('Shop backing behind the 3D view', look.back);
+        expect(tint(look.bg), `Shop panel background "${look.bg}" is tinted, not neutral`).toBeLessThanOrEqual(8);
+        expect(
+          tint(look.back),
+          `Shop backing behind the 3D view "${look.back}" is tinted, not neutral`,
+        ).toBeLessThanOrEqual(8);
       } finally {
         await ctxClose().catch(() => {
           /* no-op */
@@ -203,40 +235,27 @@ describe.skipIf(!harness.GATE)('Shop as Edge tabs in the browser (ticket #73)', 
     TEST_MS,
   );
 
-  for (const vp of FIVE) {
-    it(
-      `${vp.w} x ${vp.h}: the open Shop controls are on screen, with no overlap and no page scroll`,
-      async () => {
-        const errors: string[] = [];
-        const { page, ctxClose } = await harness.openBooted(browser!, dev!, vp.w, vp.h, errors);
-        try {
-          await intoGame(page);
-          await openShop(page);
-          const ctl = await page.evaluate(shopControls);
-          expect(ctl.boxes.length, 'the Shop has controls').toBeGreaterThan(0);
-          const boxes: layoutRects.Box[] = ctl.boxes.map(({ x, y, r, b }) => ({ x, y, r, b }));
-          const off = ctl.boxes
-            .filter((_c, i) => layoutRects.outsideViewport(boxes[i]!, vp.w, vp.h))
-            .map((c) => c.name);
-          expect(off, 'Shop controls outside the window').toStrictEqual([]);
-          const hits: string[] = [];
-          for (let i = 0; i < boxes.length; i++) {
-            for (let j = i + 1; j < boxes.length; j++) {
-              if (layoutRects.overlaps(boxes[i]!, boxes[j]!)) {
-                hits.push(`${ctl.boxes[i]!.name} / ${ctl.boxes[j]!.name}`);
-              }
-            }
-          }
-          expect(hits, 'overlapping Shop controls').toStrictEqual([]);
-          expect(ctl.sw <= vp.w && ctl.sh <= vp.h, `page scroll ${ctl.sw}x${ctl.sh}`).toBe(true);
-          expect(errors, 'page errors').toStrictEqual([]);
-        } finally {
-          await ctxClose().catch(() => {
-            /* no-op */
-          });
-        }
-      },
-      TEST_MS,
-    );
-  }
+  it.each(FIVE)(
+    '$w x $h: the open Shop controls are on screen, with no overlap and no page scroll',
+    async (vp) => {
+      const errors: string[] = [];
+      const { page, ctxClose } = await openAt(vp.w, vp.h, errors);
+      try {
+        await intoGame(page);
+        await openShop(page);
+        const ctl = await page.evaluate(shopControls);
+        expect(ctl.boxes.length, 'the Shop has controls').toBeGreaterThan(0);
+        const off = ctl.boxes.filter((c) => layoutRects.outsideViewport(c, vp.w, vp.h)).map((c) => c.name);
+        expect(off, 'Shop controls outside the window').toStrictEqual([]);
+        expect(overlapPairs(ctl.boxes), 'overlapping Shop controls').toStrictEqual([]);
+        expect([ctl.sw <= vp.w, ctl.sh <= vp.h], `page scroll ${ctl.sw}x${ctl.sh}`).toStrictEqual([true, true]);
+        expect(errors, 'page errors').toStrictEqual([]);
+      } finally {
+        await ctxClose().catch(() => {
+          /* no-op */
+        });
+      }
+    },
+    TEST_MS,
+  );
 });

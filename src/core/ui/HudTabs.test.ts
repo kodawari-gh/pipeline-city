@@ -9,7 +9,8 @@ import type * as storeApi from '@/app/store';
 import type * as hoverApi from '@/app/hover';
 
 const hooks = vi.hoisted(() => ({ effects: [] as (() => unknown)[] }));
-vi.mock('preact/hooks', () => ({
+// @ts-expect-error -- partial fake of the hooks: only the ones the component calls, with simpler signatures
+vi.mock(import('preact/hooks'), () => ({
   useEffect: (fn: () => unknown) => {
     hooks.effects.push(fn);
   },
@@ -22,37 +23,58 @@ vi.mock('preact/hooks', () => ({
   ],
 }));
 
+interface Props extends Record<string, unknown> {
+  children?: unknown;
+  title?: string;
+  onClick?: () => void;
+}
 interface VEl {
   type: unknown;
-  props: Record<string, any>;
+  props: Props;
 }
-type Node = VEl | string | number | boolean | null | undefined | Node[];
+type Component = (p: Props) => unknown;
 
-const elements = (v: Node): VEl[] => {
+const isVEl = (v: unknown): v is VEl => typeof v === 'object' && v !== null && 'props' in v;
+const isComponent = (v: unknown): v is Component => typeof v === 'function';
+
+const elements = (v: unknown): VEl[] => {
   if (Array.isArray(v)) {
-    return v.flatMap((child) => elements(child));
+    return v.flatMap((child: unknown) => elements(child));
   }
-  if (v && typeof v === 'object' && 'props' in v) {
-    return [v];
-  }
-  return [];
+  return isVEl(v) ? [v] : [];
 };
-function all(v: Node): VEl[] {
-  return elements(v).flatMap((el) => [el, ...all(el.props['children'] as Node)]);
+function all(v: unknown): VEl[] {
+  const out: VEl[] = [];
+  for (const el of elements(v)) {
+    out.push(el, ...all(el.props.children));
+  }
+  return out;
 }
 /** Text content of a node, for reading what the player sees. */
-function text(v: Node): string {
+function text(v: unknown): string {
   if (Array.isArray(v)) {
-    return v.map((child) => text(child)).join('');
+    return v.map((child: unknown) => text(child)).join('');
   }
-  if (v && typeof v === 'object' && 'props' in v) {
-    return text(v.props['children'] as Node);
+  if (isVEl(v)) {
+    return text(v.props.children);
   }
   if (typeof v === 'string' || typeof v === 'number') {
     return String(v);
   }
   return '';
 }
+
+/** True when the title of a control starts with `start`. */
+const titleStarts =
+  (start: string) =>
+  (p: Props): boolean =>
+    p.title?.startsWith(start) === true;
+
+/** A `querySelectorAll` that finds the bar as the HUD side and nothing else. */
+const sideBars =
+  <T>(bar: T) =>
+  (sel: string): T[] =>
+    sel === '.hud-side' ? [bar] : [];
 
 let Hud: () => unknown;
 let st: typeof stateApi;
@@ -112,7 +134,7 @@ beforeEach(async () => {
     }),
   });
   hooks.effects = [];
-  ({ Hud } = (await import('@/core/ui/Hud')) as unknown as { Hud: () => unknown });
+  ({ Hud } = await import('@/core/ui/Hud'));
   st = await import('@/core/ui/state');
   store = await import('@/app/store');
   hover = await import('@/app/hover');
@@ -122,13 +144,12 @@ beforeEach(async () => {
 
 /** Finds a child component by its function name in the HUD tree, and runs it with its effects. */
 function mount(name: string): VEl {
-  const el = all(Hud() as Node).find(
-    (e) => typeof e.type === 'function' && (e.type as { name?: string }).name === name,
-  );
+  const el = all(Hud()).find((e) => typeof e.type === 'function' && e.type.name === name);
   expect(el, `${name} is in the HUD`).toBeDefined();
   hooks.effects = [];
   assert.exists(el);
-  const out = (el.type as (p: Record<string, unknown>) => unknown)(el.props) as Node;
+  assert(isComponent(el.type), `${name} is a component`);
+  const out = el.type(el.props);
   for (const fn of hooks.effects) {
     fn();
   }
@@ -136,53 +157,59 @@ function mount(name: string): VEl {
 }
 
 const rail = (): VEl => mount('SpeedControl');
-const button = (root: VEl, pred: (p: Record<string, any>) => boolean): VEl => {
-  const b = all(root.props['children'] as Node).find((e) => e.type === 'button' && pred(e.props));
+const button = (root: VEl, pred: (p: Props) => boolean): VEl => {
+  const b = all(root.props.children).find((e) => e.type === 'button' && pred(e.props));
   expect(b, 'the control is on the rail').toBeDefined();
   assert.exists(b);
   return b;
 };
+/** Presses a control of the rail. */
+const click = (el: VEl): void => {
+  assert.exists(el.props.onClick, 'the control has a click handler');
+  el.props.onClick();
+};
+/** The speed steps of the rail: the buttons that run the game at a speed. */
+const speedSteps = (root: VEl): VEl[] =>
+  all(root.props.children).filter((e) => e.type === 'button' && titleStarts('Run at ')(e.props));
 
 describe('HUD speed rail keeps its controls', () => {
   it('offers the campaign speeds 0.25x, 0.5x, 1x, 2x, 3x (no 0 step)', () => {
-    const labels = all(rail().props['children'] as Node)
-      .filter((e) => e.type === 'button' && String(e.props['title'] ?? '').startsWith('Run at '))
-      .map((e) => text(e.props['children'] as Node).trim());
+    const labels = speedSteps(rail()).map((e) => text(e.props.children).trim());
     expect(labels).toStrictEqual(['0.25x', '0.5x', '1x', '2x', '3x']);
   });
 
   it('a speed step runs the game at that speed', () => {
     store.setSpeed(4);
     const r = rail();
-    button(r, (p) => p['title'] === 'Run at 2x').props['onClick']();
+    click(button(r, (p) => p.title === 'Run at 2x'));
     expect(store.speed.value).toBe(8);
   });
 
   it('the pause button pauses a running game and resumes a paused one', () => {
     store.setSpeed(4);
-    button(rail(), (p) => p['title'] === 'Pause (Space)').props['onClick']();
+    click(button(rail(), (p) => p.title === 'Pause (Space)'));
     expect(store.speed.value).toBe(0);
-    button(rail(), (p) => p['title'] === 'Resume (Space)').props['onClick']();
+    click(button(rail(), (p) => p.title === 'Resume (Space)'));
     expect(store.speed.value).toBeGreaterThan(0);
   });
 
   it('the rail says "Paused" while paused by the player', () => {
     store.setSpeed(0);
     st.holdActive.value = false;
-    expect(text(rail().props['children'] as Node)).toContain('Paused');
+    expect(text(rail().props.children)).toContain('Paused');
   });
 
   it('the rail says "Held" while a popup or the menu holds the clock, and the pause button does nothing', () => {
     store.setSpeed(0);
     st.setHold('menu', true);
-    expect(text(rail().props['children'] as Node)).toContain('Held');
-    button(rail(), (p) => p['title']?.startsWith('Held')).props['onClick']();
+    expect(text(rail().props.children)).toContain('Held');
+    click(button(rail(), titleStarts('Held')));
     expect(store.speed.value, 'a held clock is not lifted from the rail').toBe(0);
   });
 
   it('slow motion switch toggles zoomSlowOn', () => {
     const before = store.zoomSlowOn.value;
-    button(rail(), (p) => p['title']?.startsWith('Slow motion when zoomed in')).props['onClick']();
+    click(button(rail(), titleStarts('Slow motion when zoomed in')));
     expect(store.zoomSlowOn.value).toBe(!before);
   });
 });
@@ -190,7 +217,14 @@ describe('HUD speed rail keeps its controls', () => {
 describe('HUD reports its tabs to the inset reporter', () => {
   it('the bar bottom plus half a rem is the top inset, so the overview frames under it', () => {
     const bar = {
-      getBoundingClientRect: () => ({ top: 0, bottom: 84, height: 84, left: 0, right: 1920, width: 1920 }),
+      getBoundingClientRect: () => ({
+        top: 0,
+        bottom: 84,
+        height: 84,
+        left: 0,
+        right: 1920,
+        width: 1920,
+      }),
       style: {
         setProperty: () => {
           /* no-op */
@@ -208,7 +242,7 @@ describe('HUD reports its tabs to the inset reporter', () => {
         },
       }),
       querySelector: () => null,
-      querySelectorAll: (sel: string) => (sel === '.hud-side' ? [bar] : []),
+      querySelectorAll: sideBars(bar),
       documentElement: {
         setAttribute: () => {
           /* no-op */
@@ -235,12 +269,8 @@ describe('HUD reports its tabs to the inset reporter', () => {
     vi.stubGlobal(
       'MutationObserver',
       class {
-        observe() {
-          /* no-op */
-        }
-        disconnect() {
-          /* no-op */
-        }
+        observe = vi.fn<() => void>();
+        disconnect = vi.fn<() => void>();
       },
     );
     hover.viewInset.value = { top: 0, right: 0, bottom: 0, left: 0 };

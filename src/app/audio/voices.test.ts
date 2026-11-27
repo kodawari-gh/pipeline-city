@@ -5,16 +5,35 @@ import type { Cue } from './keys';
 import { MIX } from './mixTokens';
 import { VoicePool } from './voices';
 
-const cue = (id: string): Cue => MIX.cues.find((c) => c.id === id) as Cue;
+const cue = (id: string): Cue => {
+  const found = MIX.cues.find((c) => c.id === id);
+  assert.exists(found);
+  return found;
+};
+
+/** The fill for the global-cap tests: `MIX.voices.global` music voices at priority 3, one tick apart. */
+const fill = (pool: VoicePool) => {
+  for (let i = 0; i < MIX.voices.global; i++) {
+    pool.add({
+      cue: 'payout',
+      bus: 'music',
+      prio: 3,
+      t: i,
+      stop: () => {
+        /* no-op */
+      },
+    });
+  }
+};
 
 /** Admit `c` at `now` as the engine does: an admitted cue adds its own voice. */
-function play(pool: VoicePool, c: Cue, now: number, prio = c.priority) {
+function play(pool: VoicePool, c: Cue, now: number) {
   const adm = pool.admit(c, now);
   if (adm.ok) {
     pool.add({
       cue: c.id,
       bus: c.bus,
-      prio,
+      prio: c.priority,
       t: now,
       stop: () => {
         /* no-op */
@@ -33,33 +52,18 @@ describe('per-cue cap (maxVoices)', () => {
       expect(play(pool, payout, 1000 + i * gap).ok).toBe(true);
     }
     const adm = play(pool, payout, 1000 + payout.maxVoices * gap);
-    expect(adm).toMatchObject({ ok: true });
-    expect(adm.ok ? adm.evict.map((v) => v.t) : null).toStrictEqual([1000]);
+    expect(adm).toMatchObject({ ok: true, evict: [{ t: 1000 }] });
     expect(pool.list.map((v) => v.t)).toStrictEqual([1000 + gap, 1000 + 2 * gap]);
   });
 });
 
 describe('global cap (voices.global)', () => {
   // sfx and ui reach 12 + 6 = 18 at most, so the global cap binds only with a third bus. Fill it with music voices.
-  const fill = (pool: VoicePool) => {
-    for (let i = 0; i < MIX.voices.global; i++) {
-      pool.add({
-        cue: 'payout',
-        bus: 'music',
-        prio: 3,
-        t: i,
-        stop: () => {
-          /* no-op */
-        },
-      });
-    }
-  };
-
   it('a higher-priority cue steals the oldest lowest-priority voice and the pool stays at MIX.voices.global', () => {
     const pool = new VoicePool();
     fill(pool);
     const adm = play(pool, cue('fault_crash'), 5000);
-    expect(adm.ok ? adm.evict.map((v) => v.t) : null).toStrictEqual([0]);
+    expect(adm).toMatchObject({ ok: true, evict: [{ t: 0 }] });
     expect(pool.list).toHaveLength(MIX.voices.global);
   });
 

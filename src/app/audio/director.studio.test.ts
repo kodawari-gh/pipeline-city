@@ -86,10 +86,10 @@ function fakeBackend() {
   };
 }
 
-const snap = (level: number, phase = 'running'): audioDirector.DirectorSnap => ({
+const snap = (level: number, phase: audioDirector.DirectorSnap['phase'] = 'running'): audioDirector.DirectorSnap => ({
   log: [],
   level: { level },
-  phase: phase as audioDirector.DirectorSnap['phase'],
+  phase,
 });
 
 const keyedOf = (on: Set<string>): string[] => [...on].filter((id) => KEYED.test(id));
@@ -230,7 +230,9 @@ describe('studio: the level key is F', () => {
     d.onUnlock();
     d.onScene('build');
     d.onSnapshot(snap(3, 'running'));
-    const otherKeyed = [...b.active()].filter((id) => KEYED.test(id) && !id.endsWith(`_${keyName(KEY_F)}`));
+    const otherKeyed = [...b.active()]
+      .filter((id) => KEYED.test(id))
+      .filter((id) => !id.endsWith(`_${keyName(KEY_F)}`));
     expect(otherKeyed).toStrictEqual([]);
   });
 });

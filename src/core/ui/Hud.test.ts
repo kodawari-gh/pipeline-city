@@ -8,7 +8,8 @@ import type * as stateApi from '@/core/ui/state';
 import type * as storeApi from '@/app/store';
 
 const hooks = vi.hoisted(() => ({ effects: [] as (() => unknown)[] }));
-vi.mock('preact/hooks', () => ({
+// @ts-expect-error -- partial fake of the hooks: only the ones the component calls, with simpler signatures
+vi.mock(import('preact/hooks'), () => ({
   useEffect: (fn: () => unknown) => {
     hooks.effects.push(fn);
   },
@@ -23,7 +24,7 @@ vi.mock('preact/hooks', () => ({
 
 interface VEl {
   type: unknown;
-  props: Record<string, any>;
+  props: { children?: Node; [key: string]: unknown };
 }
 type Node = VEl | string | number | boolean | null | undefined | Node[];
 interface Key {
@@ -39,19 +40,27 @@ const elements = (v: Node): VEl[] => {
   if (Array.isArray(v)) {
     return v.flatMap((child) => elements(child));
   }
-  if (v && typeof v === 'object' && 'props' in v) {
+  if (typeof v === 'object' && v !== null && 'props' in v) {
     return [v];
   }
   return [];
 };
-const childrenOf = (el: VEl): Node => el.props['children'] as Node;
 function all(v: Node): VEl[] {
-  return elements(v).flatMap((el) => [el, ...all(childrenOf(el))]);
+  const out: VEl[] = [];
+  for (const el of elements(v)) {
+    out.push(el, ...all(el.props.children));
+  }
+  return out;
 }
+/** An element whose type is a function: a component the test can call by hand. */
+interface ComponentEl extends VEl {
+  type: () => unknown;
+}
+const isNamed = (el: VEl, name: string): el is ComponentEl => typeof el.type === 'function' && el.type.name === name;
 
 /** Compound selectors that match an element on the fake page. The stub document answers querySelector by checking the real selector list. */
 let onPage: Set<string>;
-let Hud: () => unknown;
+let Hud: () => Node;
 let st: typeof stateApi;
 let store: typeof storeApi;
 let base: Snapshot;
@@ -108,7 +117,7 @@ beforeEach(async () => {
     }),
   });
   hooks.effects = [];
-  ({ Hud } = (await import('@/core/ui/Hud')) as unknown as { Hud: () => unknown });
+  ({ Hud } = await import('@/core/ui/Hud'));
   st = await import('@/core/ui/state');
   store = await import('@/app/store');
   base = new Game({ seed: 7 }).snapshot();
@@ -117,13 +126,11 @@ beforeEach(async () => {
 
 /** Calls the HUD's PauseKey child by hand, so its window key listeners are added. */
 function mountPauseKey(): void {
-  const pk = all(Hud() as Node).find(
-    (el) => typeof el.type === 'function' && (el.type as { name?: string }).name === 'PauseKey',
-  );
+  const pk = all(Hud()).find((el): el is ComponentEl => isNamed(el, 'PauseKey'));
   expect(pk, 'PauseKey is in the HUD').toBeDefined();
   hooks.effects = [];
   assert.exists(pk);
-  (pk.type as () => unknown)();
+  pk.type();
   for (const fn of hooks.effects) {
     fn();
   }

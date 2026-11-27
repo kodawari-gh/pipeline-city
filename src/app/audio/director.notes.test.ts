@@ -19,7 +19,10 @@ function fake() {
   const notes: Note[] = [];
   const stopped: number[] = [];
   let t = 0;
-  const sink: audioDirector.CueSink & { playNote(id: string, opts: NoteOpts): void; stopNote(token: number): void } = {
+  const sink: audioDirector.CueSink & {
+    playNote: (id: string, opts: NoteOpts) => void;
+    stopNote: (token: number) => void;
+  } = {
     playCue(id) {
       cues.push(id);
     },
@@ -55,7 +58,12 @@ describe('director: the music notes map (ticket #65)', () => {
     expect(f.notes).toHaveLength(1);
     assert.exists(f.notes[0]);
     expect(f.notes[0].id).toBe('music_note_pluck_F4');
-    expect(f.notes[0].opts).toStrictEqual({ token: 1, delayS: 0, gainDb: 2, duckClass: 'standard' });
+    expect(f.notes[0].opts).toStrictEqual({
+      token: 1,
+      delayS: 0,
+      gainDb: 2,
+      duckClass: 'standard',
+    });
   });
 
   it('a removal plays the uninstall figure: pluck 4 then 0, half a beat apart', () => {
@@ -166,19 +174,19 @@ describe('director: the music notes follow the level key', () => {
   });
 });
 
-describe('director: the music notes voice cap (8 voices, the oldest stolen first)', () => {
-  /** Job notes, one per snapshot, at the fake clock's time. Returns the fake and the director. */
-  function jobs(count: number, f = fake()) {
-    const d = audioDirector.createDirector(f.sink, f.clock);
-    const log: GameEvent[] = [];
-    d.onSnapshot(snap([], 1));
-    for (let i = 0; i < count; i++) {
-      log.push(note(10 + i, 'job', 'key 1 job done'));
-      d.onSnapshot(snap([...log], 1));
-    }
-    return { f, d, log };
+/** Job notes, one per snapshot, at the fake clock's time. Returns the fake and the director. */
+function jobs(count: number, f = fake()) {
+  const d = audioDirector.createDirector(f.sink, f.clock);
+  const log: GameEvent[] = [];
+  d.onSnapshot(snap([], 1));
+  for (let i = 0; i < count; i++) {
+    log.push(note(10 + i, 'job', 'key 1 job done'));
+    d.onSnapshot(snap([...log], 1));
   }
+  return { f, d, log };
+}
 
+describe('director: the music notes voice cap (8 voices, the oldest stolen first)', () => {
   it('eight notes sound with nothing stopped', () => {
     const { f } = jobs(8);
     expect(f.notes).toHaveLength(8);

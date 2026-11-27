@@ -3,6 +3,7 @@
 // The vitest environment is node, so small fakes stand in for the DOM: Element, Node, HTMLInputElement, the document
 // and the window. The engine is the real one, with a fake AudioContext, fetch and window: the tests read which
 // files it played, and when.
+// oxlint-disable-next-line max-classes-per-file -- the fake DOM and Web Audio graph need one class per node type
 import { assert, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MIX } from './mixTokens';
 import { clickSteps, isCueId, keyNeedsCue, uiCueFor } from './uiCues';
@@ -62,6 +63,7 @@ describe('isCueId: only names in the mix are cues', () => {
     expect(isCueId('ui_click')).toBe(true);
     expect(isCueId('not_a_cue')).toBe(false);
     expect(isCueId(null)).toBe(false);
+    // oxlint-disable-next-line unicorn/no-useless-undefined -- `undefined` is the value under test
     expect(isCueId(undefined)).toBe(false);
   });
 });
@@ -155,6 +157,16 @@ class FakeNode {
   }
 }
 
+/** The first node from `from` upwards that passes `wanted`. */
+function firstUp<T extends FakeNode>(from: FakeNode, wanted: (n: FakeNode) => n is T): T | null {
+  for (let n: FakeNode | null = from; n; n = n.parentNode) {
+    if (wanted(n)) {
+      return n;
+    }
+  }
+  return null;
+}
+
 /** Stands in for Element: attributes, a parent, and `closest`. */
 class FakeElement extends FakeNode {
   readonly attrs: Record<string, string>;
@@ -168,12 +180,7 @@ class FakeElement extends FakeNode {
     return this.attrs[name] ?? null;
   }
   closest(sel: string): FakeElement | null {
-    for (let n: FakeNode | null = this; n; n = n.parentNode) {
-      if (n instanceof FakeElement && matches(n, sel)) {
-        return n;
-      }
-    }
-    return null;
+    return firstUp(this, (n): n is FakeElement => n instanceof FakeElement && matches(n, sel));
   }
 }
 
@@ -216,7 +223,8 @@ class FakeTarget {
         /* no-op */
       },
     };
-    for (const h of [...(this.handlers.get(type) ?? [])]) {
+    // A listener added or removed during the dispatch replaces the array, so this loop keeps the old one.
+    for (const h of this.handlers.get(type) ?? []) {
       h(e);
     }
   }
@@ -259,9 +267,11 @@ class Param {
   }
 }
 class Node_ {
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the node
   connect<T>(n: T): T {
     return n;
   }
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the node
   disconnect(): void {
     /* no-op */
   }
@@ -279,6 +289,7 @@ class Source extends Node_ {
     this.started = true;
     this.startAt = when;
   }
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the node
   stop(): void {
     /* no-op */
   }
@@ -292,9 +303,11 @@ class FakeCtx {
   constructor() {
     FakeCtx.last = this;
   }
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the context
   createGain(): Gain {
     return new Gain();
   }
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the context
   createDelay() {
     return Object.assign(new Gain(), { delayTime: new Param() });
   }
@@ -303,23 +316,33 @@ class FakeCtx {
     this.sources.push(s);
     return s;
   }
-  resume(): Promise<void> {
+  async resume(): Promise<void> {
     this.state = 'running';
-    return Promise.resolve();
+    await Promise.resolve();
   }
-  suspend(): Promise<void> {
+  async suspend(): Promise<void> {
     this.state = 'suspended';
-    return Promise.resolve();
+    await Promise.resolve();
   }
 }
 class FakeOffline {
-  decodeAudioData(data: { path: string }): Promise<{ path: string }> {
-    return Promise.resolve(data);
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the context
+  async decodeAudioData(data: { path: string }): Promise<{ path: string }> {
+    await Promise.resolve();
+    return data;
   }
 }
+/** The `arrayBuffer` method of a response that holds `data`. */
+const bytesOf =
+  <T>(data: T) =>
+  async (): Promise<T> => {
+    await Promise.resolve();
+    return data;
+  };
 async function fakeFetch(url: string) {
   const path = url.slice(url.indexOf('audio/') + 'audio/'.length);
-  return { ok: true, status: 200, arrayBuffer: async () => ({ path }) };
+  await Promise.resolve();
+  return { ok: true, status: 200, arrayBuffer: bytesOf({ path }) };
 }
 
 let win: EventTarget;
@@ -333,11 +356,11 @@ beforeEach(() => {
   win = new EventTarget();
   FakeCtx.last = null;
   vi.stubGlobal('window', win);
-  vi.stubGlobal('addEventListener', (t: string, f: any, o?: any) => {
-    win.addEventListener(t, f, o);
+  vi.stubGlobal('addEventListener', (...args: Parameters<EventTarget['addEventListener']>) => {
+    win.addEventListener(...args);
   });
-  vi.stubGlobal('removeEventListener', (t: string, f: any, o?: any) => {
-    win.removeEventListener(t, f, o);
+  vi.stubGlobal('removeEventListener', (...args: Parameters<EventTarget['removeEventListener']>) => {
+    win.removeEventListener(...args);
   });
   vi.stubGlobal('AudioContext', FakeCtx);
   vi.stubGlobal('OfflineAudioContext', FakeOffline);
@@ -366,6 +389,7 @@ async function setup(hover = true) {
   const { installUiCues } = await import('./uiListener');
   const doc = new FakeDoc();
   const w = new FakeWin(hover);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the fakes stand in for the document and window, with the members the listener uses
   const off = installUiCues(doc as unknown as Document, w as unknown as Window);
   return { doc, w, off };
 }
@@ -453,7 +477,9 @@ describe('clicks', () => {
   it('a sub-screen click plays ui_click at once, then the transition 60 to 80 ms later', async () => {
     await unlocked();
     const { doc } = await setup();
-    doc.dispatch('click', { target: elem({ 'data-cue': 'ui_click', 'data-cue-next': 'ui_transition_in' }) });
+    doc.dispatch('click', {
+      target: elem({ 'data-cue': 'ui_click', 'data-cue-next': 'ui_transition_in' }),
+    });
     expect(cues()).toStrictEqual(['ui_click', 'ui_transition_in']);
     const [click, transition] = plays();
     assert.exists(click);

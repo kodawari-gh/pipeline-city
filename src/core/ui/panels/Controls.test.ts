@@ -8,7 +8,7 @@ import type * as stateApi from '@/core/ui/state';
 import type * as storeApi from '@/app/store';
 
 const hooks = vi.hoisted(() => ({ effect: null as null | (() => unknown) }));
-vi.mock('preact/hooks', () => ({
+vi.mock(import('preact/hooks'), () => ({
   useEffect: (fn: () => unknown) => {
     hooks.effect = fn;
   },
@@ -80,7 +80,11 @@ function openPanel() {
   hooks.effect?.();
 }
 const press = (key: string) => {
-  const e = { key, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+  const e = {
+    key,
+    preventDefault: vi.fn<(...args: unknown[]) => void>(),
+    stopPropagation: vi.fn<(...args: unknown[]) => void>(),
+  };
   for (const fn of keydowns) {
     fn(e);
   }
@@ -115,7 +119,7 @@ describe('Esc closes the inner layer first', () => {
     st.openControlsFromMenu();
     openPanel();
     const e = press('Escape');
-    expect(e.preventDefault).toHaveBeenCalled();
+    expect(e.preventDefault).toHaveBeenCalledWith();
     expect(st.controlsOpen.value).toBe(false);
     expect(st.gameMenuOpen.value).toBe(true);
     expect(store.speed.value).toBe(0);
