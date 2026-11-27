@@ -28,7 +28,7 @@ export function readiness(board: Board, cables: cablesSim.Cables, shown: Shown =
     return { ok: false, line: 'No motherboard' };
   }
   const c = bootCheck(board, { ...cables, pcmains: true });
-  if (c.noPower) {
+  if (c.noPower !== undefined && c.noPower !== null && c.noPower !== '') {
     return { ok: false, line: sentence(c.noPower) };
   }
   if (c.post) {
@@ -68,11 +68,11 @@ export function pillOf(alerts: readonly Alert[], shown: Shown = 'machine'): Pill
     };
   }
   const tone = alerts.some((a) => a.level === 'bad') ? 'bad' : 'warn';
-  const one = alerts.length === 1;
+  const only = alerts.length === 1 ? alerts[0] : undefined;
   return {
     tone,
-    label: one ? alerts[0]!.title : `${alerts.length} ${tone === 'bad' ? 'problems' : 'warnings'}`,
-    title: one ? alerts[0]!.text : alerts.map((a) => `${a.title}: ${a.text}`).join('\n'),
+    label: only ? only.title : `${alerts.length} ${tone === 'bad' ? 'problems' : 'warnings'}`,
+    title: only ? only.text : alerts.map((a) => `${a.title}: ${a.text}`).join('\n'),
     alerts,
   };
 }
@@ -101,13 +101,18 @@ export function groupByKind<D extends { spec: string }>(
   const by = new Map<string, D[]>();
   for (const d of devices) {
     const k = getSpec(d.spec)?.kind ?? 'other';
-    (by.get(k) ?? by.set(k, []).get(k)!).push(d);
+    const group = by.get(k);
+    if (group) {
+      group.push(d);
+    } else {
+      by.set(k, [d]);
+    }
   }
   const rank = (k: string): number => {
     const i = order.indexOf(k);
     return i === -1 ? order.length : i;
   };
-  return [...by].map(([kind, items]) => ({ kind, items })).sort((a, b) => rank(a.kind) - rank(b.kind));
+  return [...by].map(([kind, items]) => ({ kind, items })).toSorted((a, b) => rank(a.kind) - rank(b.kind));
 }
 
 // (what a tile costs and how many pips a tier lights are the catalogue's: the Gallery's shelf says them the same way)
@@ -179,7 +184,8 @@ export function linkLine(n: Pick<NetSnap, 'state' | 'reason' | 'bandwidth' | 'ro
   const b = n.bandwidth,
     off = n.state === 'down';
   const speed = `${rate(b.downMbps)} down · ${rate(b.upMbps)} up${b.binding ? ` · held back by the ${b.binding}` : ''}`;
-  return { tone: off ? 'warn' : 'ok', text: off && n.reason ? `${speed} (${n.reason})` : speed };
+  const why = off && n.reason !== undefined && n.reason !== null && n.reason !== '' ? ` (${n.reason})` : '';
+  return { tone: off ? 'warn' : 'ok', text: `${speed}${why}` };
 }
 
 /** A group of parts of one kind shows its rows when it has this many or fewer; more fold to one line (the player's click decides after that). */
@@ -240,7 +246,7 @@ function idleHint(h: HintState): string {
   if (h.picked) {
     return 'Drag it onto the shelf to take it out, or press Delete';
   }
-  if (h.on) {
+  if (h.on === true) {
     return 'The machine is on: fitting or taking out a part switches it off first';
   }
   if (!h.open) {
@@ -254,7 +260,7 @@ export function hintLine(h: HintState): string {
   if (h.busy) {
     return h.step || 'Working…';
   }
-  if (h.holding) {
+  if (h.holding === true) {
     return 'Carry the plug to its socket and let go · Esc drops it';
   }
   if (h.dragging === 'shelf') {

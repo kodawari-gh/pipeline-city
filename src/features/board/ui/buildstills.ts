@@ -9,22 +9,40 @@ const DIR = `${import.meta.env.BASE_URL}stills/builds/`;
 const buildStills = signal<Record<string, string> | null>(null);
 let asked = false;
 
+const isHashes = (v: unknown): v is Record<string, string> =>
+  typeof v === 'object' && v !== null && Object.values(v).every((h) => typeof h === 'string');
+
+/** The manifest's hashes, or `{}` when it is not there or not readable. */
+async function fetchStills(): Promise<Record<string, string>> {
+  try {
+    const r = await fetch(`${DIR}manifest.json`);
+    if (!r.ok) {
+      return {};
+    }
+    const manifest: unknown = await r.json();
+    return typeof manifest === 'object' && manifest !== null && 'stills' in manifest && isHashes(manifest.stills)
+      ? manifest.stills
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+async function showStills(): Promise<void> {
+  buildStills.value = await fetchStills();
+}
+
 /** Load the list of the baked pictures (once). */
 export function loadBuildStills(): void {
   if (asked || typeof document === 'undefined') {
     return;
   }
   asked = true;
-  void fetch(`${DIR}manifest.json`)
-    .then(async (r) => (r.ok ? ((await r.json()) as { stills?: Record<string, string> }).stills : null))
-    .catch(() => null)
-    .then((m) => {
-      buildStills.value = m ?? {};
-    });
+  void showStills();
 }
 
 /** The URL of a start's picture (`START_KEYS`), or null while the list loads and when the start has none. Reads a signal: a component that calls it redraws when the list is in. */
 export function buildStillUrl(key: string): string | null {
   const hash = buildStills.value?.[key];
-  return hash ? `${DIR}${key}.webp?${hash}` : null;
+  return hash !== undefined && hash !== '' ? `${DIR}${key}.webp?${hash}` : null;
 }

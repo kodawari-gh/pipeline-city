@@ -178,7 +178,7 @@ interface RadiatorSpec extends SpecBase {
 }
 
 /** A heatsink bolted onto one of the board's VRMs: slot `vrm-sink` is the CPU's, slot `ram-sink` the memory's (see docs/VRM.md). The fan fins take a fan on their spot. */
-export interface VrmSinkSpec extends SpecBase {
+interface VrmSinkSpec extends SpecBase {
   kind: 'vrm-sink' | 'ram-sink';
   /** Heat removal from the VRM, W per degree C above ambient (with its fan turning, if it has a spot). */
   coolingPerC: number;

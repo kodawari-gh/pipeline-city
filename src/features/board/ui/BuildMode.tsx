@@ -1,3 +1,5 @@
+/* oxlint-disable import/max-dependencies -- the screen puts its parts together: one import for each */
+import type { JSX } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { buildOpen } from '@/core/ui/state';
 import type { SavedBuild } from '@/features/board/sim/buildspecs';
@@ -96,8 +98,11 @@ function shelfProps({ shelf, parts, shelfKind, busy, drag, begin, stageRef }: Sc
     busy,
     fit,
     ...shelfKind,
-    press: (t: { item: string; spec: string; name: string }, e: PointerEvent) =>
-      begin({ from: 'shelf', ...t }, e, () => fit(t.item)),
+    press: (t: { item: string; spec: string; name: string }, e: PointerEvent) => {
+      begin({ from: 'shelf', ...t }, e, () => {
+        fit(t.item);
+      });
+    },
     taking: drag?.from === 'machine',
     over: drag?.over === 'bin',
     lift: Boolean(drag),
@@ -115,11 +120,15 @@ function machineProps(v: Screen) {
     busy,
     begin,
     selected: stage?.selected.value ?? null,
-    onBench: () => v.sheets.setBench(true),
+    onBench: () => {
+      v.sheets.setBench(true);
+    },
     onShelf: shelfKind.setKind,
     onStart: notes.say,
     open: machineOpen,
-    onToggle: () => v.setMachineOpen((o) => !o),
+    onToggle: () => {
+      v.setMachineOpen((o) => !o);
+    },
   };
 }
 
@@ -127,6 +136,7 @@ function LoadNote({ stage, failed }: { stage: Stage | null; failed: boolean }) {
   return (
     <>
       {!stage && !failed && (
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an output element is inline: the note keeps its box
         <div class="bld-note mute" role="status">
           <span class="bld-wait">
             <i class="starting-ring" aria-hidden="true" />
@@ -142,6 +152,7 @@ function LoadNote({ stage, failed }: { stage: Stage | null; failed: boolean }) {
 function Back() {
   return (
     <button
+      type="button"
       class="bld-back"
       data-cue="ui_panel_close"
       title="Back to the game (Esc)"
@@ -160,8 +171,9 @@ function ScreenFoot({ v }: { v: Screen }) {
   const { stage, failed, drag, shown, notes, sheets, panes } = v;
   const picked = stage?.selected.value ?? null;
   const { hint, flash, refused } = stageHint({ stage, failed, drag, said: notes.said, picked, shown });
+  const warned = refused !== null && refused !== '';
   const undo =
-    !refused && flash && stage
+    !warned && flash !== null && flash !== '' && stage
       ? () => {
           void stage.undo();
         }
@@ -171,8 +183,16 @@ function ScreenFoot({ v }: { v: Screen }) {
       stage={stage}
       hint={hint}
       undo={undo}
-      warn={refused && stage ? () => stage.clearRefusal() : undefined}
-      onOs={() => sheets.setOsSheet(true)}
+      warn={
+        warned && stage
+          ? () => {
+              stage.clearRefusal();
+            }
+          : undefined
+      }
+      onOs={() => {
+        sheets.setOsSheet(true);
+      }}
       pane={panes.pane}
       onPane={panes.choosePane}
     />
@@ -200,6 +220,7 @@ function ScreenOverlays({ v, avoid }: { v: Screen; avoid: () => (HTMLElement | n
       {stage && <CableTip stage={stage} />}
       {drag && <Ghost drag={drag} shown={shown} />}
       {toast && (
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an output element is inline: the toast keeps its box
         <div class="bld-toast" role="status" style={{ left: `${toast.x}px`, top: `${toast.y}px` }}>
           {toast.text}
         </div>
@@ -208,7 +229,7 @@ function ScreenOverlays({ v, avoid }: { v: Screen; avoid: () => (HTMLElement | n
   );
 }
 
-export function BuildMode() {
+export function BuildMode(): JSX.Element | null {
   const v = useBuildScreen();
   if (!v.open) {
     return null;
@@ -229,6 +250,7 @@ export function BuildMode() {
       data-pane={v.panes.pane}
       data-shelf={v.panes.shelfOpen ? 'open' : 'shut'}
       data-machine={v.machineOpen ? 'open' : 'shut'}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a dialog element brings its own box styles and stays shut without showModal
       role="dialog"
       aria-modal="true"
       aria-label="Build my PC"
@@ -240,7 +262,13 @@ export function BuildMode() {
       <BuildShelf kinds={KINDS} {...shelfProps(v)} />
       <Back />
       {stage && <Readout stage={stage} rev={v.rev} />}
-      <ViewOptions ready={Boolean(stage)} stage={stage} onBench={() => v.sheets.setBench(true)} />
+      <ViewOptions
+        ready={Boolean(stage)}
+        stage={stage}
+        onBench={() => {
+          v.sheets.setBench(true);
+        }}
+      />
       {/* oxlint-disable-next-line react/jsx-props-no-spreading -- the list's props come from one helper over the screen's state */}
       <BuildMachine kinds={KINDS} {...machineProps(v)} />
       <ScreenFoot v={v} />

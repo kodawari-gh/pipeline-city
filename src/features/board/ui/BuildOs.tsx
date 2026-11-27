@@ -1,3 +1,4 @@
+import type { JSX } from 'preact';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from '@/core/ui/kit/Icons';
 import { resourceRows } from '@/features/os/ui/osui';
@@ -5,13 +6,14 @@ import { OS_TABS, OsBody, sampleHistory } from '@/features/os/ui/OsViews';
 import type * as osViews from '@/features/os/ui/OsViews';
 import { RunControls } from './BuildBars';
 import { Choose } from './BuildOsChoose';
+import type * as buildmode3d from '../render/three/buildmode3d';
 
-type Stage = import('../render/three/buildmode3d').BuildStage;
+type Stage = buildmode3d.BuildStage;
 type Tab = 'choose' | Exclude<osViews.OsTab, 'apps'>;
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'choose', label: 'Choose the OS' },
-  ...OS_TABS.filter((t) => t.id !== 'apps').map((t) => ({ id: t.id as Tab, label: t.label })),
+  ...OS_TABS.flatMap((t) => (t.id === 'apps' ? [] : [{ id: t.id, label: t.label }])),
 ];
 
 /** What the graphs draw: the samples kept for them, and the actions of the OS window. */
@@ -21,15 +23,22 @@ function useOsWindow(stage: Stage) {
   const sampled = useRef(stage.simulated);
   const act = useMemo<osViews.OsActions>(
     () => ({
-      formatDrive: (id) => stage.osDo('Cannot format the drive', (g) => g.formatDrive(id)),
-      setSpoolAlloc: (id, n) => stage.osDo('Cannot set the spool', (g) => g.setSpoolAlloc(id, n)),
-      setDataReserve: (id, b) => stage.osDo('Cannot set the reserve', (g) => g.setDataReserve(id, b)),
+      formatDrive: (id) => {
+        stage.osDo('Cannot format the drive', (g) => g.formatDrive(id));
+      },
+      setSpoolAlloc: (id, n) => {
+        stage.osDo('Cannot set the spool', (g) => g.setSpoolAlloc(id, n));
+      },
+      setDataReserve: (id, b) => {
+        stage.osDo('Cannot set the reserve', (g) => g.setDataReserve(id, b));
+      },
     }),
     [stage],
   );
   const ran = stage.simulated;
   if (ran !== sampled.current || history.current.size === 0) {
     sampleHistory(history.current, resourceRows(stage.snapshot), Math.max(1, ran - sampled.current));
+    // oxlint-disable-next-line react/immutability -- the mark of the last sample, taken as the machine's time moves; nothing draws it
     sampled.current = ran;
   }
   return { history: history.current, act };
@@ -46,7 +55,7 @@ function SheetHead({ stage, busy, onClose }: { stage: Stage; busy: boolean; onCl
       <div class="mode-bar bld-run bld-run-sheet" role="toolbar" aria-label="Run the machine">
         <RunControls stage={stage} busy={busy} bare={stage.shown.value !== 'machine'} />
       </div>
-      <button class="bench-close" aria-label="Close the OS sheet" title="Close (Esc)" onClick={onClose}>
+      <button type="button" class="bench-close" aria-label="Close the OS sheet" title="Close (Esc)" onClick={onClose}>
         <Icon name="close" size={12} />
       </button>
     </header>
@@ -62,12 +71,15 @@ function PageTabs({ now, hasOs, onTab }: { now: Tab; hasOs: boolean; onTab: (tab
         return (
           <button
             key={t.id}
+            type="button"
             role="tab"
             aria-selected={now === t.id}
             class={now === t.id ? 'on' : ''}
             disabled={off}
             title={off ? 'Choose an OS first' : undefined}
-            onClick={() => onTab(t.id)}
+            onClick={() => {
+              onTab(t.id);
+            }}
           >
             <span>{t.label}</span>
           </button>
@@ -80,17 +92,17 @@ function PageTabs({ now, hasOs, onTab }: { now: Tab; hasOs: boolean; onTab: (tab
 function SheetFoot({ refusal, onBench }: { refusal: string | null; onBench: () => void }) {
   return (
     <footer class="bench-foot">
-      {refusal ? (
+      {refusal !== null && refusal !== '' ? (
         <span class="mode-hint bench-note os-refused" role="alert">
           <Icon name="warn" size={11} /> {refusal}
         </span>
       ) : (
         <span class="mode-hint bench-note">
-          Fitting another OS switches the machine off. The benchmark's High-performance tasks need the multicore OS and
-          two or more logical cores.
+          Fitting another OS switches the machine off. The benchmark&apos;s High-performance tasks need the multicore OS
+          and two or more logical cores.
         </span>
       )}
-      <button class="bench-all" onClick={onBench}>
+      <button type="button" class="bench-all" onClick={onBench}>
         <Icon name="gauge" size={12} />
         Benchmark
       </button>
@@ -102,7 +114,15 @@ function SheetFoot({ refusal, onBench }: { refusal: string | null; onBench: () =
  * The OS sheet: the game's OS window (Performance, Processes, Disk allocation) on the machine that runs on the stage, and the page to choose the OS. The OS is what decides
  * what the cores do: the page says it for each one on this processor, and the benchmark's High-performance tasks measure it. It redraws as the machine runs.
  */
-export function BuildOs({ stage, onClose, onBench }: { stage: Stage; onClose: () => void; onBench: () => void }) {
+export function BuildOs({
+  stage,
+  onClose,
+  onBench,
+}: {
+  stage: Stage;
+  onClose: () => void;
+  onBench: () => void;
+}): JSX.Element {
   // (the sheet follows the machine: a tick, a change of phase, an edit)
   void stage.ticks.value;
   void stage.state.value;

@@ -20,7 +20,6 @@ export type {
   SlotType,
   StorageSpec,
   TpmSpec,
-  VrmSinkSpec,
 } from './specTypes';
 export { PCIE_POWER_MIN_TIER, PCIE_SLOT_W, cardLeads } from './specTypes';
 export { AMBIENT_C, DAMAGE_TICKS } from './specThermal';

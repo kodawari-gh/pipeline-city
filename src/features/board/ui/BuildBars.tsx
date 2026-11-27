@@ -1,3 +1,4 @@
+import type { JSX } from 'preact';
 import { airflowLens, powerLens } from '@/app/hover';
 import { openSettings } from '@/core/ui/state';
 import { Icon } from '@/core/ui/kit/Icons';
@@ -5,8 +6,9 @@ import { OFF, RUN_SPEEDS } from '@/features/board/sim/buildrun';
 import { playCue } from '@/app/audio/engine';
 import { overallOfRuns } from './benchhud';
 import { FootHint, ToolsBar, ViewsBar } from './BuildFootBars';
+import type * as buildmode3d from '../render/three/buildmode3d';
 
-type Stage = import('../render/three/buildmode3d').BuildStage;
+type Stage = buildmode3d.BuildStage;
 type HintProps = Parameters<typeof FootHint>[0];
 /** The phone's panes: the parts shelf, the machine tab, the run and tools bars. */
 export type BuildPane = 'parts' | 'machine' | 'run';
@@ -27,23 +29,28 @@ const PANES: readonly [BuildPane, string][] = [
 /**
  * The lens tab: the overlays on the machine (the game's P and A), Graphics (its settings, SPEC 5.7), and the benchmark, which opens its screen. Its label shows the score once it is known.
  */
-export function ViewOptions({ ready, stage, onBench }: { ready: boolean; stage: Stage | null; onBench: () => void }) {
+export function ViewOptions(props: { ready: boolean; stage: Stage | null; onBench: () => void }): JSX.Element {
+  const { ready, stage, onBench } = props;
   // (plain calls, not components: the buttons are in this tree)
   return (
     <div class="mode-bar bld-lens" role="toolbar" aria-label="View options">
       {lensButton(powerLens, ready, { title: 'Power view (P)', icon: 'bolt', label: 'Power' })}
       {lensButton(airflowLens, ready, { title: 'Airflow view (A)', icon: 'wind', label: 'Airflow' })}
       <button
+        type="button"
         class="bld-gfx"
         aria-haspopup="dialog"
         title="Picture, light and detail settings"
-        onClick={() => openSettings('studio')}
+        onClick={() => {
+          openSettings('studio');
+        }}
       >
         <Icon name="sliders" size={12} />
         Graphics
       </button>
       <i class="mode-sep" aria-hidden="true" />
       <button
+        type="button"
         class="bld-bench-btn"
         aria-haspopup="dialog"
         title="Run the almanac's jobs on this machine and score them: one, a set, or all. 1000 is par."
@@ -66,6 +73,7 @@ interface Lens {
 function lensButton(lens: typeof powerLens, ready: boolean, { title, icon, label }: Lens) {
   return (
     <button
+      type="button"
       class={lens.value ? 'on' : ''}
       aria-pressed={lens.value}
       disabled={!ready}
@@ -103,12 +111,13 @@ const shortOs = (name: string): string => name.replace(' OS ', ' ');
  * The machine's life: the power button, what it is doing (the chip), how fast it runs (the game's own speed, a tick a second at 1x) and the OS sheet. The
  * button works as the game's does: a hard switch, off to on needs a supply with its main cable. `bare`: there is no board to switch on.
  */
-export function RunControls({ stage, busy, bare }: RunProps) {
+export function RunControls({ stage, busy, bare }: RunProps): JSX.Element {
   const run = stage?.state.value ?? OFF;
   // (plain calls, not components: the buttons are in this tree)
   return (
     <>
       {powerButton({ stage, busy, bare }, run.on)}
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an output element brings no box of its own: the chip keeps its element */}
       <span class={`bld-chip ${run.tone}`} role="status" aria-live="polite" title={run.why ?? run.text}>
         <i aria-hidden="true" />
         {run.text}
@@ -134,6 +143,7 @@ function powerButton(p: RunProps, on: boolean) {
   const { stage, busy, bare } = p;
   return (
     <button
+      type="button"
       class={`bld-pow ${on ? 'on' : 'primary'}`}
       aria-pressed={on}
       disabled={!stage || bare || (busy && on)}
@@ -166,12 +176,14 @@ function MachineSpeeds({ stage, on }: { stage: Stage | null; on: boolean }) {
   return (
     <div
       class="seg"
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset brings its own box styles
       role="group"
       aria-label="Speed of the machine"
       title="How fast the machine runs: 1x is the game's own speed, a tick a second"
     >
       {RUN_SPEEDS.map((x) => (
         <button
+          type="button"
           key={x}
           class={speed === x ? 'on' : ''}
           aria-pressed={speed === x}
@@ -197,6 +209,7 @@ function RunBar({ stage, busy, bare, onOs }: { stage: Stage | null; busy: boolea
       <RunControls stage={stage} busy={busy} bare={bare} />
       <i class="mode-sep" aria-hidden="true" />
       <button
+        type="button"
         class="bld-os"
         aria-haspopup="dialog"
         disabled={!stage || bare}
@@ -204,7 +217,7 @@ function RunBar({ stage, busy, bare, onOs }: { stage: Stage | null; busy: boolea
         onClick={onOs}
       >
         <Icon name="cpu" size={13} />
-        OS<em>{os ? shortOs(os) : 'none'}</em>
+        OS<em>{os !== null && os !== '' ? shortOs(os) : 'none'}</em>
       </button>
     </div>
   );
@@ -214,21 +227,16 @@ function RunBar({ stage, busy, bare, onOs }: { stage: Stage | null; busy: boolea
  * The bottom: the one line that says what to do now (or the step that plays, with its Skip), then three bars: the machine's life (power, speed, the OS), the
  * machine (the side panel, undo and redo, the speed of the steps) and the camera (the views, and the picked part).
  */
-export function Foot({
-  stage,
-  hint,
-  undo,
-  warn,
-  onOs,
-  pane,
-  onPane,
-}: Omit<HintProps, 'busy'> & {
-  /** Opens the OS sheet. */
-  onOs: () => void;
-  /** Phone only: the pane that shows. */
-  pane: BuildPane;
-  onPane: (p: BuildPane) => void;
-}) {
+export function Foot(
+  props: Omit<HintProps, 'busy'> & {
+    /** Opens the OS sheet. */
+    onOs: () => void;
+    /** Phone only: the pane that shows. */
+    pane: BuildPane;
+    onPane: (p: BuildPane) => void;
+  },
+): JSX.Element {
+  const { stage, hint, undo, warn, onOs, pane, onPane } = props;
   const busy = Boolean(stage?.status.value?.busy);
   return (
     <div class="bld-foot">
@@ -237,11 +245,14 @@ export function Foot({
         <div class="mode-bar bld-panes" role="tablist" aria-label="Pane">
           {PANES.map(([k, label]) => (
             <button
+              type="button"
               key={k}
               role="tab"
               aria-selected={pane === k}
               class={pane === k ? 'on' : ''}
-              onClick={() => onPane(k)}
+              onClick={() => {
+                onPane(k);
+              }}
             >
               {label}
             </button>

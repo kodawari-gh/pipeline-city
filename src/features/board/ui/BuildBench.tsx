@@ -6,20 +6,23 @@ import { overallOfRuns } from './benchhud';
 import { BenchBar, BenchHead, BenchRunFoot, BenchTabs } from './BuildBenchParts';
 import { BenchList } from './BuildBenchRow';
 import type * as buildmode3d from '../render/three/buildmode3d';
+import { requireDefined } from '../sim/requireDefined';
 
 type Stage = buildmode3d.BuildStage;
 
+const firstGroup = (): bench.BenchGroup => requireDefined(BENCH_GROUPS[0], 'benchmark group');
+
 /** The open tab and the picked tasks; a run takes the list to the group it is in. */
 function useBenchPicks(stage: Stage) {
-  const [tab, setTab] = useState(BENCH_GROUPS[0]!.id);
+  const [tab, setTab] = useState(() => firstGroup().id);
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(QUICK_TASKS));
   useEffect(() => {
     void stage.loadBench();
   }, [stage]);
   const running = stage.benching.value?.id ?? null;
   useEffect(() => {
-    const g = running ? benchTask(running)?.group : null;
-    if (g) {
+    const g = running === null ? undefined : benchTask(running)?.group;
+    if (g !== undefined) {
       setTab(g);
     }
   }, [running]);
@@ -35,7 +38,7 @@ function benchLists(issues: Stage['benchIssues']['value'], picked: ReadonlySet<s
   const can = (t: bench.BenchTask): boolean => issues !== null && issues.get(t.id) === null;
   const runnable = BENCH_TASKS.filter((t) => can(t)),
     chosen = runnable.filter((t) => picked.has(t.id));
-  const group = BENCH_GROUPS.find((g) => g.id === tab) ?? BENCH_GROUPS[0]!;
+  const group = BENCH_GROUPS.find((g) => g.id === tab) ?? firstGroup();
   const quick = QUICK_TASKS.filter((id) => {
     const t = benchTask(id);
     return t !== undefined && can(t);

@@ -78,16 +78,25 @@ function lossOf(power: Snapshot['power'], b: BoardSnap, rail: VrmRail): number {
   return power.vrmLossW === undefined ? b.vrm.heatW : power.vrmLossW - b.ramVrm.heatW;
 }
 
+/** A part's name without the note in brackets after it. */
+const beforeBracket = (name: string): string => {
+  const at = name.indexOf(' (');
+  return at === -1 ? name : name.slice(0, at);
+};
+
+/** `snapshot.board`, which a hand-made fixture may leave out. */
+const boardOf = (s: { board?: BoardSnap }): BoardSnap | undefined => s.board;
+
 /** The VRM readout, or null for a snapshot without a board (never produced by the sim; kept for old fixtures). */
 export function vrmReadout(s: Snapshot, rail: VrmRail = 'cpu'): VrmReadout | null {
-  const b = s.board;
+  const b = boardOf(s);
   if (!b) {
     return null;
   }
   const v = rail === 'ram' ? b.ramVrm : b.vrm;
   const sinkDev = rail === 'ram' ? b.ramSink : b.vrmSink;
   const capacityA = v.phases * v.ampsPerPhase;
-  const sinkSpec = sinkDev ? (getSpec(sinkDev.spec) as specs.VrmSinkSpec | undefined) : undefined;
+  const sinkSpec = sinkDev ? getSpec(sinkDev.spec) : undefined;
   return {
     rail,
     burnt: v.burnt,
@@ -111,7 +120,7 @@ export function vrmReadout(s: Snapshot, rail: VrmRail = 'cpu'): VrmReadout | nul
     tempLevel: tempLevelOf(v),
     sink:
       sinkDev && sinkSpec && (sinkSpec.kind === 'vrm-sink' || sinkSpec.kind === 'ram-sink')
-        ? { name: sinkSpec.name.split(' (')[0]!, coolingPerC: sinkSpec.coolingPerC }
+        ? { name: beforeBracket(sinkSpec.name), coolingPerC: sinkSpec.coolingPerC }
         : null,
   };
 }
@@ -208,13 +217,22 @@ export interface RamZones {
   overloadAt: number;
 }
 
+/** The spec of a memory stick on the board. */
+function ramSpecOf(id: string): specs.RamSpec {
+  const spec = getSpec(id);
+  if (spec?.kind !== 'ram') {
+    throw new Error(`no memory spec '${id}'`);
+  }
+  return spec;
+}
+
 /**
  * Where on the clock axis a stick throttles (steady heat reaches its throttle temperature), goes unstable (heat) and overloads
  * the board's memory regulator (every other stick held at its current clock), from the sim's own steady-state model.
  */
 export function ramZones(s: Snapshot, devId: string): RamZones | null {
   const dev = s.devices.find((d) => d.id === devId);
-  const spec = dev ? (getSpec(dev.spec) as specs.RamSpec | undefined) : undefined;
+  const spec = dev ? getSpec(dev.spec) : undefined;
   const tier = BOARD_TIERS[s.boardTier];
   if (!dev || !spec || spec.kind !== 'ram' || !tier) {
     return null;
@@ -225,7 +243,7 @@ export function ramZones(s: Snapshot, devId: string): RamZones | null {
   const others = s.devices
     .filter((d) => d.kind === 'ram' && d.id !== devId && !d.burnt)
     .map((d) => {
-      const sp = getSpec(d.spec) as specs.RamSpec;
+      const sp = ramSpecOf(d.spec);
       const r = (d.requestedClock ?? sp.clock.base) / sp.clock.base;
       return { w: sp.loadW * r ** 3, r };
     });

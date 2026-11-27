@@ -1,4 +1,5 @@
-import type { RefObject } from 'preact';
+/* oxlint-disable import/max-dependencies -- the panel puts its parts together: one import for each */
+import type { JSX, RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { debugOn } from '@/app/debugflag';
 import { Icon } from '@/core/ui/kit/Icons';
@@ -14,8 +15,9 @@ import type * as machinegroup from './BuildMachineGroup';
 import { ShellRows } from './BuildMachineShell';
 import { BuildNet } from './BuildNet';
 import { BuildStart } from './BuildStart';
+import type * as buildmode3d from '../render/three/buildmode3d';
 
-type Stage = import('../render/three/buildmode3d').BuildStage;
+type Stage = buildmode3d.BuildStage;
 type Device = Stage['board']['devices'][number];
 type Sheet = ReturnType<typeof specSheet> | null;
 type RowContext = machinegroup.RowContext;
@@ -50,12 +52,14 @@ function useFolds(devices: readonly Device[], selected: string | null) {
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const reveal = useRef(false);
   useEffect(() => {
-    reveal.current = Boolean(selected);
+    // oxlint-disable-next-line react/immutability -- an effect writes a ref the render does not read
+    reveal.current = selected !== null && selected !== '';
     const d = devices.find((x) => x.id === selected),
       kind = d && getSpec(d.spec)?.kind;
-    if (kind) {
+    if (kind !== undefined) {
       setFolded((f) => (f[kind] === false ? f : { ...f, [kind]: false }));
     }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a new pick opens its group: a change of the machine must not undo the player's fold
   }, [selected]);
   useEffect(() => {
     if (!reveal.current) {
@@ -63,11 +67,14 @@ function useFolds(devices: readonly Device[], selected: string | null) {
     }
     const row = list.current?.querySelector('li.on');
     if (row) {
+      // oxlint-disable-next-line react/immutability -- an effect writes a ref the render does not read
       reveal.current = false;
       row.scrollIntoView({ block: 'nearest' });
     }
   });
-  const fold = (kind: string, to: boolean) => setFolded((f) => ({ ...f, [kind]: to }));
+  const fold = (kind: string, to: boolean): void => {
+    setFolded((f) => ({ ...f, [kind]: to }));
+  };
   return { list, folded, fold };
 }
 
@@ -75,6 +82,7 @@ function useFolds(devices: readonly Device[], selected: string | null) {
 function TabToggle({ sheet, open, onToggle }: { sheet: Sheet; open: boolean; onToggle: () => void }) {
   return (
     <button
+      type="button"
       class="bld-mtog"
       data-cue="ui_click"
       aria-expanded={open}
@@ -96,6 +104,7 @@ function Head({ sheet, shows, off, onClick }: { sheet: Sheet; shows: boolean; of
         <b>In the machine</b>
       </span>
       <button
+        type="button"
         class={`bld-startbtn ${shows ? 'on' : ''}`}
         aria-expanded={shows}
         disabled={off}
@@ -151,7 +160,9 @@ function PartList({ list, shown, groups, folded, fold, ctx, onShelf }: ListProps
           kind={kind}
           items={items}
           folded={folded[kind]}
-          onFold={(to) => fold(kind, to)}
+          onFold={(to) => {
+            fold(kind, to);
+          }}
           ctx={ctx}
         />
       ))}
@@ -179,6 +190,7 @@ function History({ log }: { log: readonly string[] }) {
       </summary>
       <ol class="bld-log">
         {log.slice(-12).map((l, i) => (
+          // oxlint-disable-next-line react/no-array-index-key -- a log line has no id of its own, and lines repeat
           <li key={i}>{l}</li>
         ))}
       </ol>
@@ -204,7 +216,7 @@ function readMachine(stage: Stage | null, kinds: readonly string[]) {
  * each part it is about), and the benchmark at the foot. A row outlines its part on the stage while the pointer is on it, a click picks the part, and a
  * drag takes it out (drop it on the shelf), as the part itself does on the stage.
  */
-export function BuildMachine(props: MachineProps) {
+export function BuildMachine(props: MachineProps): JSX.Element {
   const { stage, busy, selected, open, onShelf } = props;
   void props.rev;
   const { devices, groups, shown, sheet } = readMachine(stage, props.kinds);
@@ -220,7 +232,14 @@ export function BuildMachine(props: MachineProps) {
   return (
     <aside class={`bld-inst mode-panel ${open ? 'open' : 'closed'}`} data-cue="ui_panel_open">
       <TabToggle sheet={sheet} open={open} onToggle={props.onToggle} />
-      <Head sheet={sheet} shows={showStart} off={off} onClick={() => setStartOpen(!showStart)} />
+      <Head
+        sheet={sheet}
+        shows={showStart}
+        off={off}
+        onClick={() => {
+          setStartOpen(!showStart);
+        }}
+      />
       {showStart && (
         <BuildStart
           stage={stage}

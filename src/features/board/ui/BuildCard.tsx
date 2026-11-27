@@ -1,3 +1,5 @@
+/* oxlint-disable import/max-dependencies -- one card: it draws on the shop's art and words and on the popup's placing */
+import type { JSX } from 'preact';
 import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { Icon } from '@/core/ui/kit/Icons';
 import { clearance } from '@/core/ui/kit/clearance';
@@ -7,8 +9,9 @@ import { DEVICE_SPECS } from '@/features/board/sim/specs';
 import { PartArt } from '@/features/economy/ui/shop/PartArt';
 import { statsOf } from '@/features/economy/ui/shop/picker';
 import { kindLabel } from '@/features/economy/ui/shop/shopdata';
+import type * as buildmode3d from '../render/three/buildmode3d';
 
-type Stage = import('../render/three/buildmode3d').BuildStage;
+type Stage = buildmode3d.BuildStage;
 type Device = Stage['board']['devices'][number];
 type Spec = (typeof DEVICE_SPECS)[string];
 
@@ -94,6 +97,7 @@ function CardActions({ stage, id }: { stage: Stage; id: string }) {
   return (
     <div class="bld-cacts">
       <button
+        type="button"
         class="primary"
         disabled={busy}
         title="Take it out, with everything in its way (Delete)"
@@ -107,7 +111,14 @@ function CardActions({ stage, id }: { stage: Stage; id: string }) {
           {steps} step{steps === 1 ? '' : 's'}
         </em>
       </button>
-      <button disabled={busy} title="Fly the camera to it (F)" onClick={() => stage.focusDevice(id)}>
+      <button
+        type="button"
+        disabled={busy}
+        title="Fly the camera to it (F)"
+        onClick={() => {
+          stage.focusDevice(id);
+        }}
+      >
         <Icon name="focus" size={12} />
         Focus
       </button>
@@ -127,6 +138,7 @@ interface CardProps {
 
 /** Puts the card in its place: a sheet on a phone, else beside the part. */
 function placeCard(el: HTMLElement, { stage, id, avoid, sheet }: CardProps): void {
+  // oxlint-disable-next-line unicorn/prefer-number-coercion -- the computed size carries its unit ("16px"), which Number() turns into NaN
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
     gap = rem * 0.9;
   if (sheet) {
@@ -137,14 +149,15 @@ function placeCard(el: HTMLElement, { stage, id, avoid, sheet }: CardProps): voi
 }
 
 /** The card of the picked part, beside it on the stage as the game's picker is: what it is, its numbers, and the two things to do with it. */
-export function BuildCard(props: CardProps) {
+export function BuildCard(props: CardProps): JSX.Element | null {
   const { stage, id } = props;
   void stage.viewRev.value; // (the part moves on the screen with the camera: the card follows)
   void stage.status.value.rev;
   const shell = useRef<HTMLElement>(null);
   const dev = stage.board.devices.find((d) => d.id === id);
   const spec = dev ? DEVICE_SPECS[dev.spec] : undefined;
-  const stats = useMemo(() => (dev ? statsOf(dev.spec).slice(0, 4) : []), [dev?.spec]);
+  const specId = dev?.spec;
+  const stats = useMemo(() => (specId === undefined ? [] : statsOf(specId).slice(0, 4)), [specId]);
 
   useLayoutEffect(() => {
     const el = shell.current;
@@ -159,7 +172,15 @@ export function BuildCard(props: CardProps) {
   return (
     <aside class="card picker bld-card" ref={shell} data-side="dock" aria-label={spec.name}>
       <i class="tail" aria-hidden="true" />
-      <button class="close" aria-label="Close" title="Close (Esc)" onClick={() => stage.select(null)}>
+      <button
+        type="button"
+        class="close"
+        aria-label="Close"
+        title="Close (Esc)"
+        onClick={() => {
+          stage.select(null);
+        }}
+      >
         <Icon name="close" size={11} />
       </button>
       <div class="pk-body">

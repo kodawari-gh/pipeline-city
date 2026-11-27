@@ -5,11 +5,17 @@ import { useRef, useState } from 'preact/hooks';
 import { playCue } from '@/app/audio/engine';
 import { netKindOf } from '@/features/board/sim/buildnet';
 import { devNode } from '@/features/board/sim/removal';
+import type * as buildmode3d from '../render/three/buildmode3d';
 
-type Stage = import('../render/three/buildmode3d').BuildStage;
+type Stage = buildmode3d.BuildStage;
 
 type Over = 'bin' | 'stage' | null;
-export type Source = { from: 'shelf' | 'machine'; item: string; spec: string; name: string };
+export interface Source {
+  from: 'shelf' | 'machine';
+  item: string;
+  spec: string;
+  name: string;
+}
 /** `target`: for a shelf part over the stage, the socket it would fit in ('' when none takes it, undefined when not over the stage). */
 export type Drag = Source & { x: number; y: number; over: Over; target?: string | undefined };
 
@@ -98,7 +104,7 @@ function carriedTo(ends: DragEnds, src: Source, { clientX: x, clientY: y }: Poin
   const st = ends.stage.current;
   const over = overAt(ends, x, y);
   const target = src.from === 'shelf' && over === 'stage' ? (st?.dropTarget(src.item, x, y) ?? '') : undefined;
-  st?.showTarget(target || null);
+  st?.showTarget(target === '' ? null : (target ?? null));
   return { ...src, x, y, over, target };
 }
 
@@ -110,6 +116,19 @@ interface Press {
   setDrag: (drag: Drag | null) => void;
   air: { current: boolean };
   stop: { current: () => void };
+}
+
+/** Stops no press: none is followed. */
+const idle = (): void => {
+  // nothing to stop
+};
+
+/** The drag and what the stage calls to take a press or let go of one. */
+export interface BuildDrag {
+  drag: Drag | null;
+  begin: (src: Source, e: PointerEvent, click: () => void) => void;
+  cancel: () => void;
+  air: { current: boolean };
 }
 
 /** Follow a press to its let-go. */
@@ -132,7 +151,7 @@ function follow({ ends, src, e, click, setDrag, air, stop }: Press): void {
     globalThis.removeEventListener('pointermove', move);
     globalThis.removeEventListener('pointerup', up);
     globalThis.removeEventListener('pointercancel', cancel);
-    stop.current = () => {};
+    stop.current = idle;
     air.current = false;
     ends.stage.current?.showTarget(null);
     ends.stage.current?.carry(null);
@@ -146,8 +165,12 @@ function follow({ ends, src, e, click, setDrag, air, stop }: Press): void {
       click();
     }
   };
-  const up = (u: PointerEvent) => end(u);
-  const cancel = () => end(null);
+  function up(u: PointerEvent): void {
+    end(u);
+  }
+  function cancel(): void {
+    end(null);
+  }
   stop.current = cancel;
   globalThis.addEventListener('pointermove', move);
   globalThis.addEventListener('pointerup', up);
@@ -158,14 +181,17 @@ function follow({ ends, src, e, click, setDrag, air, stop }: Press): void {
  * The drag. `begin(src, e, click)` takes a press: a move past the slop is a drag (the ghost follows; a shelf part opens the side panel and outlines
  * its sockets); no move is a `click`. The handlers read refs and setters only, so the copies made when the stage opened stay right.
  */
-export function useBuildDrag(ends: DragEnds) {
+export function useBuildDrag(ends: DragEnds): BuildDrag {
   const [drag, setDrag] = useState<Drag | null>(null);
-  const stop = useRef<() => void>(() => {});
+  const stop = useRef(idle);
   /** A drag is in the air (the press has moved past the slop). */
   const air = useRef(false);
-  const begin = (src: Source, e: PointerEvent, click: () => void): void =>
+  const begin = (src: Source, e: PointerEvent, click: () => void): void => {
     follow({ ends, src, e, click, setDrag, air, stop });
+  };
   /** Let go of a drag in the air without a drop (Escape, a close). */
-  const cancel = (): void => stop.current();
+  const cancel = (): void => {
+    stop.current();
+  };
   return { drag, begin, cancel, air };
 }
