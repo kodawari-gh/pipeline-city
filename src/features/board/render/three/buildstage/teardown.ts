@@ -70,7 +70,7 @@ export abstract class StageTeardown extends StagePresets {
     disposeTree(scene);
     scene.clear();
     this._machine = null;
-    this._game = null;
+    this.session = null;
     this.snaps.drop();
     this.bakes.drop(''); // (a job's closure holds the art it bakes)
     this.floor = null;

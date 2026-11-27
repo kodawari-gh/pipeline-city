@@ -1,5 +1,5 @@
 // The case's front-panel leads: which are plugged, and the hand that pulls and pushes them.
-import type { Result } from '@/worker/game/types';
+import type { CableOutcome } from '@/features/board/sim/buildsession';
 import type { HandSnap, Snapshot } from './types';
 import type { Machine3D } from '../machine3d';
 import { PANEL_IDS, isPanelId } from '../casetray3d';
@@ -32,9 +32,22 @@ export abstract class StagePanel extends StageRebuild {
       name: sure(m.rig(id)).name,
       connected: !this.panelOut.has(id),
     }));
-    const out: HandSnap = { ...s, cables: [...s.cables, ...leads] };
+    // (a script plays: a plug the hand moved in this step is as the hand left it)
+    const over = this.playing?.over ?? new Map<string, boolean>(),
+      own = s.cables.map((cable) => {
+        const plugged = over.get(cable.id);
+        return plugged === undefined ? cable : { ...cable, connected: plugged };
+      });
+    const out: HandSnap = { ...s, cables: [...own, ...leads] };
     this.panelSnap = { src: s, m, rev: this.panelRev, out };
     return out;
+  }
+
+  /** The hand pushed a plug in or pulled it out while a script plays: the game holds the job's end already, so only the hand's reading changes. */
+  protected handMoved(id: string, plugged: boolean): void {
+    this.playing?.over.set(id, plugged);
+    this.panelRev++;
+    playCue(plugged ? 'cable_connect' : 'cable_disconnect');
   }
 
   /** The hand pushed a front-panel lead into its header or pulled it out: the stage says so and plays the cable cue, as for the game's cables (the machine's built lead follows the hand: `PlugHand`). */
@@ -52,9 +65,9 @@ export abstract class StagePanel extends StageRebuild {
    * The game's answer to a plug in or out. A refusal is said on the hint line. A cable moved by the player (no job runs) brings the machine in line with the game:
    * the wall's lights (the LAN lead), the chip, the alerts. A job does that at its end.
    */
-  protected cableChanged(r: Result, what: string, cue: CueId): void {
+  protected cableChanged(r: CableOutcome, what: string, cue: CueId): void {
     if (!r.ok) {
-      this.refuse(`Cannot ${what}: ${r.reason}`);
+      this.refuse(`Cannot ${what}: ${r.reason ?? 'refused'}`);
       return;
     }
     playCue(cue);

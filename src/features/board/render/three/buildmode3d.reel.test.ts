@@ -5,7 +5,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Group, PerspectiveCamera, Scene } from 'three';
 import type { BuildStage } from './buildmode3d';
-import { inside, newStage } from './buildmode3d.testkit';
+import { newStage } from './buildmode3d.testkit';
+import type { HandHost } from './plughand3d';
 import { setLayoutTier } from '../layout/layout';
 import { devNode } from '@/features/board/sim/removal';
 import { cablesLost, cablesOf } from '@/features/board/sim/cables';
@@ -112,15 +113,20 @@ vi.mock<Record<string, unknown>>(import('@/core/render/three/post'), () => ({
 vi.mock<Record<string, unknown>>(import('./lens3d'), () => ({
   Lens3D,
 }));
-
-/** What the tests reach into. */
-interface Inside {
-  reeled: Set<string>;
-  cables: Record<string, boolean>;
-  edit: (f: (g: Game) => unknown) => unknown;
-}
-/** The stage's private members that `Inside` names. */
-const hid = (s: BuildStage): Inside => inside<Inside>(s);
+/** The host the stage gave its hand: where the hand says a plug went in or came out. */
+const wired = vi.hoisted((): { host: HandHost | null } => ({ host: null }));
+vi.mock(import('./plughand3d'), async (orig) => {
+  const actual = await orig();
+  return {
+    ...actual,
+    PlugHand: class extends actual.PlugHand {
+      constructor(...args: ConstructorParameters<typeof actual.PlugHand>) {
+        super(...args);
+        [wired.host] = args;
+      }
+    },
+  };
+});
 
 /** The stage's rebuild without 3D: the real build sets the layout's tiers and keeps the cables the job holds back out of sight. */
 function rebuild(this: {
@@ -141,7 +147,7 @@ interface Fake {
 
 /**
  * A stage with the full rig and no 3D. The machine has a rig for every cable and writes down what is held back; the hand writes down what it was asked and
- * does what the real one's host does to the game (a plug pulled is disconnected, a cable run to its socket is connected).
+ * tells its host what the real one tells it (a plug pulled is disconnected, a cable run to its socket is connected).
  */
 function stage(): { s: BuildStage; fake: Fake } {
   const fake: Fake = { calls: [], held: [], heldBack: new Set() };
@@ -189,7 +195,7 @@ function stage(): { s: BuildStage; fake: Fake } {
       /* no-op */
     },
   };
-  const t = hid(s);
+  const { host } = wired;
   // (the stage awaits each answer of the hand: a plain `true` is awaited as a promise of it would be)
   const hand = {
     root: new Group(),
@@ -199,7 +205,7 @@ function stage(): { s: BuildStage; fake: Fake } {
     },
     pullOut: (id: string): boolean => {
       fake.calls.push(`pull ${id}`);
-      t.edit((g) => g.disconnectCable(id));
+      host?.disconnect?.(id);
       return true;
     },
     stow: (id: string): boolean => {
@@ -210,14 +216,14 @@ function stage(): { s: BuildStage; fake: Fake } {
     feed: (id: string, plug: boolean): boolean => {
       fake.calls.push(`feed ${id}${plug ? ' in' : ' loose'}`);
       if (plug) {
-        t.edit((g) => g.connectCable(id));
+        host?.connect?.(id);
       }
       fake.heldBack.delete(id);
       return true;
     },
     plugIn: (id: string): boolean => {
       fake.calls.push(`carry ${id}`);
-      t.edit((g) => g.connectCable(id));
+      host?.connect?.(id);
       return true;
     },
   };
@@ -245,7 +251,7 @@ async function assert_are_taken_back_into_their_hole_the_plugged_ones_(): Promis
   const lost = cablesLost(s.board, psu.id) as string[];
   expect(lost.length).toBeGreaterThan(2);
   expect(lost).toStrictEqual(expect.arrayContaining(['atx', 'cpu', 'pcmains']));
-  const plugged = lost.filter((id) => hid(s).cables[id] === true);
+  const plugged = lost.filter((id) => s.cables[id] === true);
   await s.remove(devNode(psu.id));
   // the supply is out, and each of its cables was stowed
   expect(s.board.devices.some((d) => d.id === psu.id)).toBe(false);

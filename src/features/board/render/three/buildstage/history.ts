@@ -1,139 +1,136 @@
-// Undo and redo, the whole machines swapped included.
-import { devNode } from '@/features/board/sim/removal';
-import type { Game } from '@/worker/game/game';
-import type { Shown } from '@/features/board/sim/buildspecs';
-import { netName } from '@/features/board/sim/buildnet';
-import { playCue } from '@/app/audio/engine';
-import type { PartStep, Step } from './types';
-import { inTurn, KEEP_SWAPS, steelCase } from './tuning';
-import { stepCue } from './parts';
+// Undo, redo and swaps: the history is the Build session's (`sim/buildhistory.ts`); the stage plays what a command returns.
+import { isOutStep } from '@/features/board/sim/buildsession';
+import type { BuildSession } from './types';
+import type { Outcome } from '@/features/board/sim/buildscript';
+import { QUICK, steelCase } from './tuning';
 import { StageNet } from './net';
 
+type Way = Parameters<BuildSession['next']>[0];
+
 export abstract class StageHistory extends StageNet {
-  // ------------------------------------------------------------------ undo and redo (a part fitted or taken out; the whole machine swapped for a preset, a saved build, the full rig or an empty case; a new case or board starts over)
-  protected past: Step[] = [];
-  protected future: Step[] = [];
-  protected replay = false;
-  /** How many times the machine was swapped for another (a preset, a saved build, Undo of one): the UI tells a swap it just made from a later one by it. */
-  protected swapCount = 0;
   get canUndo(): boolean {
-    return this.past.length > 0;
+    return this.session?.canUndo ?? false;
   }
   get canRedo(): boolean {
-    return this.future.length > 0;
+    return this.session?.canRedo ?? false;
   }
-  protected override record(s: Step): void {
-    if (this.replay) {
-      return;
-    }
-    const cue = stepCue(s);
-    if (cue) {
-      playCue(cue);
-    }
-    this.past.push(s);
-    this.future = [];
-    // (a swap keeps a whole game: past the limit the oldest goes, and with it the steps made on the machines before it)
-    let swaps = 0;
-    for (const x of this.past) {
-      if (x.t === 'swap') {
-        swaps++;
-      }
-    }
-    if (swaps > KEEP_SWAPS) {
-      this.past = this.past.slice(this.past.findIndex((x) => x.t === 'swap') + 1);
-    }
-  }
-  protected forget(): void {
-    this.past = [];
-    this.future = [];
-  }
-  protected async run(s: PartStep): Promise<void> {
-    this.replay = true;
-    try {
-      if (s.t === 'fit') {
-        await this.fit(s.spec, s.slot);
-      } else {
-        const d = this.board.devices.find((x) => x.slot === s.slot && x.spec === s.spec);
-        if (d) {
-          await this.remove(devNode(d.id));
-        }
-      }
-    } finally {
-      this.replay = false;
-    }
-  }
-  /**
-   * Do a step, or its opposite (`undo`). The step to keep for the way back: a part's as it was, a swap's as the game it left. The opposite of a step also puts back
-   * the parts that step took out for good (`along`): Undo of a cooler's removal brings back the cooler and the fan that sat on it.
-   */
-  protected async apply(s: Step, undo: boolean): Promise<Step> {
-    if (s.t === 'swap') {
-      return this.swapIn(s.game, undo ? 'Went back to the machine before' : 'Went forward again', s.shown);
-    }
-    if (s.t === 'net') {
-      const to = undo ? s.from : s.to,
-        r = this.setNetItem(s.kind, to);
-      if (!r.ok) {
-        this.refuse(`Cannot ${to !== null && to !== '' ? `fit ${netName(to)}` : 'take it out'}: ${r.reason}`);
-      }
-      return s;
-    }
-    await this.run(undo ? { t: s.t === 'fit' ? 'remove' : 'fit', spec: s.spec, slot: s.slot } : s);
-    if (undo) {
-      await inTurn((s.along ?? []).values(), async (a) => {
-        await this.run({ t: 'fit', spec: a.spec, slot: a.slot });
-      });
-    }
-    return s;
-  }
-  async undo(): Promise<void> {
-    const s = this.past.pop();
-    if (!s || this.status.peek().busy) {
-      if (s) {
-        this.past.push(s);
-      }
-      return;
-    }
-    this.future.push(await this.apply(s, true));
-    this.bump();
-  }
-  async redo(): Promise<void> {
-    const s = this.future.pop();
-    if (!s || this.status.peek().busy) {
-      if (s) {
-        this.future.push(s);
-      }
-      return;
-    }
-    this.past.push(await this.apply(s, false));
-    this.bump();
-  }
-
+  /** How many times the machine was swapped for another (a preset, a saved build, Undo of one): the UI tells a swap it just made from a later one by it. */
   get swaps(): number {
-    return this.swapCount;
+    return this.session?.swaps ?? 0;
   }
   /** Is the last step of the history a swap? Then Undo brings back the machine that was on the stage before. */
   get lastWasSwap(): boolean {
-    return this.past.at(-1)?.t === 'swap';
+    return this.session?.lastWasSwap ?? false;
+  }
+  async undo(): Promise<void> {
+    await this.replay('undo');
+  }
+  async redo(): Promise<void> {
+    await this.replay('redo');
+  }
+
+  /** Undo or Redo: a part plays as a job; a swap, and an OS, router or plan change, happen at once. Ignored while a job plays. */
+  protected async replay(way: Way): Promise<void> {
+    const { session } = this,
+      next = session?.next(way);
+    if (session === null || next === undefined || this.status.peek().busy) {
+      return;
+    }
+    if (next === 'swap') {
+      const wasSteel = steelCase();
+      this.showSwap(session[way](this.shown.peek()), wasSteel);
+    } else if (next === 'net') {
+      const { refusal } = session[way](this.shown.peek());
+      this.changed();
+      if (refusal !== null) {
+        this.refuse(refusal);
+      }
+    } else {
+      // (Undo of a fit, and Redo of a removal, take the part out first)
+      const takesOut = (next === 'fit') === (way === 'undo');
+      await this.job(async () => this.replayParts(session, way, takesOut));
+    }
+    this.bump();
   }
 
   /**
-   * Put `g` on the stage in place of the machine, and give the step that puts the old one back. What was picked, lit or scored belonged to the old
-   * machine. `shown`: what stands on the stage for it (`shown`, the signal): a bare case, or nothing at all.
+   * The session does the whole Undo or Redo of a part on the game first: one job for the part (a removal when `takesOut`), and one fit for each part
+   * that comes back after it. The stage then plays them in turn, each as `remove` or `fit` plays it.
    */
-  protected swapIn(g: Game, line: string, shown: Shown = 'machine'): Step {
-    const left = this.game,
-      was = this.shown.peek(),
-      wasSteel = steelCase();
+  protected async replayParts(session: BuildSession, way: Way, takesOut: boolean): Promise<void> {
+    const { jobs } = session[way](this.shown.peek());
+    if (jobs.some((j) => j.script.length > 0)) {
+      this.changed();
+    }
+    this.replaying = true;
+    try {
+      await this.replayJobs(jobs, takesOut);
+    } finally {
+      this.replaying = false;
+      // (a last job the game refused has no step to play: the stage goes to the game)
+      if (this.playing !== null) {
+        this.playing = null;
+        this.panelRev++;
+        this.snaps.drop();
+      }
+    }
+  }
+
+  /** The jobs of an Undo or Redo, one after the other, each as `remove` plays it (`removal`: the first one only) or as `fit` does. */
+  protected async replayJobs([job, ...rest]: Outcome[], removal: boolean): Promise<void> {
+    if (job === undefined || this.dead) {
+      return;
+    }
+    const [after] = rest,
+      outs = job.script.filter(isOutStep).length,
+      // (a refused removal is not played)
+      plays = job.script.length > 0 && !(removal && job.refusal !== null);
+    if (plays) {
+      await this.playScript(job, outs > 2 ? QUICK : 1);
+    }
+    if (this.dead) {
+      return;
+    }
+    // (the game stands at the end of the last job already: until the next one plays, the stage shows the machine as this one leaves it)
+    if (after !== undefined) {
+      this.playing = { ...after.before, over: new Map() };
+      this.snaps.drop();
+    }
+    await this.endReplayed(job, removal, outs);
+    if (after !== undefined) {
+      this.putDown();
+      this.reeled.clear();
+      this.rebuild();
+    }
+    await this.replayJobs(rest, false);
+  }
+
+  /** What follows a job of an Undo or Redo: its refusal or the steps it took, and the cables a fit leaves loose. */
+  protected async endReplayed(job: Outcome, removal: boolean, outs: number): Promise<void> {
+    if (job.refusal !== null) {
+      this.refuse(job.refusal);
+    } else if (removal) {
+      this.noteDone(outs);
+    }
+    if (!removal) {
+      await this.runLoose();
+    }
+  }
+
+  /** The session put another game in the place of its own: show it. What was picked, lit or scored belonged to the machine that left (`wasSteel`: its side panel). */
+  protected showSwap({ script: [step] }: Outcome, wasSteel: boolean): void {
+    if (step === undefined) {
+      return;
+    }
+    const shown = step.shown ?? 'machine';
     this.clearRefusal();
-    this.swapCount++;
     this.shown.value = shown; // (before the build: it draws the machine as it is now)
-    this.game = g; // (the scores of the old machine become the ones to compare with: `benchChanged`, in the setter)
+    this.newGame(); // (the scores of the old machine become the ones to compare with: `benchChanged`)
     this.panelOut.clear(); // (the machine that comes has its leads in their headers)
     this.panelRev++;
     this.select(null);
     this.glow(null);
-    this.status.value = { busy: false, step: '', log: [line], rev: this.status.peek().rev };
+    this.status.value = { busy: false, step: '', log: [step.line ?? ''], rev: this.status.peek().rev };
     this.rebuild();
     // (a steel panel opens for the new machine, there is nothing to see shut; a glass one is left to the zoom, as it was; with no case there is no panel)
     if (shown === 'nothing') {
@@ -143,6 +140,5 @@ export abstract class StageHistory extends StageNet {
     } else if (wasSteel) {
       this.wantOpen = false;
     }
-    return { t: 'swap', game: left, shown: was };
   }
 }

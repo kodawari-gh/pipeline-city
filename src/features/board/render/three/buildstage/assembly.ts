@@ -1,46 +1,39 @@
-// Putting back an assembly (a radiator with its fans) and what it needs plugged.
+// Putting a part back as a script step plays it (`playScript`), and an assembly (a radiator with its fans) that goes back as one piece.
 import type { Object3D } from 'three';
 import { devNode } from '@/features/board/sim/removal';
-import { WALL_CABLES, cableNeeded, cablesOf } from '@/features/board/sim/cables';
 import { getSpec } from '@/features/board/sim/specs';
-import { OUTSIDE } from '@/features/board/sim/buildpreset';
-import type { Gone, Undo } from './types';
+import type { ScriptStep } from '@/features/board/sim/buildscript';
 import { refit } from './parts';
-import { inTurn, isBlocked } from './tuning';
 import { StagePutBack } from './putback';
 
 export abstract class StageAssembly extends StagePutBack {
-  /** The radiator and its fans go back as one piece: shown again where they were (or built again), then pressed onto the panel together. */
-  protected override async putBackAssembly(u: Undo & { t: 'dev' }): Promise<void> {
-    const list: Gone[] = [u, ...(u.along ?? [])],
-      placed: { g: Gone; id: string }[] = [];
-    for (const g of list) {
-      // (a scrapped part has no inventory id: the game refuses it as `no inventory item "null"`)
-      const r = this.edit((x) => x.install(g.invId ?? 'null', g.slot));
-      if (r.ok && r.deviceId !== null && r.deviceId !== '') {
-        placed.push({ g, id: r.deviceId });
-      } else {
-        this.stays(g);
-        this.refuse(`Cannot put ${getSpec(g.spec)?.name ?? g.spec} back: ${r.ok ? 'no device' : r.reason}`);
-      }
-    }
-    if (placed.length === 0) {
+  /** A part goes back (a radiator with its fans): the object kept for its old id is shown again under the new one, or built again. */
+  protected async playPutBack(s: ScriptStep): Promise<void> {
+    const name = getSpec(s.spec ?? '')?.name ?? s.spec ?? s.node;
+    this.reach(s);
+    if (s.with !== undefined && s.with.length > 0) {
+      await this.playPutBackAssembly(s, name);
       return;
     }
-    this.note(`Put back ${getSpec(u.spec)?.name ?? u.spec}${placed.length > 1 ? ' with its fans' : ''}`);
-    if (!placed.every((p) => this.held.has(`${p.g.spec}@${p.g.slot}`))) {
+    await this.playPutBackPart(s, name);
+  }
+
+  /** The radiator and its fans go back as one piece: shown again where they were (or built again), then pressed onto the panel together. */
+  protected async playPutBackAssembly(s: ScriptStep, name: string): Promise<void> {
+    this.note(`Put back ${name}${s.ids.size > 1 ? ' with its fans' : ''}`);
+    const held = [...this.held.values()];
+    if (![...s.ids.keys()].every((from) => held.some((k) => k.id === from))) {
       this.builtKey = '';
       this.rebuild();
     }
     const objs: Object3D[] = [];
-    for (const p of placed) {
-      const kept = this.held.get(`${p.g.spec}@${p.g.slot}`);
+    for (const [from, to] of s.ids) {
+      const kept = this.takeHeld(from);
       if (kept) {
-        this.held.delete(`${p.g.spec}@${p.g.slot}`);
-        refit(kept, p.id);
+        refit(kept, to);
         objs.push(kept.obj);
       } else {
-        const o = this.objectOf(devNode(p.id));
+        const o = this.objectOf(devNode(to));
         if (o) {
           objs.push(o);
         }
@@ -49,23 +42,5 @@ export abstract class StageAssembly extends StagePutBack {
     this.snaps.drop();
     this.bump();
     await this.playAll(objs, 'assembly', 'in');
-  }
-
-  /**
-   * Plug in the cables a part just fitted needs. The cords from the wall go in too (the game counted them plugged before the stage showed it; the video
-   * cable and the LAN lead stay out: they are the player's).
-   */
-  protected async plugNeeded(): Promise<void> {
-    await inTurn(cablesOf(this.board).values(), async (c) => {
-      if (
-        (OUTSIDE.has(c.id) && !WALL_CABLES.includes(c.id)) ||
-        this.cables[c.id] === true ||
-        !cableNeeded(this.board, c.id) ||
-        isBlocked(this.board, c.id)
-      ) {
-        return;
-      }
-      await this.putBack({ t: 'cable', id: c.id });
-    });
   }
 }

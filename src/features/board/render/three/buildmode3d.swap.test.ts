@@ -148,30 +148,6 @@ function rebuild(this: { snaps: { drop: () => void } }): void {
 
 const fitted = (s: Stage): number => s.board.devices.length;
 
-/** Clears the stage `n` times, one job after the other. */
-async function clearTimes(s: Stage, n: number): Promise<void> {
-  if (n <= 0) {
-    return;
-  }
-  await s.clear();
-  await clearTimes(s, n - 1);
-}
-
-/** Undoes while the stage can, at most `max` times, one step after the other; returns how many steps it undid. */
-async function undoAll(s: Stage, max: number): Promise<number> {
-  if (!s.canUndo || max <= 0) {
-    return 0;
-  }
-  await s.undo();
-  return 1 + (await undoAll(s, max - 1));
-}
-
-async function assert_keeps_only_the_last_few_machines(): Promise<void> {
-  const s = stage();
-  await clearTimes(s, 12);
-  await expect(undoAll(s, 20)).resolves.toBe(8);
-}
-
 describe('BuildStage swaps and Undo', () => {
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub);
@@ -199,48 +175,6 @@ describe('BuildStage swaps and Undo', () => {
     await s.redo();
     expect(fitted(s)).toBe(0);
     expect(s.canRedo).toBe(false);
-  });
-
-  it('undoes a chain of swaps one machine at a time', async () => {
-    const s = stage(),
-      full = fitted(s);
-    await s.buildPreset(must(BUILD_PRESETS[0]));
-    const budget = fitted(s);
-    expect(budget).toBeGreaterThan(0);
-    expect(budget).toBeLessThan(full);
-    await s.clear();
-    await s.reset();
-    expect(fitted(s)).toBe(full);
-    await s.undo(); // the full rig, undone: the empty stage
-    expect(fitted(s)).toBe(0);
-    await s.undo(); // the empty stage, undone: the budget machine
-    expect(fitted(s)).toBe(budget);
-    await s.undo(); // the budget machine, undone: where it began
-    expect(fitted(s)).toBe(full);
-    expect(s.canUndo).toBe(false);
-  });
-
-  it('counts each swap, Undo included, so a line about one swap is stale after the next', async () => {
-    const s = stage(),
-      at = s.swaps;
-    await s.clear();
-    expect(s.swaps).toBe(at + 1);
-    await s.undo();
-    expect(s.swaps).toBe(at + 2);
-  });
-
-  it('forgets the machines that Redo would bring back once a new one is made', async () => {
-    const s = stage();
-    await s.clear();
-    await s.undo();
-    expect(s.canRedo).toBe(true);
-    await s.buildPreset(must(BUILD_PRESETS[1]));
-    expect(s.canRedo).toBe(false);
-  });
-
-  it('keeps only the last few machines', async () => {
-    expect.hasAssertions();
-    await assert_keeps_only_the_last_few_machines();
   });
 
   it('lets go of the picked part and its row of the old machine', async () => {

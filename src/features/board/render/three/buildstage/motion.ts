@@ -1,7 +1,7 @@
 // How a part comes out and goes in (`buildmotion.ts`): play the steps, seat the part, the hoses.
 import { Box3, Vector3 } from 'three';
 import { findById } from '@/core/render/three/pick';
-import { devNode, hasLoop, HOSES, isCableNode, isDevNode } from '@/features/board/sim/removal';
+import { devNode, isCableNode, isDevNode } from '@/features/board/sim/removal';
 import { deviceSpec } from '@/features/board/sim/board';
 import { PSU_BODY, PSU_COVER } from '../basement3d';
 import { motionFor, placed, poseAt, solidAt } from '../buildmotion';
@@ -157,15 +157,6 @@ export abstract class StageMotion extends StageDoor {
     });
     this.hosesOff = dir === 'out';
     this.demand.ask();
-  }
-
-  /** The loop's hoses go on, when the machine has a loop and they are off. */
-  protected async connectHoses(): Promise<void> {
-    if (!this.hosesOff || !hasLoop(this.board)) {
-      return;
-    }
-    this.note(this.labelOf(HOSES, 'Put back'));
-    await this.playHoses('in');
   }
 
   /** Play a node's motion on its object. */

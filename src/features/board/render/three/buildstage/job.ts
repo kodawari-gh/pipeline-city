@@ -1,14 +1,16 @@
 // A job on the machine: power off, take out what stands in the way, do it, put the rest back.
-import { buildGraph, devNode, isDevNode, removalPlan } from '@/features/board/sim/removal';
+import { buildGraph, devNode, removalPlan } from '@/features/board/sim/removal';
 import { boardSlots, freeSlots, slotAccepts, slotFits } from '@/features/board/sim/board';
 import { getSpec } from '@/features/board/sim/specs';
 import { netKindOf } from '@/features/board/sim/buildnet';
 import { standing } from '@/features/board/sim/buildalerts';
-import type { InstalledDevice, PartStep, SlotInfo, Undo } from './types';
-import { inTurn, QUICK, steelCase } from './tuning';
-import { StageAssembly } from './assembly';
+import { isOutStep } from '@/features/board/sim/buildsession';
+import { playCue } from '@/app/audio/engine';
+import type { InstalledDevice, SlotInfo } from './types';
+import { QUICK, steelCase } from './tuning';
+import { StageScript } from './script';
 
-export abstract class StageJob extends StageAssembly {
+export abstract class StageJob extends StageScript {
   protected async job(work: () => Promise<void> | void): Promise<void> {
     if (this.status.peek().busy || this.dead) {
       return;
@@ -19,7 +21,6 @@ export abstract class StageJob extends StageAssembly {
     const sel = this.selected.peek(),
       was = sel !== null && sel !== '' ? this.board.devices.find((d) => d.id === sel) : undefined;
     const had = standing(this.alerts, this.board);
-    this.stayed = [];
     this.reeled.clear();
     this.hover.value = null;
     this.status.value = { ...this.status.peek(), busy: true, step: '' };
@@ -44,7 +45,7 @@ export abstract class StageJob extends StageAssembly {
     if (this._game?.powered !== true) {
       return;
     }
-    this.game.powerButton();
+    this.buildSession.powerButton();
     this.snaps.drop();
     this.editRev++;
     this.owed = 0;
@@ -54,6 +55,18 @@ export abstract class StageJob extends StageAssembly {
 
   /** The job is over: what it held back shows, the side panel is the zoom's again, and the machine is checked and drawn as it stands. `was`: the part picked before it. */
   protected endJob(was: InstalledDevice | undefined, had: ReadonlyMap<string, number>): void {
+    this.putDown();
+    this.status.value = { ...this.status.peek(), busy: false, step: '' };
+    this.holdRefusal(); // (a refusal the job raised: its seconds count from now)
+    this.caution(had);
+    this.rebuild();
+    this.selected.value = was
+      ? (this.board.devices.find((d) => d.slot === was.slot && d.spec === was.spec)?.id ?? null)
+      : null;
+  }
+
+  /** After a script: the hand is empty, and the case and the hoses are as between two jobs. */
+  protected putDown(): void {
     // (a cable still held back shows as it stands)
     this.hand.cancel();
     this.releaseReeled();
@@ -73,14 +86,6 @@ export abstract class StageJob extends StageAssembly {
       h.root.visible = true;
       this.demand.ask();
     }
-    this.status.value = { ...this.status.peek(), busy: false, step: '' };
-    this.holdRefusal(); // (a refusal the job raised: its seconds count from now)
-    this.keepOs();
-    this.caution(had);
-    this.rebuild();
-    this.selected.value = was
-      ? (this.board.devices.find((d) => d.slot === was.slot && d.spec === was.spec)?.id ?? null)
-      : null;
   }
 
   /** The nodes to take out for a target, in order (the target last). */
@@ -90,39 +95,31 @@ export abstract class StageJob extends StageAssembly {
 
   /** Take a part out with everything in its way, then put the others back. The part goes to the bin (the game's inventory). */
   async remove(node: string): Promise<void> {
-    await this.job(async () => {
-      this.deferring = true;
-      try {
-        await this.removeSteps(node);
-      } finally {
-        this.deferring = false;
-      }
-    });
+    await this.job(async () => this.removeSteps(node));
   }
 
+  /** The session does the whole removal on the game first (`BuildSession.remove`); the stage then plays its script. */
   protected async removeSteps(node: string): Promise<void> {
-    const undo: Undo[] = [],
-      steps = this.assemble(this.plan(node));
-    const gone = isDevNode(node) ? this.board.devices.find((x) => devNode(x.id) === node) : undefined;
-    const step: PartStep | null = gone ? { t: 'remove', spec: gone.spec, slot: gone.slot } : null;
-    if (step) {
-      this.record(step);
+    const { session } = this;
+    if (session === null) {
+      return;
     }
-    const quick = steps.length > 2 ? QUICK : 1;
-    await inTurn(steps.values(), async (n) => {
-      this.pace = n === node ? 1 : quick;
-      await this.takeOut(n, n === node ? null : undo);
-    });
-    this.pace = quick;
-    await inTurn(undo.toReversed().values(), async (u) => {
-      await this.putBack(u);
-    });
-    this.pace = 1;
-    // (what could not go back, as the part's removal left it: Undo brings it back after the part)
-    if (step && this.stayed.length > 0) {
-      step.along = this.stayed.splice(0);
+    const job = this.command(session.remove(node));
+    if (job.refusal !== null) {
+      this.refuse(job.refusal);
+      return;
     }
-    this.note(`Done: ${steps.length} step${steps.length === 1 ? '' : 's'}`);
+    // (a part's removal is a step the player made: its cue. A cable's has its own)
+    if (job.before.board.devices.some((d) => devNode(d.id) === node)) {
+      playCue('uninstall');
+    }
+    const outs = job.script.filter(isOutStep).length;
+    await this.playScript(job, outs > 2 ? QUICK : 1);
+    this.noteDone(outs);
+  }
+
+  protected noteDone(outs: number): void {
+    this.note(`Done: ${outs} step${outs === 1 ? '' : 's'}`);
   }
 
   /** The socket a part would be fitted in when dropped at a client point (or by a click when `x` is not given): what `fit` picks. Null when none takes it. */

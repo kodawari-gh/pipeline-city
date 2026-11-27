@@ -20,23 +20,19 @@ export abstract class StageWatch extends StagePanel {
       connect: (id, port) => {
         if (isPanelId(id)) {
           this.plugPanelLead(id, true);
+        } else if (this.playing) {
+          this.handMoved(id, true);
         } else {
-          this.cableChanged(
-            this.edit((g) => g.connectCable(id, port)),
-            'plug it in',
-            'cable_connect',
-          );
+          this.cableChanged(this.command(this.buildSession.connectCable(id, port)), 'plug it in', 'cable_connect');
         }
       },
       disconnect: (id) => {
         if (isPanelId(id)) {
           this.plugPanelLead(id, false);
+        } else if (this.playing) {
+          this.handMoved(id, false);
         } else {
-          this.cableChanged(
-            this.edit((g) => g.disconnectCable(id)),
-            'pull it out',
-            'cable_disconnect',
-          );
+          this.cableChanged(this.command(this.buildSession.disconnectCable(id)), 'pull it out', 'cable_disconnect');
         }
       },
     };

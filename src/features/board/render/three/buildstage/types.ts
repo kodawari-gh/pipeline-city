@@ -1,10 +1,7 @@
-// The shapes Build my PC's stage (`buildstage.ts`) keeps: the bin's parts, its status, the undo history's steps and what a removal holds aside.
+// The shapes Build my PC's stage (`buildstage.ts`) keeps: the bin's parts, its status, a case or board fit and what a script holds aside.
 import type { Object3D, Vector3 } from 'three';
 import type { NetKind } from '@/features/board/sim/buildnet';
-import type { Shown } from '@/features/board/sim/buildspecs';
-import type { InstalledDevice } from '@/features/board/sim/board';
-import type { DeviceKind, DeviceSpec } from '@/features/board/sim/specs';
-import type { Game } from '@/worker/game/game';
+import type { DeviceKind } from '@/features/board/sim/specs';
 import type { Pose } from '../buildmotion';
 import type { PartFade } from '../partfade';
 import type { OrbitView } from '@/core/render/three/camera';
@@ -13,7 +10,6 @@ import type { PadHost } from '@/core/render/three/pad';
 // The outside types the stage's layers name, given here so that a layer imports a module's values and its types from two places.
 export type { RenderContext } from '@/core/render/three/init';
 export type { Box, OrbitView } from '@/core/render/three/camera';
-export type { DeviceSpec } from '@/features/board/sim/specs';
 export type { Board, InstalledDevice, SlotInfo } from '@/features/board/sim/board';
 export type { RunSpeed, RunState } from '@/features/board/sim/buildrun';
 export type { Grab, PadHost } from '@/core/render/three/pad';
@@ -28,8 +24,8 @@ export type { StageWall, WallNet, WallPlan } from '../studiowall3d';
 export type { CaseKind } from '@/features/room/render/shell/casedecor';
 export type { Game } from '@/worker/game/game';
 export type { Snapshot } from '@/worker/protocol';
-export type { CableId } from '@/features/board/sim/cables';
 export type { HandSnap } from '../plughand3d';
+export type { BuildSession } from '@/features/board/sim/buildsession';
 export type { benchable, benchIssues, runBenchTasks } from '@/features/sandbox/sim/pcbench';
 
 /** A part in the bin: what a player can fit (an OS, a router or an internet plan too: they are fitted to the room, not to a socket, `fitNet`). */
@@ -57,38 +53,7 @@ export interface BuildStatus {
   rev: number;
 }
 
-/** A part the step took out and could not put back (a fan whose heatsink went, a cooler whose CPU went): it stays out, and Undo brings it back after the part. */
-export interface Along {
-  spec: string;
-  slot: string;
-}
-/** One step of the undo history: a part fitted or taken out, or the whole machine swapped for another (`swap`: the game it left, kept to come back to, and what stood on the stage for it: a machine, a bare case or nothing). */
-export interface PartStep {
-  t: 'fit' | 'remove';
-  spec: string;
-  slot: string;
-  along?: Along[];
-}
-/** The OS, the router or the internet plan changed from one item to another (ids; null for none): Undo sets the one it was. */
-interface NetStep {
-  t: 'net';
-  kind: NetKind;
-  from: string | null;
-  to: string | null;
-}
-export type Step = PartStep | NetStep | { t: 'swap'; game: Game; shown: Shown };
-
-/** What a swap took out, to put back. */
-/** A part that came out (`along`: the fans of a radiator, which came out with it as one assembly). */
-export interface Gone {
-  spec: string;
-  slot: string;
-  invId: string | null;
-  clock?: number | undefined;
-}
-export type Undo = { t: 'cable'; id: string } | { t: 'hoses' } | ({ t: 'dev'; along?: Gone[] } & Gone);
-
-/** A part a removal took out and keeps built: hidden at the far end of its way, with the place, the turns and the id it had. */
+/** A part a script took out and keeps built: hidden at the far end of its way, with the place, the turns and the id it had. */
 export interface Held {
   obj: Object3D;
   id: string;
@@ -119,28 +84,17 @@ export interface Anim {
   fade?: PartFade;
 }
 
-/** A part `fit` puts in a socket: the catalogue item, its spec, the socket, and the part in it now (it comes out first). */
-export interface Aim {
-  item: string;
-  spec: DeviceSpec;
-  slot: string;
-  occupant: InstalledDevice | null;
+/** The case or board fit that plays (`fitShell`): the item, and why the game refused it (null when it took it). */
+export interface ShellFit {
+  itemId: string;
+  refusal: string | null;
 }
 
-/** A part a job put in (its new id, its kind and socket) and is yet to be seen going in (`asm`: a radiator's piece, with its fans). */
-export interface Fitted {
-  id: string;
-  kind: string;
-  slot: string;
-  asm?: boolean;
-}
-
-/** A new case or board (`fitShell`): the item and its tier, and the stage it comes to (`held`: the one the stage holds aside; `bare`: no board; `none`: no case). */
+/** A new case or board as its `shell-in` step plays (`playShell`): the item and its tier, and the stage it comes to (`bare`: no board; `none`: no case). */
 export interface ShellJob {
   item: string;
   isCase: boolean;
   tier: number;
-  held: boolean;
   bare: boolean;
   none: boolean;
   /** The case comes off (a new case, or a board too big for it). */

@@ -1,15 +1,18 @@
 // The OS, the router and the internet plan: fitted to the room, not to a socket.
 import type { Game } from '@/worker/game/game';
-import type { Result } from '@/worker/game/types';
-import { netName, netState, setNet } from '@/features/board/sim/buildnet';
+import { netName, netState } from '@/features/board/sim/buildnet';
+import type { BuildSession } from '@/features/board/sim/buildsession';
+import { playCue } from '@/app/audio/engine';
 import type { NetKind } from './types';
-import { StageFitBack } from './fitback';
+import { StageJob } from './job';
 
-export abstract class StageNet extends StageFitBack {
-  /** Put an OS, a router or an internet plan in its place (`id`), or take it out (`id` null): the game's own answer, and no step is recorded here. */
-  protected setNetItem(kind: NetKind, id: string | null): Result {
-    const r = this.edit((g) => setNet(g, kind, id));
+export abstract class StageNet extends StageJob {
+  /** Put an OS, a router or an internet plan in its place (`id`), or take it out (`id` null): the session's answer, and it records the step. */
+  protected setNetItem(kind: NetKind, id: string | null): ReturnType<BuildSession['setNet']> {
+    const r = this.buildSession.setNet(kind, id);
+    this.changed();
     if (r.ok) {
+      playCue(id === null ? 'uninstall' : 'install');
       this.bump();
     }
     return r;
@@ -21,33 +24,29 @@ export abstract class StageNet extends StageFitBack {
    * the one of its kind; the same item again is refused. Undo sets the item that was there.
    */
   protected fitNet(itemId: string, kind: NetKind): void {
-    const was = netState(this.game)[kind],
-      name = netName(itemId);
-    if (was === itemId) {
-      this.refuse(`${name} is already in place`);
-      return;
-    }
     const r = this.setNetItem(kind, itemId);
     if (!r.ok) {
-      this.refuse(`Cannot fit ${name}: ${r.reason}`);
+      if (r.reason !== undefined) {
+        this.refuse(r.reason);
+      }
       return;
     }
-    this.record({ t: 'net', kind, from: was, to: itemId });
-    this.note(`Fit ${name}`);
+    this.note(`Fit ${netName(itemId)}`);
   }
 
   /**
-   * One change from the OS sheet's disk page (a drive formatted, a drive's spool slots, the dataset reserve): the game's own method on the stage's machine. A refusal
-   * says why on the hint line. The scores no longer describe the machine, as after any change to it.
+   * One change from the OS sheet's disk page (a drive formatted, a drive's spool slots, the dataset reserve): the game's own method on the stage's machine,
+   * through the session. A refusal says why on the hint line. The scores no longer describe the machine, as after any change to it.
    */
   osDo(what: string, change: (g: Game) => { ok: boolean; reason?: string }): void {
     if (this.dead || !this._game || this.status.peek().busy) {
       return;
     }
-    const r = this.edit(change);
+    const refusal = this.buildSession.osDo(what, change);
+    this.changed();
     this.bump();
-    if (!r.ok) {
-      this.refuse(`${what}: ${r.reason}`);
+    if (refusal !== null) {
+      this.refuse(refusal);
     }
   }
 
@@ -65,10 +64,11 @@ export abstract class StageNet extends StageFitBack {
       }
       const r = this.setNetItem(kind, null);
       if (!r.ok) {
-        this.refuse(`Cannot take ${netName(was)} out: ${r.reason}`);
+        if (r.reason !== undefined) {
+          this.refuse(r.reason);
+        }
         return;
       }
-      this.record({ t: 'net', kind, from: was, to: null });
       this.note(`Took out ${netName(was)}`);
     });
   }

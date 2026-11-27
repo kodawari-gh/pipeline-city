@@ -1,125 +1,122 @@
-// Fitting a new part, and showing back what was fitted.
+// Fitting a new part as a Build session's script plays it: the part goes in, and the parts that go back after it follow, seen going in one by one.
 import { devNode } from '@/features/board/sim/removal';
 import { deviceSpec } from '@/features/board/sim/board';
 import { getSpec } from '@/features/board/sim/specs';
-import type { PartStep, Gone, Undo, Aim, Fitted } from './types';
-import { inTurn, QUICK, sure } from './tuning';
+import type { Outcome, ScriptStep } from '@/features/board/sim/buildscript';
+import { playCue } from '@/app/audio/engine';
+import type { Object3D } from './types';
+import { inTurn, QUICK } from './tuning';
 import { motionOf, refit } from './parts';
-import { StageJob } from './job';
+import { StageAssembly } from './assembly';
 
-export abstract class StageFitBack extends StageJob {
-  /** The new part bought and installed in the game, and the steps it records: the part it replaces comes out, the new one goes in. */
-  protected fitNew(aim: Aim): { fresh: Fitted | null; recorded: PartStep[] } {
-    const { item: itemId, spec, slot, occupant } = aim;
-    let fresh: Fitted | null = null;
-    // (the steps this fit records: the part it replaces comes out, the new one goes in; what cannot go back belongs to the first of them, as Undo brings it back last)
-    const recorded: PartStep[] = [];
-    const bought = this.edit((g) => g.purchase(itemId));
-    if (bought.ok) {
-      const put = this.edit((g) => g.install(bought.invId, slot));
-      if (put.ok) {
-        this.note(`Fit ${spec.name} in ${slot}`);
-        if (occupant) {
-          recorded.push({ t: 'remove', spec: occupant.spec, slot });
-        }
-        recorded.push({ t: 'fit', spec: itemId, slot });
-        for (const s of recorded) {
-          this.record(s);
-        }
-        fresh = { id: put.deviceId ?? '', kind: spec.kind, slot };
-        // (the same part in the same socket: the one that came out stands as the new one)
-        const same = this.held.get(`${itemId}@${slot}`);
-        if (same && put.deviceId !== null && put.deviceId !== '') {
-          this.held.delete(`${itemId}@${slot}`);
-          refit(same, put.deviceId);
-        }
-      } else {
-        this.refuse(`${spec.name} does not fit: ${put.reason}`);
-      }
-    } else {
-      this.refuse(`Cannot get ${spec.name}: ${bought.reason}`);
+/** One step of the group a new part goes in with (`playPartIn`): its nodes and the objects built for them. */
+interface PartSet {
+  s: ScriptStep;
+  nodes: string[];
+  objs: Object3D[];
+}
+
+export abstract class StageFitBack extends StageAssembly {
+  /** Does an Undo or Redo play? Its parts go in with no cue: the cue is for a step the player makes. */
+  protected replaying = false;
+
+  /**
+   * The new part goes in, with the parts that go back after it (`group`: the part-in step and the put-back steps behind it). One build shows them all,
+   * hidden; each is then seated in turn (a radiator with its fans as one piece). A part with an object kept for its old id keeps that object.
+   */
+  protected async playPartIn(job: Outcome, group: ScriptStep[]): Promise<void> {
+    const [put] = group,
+      last = group.at(-1);
+    if (put === undefined || last === undefined) {
+      return;
     }
-    return { fresh, recorded };
+    this.refitGroup(group, put);
+    this.reach(last);
+    this.holdBrought(job);
+    this.rebuild();
+    const sets = group.map((s) => this.partSet(s));
+    for (const o of sets.flatMap((x) => x.objs)) {
+      o.visible = false;
+    }
+    this.notePartIn(job, put, sets);
+    await this.seatSets(sets);
+    this.pace = 1;
   }
 
-  /** The parts that were in the way go back in the game now (one build shows them all); the cables wait for their parts. */
-  protected restoreAll(undo: Undo[]): { back: Fitted[]; cables: Undo[] } {
-    // the parts that were in the way go back in the game now; one build shows the new part and all of them
-    const back: Fitted[] = [],
-      cables: Undo[] = [];
-    for (const u of undo.toReversed()) {
-      if (u.t === 'cable') {
-        cables.push(u);
-        continue;
+  /** Before the build (a patch or a build drops what is kept): each part kept for an old id stands as the new one, and the same part in the same socket too. */
+  protected refitGroup(group: ScriptStep[], put: ScriptStep): void {
+    for (const s of group) {
+      for (const r of s.refusals) {
+        this.refuse(r);
       }
-      if (u.t === 'hoses') {
-        continue;
-      } // (they go on after every part is in: `connectHoses` below)
-      for (const g of [u as Gone, ...(u.along ?? [])]) {
-        const f = this.restoreOne(g, (u.along?.length ?? 0) > 0);
-        if (f) {
-          back.push(f);
+      for (const [from, to] of s.ids) {
+        const kept = this.takeHeld(from);
+        if (kept) {
+          refit(kept, to);
         }
       }
     }
-    return { back, cables };
+    // (a part an earlier job took out may stand built yet, as for the Undo of its removal: it goes back in)
+    const key = `${put.spec ?? ''}@${put.slot ?? ''}`,
+      same = this.held.get(key);
+    if (same) {
+      this.held.delete(key);
+      refit(same, put.node.slice(4));
+    }
   }
 
-  /** One part that was in the way goes back in the game (`asm`: with a radiator, as one piece); null when it no longer fits and stays out. */
-  protected restoreOne(g: Gone, asm: boolean): Fitted | null {
-    // (a scrapped part has no inventory id: the game refuses it as `no inventory item "null"`)
-    const r = this.edit((x) => x.install(g.invId ?? 'null', g.slot));
-    if (!r.ok) {
-      this.stays(g);
-      this.refuse(
-        getSpec(g.spec)?.kind === 'fan'
-          ? `${sure(getSpec(g.spec)).name} no longer fits: it stays out`
-          : `Cannot put ${getSpec(g.spec)?.name ?? g.spec} back: ${r.reason}`,
-      );
-      return null;
+  /** What the new part brought: a loop it made keeps its hoses off until they go on last; its cables stay out of sight until it is in, then run out of their hole. */
+  protected holdBrought(job: Outcome): void {
+    if (job.script.some((s) => s.kind === 'hoses-on')) {
+      this.hosesOff = true;
     }
-    this.note(`Put back ${getSpec(g.spec)?.name ?? g.spec}`);
-    // (a part that is still built stands again under its new id: the build below leaves it as it is)
-    const kept = this.held.get(`${g.spec}@${g.slot}`);
-    if (kept && r.deviceId !== null && r.deviceId !== '') {
-      this.held.delete(`${g.spec}@${g.slot}`);
-      refit(kept, r.deviceId);
+    for (const s of job.script) {
+      if (s.kind === 'cable-run') {
+        this.reeled.add(s.node.slice(6));
+      }
     }
-    return {
-      id: r.deviceId ?? '',
-      kind: deviceSpec(sure(this.board.devices.find((x) => x.id === r.deviceId))).kind,
-      slot: g.slot,
-      asm,
-    };
   }
 
-  /** The new part and the ones that went back are seen going in, one after the other (a radiator and its fans together). */
-  protected async showFitted(list: Fitted[]): Promise<void> {
-    const shown = list.map((x) => ({ ...x, obj: this.objectOf(devNode(x.id)) }));
-    for (const x of shown) {
-      if (x.obj) {
-        x.obj.visible = false;
+  /** The nodes a step puts in (a new part's own; a part that goes back under its new ids) and their built objects. */
+  protected partSet(s: ScriptStep): PartSet {
+    const nodes = s.kind === 'part-in' ? [s.node] : Array.from(s.ids.values(), (id) => devNode(id));
+    return { s, nodes, objs: nodes.map((n) => this.objectOf(n)).filter((o): o is Object3D => o !== null) };
+  }
+
+  /** The log lines of a fit, and its cues when the player made it: the part that left its slot, then the new one. */
+  protected notePartIn(job: Outcome, put: ScriptStep, sets: PartSet[]): void {
+    this.note(`Fit ${getSpec(put.spec ?? '')?.name ?? put.spec ?? put.node} in ${put.slot ?? ''}`);
+    if (!this.replaying) {
+      if (job.before.board.devices.some((d) => d.slot === put.slot)) {
+        playCue('uninstall');
+      }
+      playCue('install');
+    }
+    for (const n of sets.slice(1).flatMap((x) => x.nodes)) {
+      const d = this.board.devices.find((x) => devNode(x.id) === n);
+      if (d !== undefined) {
+        this.note(`Put back ${deviceSpec(d).name}`);
       }
     }
-    const asm = shown.flatMap((x) => (x.asm === true && x.obj ? [x.obj] : []));
-    let asmDone = false;
-    await inTurn(shown.entries(), async ([i, x]) => {
-      this.pace = i === 0 || shown.length < 3 ? 1 : QUICK;
-      if (x.asm === true && x.obj) {
-        // (a radiator and its fans go back together)
-        if (!asmDone) {
-          asmDone = true;
-          for (const o of asm) {
-            o.visible = true;
-          }
-          await this.playAll(asm, 'assembly', 'in');
-        }
-        return;
+  }
+
+  /** Each set is shown and seated in turn (a radiator and its fans together); the new part at full pace, the others quick when there are many. */
+  protected async seatSets(sets: PartSet[]): Promise<void> {
+    const many = sets.flatMap((x) => x.nodes).length >= 3;
+    await inTurn(sets.entries(), async ([i, { s, nodes, objs }]) => {
+      if (this.dead) {
+        return false;
       }
-      if (x.obj) {
-        x.obj.visible = true;
+      this.pace = i > 0 && many ? QUICK : 1;
+      for (const o of objs) {
+        o.visible = true;
       }
-      await this.seat(devNode(x.id), motionOf(x.kind, x.slot, this.board));
+      if (s.with !== undefined && s.with.length > 0) {
+        await this.playAll(objs, 'assembly', 'in');
+        return true;
+      }
+      await this.seat(nodes[0] ?? s.node, motionOf(getSpec(s.spec ?? '')?.kind ?? '', s.slot ?? '', this.board));
+      return true;
     });
   }
 }

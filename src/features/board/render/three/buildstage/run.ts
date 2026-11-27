@@ -40,7 +40,7 @@ export abstract class StageRun extends StageNotes {
     if (this.dead || !this._machine || this.status.peek().busy || this.shown.peek() !== 'machine') {
       return;
     }
-    const r = this.game.powerButton();
+    const r = this.buildSession.powerButton();
     this.snaps.drop();
     this.editRev++;
     this.owed = 0;
@@ -75,15 +75,13 @@ export abstract class StageRun extends StageNotes {
     }
     this.ran += n;
     try {
-      for (let i = 0; i < n; i++) {
-        g.advanceBaseTick();
-      }
+      this.buildSession.advance(n);
     } catch (error) {
       // (a fault in the sim: the machine is switched off and the stage goes on, and the hint line says what failed and where, as the crash report's
       // headline does for the game's own sim: `crashReport`)
       const { headline } = crashReport(g, error);
       try {
-        g.powerButton();
+        this.buildSession.powerButton();
       } catch {
         /* already down */
       }

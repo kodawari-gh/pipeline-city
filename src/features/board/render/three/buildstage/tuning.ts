@@ -6,12 +6,9 @@ import { CASE_KIND } from '@/features/room/render/shell/casedecor';
 import type { Snapshot } from '@/worker/protocol';
 import { CASE as CASE_RECT, DESK_Y, LAYOUT_CASE, MONITOR } from '../../layout/layout';
 import { DOOR_SEES } from '../casedoor';
-import { cableBlocked } from '@/features/board/sim/cables';
-import type { Board, CableId, CaseKind, StageWall, WallNet, WallPlan } from './types';
+import type { CaseKind, StageWall, WallNet, WallPlan } from './types';
 import { ispTier, routerTier, wallPlan } from '../studiowall3d';
 
-/** How many whole machines the history keeps (each holds a game): the oldest and the steps before it go first. */
-export const KEEP_SWAPS = 8;
 /** How long a refusal stays on the hint line, counted from the end of the job that raised it. */
 export const REFUSAL_MS = 6000;
 
@@ -79,12 +76,6 @@ export const ropeSteps = (dt: number): number => Math.max(2, Math.min(24, Math.r
 
 /** How long after a close the stage frees its meshes: a frame or so after its context (`BuildStage.dispose`). */
 export const FREE_LATER_MS = 20;
-
-/** Does the game refuse this cable now (`cableBlocked` gives a reason)? */
-export function isBlocked(board: Board, id: CableId): boolean {
-  const why = cableBlocked(board, id);
-  return why !== null && why !== '';
-}
 
 /** Nothing: the first picture's resolve stands here until `picture` sets it. */
 export const noop = (): void => {

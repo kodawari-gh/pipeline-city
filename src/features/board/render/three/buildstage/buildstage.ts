@@ -41,7 +41,7 @@ export class BuildStage extends StageTeardown {
     this.lens = new Lens3D(scene, renderer.domElement);
     this.live = new BoardLive3D(scene);
     // the hand that pulls a cable's plug out and pushes it in: by itself in a job (plughand3d.ts `pullOut`, `plugIn`), under the player's pointer otherwise
-    // (`beginCable`), on this stage's own game (the case's front-panel leads are not the game's cables: the stage keeps which are plugged, `panelOut`, and shows
+    // (`beginCable`), through the session (the case's front-panel leads are not the game's cables: the stage keeps which are plugged, `panelOut`, and shows
     // them to the hand as cables)
     this.hand = new PlugHand(this.handHost(), renderer.domElement);
     scene.add(this.hand.root);

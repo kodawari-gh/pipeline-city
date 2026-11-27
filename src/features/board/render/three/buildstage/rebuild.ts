@@ -15,7 +15,7 @@ export abstract class StageRebuild extends StageBench {
   /** What the machine on the stage was built from (`machineKey`): a redraw of the same parts builds nothing (cables and the key sync themselves). */
   protected builtKey = '';
 
-  /** Parts a removal took out and keeps built, by `spec@slot`: hidden at the far end of their way, with the place, the turns and the id they had. */
+  /** Parts a script took out and keeps built, by `spec@slot`: hidden at the far end of their way, with the place, the turns and the id they had. */
   protected readonly held = new Map<string, Held>();
   /**
    * The case's front-panel leads that are out of their headers (the board is out, or going in: `fitShell`). The machine shares the set (`syncPanel`).

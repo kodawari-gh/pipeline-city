@@ -1,14 +1,12 @@
-// What Build my PC's stage offers and asks outside the stage itself: the bin, a part's motion, a shell the game would refuse, a kept snapshot.
-import { fanHost, fittedRadiator, upgradeCase } from '@/features/board/sim/board';
-import { upgradeBoard } from '@/features/board/sim/boardEdit';
+// What Build my PC's stage offers and asks outside the stage itself: the bin, a part's motion, a kept snapshot, a kept part shown again.
+import { fanHost, fittedRadiator } from '@/features/board/sim/board';
 import { isPump } from '@/features/board/sim/removal';
 import { BOARD_TIERS, CASE_TIERS, specsOfKind } from '@/features/board/sim/specs';
 import { ISP_SPECS, ROUTER_SPECS } from '@/features/network/sim';
 import { OS_SPECS } from '@/features/os/sim';
 import type { Snapshot } from '@/worker/protocol';
 import type { Game } from '@/worker/game/game';
-import type { CueId } from '@/app/audio/mixTokens';
-import type { BinPart, Board, Held, Step } from './types';
+import type { BinPart, Board, Held } from './types';
 
 /** The motion of a part in this slot: a fan on a case mount comes off its own wall first (the mount's id starts with its side), a heatsink's fan lifts off it;
  *  a SATA drive comes out on its cage's tray (`tray`), an M.2 stick off its socket, a loop's pump head twists free (`pump`). */
@@ -89,17 +87,6 @@ export function binParts(): BinPart[] {
   return out;
 }
 
-/**
- * Why the game would refuse a new case or board (`itemId`: "case2", "board1"), asked of a copy of the machine with its parts out (a swap takes them out
- * first, so what they need does not count); null when it takes it. Asked before anything moves: a swap the game refuses must not lift a case off for nothing.
- */
-export function shellRefusal(board: Board, itemId: string): string | null {
-  const copy: Board = { ...board, devices: [] },
-    tier = Number(itemId.slice(-1));
-  const r = itemId.startsWith('case') ? upgradeCase(copy, tier) : upgradeBoard(copy, tier);
-  return r.ok ? null : r.reason;
-}
-
 /** A held part goes back under the id the game gave it, at its place, shown. */
 export function refit(kept: Held, id: string): void {
   kept.obj.traverse((o) => {
@@ -112,18 +99,4 @@ export function refit(kept: Held, id: string): void {
   kept.obj.rotation.z = kept.z;
   kept.obj.rotation.y = kept.y;
   kept.obj.visible = true;
-}
-
-/** The cue of a step the player made (ticket #66): a part or an OS, router or plan in is an install; out, an uninstall. A new machine has none. */
-export function stepCue(s: Step): CueId | null {
-  if (s.t === 'fit') {
-    return 'install';
-  }
-  if (s.t === 'remove') {
-    return 'uninstall';
-  }
-  if (s.t === 'net') {
-    return s.to !== null && s.to !== '' ? 'install' : 'uninstall';
-  }
-  return null;
 }
