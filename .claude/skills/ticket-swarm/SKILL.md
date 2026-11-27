@@ -11,7 +11,7 @@ description: Build tracker tickets with a swarm of headless subagents (coder and
 node .claude/skills/ticket-swarm/swarm.mjs ticket <n>[,<n>...] [--base <branch>]
 node .claude/skills/ticket-swarm/swarm.mjs run <parent> [--base <branch>] [--from <ref>] [--slots <k>]
 node .claude/skills/ticket-swarm/swarm.mjs retry <key> <n> [--model <m>]
-node .claude/skills/ticket-swarm/swarm.mjs status | gc | deps | lock -- <cmd>
+node .claude/skills/ticket-swarm/swarm.mjs status | gc | deps | usage | lock -- <cmd>
 ```
 
 `run` base defaults to `parent/<parent>`, which the script makes from `--from` (default: the current branch) when missing. At the end of a run it removes the worktrees and branches of closed tickets. `ticket` base defaults to the current branch: confirm it with the user before the first run.
@@ -42,6 +42,8 @@ Per ticket, per round:
 
 **Permissions**: every agent gets git rules for its own worktree (status, diff, add, commit, restore, and so on) plus `swarm.allow` (the repo's build, test and lint commands). Push, rebase, branch and worktree changes, and issue, project and PR writes are denied. An agent that needs a refused command stops and names it in `permission`: the ticket stops with `NEED permission`, keeps its worktrees, and a rerun resumes it.
 
+**Usage pause**: each agent's stream carries the plan usage per window (5-hour, weekly) and its reset time; `swarm.mjs usage` reads it with `claude -p /usage` (no model call, no cost), and the runner does the same when its last reading is over 10 minutes old. Before an agent starts, a window at `swarm.autoPause.atPercent` (default 95; `"autoPause": false` turns it off) pauses the run: no agent starts until that window resets, and running agents finish their run. A usage-limit error does the same and is no failure. The log shows `PAUSED usage <window> <p>% until <time>` and `RESUMED usage reset`.
+
 **Stops**: before a stop, the runner saves each worktree's uncommitted work as a commit under `refs/swarm/wip/<n>-<role>` (no hooks run). `gc` deletes these refs when the ticket is closed.
 
 **Resume**: after a cut-off run, a role worktree keeps its uncommitted work when the round tip fast-forwards over it, and the agent is told to finish it. The wip ref holds a copy. The runner does not run a ticket whose issue is closed.
@@ -59,4 +61,5 @@ State and events live in `.claude/swarm/<key>.{json,log}`. A rerun of the same c
 | `STOP exhausted`         | Every tier failed. Report the findings (on the issue) to the user. On their go, `retry` gives one more top-tier round; `retry --model <m>` restarts the ladder at that model. |
 | `STOP critical: ...`     | A git or tool failure. Worktrees are kept. Diagnose, fix, rerun to resume.                                                                                                    |
 | `permission denial(s)`   | An agent was refused a tool. If it repeats, report it to the user.                                                                                                            |
+| `PAUSED usage ...`       | No action: the run resumes by itself at the reset time (`RESUMED`). Do not restart it.                                                                                        |
 | `FINISHED`               | Report each ticket's result, rounds and cost.                                                                                                                                 |

@@ -35,13 +35,14 @@ import {
   run,
   repoRoot,
 } from '../update-gh-board/board.mjs';
+import { parseStream, overLimit, usageLine, parseUsageText, usageText, hhmm, PROBE_ARGS } from './usage.mjs';
 
 /**
  * @typedef {{ keys: string[], dirs: string[] }} ShareDeps
  * @typedef {{ slots: number, permissionMode: string, agentTimeoutMin: number, testFile: string, locked: string[],
  *   coAuthor: Record<string, string>, install?: string, shareDeps?: ShareDeps, log?: string, claudeBin?: string,
  *   checks?: string[], rerun?: string[], allow?: string[], gateFailsPerTier: number,
- *   roleModels?: Record<string, string> }} SwarmConfig
+ *   roleModels?: Record<string, string>, autoPause?: false | { atPercent: number } }} SwarmConfig
  */
 
 /** A git or tool failure: the ticket stops, its worktrees stay for diagnosis, a rerun resumes it. */
@@ -191,6 +192,11 @@ function sh(cmd, args, { cwd, input, timeoutMs, shell = false } = {}) {
       p.stdin.end();
     }
   });
+}
+/** The plan usage from `claude -p /usage` (no model call, no cost), or null when it gives none. */
+async function probeUsage(claude) {
+  const r = await sh(claude, PROBE_ARGS, { cwd: tmpdir(), timeoutMs: 120e3 });
+  return parseUsageText(usageText(r.out));
 }
 const git = (cwd, ...args) => run('git', args, { cwd });
 const gitOk = (cwd, ...args) => {
@@ -466,7 +472,8 @@ class Swarm {
       '--effort',
       (role === 'swarm-coder' && process.env.SWARM_EFFORT) || tier.effort,
       '--output-format',
-      'json',
+      'stream-json', // carries the plan usage (rate_limit_event) for the usage pause; the last line is the result
+      '--verbose',
       '--json-schema',
       JSON.stringify(schema),
       '--permission-mode',
@@ -480,15 +487,13 @@ class Swarm {
 
   async agent(role, n, cwd, tier, prompt, schema) {
     const args = this.agentArgs(role, tier, schema);
-    let limitWaits = 0;
-    let limitWhy = '';
+    const limit = { who: `#${n} ${role}`, why: '', waits: 0 };
     let ask = prompt;
     for (let attempt = 1; attempt <= 2; attempt++) {
+      await this.usageGate();
       const r = await sh(this.claude, args, { cwd, input: ask, timeoutMs: this.sw.agentTimeoutMin * 60e3 });
-      let j = null;
-      try {
-        j = JSON.parse(r.out);
-      } catch {}
+      const { result: j, limit: usage } = parseStream(r.out);
+      this.noteUsage(usage);
       const so = j?.structured_output;
       if (j?.total_cost_usd) {
         const T = this.t(n);
@@ -505,14 +510,7 @@ class Swarm {
       const why = r.timedOut
         ? 'timed out'
         : (j?.result || r.err || r.out).toString().trim().split(/\r?\n/).slice(-3).join(' | ').slice(0, 300);
-      // The cap counts per limit window: a new reset time starts a new count, so a second window is no failure.
-      if (/hit your .*limit/iu.test(why) && why !== limitWhy) {
-        limitWhy = why;
-        limitWaits = 0;
-      }
-      if (/hit your .*limit/iu.test(why) && ++limitWaits <= 36) {
-        this.emit(`#${n} ${role} usage limit hit, waiting 10 min: ${why}`);
-        await sleep(600e3);
+      if (await this.limitWait(why, limit)) {
         attempt--;
         continue;
       }
@@ -520,6 +518,93 @@ class Swarm {
       ask += this.retryNote(cwd, r, attempt);
     }
     throw new Critical(`${role} agent failed twice`);
+  }
+
+  /** Keep the newest usage reading, from an agent stream or a `/usage` read. */
+  noteUsage(info) {
+    if (info) {
+      this.usage = info;
+      this.usageAt = Date.now();
+    }
+  }
+
+  /**
+   * A usage-limit error is no failure. When a fresh read shows the window, the usage gate pauses to its reset.
+   * Else wait 10 min, at most 36 times per limit message (a new reset time starts a new count).
+   */
+  async limitWait(why, limit) {
+    if (!/hit your .*limit/iu.test(why)) {
+      return false;
+    }
+    if (await this.overUsage()) {
+      this.emit(`${limit.who} usage limit hit: ${why}`);
+      return true;
+    }
+    if (why !== limit.why) {
+      limit.why = why;
+      limit.waits = 0;
+    }
+    if (++limit.waits > 36) {
+      return false;
+    }
+    this.emit(`${limit.who} usage limit hit, waiting 10 min: ${why}`);
+    await sleep(600e3);
+    return true;
+  }
+
+  /** Read the plan usage with `claude -p /usage`: no model call, no cost. Parallel callers share one read. */
+  refreshUsage() {
+    this.probing ||= this.readUsage();
+    return this.probing;
+  }
+
+  async readUsage() {
+    try {
+      this.noteUsage(await probeUsage(this.claude));
+    } finally {
+      this.probing = null;
+    }
+  }
+
+  /** `swarm.autoPause.atPercent` (default 95), or 0 when `swarm.autoPause` is false. */
+  pauseAt() {
+    return this.sw.autoPause === false ? 0 : (this.sw.autoPause?.atPercent ?? 95);
+  }
+
+  /** After a usage-limit error: true when a fresh read shows a window over the pause threshold. */
+  async overUsage() {
+    await this.refreshUsage();
+    return Boolean(this.pauseAt() && overLimit(this.usage, this.pauseAt()));
+  }
+
+  /**
+   * Before each agent start: when a usage window is at the pause threshold, start nothing until it resets.
+   * Running agents finish their run. Usage comes free with each agent stream; a stale reading is read again.
+   */
+  async usageGate() {
+    const at = this.pauseAt();
+    if (!at) {
+      return;
+    }
+    if (!this.usageAt || Date.now() - this.usageAt > 10 * 60e3) {
+      await this.refreshUsage();
+    }
+    for (let over = overLimit(this.usage, at); over; over = overLimit(this.usage, at)) {
+      this.pausing ||= this.pauseUntil(over);
+      await this.pausing;
+    }
+  }
+
+  /** One pause shared by every waiting agent: log, sleep to the reset, read usage again. */
+  async pauseUntil(over) {
+    try {
+      this.emit(`PAUSED usage ${over.window} ${over.percent}% until ${hhmm(over.resetsAt)}: no agent starts`);
+      await sleep(Math.max(0, over.resetsAt - Date.now()) + 60e3);
+      await this.refreshUsage();
+      this.emit(`RESUMED usage reset: ${usageLine(this.usage)}`);
+    } finally {
+      this.pausing = null;
+    }
   }
 
   /** A timeout leaves the edits on disk: tell the next attempt to keep them instead of starting over. */
@@ -1590,6 +1675,7 @@ const HELP = `swarm.mjs: ticket swarm runner (config docs/agents/board.json)
   status [<key>]                                 phase, rounds and tier of each ticket in a run
   retry <key> <n>                                [--model <m>]  resume a stopped ticket from its kept branches (--model: restart the ladder at <m>; else exhausted: one more top-tier round)
   slots <key> <k>                                run k tickets at once in a live run, from its next queue scan
+  usage                                          plan usage per window and its reset time (claude -p /usage: no model call, no cost)
   watch <key> [--match <regex>] [--min <m>]      print new event-log lines that match (default: stops, needs, failures); exit at FINISHED or after <m> min (29)
   gc                                             remove worktrees and branches of closed tickets, and unused shared installs
   deps                                           in a swarm worktree: replace shared dependency links with a private install
@@ -1646,7 +1732,7 @@ function applyRetry(T, { model }) {
   delete T.reason;
 }
 
-const WATCH_MATCH = 'NEED|STOP|denial|FINISHED|DONE|failed|critical';
+const WATCH_MATCH = 'NEED|STOP|denial|FINISHED|DONE|failed|critical|PAUSED|RESUMED';
 
 /**
  * Print each new matching line of a run's event log. Exit at FINISHED or after `min` minutes.
@@ -1731,6 +1817,10 @@ async function main(argv) {
     return console.log(
       `${a[0]}: ${k} slots from the next queue scan (within 2 min); a new run uses swarm.slots or --slots`,
     );
+  }
+  if (cmd === 'usage') {
+    const usage = await probeUsage(findClaude(cfg));
+    return console.log(usageLine(usage));
   }
   if (cmd === 'watch') {
     if (!a[0]) {

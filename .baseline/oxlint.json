@@ -29,7 +29,7 @@
   "eslint(max-lines)": 1,
   "eslint(max-lines-per-function)": 3,
   "eslint(max-params)": 3,
-  "eslint(no-empty)": 2,
+  "eslint(no-empty)": 1,
   "eslint(no-eq-null)": 1,
   "eslint(no-loop-func)": 1,
   "eslint(no-negated-condition)": 1,
