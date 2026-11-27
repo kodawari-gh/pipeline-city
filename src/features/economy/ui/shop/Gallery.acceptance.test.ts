@@ -332,7 +332,9 @@ describe('Gallery acceptance (#42)', () => {
       viewer.indexOf('function studio('),
       viewer.indexOf('\n}\n', viewer.indexOf('function studio(')),
     );
-    const colours = [...body.matchAll(/0x(?<hex>[0-9a-f]{6})\b/giu)].map(([, hex = '']) => hex.toLowerCase());
+    const colours = [...body.matchAll(/0x(?<hex>[0-9a-f_]{6,})/giu)].map(([, hex = '']) =>
+      hex.replaceAll('_', '').toLowerCase(),
+    );
     expect(colours.length).toBeGreaterThan(0);
     const navies = colours.filter((hex) => navy(hex.slice(0, 6)));
     expect(navies, 'navy colours in the Gallery 3D studio').toStrictEqual([]);

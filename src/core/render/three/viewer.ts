@@ -172,9 +172,9 @@ function studio(antialias: boolean, still = false) {
     pmrem = new PMREMGenerator(renderer);
   scene.environment = studioEnv(pmrem);
   scene.environmentIntensity = 0.55;
-  scene.add(new AmbientLight(0xffffff, 0.25));
-  const key = new DirectionalLight(0xfff0dc, 2.4),
-    rim = new DirectionalLight(0xffffff, 1.2);
+  scene.add(new AmbientLight(0xff_ff_ff, 0.25));
+  const key = new DirectionalLight(0xff_f0_dc, 2.4),
+    rim = new DirectionalLight(0xff_ff_ff, 1.2);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
   scene.add(key, key.target, rim, rim.target);
@@ -183,7 +183,7 @@ function studio(antialias: boolean, still = false) {
   const floor = new Mesh(
     new CircleGeometry(1, SEG.fineDisc).rotateX(-Math.PI / 2),
     new MeshStandardMaterial({
-      color: new Color(0x1c1c1e),
+      color: new Color(0x1c_1c_1e),
       roughness: 0.55,
       metalness: 0.25,
       ...(still ? {} : { transparent: true, alphaMap: floorFade() }),
