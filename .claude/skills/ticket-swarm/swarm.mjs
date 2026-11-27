@@ -406,6 +406,18 @@ class Swarm {
     writeFileSync(this.statePath, JSON.stringify(this.state, null, 2));
   }
   /** Apply the `retry` requests a CLI call left while this runner holds the state (it would overwrite a direct edit). */
+  takeSlots() {
+    const f = join(this.dir, `${this.key}.slots.json`);
+    if (!existsSync(f)) {
+      return;
+    }
+    const { slots } = JSON.parse(readFileSync(f, 'utf8'));
+    rmSync(f);
+    if (slots > 0 && slots !== this.sw.slots) {
+      this.sw.slots = slots;
+      this.emit(`slots now ${slots}`);
+    }
+  }
   takeRetries(running = new Map()) {
     const pre = `${this.key}.retry-`;
     for (const f of readdirSync(this.dir).filter((x) => x.startsWith(pre) && x.endsWith('.json'))) {
@@ -747,13 +759,14 @@ Finish it: keep the ticket's intent and the other side's changes, make the repo'
 
   /**
    * Merge `ref` into the base in a worktree of its own, then run the repo gates. A merger agent settles
-   * conflicts. Run once every child is done, before the parent's PR. A rerun resumes in the kept worktree.
+   * conflicts. A rerun resumes in the kept worktree. The worktree is detached, so a live runner's squashes
+   * keep landing on the base meanwhile; `landCatchUp` takes them in at the end.
    */
   async catchUp(parent, ref, { tier, note }) {
     const p = join(this.root, '.claude', 'worktrees', `p${parent}-catchup`);
     if (!existsSync(join(p, '.git'))) {
       gitOk(this.root, 'worktree', 'prune');
-      git(this.root, 'worktree', 'add', p, this.base);
+      git(this.root, 'worktree', 'add', '--detach', p, this.base);
     }
     if (this.sw.shareDeps) {
       await this.ensureDeps(parent, p);
@@ -768,9 +781,35 @@ Finish it: keep the ticket's intent and the other side's changes, make the repo'
     if (failed) {
       throw new Critical(`catch-up gate failed: ${failed.cmd}\n${failed.tail.slice(-800)}`);
     }
+    await this.landCatchUp(parent, p, tier);
     removeWorktree(this.root, this.sw.shareDeps, p);
     gitOk(this.root, 'worktree', 'prune');
     this.emit(`#${parent} catch-up DONE: ${this.base} at ${git(this.root, 'rev-parse', '--short', this.base)}`);
+  }
+
+  /**
+   * Move the base to the catch-up tip. Tickets that landed meanwhile are merged in first (a conflict goes
+   * to the merger, as in the first merge) and the gates rerun; update-ref checks the old tip.
+   */
+  async landCatchUp(parent, p, tier) {
+    for (let i = 0; i < 5; i++) {
+      const cur = git(this.root, 'rev-parse', this.base);
+      if (!gitOk(this.root, 'merge-base', '--is-ancestor', cur, 'HEAD')) {
+        const ref = `the new ${this.base} commits (${cur.slice(0, 8)})`;
+        this.emit(`#${parent} catch-up: merge ${ref}`);
+        if (!gitOk(p, 'merge', '--no-edit', cur)) {
+          await this.settleCatchUp({ parent, p, ref, tier, note: undefined });
+        }
+        const failed = await this.runChecks(parent, p);
+        if (failed) {
+          throw new Critical(`catch-up gate failed: ${failed.cmd}\n${failed.tail.slice(-800)}`);
+        }
+      }
+      if (gitOk(this.root, 'update-ref', `refs/heads/${this.base}`, git(p, 'rev-parse', 'HEAD'), cur)) {
+        return;
+      }
+    }
+    throw new Critical(`catch-up: ${this.base} kept moving; rerun to land`);
   }
 
   async settleCatchUp({ parent, p, ref, tier, note }) {
@@ -797,9 +836,13 @@ Guidance from the orchestrator: ${note}`
     }`;
     const out = await this.agent('swarm-merger', parent, p, tier, prompt, MERGE_SCHEMA);
     if (!out.resolved || gitOk(p, 'rev-parse', '-q', '--verify', 'MERGE_HEAD')) {
-      // An aborted merge leaves nothing to resume. A kept worktree would hold the base checked out,
-      // and the runner's squashes would then commit there with hooks.
-      if (!gitOk(p, 'rev-parse', '-q', '--verify', 'MERGE_HEAD') && !git(p, 'status', '--porcelain')) {
+      // An aborted first merge leaves nothing to resume. Keep the worktree when its HEAD holds a settled
+      // merge that is not on the base yet (an aborted landing merge).
+      if (
+        !gitOk(p, 'rev-parse', '-q', '--verify', 'MERGE_HEAD') &&
+        !git(p, 'status', '--porcelain') &&
+        gitOk(this.root, 'merge-base', '--is-ancestor', git(p, 'rev-parse', 'HEAD'), this.base)
+      ) {
         removeWorktree(this.root, this.sw.shareDeps, p);
         gitOk(this.root, 'worktree', 'prune');
       }
@@ -1294,6 +1337,7 @@ Guidance from the orchestrator: ${note}`
     };
     for (;;) {
       this.takeRetries(running);
+      this.takeSlots();
       let ready = [];
       if (parent) {
         const r = sync(this.cfg, parent);
@@ -1511,6 +1555,7 @@ const HELP = `swarm.mjs: ticket swarm runner (config docs/agents/board.json)
   catchup <parent> [--from <ref>] [--model <m>] [--effort <e>] [--note <text>]   merge <ref> (default: current branch) into parent/<parent>; a merger agent settles conflicts (--note: design guidance for it); then the gates
   status [<key>]                                 phase, rounds and tier of each ticket in a run
   retry <key> <n>                                [--model <m>]  resume a stopped ticket from its kept branches (--model: restart the ladder at <m>; else exhausted: one more top-tier round)
+  slots <key> <k>                                run k tickets at once in a live run, from its next queue scan
   watch <key> [--match <regex>] [--min <m>]      print new event-log lines that match (default: stops, needs, failures); exit at FINISHED or after <m> min (29)
   gc                                             remove worktrees and branches of closed tickets, and unused shared installs
   deps                                           in a swarm worktree: replace shared dependency links with a private install
@@ -1641,6 +1686,17 @@ async function main(argv) {
   }
   if (cmd === 'retry') {
     return retry(cfg, a);
+  }
+  if (cmd === 'slots') {
+    const k = Number(a[1]);
+    if (!a[0] || !(k > 0)) {
+      throw new Error('slots needs a run key and a number, like: slots p115 3');
+    }
+    // A request file, as for retry: the live runner takes it at its next queue scan.
+    writeFileSync(join(cfg.root, '.claude', 'swarm', `${a[0]}.slots.json`), JSON.stringify({ slots: k }));
+    return console.log(
+      `${a[0]}: ${k} slots from the next queue scan (within 2 min); a new run uses swarm.slots or --slots`,
+    );
   }
   if (cmd === 'watch') {
     if (!a[0]) {
