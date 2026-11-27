@@ -9,7 +9,8 @@ import { NYLON, mat } from '@/core/render/three/materials';
 import { BOARD_Z } from '@/features/room/render/three/roomplan';
 import { GEO, RAM_SINK, VRM_SINK } from '../layout/layout';
 import { SINK_FAN_RIM } from '../layout/boardlayout';
-import { sinkFanRect, vrmSinkArt } from '../devices';
+import { sinkFanRect } from '../devices';
+import { vrmSinkArt } from '../sinkArt';
 import { hexNum, skinOf } from '../skins';
 import { brushed, outlinePts, shapeOf, slab, tiled } from './casekit3d';
 import { fanDepth } from './fans3d';
@@ -83,7 +84,7 @@ export function sinkBody(g: threeTypes.Group, T: Theme, kind: 'vrm-sink' | 'ram-
     fan = visual === 'vrm-sink-fan',
     big = visual === 'vrm-sink-big';
   const spot = fan ? sinkFanRect(kind) : null,
-    p = vrmSinkArt(T, visual, r, spot ?? undefined);
+    p = vrmSinkArt(T, visual, { rect: r, fanRect: spot ?? undefined });
   p.root.destroy({ children: true });
   p.fan?.destroy({ children: true });
   p.over?.destroy({ children: true });

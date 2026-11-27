@@ -183,7 +183,7 @@ function keyStick(T: Theme, k: KeySnap, compact = false, notRead = false): Conta
   const px = bx + bw - 6; // the plug starts a little inside the body
   // ---- the plug: a metal sleeve in side profile, the size of the port's opening ----
   const ph = KEY_PLUG_H;
-  usbPlug(g, T, px, 0, plugL + 6, ph);
+  usbPlug(g, T, { x: px, cy: 0, w: plugL + 6, h: ph });
   // ---- the body: a soft shadow, a gradient shell with a gloss, a keyring cap at the back and a collar by the plug ----
   box(g, bx + 5, -h / 2 + 14, bw, h, 46, { fill: '#000000', fa: 0.35 });
   g.roundRect(bx, -h / 2, bw, h, 46)

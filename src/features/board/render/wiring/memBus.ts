@@ -34,7 +34,7 @@ function memLanes(g: TierGeo, xMin: number): MemLane[] {
   const all = g.dimm.flatMap((d, i) =>
     nth(g.memLand, i).map((y1, r): MemLane => {
       const from = nth(nth(g.memFrom, i), r),
-        pad = nth(pkgPads(PKG, 'e', from, 1), 0);
+        pad = nth(pkgPads(PKG, 'e', { at: from, n: 1 }), 0);
       return { i, r, pad, y0: pad[1], y1, x1: dimmPinX(d.rect), xs: xMin, xe: xMin, base: 0 };
     }),
   );
@@ -66,7 +66,7 @@ function teeth(q: MemLane, { e, room, x0 }: { e: number; room: number; x0: numbe
     P = (t: number, h: number): Pt => [a0 + t, q.y1 - h];
   const pts: Pt[] = [];
   for (let j = 0; j < m; j++) {
-    pts.push(...toothPts(P, j * pitch, 0, b, A, TOOTH_FLAT));
+    pts.push(...toothPts(P, { a: j * pitch, d: 0, b, h: A, flat: TOOTH_FLAT }));
   }
   return pts;
 }

@@ -71,11 +71,18 @@ export interface Led {
   a: number;
 }
 
+/** The machine's state the controller LED reads. */
+export interface LedInput {
+  powered: boolean;
+  phase: string;
+  keyActivity: string;
+}
+
 /**
  * The LED of the controller: amber while POST or the kernel boots, steady green when idle (dim once a job has halted), red in error, a fast green
  * blink while the key is read or written, a slow amber blink while the key enumerates. Dark with no power.
  */
-export function ledOf(powered: boolean, phase: string, keyActivity: string, now: number): Led | null {
+export function ledOf({ powered, phase, keyActivity }: LedInput, now: number): Led | null {
   if (!powered || phase === 'off') {
     return null;
   }
@@ -108,6 +115,9 @@ export function pchLedHousing(g: Graphics, chip: Rect): void {
 }
 
 export interface PchLook {
+  T: Theme;
+  /** The chip package on the board. */
+  chip: Rect;
   /** The board tier: the finned heat sink (tier 2 and up) warms with the traffic. */
   tier: number;
   /** 0..1, how much traffic is crossing now (it rises fast and falls slowly). */
@@ -118,8 +128,8 @@ export interface PchLook {
 }
 
 /** Draw the chipset's activity over the static art. */
-export function drawPch(g: Graphics, T: Theme, c: Rect, o: PchLook): void {
-  const lv = o.level;
+export function drawPch(g: Graphics, o: PchLook): void {
+  const { T, chip: c, level: lv } = o;
   if (lv > 0.01) {
     box(g, c.x, c.y, c.w, c.h, 26, { stroke: T.mul, lw: 8, sa: 0.5 * lv });
     if (o.tier >= 2) {

@@ -28,10 +28,10 @@ export function radCore(rad: Rad, grade: 1 | 2 | 3, bodyM: Material): MeshStanda
     metalness: 0.5,
     roughness: 0.5,
   });
-  const fins = item(fr.rect(0, v0 + 2, L, t - 4), z0 + PLATE, z1 - PLATE);
+  const fins = item(fr.rect([0, v0 + 2], [L, t - 4]), z0 + PLATE, z1 - PLATE);
   root.add(...boxes(rad, finM, [fins]));
   const tubeItems = Array.from({ length: tubes }, (_, k) =>
-    item(fr.rect(0, v0, L, t), z0 + PLATE + (k + 0.5) * tp - 20, z0 + PLATE + (k + 0.5) * tp + 20),
+    item(fr.rect([0, v0], [L, t]), z0 + PLATE + (k + 0.5) * tp - 20, z0 + PLATE + (k + 0.5) * tp + 20),
   );
   root.add(...boxes(rad, bodyM, tubeItems));
   return finM;
@@ -41,13 +41,13 @@ export function radCore(rad: Rad, grade: 1 | 2 | 3, bodyM: Material): MeshStanda
 export function radPlates(rad: Rad, plateM: Material): void {
   const { root, fr, L, v0, v1, t, z0, z1, fold } = rad,
     PLATE = RAD_PLATE;
-  const plates = [z0, z1 - PLATE].map((za) => item(fr.rect(0, v0 - 6, L, t + 12), za, za + PLATE));
+  const plates = [z0, z1 - PLATE].map((za) => item(fr.rect([0, v0 - 6], [L, t + 12]), za, za + PLATE));
   for (const [za, zb] of [
     [z0, z0 + fold],
     [z1 - fold, z1],
   ] as const) {
     for (const va of [v0 - 6, v1]) {
-      plates.push(item(fr.rect(0, va, L, 6), za, zb));
+      plates.push(item(fr.rect([0, va], [L, 6]), za, zb));
     }
   }
   root.add(...boxes(rad, plateM, plates));

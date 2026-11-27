@@ -206,13 +206,33 @@ function drawNicHeatsink(opts: {
   g.stroke({ width: 6, color: '#000000', alpha: 0.28 });
 }
 
+/** The jacks of a card in the wall, with their LED wells. */
+function drawNicJacks(g: Graphics, T: Theme, { visual, i }: { visual: string; i: number }): void {
+  const y = layout.nicY(i),
+    jack = layout.nicJack(i),
+    quad = visual === 'nic-40g';
+  for (const dy of quad ? [-62, 62] : [0]) {
+    portProfile(g, T, {
+      port: { id: `nic${i}`, kind: 'rj45', x: jack.x, y: y + dy, w: jack.w, h: quad ? 112 : jack.h },
+      fitted: true,
+      wallX: IO_X,
+      wallW: layout.WALL_T,
+    }); // in the same side profile as the board's own jack
+  }
+  // (a cage has no lights in its face: the 40G card's stand in a block over it, out of this picture)
+  if (!quad) {
+    for (const w of nicLeds(i)) {
+      disc(g, w.x, w.y, 11, { fill: '#05070c', stroke: T.line, lw: 3, sa: 0.7 });
+    }
+  }
+}
+
 export function nicArt(T: Theme, visual: string, i: number): Container {
   const root = new Container(),
     g = new Graphics();
   root.addChild(g);
   const r = layout.nicRect(i, visual),
     y = layout.nicY(i),
-    jack = layout.nicJack(i),
     L = layout.NIC_LEN[visual] ?? 1500;
   const x0 = layout.BD.x;
   const pcb = '#103848';
@@ -234,19 +254,7 @@ export function nicArt(T: Theme, visual: string, i: number): Container {
   drawNicHeatsink({ g, T, visual, x0, y, chip });
   // bracket on the board edge and the jack that pokes out of it (mouth faces west); the 40G card has two QSFP+ cages, whose steel body in profile is the jack's, a little wider
   box(g, layout.NIC_BRACKET_X, y - 120, 30, 240, 4, { fill: '#aab4c9', stroke: T.line, lw: 4 });
-  const quad = visual === 'nic-40g';
-  for (const dy of quad ? [-62, 62] : [0]) {
-    portProfile(g, T, { id: `nic${i}`, kind: 'rj45', x: jack.x, y: y + dy, w: jack.w, h: quad ? 112 : jack.h }, true, {
-      wallX: IO_X,
-      wallW: layout.WALL_T,
-    }); // in the same side profile as the board's own jack
-  }
-  // (a cage has no lights in its face: the 40G card's stand in a block over it, out of this picture)
-  if (!quad) {
-    for (const w of nicLeds(i)) {
-      disc(g, w.x, w.y, 11, { fill: '#05070c', stroke: T.line, lw: 3, sa: 0.7 });
-    }
-  }
+  drawNicJacks(g, T, { visual, i });
   root.addChild(
     label(nicBadge(visual), x0 + 90, y - 50, 44, T.alu, {
       head: true,

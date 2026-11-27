@@ -71,10 +71,10 @@ export class NicTraceView {
     }
     const lead = this.lead(slot, dir);
     if (dir === 'rx') {
-      c.flow.send(c.lanes.media, 1, T.alu, at, LIT_W);
+      c.flow.send({ lanes: c.lanes.media, dir: 1, color: T.alu, now: at, w: LIT_W });
     } else {
-      c.flow.send(c.lanes.host, 1, T.mul, at, LIT_W);
-      c.flow.send(c.lanes.media, -1, T.mul, at, LIT_W, lead + total);
+      c.flow.send({ lanes: c.lanes.host, dir: 1, color: T.mul, now: at, w: LIT_W });
+      c.flow.send({ lanes: c.lanes.media, dir: -1, color: T.mul, now: at, w: LIT_W, delay: lead + total });
     }
     return lead;
   }
@@ -92,7 +92,8 @@ export class NicTraceView {
     c.last[bus] = this.clock;
     const lanes = bus === 'host' ? c.lanes.host : c.lanes.media;
     if (lanes.length > 0) {
-      c.flow.send(lanes, dir, bus === 'host' ? (dir > 0 ? T.alu : T.st) : dir > 0 ? T.st : T.ld, this.clock, LIT_W);
+      const color = bus === 'host' ? (dir > 0 ? T.alu : T.st) : dir > 0 ? T.st : T.ld;
+      c.flow.send({ lanes, dir, color, now: this.clock, w: LIT_W });
     }
   }
 

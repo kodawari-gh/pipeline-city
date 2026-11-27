@@ -1165,7 +1165,6 @@
   "typescript(no-unsafe-type-assertion)": 1
  },
  "src/features/board/render/air.ts": {
-  "eslint(max-lines-per-function)": 1,
   "typescript(no-unsafe-type-assertion)": 1,
   "typescript(strict-boolean-expressions)": 2
  },
@@ -1173,103 +1172,40 @@
   "typescript(method-signature-style)": 2
  },
  "src/features/board/render/boardArt.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-depth)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 2,
-  "eslint(no-lone-blocks)": 1,
-  "eslint(no-nested-ternary)": 3,
-  "import(max-dependencies)": 1,
-  "typescript(no-confusing-void-expression)": 7,
-  "typescript(no-non-null-assertion)": 25,
-  "typescript(strict-boolean-expressions)": 2,
-  "unicorn(no-array-fill-with-reference-type)": 26,
-  "unicorn(no-array-for-each)": 13,
-  "unicorn(no-array-reduce)": 1,
-  "unicorn(prefer-spread)": 2
+  "import(max-dependencies)": 1
  },
  "src/features/board/render/boardParts.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-params)": 15,
   "typescript(consistent-type-imports)": 1,
-  "typescript(explicit-module-boundary-types)": 18,
+  "typescript(explicit-module-boundary-types)": 6,
   "typescript(strict-boolean-expressions)": 2,
-  "unicorn(no-array-fill-with-reference-type)": 32
- },
- "src/features/board/render/cooler.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 2,
-  "eslint(max-params)": 8,
-  "eslint(no-nested-ternary)": 5,
-  "eslint(prefer-const)": 1,
-  "typescript(no-non-null-assertion)": 22,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(no-array-fill-with-reference-type)": 6,
-  "unicorn(no-array-for-each)": 1
+  "unicorn(no-array-fill-with-reference-type)": 3
  },
  "src/features/board/render/devices.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 3,
-  "eslint(max-params)": 2,
   "eslint(no-negated-condition)": 1,
-  "eslint(no-nested-ternary)": 4,
-  "typescript(explicit-module-boundary-types)": 2,
-  "typescript(no-non-null-assertion)": 5,
+  "typescript(no-non-null-assertion)": 3,
   "typescript(strict-boolean-expressions)": 2,
-  "unicorn(no-array-fill-with-reference-type)": 26
+  "unicorn(no-array-fill-with-reference-type)": 10
  },
  "src/features/board/render/layout/boardlayout.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 2,
-  "eslint(no-nested-ternary)": 1,
-  "eslint(no-shadow)": 2,
-  "oxc(no-map-spread)": 1,
-  "typescript(no-non-null-assertion)": 11,
-  "unicorn(consistent-function-scoping)": 2,
-  "unicorn(no-array-callback-reference)": 1,
-  "unicorn(no-new-array)": 1,
-  "unicorn(prefer-single-call)": 3
- },
- "src/features/board/render/layout/layout.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(no-param-reassign)": 2,
-  "eslint(operator-assignment)": 1,
-  "import(no-mutable-exports)": 57,
-  "typescript(explicit-module-boundary-types)": 5,
-  "typescript(no-non-null-assertion)": 2,
-  "unicorn(prefer-export-from)": 1,
-  "unicorn(prefer-math-trunc)": 2
+  "typescript(no-non-null-assertion)": 1
  },
  "src/features/board/render/layout/match.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 2,
   "eslint(no-loop-func)": 1,
-  "typescript(no-non-null-assertion)": 21,
+  "typescript(no-non-null-assertion)": 14,
   "unicorn(no-array-callback-reference)": 2,
   "unicorn(no-array-reduce)": 1,
   "unicorn(no-array-sort)": 1
  },
  "src/features/board/render/layout/pins.ts": {
-  "eslint(max-params)": 8,
   "typescript(explicit-module-boundary-types)": 2,
   "typescript(no-non-null-assertion)": 2,
   "typescript(switch-exhaustiveness-check)": 2,
   "unicorn(no-array-sort)": 1
  },
  "src/features/board/render/layout/ports.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 6,
-  "eslint(no-nested-ternary)": 3,
   "typescript(explicit-module-boundary-types)": 4,
   "typescript(strict-boolean-expressions)": 2,
-  "typescript(switch-exhaustiveness-check)": 1,
-  "unicorn(no-array-fill-with-reference-type)": 18,
-  "unicorn(no-object-as-default-parameter)": 1
+  "unicorn(no-array-fill-with-reference-type)": 18
  },
  "src/features/board/render/skins.ts": {
   "typescript(no-non-null-assertion)": 1
@@ -2107,9 +2043,6 @@
   "unicorn(no-object-as-default-parameter)": 1
  },
  "src/features/board/render/thumbart.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(no-shadow)": 1,
   "import(max-dependencies)": 1,
   "typescript(no-non-null-assertion)": 1,
   "typescript(no-unnecessary-type-assertion)": 5,
@@ -2137,29 +2070,22 @@
   "unicorn(require-post-message-target-origin)": 1
  },
  "src/features/board/render/wiring/busflow.ts": {
-  "eslint(max-params)": 2,
   "eslint(no-param-reassign)": 2,
   "typescript(explicit-module-boundary-types)": 2,
   "typescript(no-non-null-assertion)": 7,
   "unicorn(no-array-reduce)": 1
  },
  "src/features/board/render/wiring/busmap.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-params)": 1,
-  "typescript(method-signature-style)": 2,
-  "typescript(no-non-null-assertion)": 2
+  "typescript(method-signature-style)": 2
  },
  "src/features/board/render/wiring/cords.ts": {
   "typescript(explicit-module-boundary-types)": 1,
   "typescript(no-non-null-assertion)": 3
  },
  "src/features/board/render/wiring/fancords.ts": {
-  "eslint(max-lines-per-function)": 1,
-  "typescript(explicit-module-boundary-types)": 1,
-  "unicorn(no-array-for-each)": 1
+  "typescript(explicit-module-boundary-types)": 1
  },
  "src/features/board/render/wiring/pchlive.ts": {
-  "eslint(max-params)": 2,
   "typescript(no-non-null-assertion)": 2,
   "unicorn(no-array-fill-with-reference-type)": 6
  },

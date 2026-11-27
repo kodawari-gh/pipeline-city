@@ -2,7 +2,10 @@ import * as pixi from 'pixi.js';
 import * as specs from '../sim/specs';
 import { getIspSpec, getRouterSpec } from '../../network/sim/specs';
 import { buildBoard } from './boardArt';
-import { cpuArt, monitorArt, psuBoxArt, ramArt, sinkFanRect, vrmSinkArt } from './devices';
+import { cpuArt, ramArt, sinkFanRect } from './devices';
+import { monitorArt } from './monitorArt';
+import { psuBoxArt } from './psuBoxArt';
+import { vrmSinkArt } from './sinkArt';
 import { coolerKitArt, FAN_ART_MAX, fanKitArt, radiatorKitArt } from './cooler';
 import { driveArt, drawDriveLive, driveKindOf } from '../../storage/render/drives';
 import { exteriorArt, exteriorFrame } from '../../room/render/shell/exterior';
@@ -70,126 +73,152 @@ function render(
   return canvas;
 }
 
+type Spec = NonNullable<ReturnType<typeof specs.getSpec>>;
+
+type BoardPartKind = 'vrm-sink' | 'ram-sink' | 'nic' | 'gpu' | 'npu' | 'tpm' | 'storage';
+
+/** The art of a part that has one picture of its own, or of a part that sits on the board. */
+function partArt(T: Theme, spec: Spec): pixi.Container[] {
+  switch (spec.kind) {
+    case 'cpu': {
+      return [cpuArt(T, spec as specs.CpuSpec).root];
+    }
+    case 'ram': {
+      // a stick lies on its side: that is how it is pictured, and it fits the tile (its width drawn 3.3 times over, so the picture has a real
+      // stick's proportion, 133 by 31 mm, and not the board's narrow footprint)
+      const p = ramArt(T, spec as specs.RamSpec);
+      p.root.scale.set(3.3, 1);
+      p.root.rotation = -Math.PI / 2;
+      return [p.root];
+    }
+    case 'cooler': {
+      return [coolerKitArt(T, spec as specs.CoolerSpec)];
+    }
+    case 'radiator': {
+      return [radiatorKitArt(T, spec.visual)];
+    }
+    case 'fan': {
+      return [fanKitArt(T, spec as specs.FanSpec)];
+    }
+    case 'psu': {
+      return [psuBoxArt(T, spec as specs.PsuSpec)];
+    }
+    case 'display': {
+      return [monitorArt(T, true, spec.visual === 'monitor-gfx').root];
+    }
+    case 'vrm-sink':
+    case 'ram-sink':
+    case 'nic':
+    case 'gpu':
+    case 'npu':
+    case 'tpm':
+    case 'storage': {
+      return boardPartArt(T, spec);
+    }
+    default: {
+      return [];
+    }
+  }
+}
+
+function boardPartArt(T: Theme, spec: Extract<Spec, { kind: BoardPartKind }>): pixi.Container[] {
+  switch (spec.kind) {
+    case 'vrm-sink':
+    case 'ram-sink': {
+      // the sink as the board has it, bare as the gallery shows it (a fan is a part of its own): the fins, the heat pipe, the fan's housing
+      const r = spec.kind === 'ram-sink' ? RAM_SINK : VRM_SINK;
+      return [vrmSinkArt(T, spec.visual, { rect: r, fanRect: sinkFanRect(spec.kind) }).root];
+    }
+    case 'nic': {
+      return [nicArt(T, spec.visual, 0)];
+    }
+    case 'gpu':
+    case 'npu': {
+      return [cardArt(T, spec.visual, 0)];
+    }
+    case 'tpm': {
+      const h = tpmHeader(3);
+      return h ? [tpmArt(T, spec.visual, h)] : [];
+    }
+    case 'storage': {
+      const kind = driveKindOf(spec.visual),
+        slot = kind === 'ssd-nvme' ? 'm20' : 'sata0';
+      const drive = driveArt(T, kind, slot, `${Math.round(spec.capacityBytes / 1024)}K`);
+      const live = new pixi.Graphics();
+      drawDriveLive(live, T, kind, slot, { spin: 0.4, head: 0.35, led: 0, burnt: false });
+      return [drive, live];
+    }
+    default: {
+      return [];
+    }
+  }
+}
+
+function boardThumb(r: pixi.Renderer, tier: number, T: Theme): pixi.ICanvas | null {
+  if (!specs.BOARD_TIERS[tier]) {
+    return null;
+  }
+  setLayoutTier(tier, tier);
+  const a = buildBoard(T, tier, { far: true });
+  a.labels.visible = false;
+  return render(r, a.root, frameOf({ x: BD.x, y: BD.y, width: BD.w, height: BD.h }));
+}
+
+function caseThumb(r: pixi.Renderer, tier: number, T: Theme): pixi.ICanvas | null {
+  if (!specs.CASE_TIERS[tier]) {
+    return null;
+  }
+  setLayoutTier(tier, tier);
+  const art = exteriorArt(T, { nSata: 2, drives: [], features: specs.BOARD_TIERS[tier]!.features });
+  const f = exteriorFrame();
+  return render(r, art, frameOf({ x: f.x, y: f.y, width: f.w, height: f.h }));
+}
+
+function partThumb(r: pixi.Renderer, id: string, T: Theme): pixi.ICanvas | null {
+  const spec = specs.getSpec(id);
+  if (!spec) {
+    return null;
+  }
+  setLayoutTier(3, 3);
+  const holder = new pixi.Container();
+  for (const a of partArt(T, spec)) {
+    holder.addChild(a);
+  }
+  // one frame for every size, so a 40 mm fan reads small next to a 140 mm one
+  const fanFrame =
+    spec.kind === 'fan'
+      ? frameOf({ x: -FAN_ART_MAX / 2, y: -FAN_ART_MAX / 2, width: FAN_ART_MAX, height: FAN_ART_MAX })
+      : undefined;
+  return render(r, holder, fanFrame);
+}
+
+function idThumb(r: pixi.Renderer, id: string, T: Theme): pixi.ICanvas | null {
+  const bm = /^board(?<tier>\d+)$/u.exec(id),
+    cm = /^case(?<tier>\d+)$/u.exec(id);
+  if (bm) {
+    return boardThumb(r, Number(bm[1]), T);
+  }
+  if (cm) {
+    return caseThumb(r, Number(cm[1]), T);
+  }
+  const router = getRouterSpec(id);
+  if (router) {
+    return render(r, routerArt(T, router.visual, router.name));
+  }
+  const isp = getIspSpec(id);
+  if (isp) {
+    setLayoutTier(2, 2);
+    return render(r, wallArt(T, { id: isp.id, name: isp.name, downMbps: isp.downMbps }));
+  }
+  return partThumb(r, id, T);
+}
+
 /** Draw the picture of one id, or null when it has none. The art reads the live layout, so the layout is pointed at a tier that has the
  *  part, then put back. */
 export function drawThumb(r: pixi.Renderer, id: string, T: Theme): pixi.ICanvas | null {
   const prev = [LAYOUT_TIER, LAYOUT_CASE] as const;
-  const bm = /^board(?<tier>\d+)$/u.exec(id),
-    cm = /^case(?<tier>\d+)$/u.exec(id);
   try {
-    if (bm) {
-      const tier = Number(bm[1]);
-      if (!specs.BOARD_TIERS[tier]) {
-        return null;
-      }
-      setLayoutTier(tier, tier);
-      const a = buildBoard(T, tier, undefined, true);
-      a.labels.visible = false;
-      return render(r, a.root, frameOf({ x: BD.x, y: BD.y, width: BD.w, height: BD.h }));
-    }
-    if (cm) {
-      const tier = Number(cm[1]),
-        c = specs.CASE_TIERS[tier];
-      if (!c) {
-        return null;
-      }
-      setLayoutTier(tier, tier);
-      const art = exteriorArt(T, { nSata: 2, drives: [], features: specs.BOARD_TIERS[tier]!.features });
-      const f = exteriorFrame();
-      return render(r, art, frameOf({ x: f.x, y: f.y, width: f.w, height: f.h }));
-    }
-    const router = getRouterSpec(id);
-    if (router) {
-      return render(r, routerArt(T, router.visual, router.name));
-    }
-    const isp = getIspSpec(id);
-    if (isp) {
-      setLayoutTier(2, 2);
-      return render(r, wallArt(T, { id: isp.id, name: isp.name, downMbps: isp.downMbps }));
-    }
-    const spec = specs.getSpec(id);
-    if (!spec) {
-      return null;
-    }
-    setLayoutTier(3, 3);
-    const holder = new pixi.Container();
-    switch (spec.kind) {
-      case 'cpu': {
-        holder.addChild(cpuArt(T, spec as specs.CpuSpec).root);
-        break;
-      }
-      case 'ram': {
-        // a stick lies on its side: that is how it is pictured, and it fits the tile (its width drawn 3.3 times over, so the picture has a real
-        // stick's proportion, 133 by 31 mm, and not the board's narrow footprint)
-        const p = ramArt(T, spec as specs.RamSpec);
-        p.root.scale.set(3.3, 1);
-        p.root.rotation = -Math.PI / 2;
-        holder.addChild(p.root);
-        break;
-      }
-      case 'cooler': {
-        holder.addChild(coolerKitArt(T, spec as specs.CoolerSpec));
-        break;
-      }
-      case 'radiator': {
-        holder.addChild(radiatorKitArt(T, spec.visual));
-        break;
-      }
-      // one frame for every size, so a 40 mm fan reads small next to a 140 mm one
-      case 'fan': {
-        holder.addChild(fanKitArt(T, spec as specs.FanSpec));
-        return render(
-          r,
-          holder,
-          frameOf({ x: -FAN_ART_MAX / 2, y: -FAN_ART_MAX / 2, width: FAN_ART_MAX, height: FAN_ART_MAX }),
-        );
-      }
-      case 'psu': {
-        holder.addChild(psuBoxArt(T, spec as specs.PsuSpec));
-        break;
-      }
-      case 'display': {
-        holder.addChild(monitorArt(T, true, spec.visual === 'monitor-gfx').root);
-        break;
-      }
-      case 'vrm-sink':
-      case 'ram-sink': {
-        // the sink as the board has it, bare as the gallery shows it (a fan is a part of its own): the fins, the heat pipe, the fan's housing
-        const r = spec.kind === 'ram-sink' ? RAM_SINK : VRM_SINK;
-        holder.addChild(vrmSinkArt(T, spec.visual, r, sinkFanRect(spec.kind)).root);
-        break;
-      }
-      case 'nic': {
-        holder.addChild(nicArt(T, spec.visual, 0));
-        break;
-      }
-      case 'gpu':
-      case 'npu': {
-        holder.addChild(cardArt(T, spec.visual, 0));
-        break;
-      }
-      case 'tpm': {
-        const h = tpmHeader(3);
-        if (h) {
-          holder.addChild(tpmArt(T, spec.visual, h));
-        }
-        break;
-      }
-      case 'storage': {
-        const kind = driveKindOf(spec.visual),
-          slot = kind === 'ssd-nvme' ? 'm20' : 'sata0';
-        holder.addChild(driveArt(T, kind, slot, `${Math.round(spec.capacityBytes / 1024)}K`));
-        const live = new pixi.Graphics();
-        drawDriveLive(live, T, kind, slot, { spin: 0.4, head: 0.35, led: 0, burnt: false });
-        holder.addChild(live);
-        break;
-      }
-      default: {
-        holder.destroy();
-        return null;
-      }
-    }
-    return render(r, holder);
+    return idThumb(r, id, T);
   } finally {
     setLayoutTier(prev[0], prev[1]);
   }

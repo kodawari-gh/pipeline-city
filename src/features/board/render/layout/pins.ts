@@ -1,6 +1,6 @@
 import type { Rect } from './layout';
 
-// Pin maps: where a trace lands on a part. The art of a part (boardParts.ts / boardArt.ts) and the router (routes.ts) both read these
+// Pin maps: where a trace lands on a part. The art of a part (boardParts.ts / board*.ts) and the router (routes.ts) both read these
 // functions, so a lane always ends on a pin that is drawn, never beside it. Pure geometry: nothing here draws or imports Pixi.
 
 export type Pt = [number, number];
@@ -10,7 +10,11 @@ export type Side = 'n' | 's' | 'e' | 'w';
 export const PKG_PIN = 20;
 export const PKG_ROW = 24;
 /** `n` pads of one of the package's pin rows (`row` 0 the outer one) on one side, `step` pins apart, centred on `at` (a y for the east and west sides, an x for north and south). */
-export function pkgPads(pkg: Rect, side: Side, at: number, n: number, step = 1, row = 0): Pt[] {
+export function pkgPads(
+  pkg: Rect,
+  side: Side,
+  { at, n, step = 1, row = 0 }: { at: number; n: number; step?: number; row?: number },
+): Pt[] {
   const across = side === 'n' || side === 's',
     base = (across ? pkg.x : pkg.y) + 70,
     last = Math.floor(((across ? pkg.w : pkg.h) - 140) / PKG_PIN);
@@ -45,7 +49,7 @@ const LEG_OUT = 8;
 /** Legs that fit along a side of this length. */
 const legCount = (len: number, pitch = LEG_PITCH) => Math.max(1, Math.floor((len - 60) / pitch) + 1);
 /** Leg i of n on one side: centred along the side. */
-export function legAt(r: Rect, side: Side, i: number, n: number, pitch = LEG_PITCH): Pt {
+export function legAt(r: Rect, side: Side, { i, n, pitch = LEG_PITCH }: { i: number; n: number; pitch?: number }): Pt {
   const t = (i - (n - 1) / 2) * pitch;
   switch (side) {
     case 'n': {
@@ -63,22 +67,24 @@ export function legAt(r: Rect, side: Side, i: number, n: number, pitch = LEG_PIT
   }
 }
 /** Every leg of a side. */
-export const legsOf = (
-  r: Rect,
-  side: Side,
-  n = legCount(side === 'n' || side === 's' ? r.w : r.h),
-  pitch = LEG_PITCH,
-): Pt[] => Array.from({ length: n }, (_, i) => legAt(r, side, i, n, pitch));
+export const legsOf = (r: Rect, side: Side, opts: { n?: number | undefined; pitch?: number } = {}): Pt[] => {
+  const { n = legCount(side === 'n' || side === 's' ? r.w : r.h), pitch = LEG_PITCH } = opts;
+  return Array.from({ length: n }, (_, i) => legAt(r, side, { i, n, pitch }));
+};
 /** `k` consecutive legs of a side from leg index `first`. */
-export const legsFrom = (r: Rect, side: Side, first: number, k: number, pitch = LEG_PITCH): Pt[] => {
-  const n = legCount(side === 'n' || side === 's' ? r.w : r.h, pitch);
-  return Array.from({ length: k }, (_, i) => legAt(r, side, first + i, n, pitch));
+export const legsFrom = (r: Rect, side: Side, { first, k }: { first: number; k: number }): Pt[] => {
+  const n = legCount(side === 'n' || side === 's' ? r.w : r.h);
+  return Array.from({ length: k }, (_, i) => legAt(r, side, { i: first + i, n }));
 };
 /** `k` consecutive legs of a side, centred on the side's middle leg (the middle of the side, or `shift` legs off it). */
-export function legRun(r: Rect, side: Side, k: number, shift = 0, pitch = LEG_PITCH): Pt[] {
+export function legRun(
+  r: Rect,
+  side: Side,
+  { k, shift = 0, pitch = LEG_PITCH }: { k: number; shift?: number; pitch?: number },
+): Pt[] {
   const n = legCount(side === 'n' || side === 's' ? r.w : r.h, pitch);
   const first = Math.round((n - k) / 2 + shift);
-  return Array.from({ length: k }, (_, i) => legAt(r, side, first + i, n, pitch));
+  return Array.from({ length: k }, (_, i) => legAt(r, side, { i: first + i, n, pitch }));
 }
 
 // ---- DIMM sockets: the pins run the socket's length, in a column down its west side (toward the CPU) ----
@@ -98,9 +104,9 @@ const PCIE_PAD = 40;
 export const pciePadX = (r: Rect, k: number) => r.x + 20 + PCIE_PAD * k;
 /** The last pad index that clears the retention latch. */
 export const pciePadMax = (r: Rect) => Math.floor((r.w - 120) / PCIE_PAD);
-/** `n` pads on the top (`side` 'n') or bottom ('s') edge, ending at the slot's latch end (or `back` pads before it). */
-export function pciePads(r: Rect, n: number, side: 'n' | 's', back = 0): Pt[] {
-  const last = pciePadMax(r) - back;
+/** `n` pads on the top (`side` 'n') or bottom ('s') edge, ending at the slot's latch end. */
+export function pciePads(r: Rect, n: number, side: 'n' | 's'): Pt[] {
+  const last = pciePadMax(r);
   return Array.from(
     { length: n },
     (_, j) => [pciePadX(r, last - (n - 1) + j) + (side === 's' ? 20 : 0), side === 'n' ? r.y : r.y + r.h] as Pt,
@@ -160,12 +166,12 @@ const SATA_PAD = 26;
 export const sataPads = (p: Rect): Pt[] =>
   Array.from({ length: SATA_LANES }, (_, k) => [p.x + 8, p.y + p.h / 2 + (k - 1) * SATA_PAD] as Pt);
 
-// ---- pin headers: pins on a 52 grid (see `header()` in boardParts.ts) ----
+// ---- pin headers: pins on a 52 grid (see `header()` in connectorParts.ts) ----
 export const HDR_PITCH = 52;
-/** Centre of the pin at column i, row j of a header at (x, y). */
-export const headerPin = (x: number, y: number, i: number, j: number): Pt => [
-  x + 12 + i * HDR_PITCH + 24,
-  y + 12 + j * HDR_PITCH + 24,
+/** Centre of the pin at column i, row j of a header at `at`. */
+export const headerPin = (at: { x: number; y: number }, i: number, j: number): Pt => [
+  at.x + 12 + i * HDR_PITCH + 24,
+  at.y + 12 + j * HDR_PITCH + 24,
 ];
 
 // ---- the CR2032 cell: two pads on its top arc (the chipset's RTC lanes), two on its side (the clear-CMOS jumper's) ----
@@ -218,9 +224,9 @@ export interface IoPort {
 export const ioPads = (p: IoPort, n: number): Pt[] =>
   Array.from({ length: n }, (_, k) => [p.x + p.w + 2, p.y + (k - (n - 1) / 2) * 26] as Pt);
 
-// ---- VRM power stages: seven legs down the west side (see `powerStage` in boardParts.ts) ----
-/** The tip of west leg i of a power stage at (x, y), size s. */
-const stageLeg = (x: number, y: number, s: number, i: number): Pt => [x - 8, y + (i + 0.7) * (s / 7.4) + 5.5];
+// ---- VRM power stages: seven legs down the west side (see `powerStage` in passiveParts.ts) ----
+/** The tip of the control leg (west leg 3) of a power stage at (x, y), size s. */
+const stageCtlLeg = ({ x, y, s }: { x: number; y: number; s: number }): Pt => [x - 8, y + 3.7 * (s / 7.4) + 5.5];
 /** The control leg of a CPU VRM phase block / a memory VRM phase block (the controller's lane lands here). */
-export const cpuStageCtl = (r: Rect): Pt => stageLeg(r.x + 24, r.y + 40, 130, 3);
-export const dramStageCtl = (r: Rect): Pt => stageLeg(r.x + 14, r.y + 30, 90, 3);
+export const cpuStageCtl = (r: Rect): Pt => stageCtlLeg({ x: r.x + 24, y: r.y + 40, s: 130 });
+export const dramStageCtl = (r: Rect): Pt => stageCtlLeg({ x: r.x + 14, y: r.y + 30, s: 90 });

@@ -1,5 +1,5 @@
 // How each board tier looks beyond its geometry (src/features/board/BOARD.md "Skins"), as the real market segments look. Pure data: the 2D art
-// (boardArt.ts, boardParts.ts) and the 3D parts (three/) read the same skin, so a tier looks the same in both.
+// (board*.ts) and the 3D parts (three/) read the same skin, so a tier looks the same in both.
 //
 //   0 Starter      a green board, white silk, cream slots, tall electrolytic caps in blue sleeves, bare chips, bare rear ports
 //   1 Basic        a blue board, white silk, black slots, flat black sinks, a plain I/O cover

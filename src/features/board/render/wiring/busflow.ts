@@ -87,6 +87,27 @@ function surfaced(lane: Lane, a: number, b: number): [number, number][] {
   return out;
 }
 
+/** One message to put on the lanes. */
+export interface Send {
+  lanes: Lane[];
+  dir: number;
+  color: string;
+  /** Game time the message starts at. */
+  now: number;
+  w: number;
+  /** Extra wait before it starts (ms). */
+  delay?: number;
+}
+
+/** One stroke of a packet on one lane: `from..to` is travelled distance. */
+interface Stroke {
+  lane: Lane;
+  from: number;
+  to: number;
+  color: string;
+  alpha: number;
+}
+
 /** The packets in flight on one layer. */
 export class BusFlow {
   readonly g = new Graphics();
@@ -97,7 +118,7 @@ export class BusFlow {
   }
 
   /** Start a message on `lanes` at game time `now` (+ `delay`). Returns how long the trip takes, so a next hop can start when this one ends. */
-  send(lanes: Lane[], dir: number, color: string, now: number, w: number, delay = 0): number {
+  send({ lanes, dir, color, now, w, delay = 0 }: Send): number {
     const dur = tripMs(lanes),
       every = Math.ceil(lanes.length / MAX_LIT);
     this.runs.push({
@@ -144,23 +165,25 @@ export class BusFlow {
       for (const lane of r.lanes) {
         const d = u * lane.len,
           head = Math.min(HEAD, lane.len * 0.3);
-        const paint = (from: number, to: number, color: string, alpha: number) => {
-          // travelled distance `from..to` counts from the lane's start when dir is 1, from its end when dir is -1
-          for (const [a, b] of r.dir > 0 ? surfaced(lane, from, to) : surfaced(lane, lane.len - to, lane.len - from)) {
-            const pts = slice(lane, a, b);
-            if (pts.length < 2) {
-              continue;
-            }
-            g.moveTo(pts[0]![0], pts[0]![1]);
-            for (let i = 1; i < pts.length; i++) {
-              g.lineTo(pts[i]![0], pts[i]![1]);
-            }
-            g.stroke({ width: w, color, alpha: alpha * fade });
-          }
-        };
-        paint(0, d - head, r.color, 0.3);
-        paint(d - head, d, r.bright, 0.9);
+        this.paint(r.dir, w, { lane, from: 0, to: d - head, color: r.color, alpha: 0.3 * fade });
+        this.paint(r.dir, w, { lane, from: d - head, to: d, color: r.bright, alpha: 0.9 * fade });
       }
+    }
+  }
+
+  private paint(dir: number, width: number, { lane, from, to, color, alpha }: Stroke): void {
+    const { g } = this;
+    // travelled distance `from..to` counts from the lane's start when dir is 1, from its end when dir is -1
+    for (const [a, b] of dir > 0 ? surfaced(lane, from, to) : surfaced(lane, lane.len - to, lane.len - from)) {
+      const pts = slice(lane, a, b);
+      if (pts.length < 2) {
+        continue;
+      }
+      g.moveTo(pts[0]![0], pts[0]![1]);
+      for (let i = 1; i < pts.length; i++) {
+        g.lineTo(pts[i]![0], pts[i]![1]);
+      }
+      g.stroke({ width, color, alpha });
     }
   }
 }

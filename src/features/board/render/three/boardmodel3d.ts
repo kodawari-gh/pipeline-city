@@ -219,8 +219,8 @@ export function boardModel(
     socket = mat(0x1d_1e_22, { roughness: 0.5 }),
     chip = mat(0x13_15_18, { roughness: 0.5 });
   // the drawing, and its far picture for the coarsest level (each lane a wider band: a thin trace would be lost); the drawers report the solids
-  const draw = art.baker(() => buildBoard(T, tier, (x) => solids.push(x)).root),
-    far = art.baker(() => buildBoard(T, tier, undefined, true).root);
+  const draw = art.baker(() => buildBoard(T, tier, { solid: (x) => solids.push(x) }).root),
+    far = art.baker(() => buildBoard(T, tier, { far: true }).root);
   const up = art.raise(draw);
   // the PCB: the solder mask over the laminate, its corners rounded as the drawing's, and the drawing on its face
   const outline = outlinePts(BD, 120, undefined, SEG.cornerSoft);

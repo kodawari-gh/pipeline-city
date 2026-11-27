@@ -23,11 +23,11 @@ function drawPchLive(s: LiveState, now: number): void {
     s.pchDrawn = true;
     return;
   }
-  const led = ledOf(s.powered, s.bootPhase, s.keyActivity, now),
+  const led = ledOf({ powered: s.powered, phase: s.bootPhase, keyActivity: s.keyActivity }, now),
     drawn = led !== null || lv > 0.01 || s.pchHits.length > 0;
   if (drawn || s.pchDrawn) {
     s.bootG.clear();
-    drawPch(s.bootG, s.T, BR.chip, { tier: GEO.tier, level: lv, hits: s.pchHits, led, now });
+    drawPch(s.bootG, { T: s.T, chip: BR.chip, tier: GEO.tier, level: lv, hits: s.pchHits, led, now });
   }
   s.pchDrawn = drawn;
 }

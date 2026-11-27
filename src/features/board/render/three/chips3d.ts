@@ -192,7 +192,7 @@ export class Chips3D {
     // a core's access shows on the die where it leaves, and in an AI card's window the word lands in its memory or its registers (the 2D's `Live`)
     this.die.onMemory = (e) => {
       const write = e.kind === 'store',
-        hit = routeOnDie(this.die, e.addr, write, this.t),
+        hit = routeOnDie(this.die, { addr: e.addr, write }, this.t),
         npu = hit?.kind === 'card' ? npuAccess(e.addr) : null;
       if (npu) {
         this.npu.touch(npu.slot, write, npu.off);

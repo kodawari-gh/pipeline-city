@@ -38,7 +38,11 @@ export function nvmeBus(g: TierGeo, { qy }: Edges): Bus[] {
     for (const pts of bundleOn(
       centre,
       { n: NVME_LANES, spacing: NVME_SPACING, c: 100 },
-      { from: pkgPads(PKG, 's', x, NVME_LANES), to: pads, match: { w: 10, flare: 36, side: 'high', axis: 'h' } },
+      {
+        from: pkgPads(PKG, 's', { at: x, n: NVME_LANES }),
+        to: pads,
+        match: { w: 10, flare: 36, side: 'high', axis: 'h' },
+      },
     )) {
       lanes.push(mkLane(pts, lanes.length * 37));
     }
@@ -48,7 +52,7 @@ export function nvmeBus(g: TierGeo, { qy }: Edges): Bus[] {
 
 /** DMI: CPU south edge down, east of the PCIe slots' ends and west of the NVMe columns, then (under the lowest M.2) one 45 degree step east onto the chipset's north legs. */
 export function dmiBus(g: TierGeo, { qy }: Edges): Bus {
-  const legs = legRun(g.chip, 'n', DMI_LANES),
+  const legs = legRun(g.chip, 'n', { k: DMI_LANES }),
     cx = mean(legs, 0),
     [, ly] = nth(legs, 0),
     dx = cx - DMI_X;
@@ -69,7 +73,11 @@ export function dmiBus(g: TierGeo, { qy }: Edges): Bus {
     spacing: LEG_PITCH,
     w: 9,
     c: 0,
-    ends: { from: pkgPads(PKG, 's', DMI_X, DMI_LANES), to: legs, match: { w: 9, flare: 32, side: 'low', margin: 20 } },
+    ends: {
+      from: pkgPads(PKG, 's', { at: DMI_X, n: DMI_LANES }),
+      to: legs,
+      match: { w: 9, flare: 32, side: 'low', margin: 20 },
+    },
   });
 }
 
@@ -79,7 +87,7 @@ export function dmiBus(g: TierGeo, { qy }: Edges): Bus {
  */
 export function usbBus(g: TierGeo, { px }: Edges): Bus {
   const { hub } = g,
-    up = legRun(hub, 'e', 4),
+    up = legRun(hub, 'e', { k: 4 }),
     lanes: Lane[] = [];
   const trunk: Pt[] = [
     [px, 0],
@@ -88,11 +96,11 @@ export function usbBus(g: TierGeo, { px }: Edges): Bus {
   for (const pts of bundleOn(
     trunk,
     { n: 4, spacing: LEG_PITCH, c: 0 },
-    { from: pkgPads(PKG, 'w', 0, 4), to: up, match: { w: 9, flare: 34 } },
+    { from: pkgPads(PKG, 'w', { at: 0, n: 4 }), to: up, match: { w: 9, flare: 34 } },
   )) {
     lanes.push(mkLane(pts, lanes.length * 37));
   }
-  const legs = legRun(hub, 'w', 2 * g.usb);
+  const legs = legRun(hub, 'w', { k: 2 * g.usb });
   for (let p = 0; p < g.usb; p++) {
     const own = legs.slice(2 * p, 2 * p + 2),
       yc = mean(own, 1),
@@ -136,7 +144,7 @@ export function sataBus(g: TierGeo): Bus[] {
     return [];
   }
   const lanes: Lane[] = [],
-    legs = legRun(g.chip, 'e', g.sata.length * SATA_LANES),
+    legs = legRun(g.chip, 'e', { k: g.sata.length * SATA_LANES }),
     [x0] = nth(legs, 0);
   const yc = (i: number): number => nth(legs, i * SATA_LANES + 1)[1];
   const dmax = Math.max(0, ...g.sata.map((p, i) => Math.abs(p.y + p.h / 2 - yc(i))));

@@ -963,16 +963,16 @@ describe.each(TIER_GEO.map((g) => g.tier))('board tier %i geometry', (tier) => {
     for (const [k, id] of ['line-out', 'line-in', 'mic'].entries()) {
       const l = must(must(by('audio')).lanes[k]);
       hit(end(l), ioPads(ioPort(id), 1), id);
-      hit(must(l.pts[0]), legsOf(g.codec, 'w', 7), 'audio lane starts on a codec leg');
+      hit(must(l.pts[0]), legsOf(g.codec, 'w', { n: 7 }), 'audio lane starts on a codec leg');
     }
     if (g.phy) {
       for (const l of must(by('lan')).lanes) {
         hit(end(l), ioPads(ioPort('eth'), 4), 'lan lane ends on the RJ45 pads');
-        hit(must(l.pts[0]), legsOf(g.phy, 'w', 8), 'lan lane starts on a PHY leg');
+        hit(must(l.pts[0]), legsOf(g.phy, 'w', { n: 8 }), 'lan lane starts on a PHY leg');
       }
     }
     for (const l of must(by('svid')).lanes) {
-      hit(must(l.pts[0]), legsOf(g.pwm, 's', 6, 26), 'svid lane starts on a controller leg');
+      hit(must(l.pts[0]), legsOf(g.pwm, 's', { n: 6, pitch: 26 }), 'svid lane starts on a controller leg');
       expect(
         near(
           end(l),
@@ -1072,7 +1072,7 @@ describe.each(TIER_GEO.map((g) => g.tier))('board tier %i geometry', (tier) => {
     expect(hdr.lanes).toHaveLength(1 + row.length);
     hit(must(must(hdr.lanes[0]).pts[0]), legsOf(g.sio, 's'), 'the trunk starts on a SIO leg');
     for (const [i, h] of row.entries()) {
-      hit(end(must(hdr.lanes[1 + i])), [headerPin(h.x, h.y, 0, h.rows - 1)], `${h.name} has its tap`);
+      hit(end(must(hdr.lanes[1 + i])), [headerPin(h, 0, h.rows - 1)], `${h.name} has its tap`);
     }
     // the cell: two lanes from the chipset's south legs onto its top rim, two from its side to the clear-CMOS jumper; the CPU fan's header; the 6-pin's rail
     const rtc = must(ids('rtc')[0]),
@@ -1085,14 +1085,14 @@ describe.each(TIER_GEO.map((g) => g.tier))('board tier %i geometry', (tier) => {
     }
     for (const i of [0, 1]) {
       const rtcLane = must(rtc.lanes[2 + i]);
-      hit(end(rtcLane), [headerPin(clr.x, clr.y, 0, i)], 'clear-CMOS lane ends on its pin');
+      hit(end(rtcLane), [headerPin(clr, 0, i)], 'clear-CMOS lane ends on its pin');
       expect(Math.abs(must(rtcLane.pts[0])[1] - end(rtcLane)[1]), 'straight into the jumper').toBeLessThan(0.5);
     }
     expect(inside(g.bat, g.bd) && !overlap(g.bat, g.chip), 'the cell is on the board, clear of the chipset').toBe(true);
     for (const l of must(ids('fanc')[0]).lanes) {
       hit(
         end(l),
-        [0, 1, 2, 3].map((i) => headerPin(fan.x, fan.y, i, 0)),
+        [0, 1, 2, 3].map((i) => headerPin(fan, i, 0)),
         'cpu fan lane ends on a header pin',
       );
     }
@@ -1107,7 +1107,7 @@ describe.each(TIER_GEO.map((g) => g.tier))('board tier %i geometry', (tier) => {
       hit(must(l.pts[0]), legsOf(g.pwm, 'w'), 'vrm fan lane starts on a controller leg');
       hit(
         end(l),
-        [0, 1, 2, 3].map((j) => headerPin(vh.x, vh.y, 0, j)),
+        [0, 1, 2, 3].map((j) => headerPin(vh, 0, j)),
         'vrm fan lane ends on a pin',
       );
     }
@@ -1115,7 +1115,7 @@ describe.each(TIER_GEO.map((g) => g.tier))('board tier %i geometry', (tier) => {
       hit(must(l.pts[0]), legsOf(g.dpwm, g.dpwmWest ? 'w' : 'e'), 'ram fan lane starts on a controller leg');
       hit(
         end(l),
-        [0, 1, 2, 3].map((j) => headerPin(rh.x, rh.y, 0, j)),
+        [0, 1, 2, 3].map((j) => headerPin(rh, 0, j)),
         'ram fan lane ends on a pin',
       );
     }
@@ -1134,7 +1134,7 @@ describe.each(TIER_GEO.map((g) => g.tier))('board tier %i geometry', (tier) => {
     for (const [k, l] of clk.lanes.slice(0, 2).entries()) {
       const [xtalX] = must(xtalPads(g.xtalCpu, 'n')[0]);
       hit(must(l.pts[0]), xtalPads(g.xtalCpu, 'n'), 'cpu clock starts on a crystal pad');
-      hit(end(l), pkgPads(layout.PKG, 's', xtalX + 10, 2), `cpu clock ${k} ends on a package pin`);
+      hit(end(l), pkgPads(layout.PKG, 's', { at: xtalX + 10, n: 2 }), `cpu clock ${k} ends on a package pin`);
     }
     for (const l of clk.lanes.slice(2)) {
       hit(must(l.pts[0]), xtalPads(g.xtalPch, 's', 13), 'chipset clock starts on a crystal pad');
@@ -1159,7 +1159,7 @@ describe.each(TIER_GEO.map((g) => g.tier))('board tier %i geometry', (tier) => {
     for (const l of rgbLanes) {
       const argb = must(g.hdrs.find((h) => h.name === 'ARGB'));
       expect(end(l)[0]).toBeCloseTo(must(g.rgb).x, 5);
-      hit(must(l.pts[0]), [headerPin(argb.x, argb.y, 1, 0)], 'rgb starts on the ARGB data pin');
+      hit(must(l.pts[0]), [headerPin(argb, 1, 0)], 'rgb starts on the ARGB data pin');
     }
   }
 

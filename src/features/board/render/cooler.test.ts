@@ -86,7 +86,7 @@ function assert_bolts_along_the_front_or_the_top_of_any_case_wit(): void {
     setLayoutTier(tier, tier);
     for (const m of spans()) {
       for (const grade of [1, 2, 3] as const) {
-        const r = radiatorArt(DARK, radiatorFit(m, 0), grade, m.ids.length);
+        const r = radiatorArt(DARK, radiatorFit(m, 0), { grade, count: m.ids.length });
         expect(r.root.children.length, `${tier} ${m.id}`).toBeGreaterThan(0);
         expect(r.fans).toHaveLength(m.ids.length);
         for (const f of r.fans) {

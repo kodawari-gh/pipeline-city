@@ -46,7 +46,7 @@ export function videoBuses(g: TierGeo, { px }: Edges): Bus[] {
       spacing: LEG_PITCH,
       w: 11,
       c: 0,
-      ends: { from: pkgPads(PKG, 'w', VIDEO_Y0, 4), to: hp, match },
+      ends: { from: pkgPads(PKG, 'w', { at: VIDEO_Y0, n: 4 }), to: hp, match },
     }),
   ];
   if (g.dp) {
@@ -59,7 +59,7 @@ export function videoBuses(g: TierGeo, { px }: Edges): Bus[] {
         spacing: LEG_PITCH,
         w: 11,
         c: 0,
-        ends: { from: pkgPads(PKG, 'w', VIDEO_Y0 + 120, 4), to: dpp, match },
+        ends: { from: pkgPads(PKG, 'w', { at: VIDEO_Y0 + 120, n: 4 }), to: dpp, match },
       }),
     );
   }
@@ -71,7 +71,7 @@ export function videoBuses(g: TierGeo, { px }: Edges): Bus[] {
  * socket's west edge, above the display lanes (a controller beside or above the socket lands on its north edge instead). Decoration: it never lights.
  */
 export function svidBus(g: TierGeo, { px, py }: Edges): Bus {
-  const legs = legRun(g.pwm, 's', 3, 0, LEG_PITCH),
+  const legs = legRun(g.pwm, 's', { k: 3 }),
     cx = mean(legs, 0),
     [, ys] = nth(legs, 0);
   if (cx < px - 100) {
@@ -85,7 +85,7 @@ export function svidBus(g: TierGeo, { px, py }: Edges): Bus {
       spacing: LEG_PITCH,
       w: 8,
       c: 100,
-      ends: { from: legs, to: pkgPads(PKG, 'w', SVID_Y, 3) },
+      ends: { from: legs, to: pkgPads(PKG, 'w', { at: SVID_Y, n: 3 }) },
     });
   }
   const route: Pt[] = [
@@ -97,7 +97,7 @@ export function svidBus(g: TierGeo, { px, py }: Edges): Bus {
     spacing: LEG_PITCH,
     w: 8,
     c: 0,
-    ends: { from: legs, to: pkgPads(PKG, 'n', Math.max(cx, px + 130), 3) },
+    ends: { from: legs, to: pkgPads(PKG, 'n', { at: Math.max(cx, px + 130), n: 3 }) },
   });
 }
 
@@ -157,15 +157,15 @@ export function dramPwmBus(g: TierGeo): Bus {
 
 /** The BIOS flash on its SPI lanes: its east legs straight across to the chipset's west legs. */
 export function spiBus(g: TierGeo): Bus {
-  const a = legsOf(g.bios, 'e', 4, 26),
-    b = legsFrom(g.chip, 'w', g.west.bios, 4);
+  const a = legsOf(g.bios, 'e', { n: 4 }),
+    b = legsFrom(g.chip, 'w', { first: g.west.bios, k: 4 });
   return { id: 'spi', w: 8, lanes: a.map((p, k) => mkLane([p, nth(b, k)], k * 17)) };
 }
 
 /** The I/O controller's four lanes straight east to the chipset's west legs. */
 export function lpcBus(g: TierGeo): Bus {
   const a = legsOf(g.sio, 'e'),
-    b = legsFrom(g.chip, 'w', g.west.sio, 4),
+    b = legsFrom(g.chip, 'w', { first: g.west.sio, k: 4 }),
     ym = mean(a, 1);
   const route: Pt[] = [
     [nth(a, 0)[0], ym],
@@ -179,10 +179,10 @@ const OFF_TRUNK = new Set(['CLR_CMOS', 'CPU_FAN', 'VRM_FAN', 'RAM_FAN']);
 
 /** The header trunk: from the I/O controller's south leg west under the row of pin headers, with a tap up to each header's first pin of the bottom row. */
 export function hdrBus(g: TierGeo): Bus {
-  const leg = legAt(g.sio, 's', 1, 4, LEG_PITCH),
+  const leg = legAt(g.sio, 's', { i: 1, n: 4 }),
     row = g.hdrs.filter((h) => !OFF_TRUNK.has(h.name));
   const yb = Math.max(g.hdrY + 128 + 36, leg[1] + 30),
-    pins = row.map((h) => headerPin(h.x, h.y, 0, h.rows - 1));
+    pins = row.map((h) => headerPin(h, 0, h.rows - 1));
   const xw = Math.min(...pins.map((q) => q[0]));
   const lanes: Lane[] = [mkLane(chamfer([leg, [leg[0], yb], [xw, yb]], 24), 31)];
   for (const [i, q] of pins.entries()) {

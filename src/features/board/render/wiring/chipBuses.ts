@@ -21,7 +21,7 @@ function header(g: TierGeo, name: string): TierGeo['hdrs'][number] {
 export function hubBuses(g: TierGeo): Bus[] {
   const hubN = legsOf(g.hub, 'n'),
     [, top] = nth(hubN, 0),
-    cl = legRun(g.codec, 'e', 4),
+    cl = legRun(g.codec, 'e', { k: 4 }),
     cy = mean(cl, 1),
     xc = mean(hubN.slice(4), 0);
   const hda: Pt[] = [
@@ -39,7 +39,7 @@ export function hubBuses(g: TierGeo): Bus[] {
     }),
   ];
   if (g.phy) {
-    const pl = legRun(g.phy, 'e', 4),
+    const pl = legRun(g.phy, 'e', { k: 4 }),
       py = mean(pl, 1),
       xp = mean(hubN.slice(0, 4), 0);
     const phyl: Pt[] = [
@@ -65,12 +65,12 @@ export function topBuses(g: TierGeo): Bus[] {
   const out: Bus[] = [];
   const { dbg, rgb } = g;
   if (dbg) {
-    const legs = legRun(g.chip, 's', 4, -7);
+    const legs = legRun(g.chip, 's', { k: 4, shift: -7 });
     out.push({ id: 'dbg', w: 8, lanes: legs.map((q, k) => mkLane([q, [q[0], dbg.y]], k * 17)) });
   }
   if (rgb) {
     const h = header(g, 'ARGB'),
-      pin = headerPin(h.x, h.y, 1, 0),
+      pin = headerPin(h, 1, 0),
       route: Pt[] = [pin, [pin[0], rgb.y - 36], [rgb.x, rgb.y - 36], [rgb.x, rgb.y + rgb.h / 2]];
     out.push({ id: 'rgb', w: 8, lanes: [mkLane(chamfer(route, 24), 0)] });
   }
@@ -111,7 +111,7 @@ export function rtcBus(g: TierGeo): Bus {
     lanes.push(mkLane(route, i * 17));
   }
   for (const i of [0, 1]) {
-    const p = headerPin(j.x, j.y, 0, i);
+    const p = headerPin(j, 0, i);
     lanes.push(mkLane([cellSide(bt, p[1] - (bt.y + bt.h / 2), west), p], i * 17 + 9));
   }
   return { id: 'rtc', w: 8, lanes };
@@ -129,7 +129,7 @@ const fanBus = (route: Pt[], legs: Pt[], pins: Pt[]): Bus =>
 export function fanBuses(g: TierGeo): Bus[] {
   const h = header(g, 'CPU_FAN'),
     legs = legsOf(g.hub, 's').slice(4),
-    pins = [0, 1, 2, 3].map((i) => headerPin(h.x, h.y, i, 0)),
+    pins = [0, 1, 2, 3].map((i) => headerPin(h, i, 0)),
     xc = mean(legs, 0);
   const out = [
     fanBus(
@@ -146,8 +146,8 @@ export function fanBuses(g: TierGeo): Bus[] {
     ['RAM_FAN', g.dpwm, g.dpwmWest ? 'w' : 'e'],
   ] as const) {
     const v = header(g, name),
-      sl = legRun(ctl, side, 4),
-      sp = [0, 1, 2, 3].map((j) => headerPin(v.x, v.y, 0, j)),
+      sl = legRun(ctl, side, { k: 4 }),
+      sp = [0, 1, 2, 3].map((j) => headerPin(v, 0, j)),
       yc = mean(sl, 1);
     out.push(
       fanBus(
@@ -169,7 +169,7 @@ const xtalUp = (p: Pt, q: Pt): Pt[] => [p, [p[0], p[1] - 12], [q[0], p[1] - 12 -
 /** The reference crystals: the CPU's (two lanes up onto pins of its south row) and the chipset's (two lanes down onto its last north legs, east of the DMI lanes). */
 export function clkBus(g: TierGeo): Bus {
   const cp = xtalPads(g.xtalCpu, 'n'),
-    cpins = pkgPads(PKG, 's', mean(cp, 0), 2),
+    cpins = pkgPads(PKG, 's', { at: mean(cp, 0), n: 2 }),
     pp = xtalPads(g.xtalPch, 's', 13),
     pl = legsOf(g.chip, 'n').slice(-2);
   return {
@@ -184,7 +184,7 @@ export function clkBus(g: TierGeo): Bus {
 
 /** Audio: the codec's west legs (the 1st, 4th and 7th) straight to the pads behind the three jacks (decoration: they never light). */
 export function audioBus(g: TierGeo): Bus {
-  const cw = legsOf(g.codec, 'w', 7),
+  const cw = legsOf(g.codec, 'w', { n: 7 }),
     lanes: Lane[] = [];
   for (const [k, id] of ['line-out', 'line-in', 'mic'].entries()) {
     const pad = nth(ioPads(ioPort(id), 1), 0);
@@ -198,7 +198,7 @@ export function lanBus(g: TierGeo): Bus[] {
   if (!g.phy) {
     return [];
   }
-  const legs = legRun(g.phy, 'w', 4),
+  const legs = legRun(g.phy, 'w', { k: 4 }),
     pads = ioPads(ioPort('eth'), 4);
   const route: Pt[] = [
     [nth(legs, 0)[0], mean(legs, 1)],

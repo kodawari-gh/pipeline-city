@@ -84,18 +84,20 @@ describe('legGlow', () => {
   });
 });
 
+const at = (phase: string, keyActivity = 'none', now = 0) => ledOf({ powered: true, phase, keyActivity }, now);
+
 describe('ledOf', () => {
   it('is dark without power', () => {
-    expect(ledOf(false, 'posting', 'none', 0)).toBeNull();
+    expect(ledOf({ powered: false, phase: 'posting', keyActivity: 'none' }, 0)).toBeNull();
   });
   it('shows POST amber, idle green, an error red', () => {
-    expect(ledOf(true, 'posting', 'none', 0)).toMatchObject({ tone: 'ld', on: true });
-    expect(ledOf(true, 'idle-os', 'none', 0)).toMatchObject({ tone: 'st', on: true });
-    expect(ledOf(true, 'error', 'none', 0)).toMatchObject({ tone: 'bad' });
+    expect(at('posting')).toMatchObject({ tone: 'ld', on: true });
+    expect(at('idle-os')).toMatchObject({ tone: 'st', on: true });
+    expect(at('error')).toMatchObject({ tone: 'bad' });
   });
   it('blinks while the key moves', () => {
-    expect(must(ledOf(true, 'idle-os', 'ingesting', 0)).on).not.toBe(must(ledOf(true, 'idle-os', 'ingesting', 130)).on);
-    expect(ledOf(true, 'loading', 'none', 0)).toMatchObject({ tone: 'st' });
+    expect(must(at('idle-os', 'ingesting')).on).not.toBe(must(at('idle-os', 'ingesting', 130)).on);
+    expect(at('loading')).toMatchObject({ tone: 'st' });
   });
 });
 

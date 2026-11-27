@@ -258,7 +258,7 @@ describe.each(TIER_GEO.map((g) => g.tier))('traffic on the tier %i board', (tier
       expect(h.lanes).toHaveLength(2);
       expect(h.lanes[0], `${h.name} runs the trunk`).toBe(hdr.lanes[0]);
       const hd = must(g.hdrs.find((q) => q.name === h.name)),
-        pin = headerPin(hd.x, hd.y, 0, hd.rows - 1),
+        pin = headerPin(hd, 0, hd.rows - 1),
         e = last(must(h.lanes[1]));
       expect(Math.hypot(e[0] - pin[0], e[1] - pin[1]), `${h.name}'s tap ends on its pin`).toBeLessThan(1);
     }

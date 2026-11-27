@@ -73,7 +73,7 @@ function cpuLane(s: Slot, q: Landing, { pin, r, row, i }: { pin: Pt; r: Rect; ro
 
 /** The lanes of a slot the CPU feeds, from the package's south pins (row `row`: the first slot on the outer row). */
 function cpuSlot(s: Slot, r: Rect, { pairs, row }: { pairs: number; row: number }): void {
-  const pins = pkgPads(PKG, 's', PCIE_X, pairs, 1, row);
+  const pins = pkgPads(PKG, 's', { at: PCIE_X, n: pairs, row });
   for (const [i, q] of slotLanding(r, pairs, 'n').entries()) {
     cpuLane(s, q, { pin: nth(pins, i), r, row, i });
   }
@@ -81,7 +81,7 @@ function cpuSlot(s: Slot, r: Rect, { pairs, row }: { pairs: number; row: number 
 
 /** The lanes of a x4 slot the chipset feeds: from its west legs (`at` the first leg), west under the slots and onto the slot from its nearer side. */
 function chipSlot(s: Slot, r: Rect, { g, pairs, at }: { g: TierGeo; pairs: number; at: number }): void {
-  const legs = legsFrom(g.chip, 'w', at, pairs),
+  const legs = legsFrom(g.chip, 'w', { first: at, k: pairs }),
     yc = mean(legs, 1),
     near = yc > r.y + r.h / 2 ? 's' : 'n',
     dir = near === 's' ? -1 : 1;

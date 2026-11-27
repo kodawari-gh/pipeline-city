@@ -597,7 +597,7 @@ function rearWall(g: Graphics, T: Theme, cav: string, wall: string, edge: string
     edgeFan(g, T, layout.PSU_REAR_FAN, true, wall, edge);
   }
   // the PSU's mains inlet, at the PSU's end of the wall
-  acInlet(g, T, layout.PC_POWER, { wallX: layout.CASE.x, wallW: layout.WALL_T });
+  acInlet(g, T, { at: layout.PC_POWER, wallX: layout.CASE.x, wallW: layout.WALL_T });
   // the rear exhaust above the I/O opening: a fan, or on the Mini (no room for one) a perforated grille
   box(g, x - 4, layout.REAR_FAN.y - 24, w + 8, layout.REAR_FAN.h + 48, 20, opening);
   if (layout.REAR_FAN_FITTED) {

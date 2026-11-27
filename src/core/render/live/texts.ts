@@ -64,7 +64,7 @@ export function makePsuTexts(): PsuTexts {
 /** The PSU panel's little fan icon. */
 export function fillPanelFan(panelFan: Container): void {
   const pf = new Graphics();
-  blades(pf, 5, 22, 120, '#ffffff', '#ffffff', 4);
+  blades(pf, { n: 5, r0: 22, r1: 120 }, { fill: '#ffffff', edge: '#ffffff', edgeW: 4 });
   panelFan.addChild(pf);
 }
 

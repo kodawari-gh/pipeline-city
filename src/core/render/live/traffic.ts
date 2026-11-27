@@ -163,7 +163,7 @@ export function fire(s: LiveState, at: { key: string; gap?: number }, c: Chain):
   }
   let delay = 0;
   const go = (sg: { lanes: Lane[]; w: number; color: string }, dir: number) => {
-    const dur = s.busFlow.send(sg.lanes, dir, sg.color, now, sg.w, delay);
+    const dur = s.busFlow.send({ lanes: sg.lanes, dir, color: sg.color, now, w: sg.w, delay });
     hitLegs(s, { lanes: sg.lanes, dir, color: sg.color }, { start: now + delay, dur });
     delay += dur;
   };
@@ -176,7 +176,7 @@ export function fire(s: LiveState, at: { key: string; gap?: number }, c: Chain):
     }
   }
   if (c.cable === true && s.videoLane !== null && s.connected.has('video')) {
-    s.extFlow.send([s.videoLane], 1, s.T.st, now, s.videoW, delay);
+    s.extFlow.send({ lanes: [s.videoLane], dir: 1, color: s.T.st, now, w: s.videoW, delay });
   }
   if (legs.some((l) => CHIPSET_BUSES.has(l.bus))) {
     s.pchUntil = Math.max(s.pchUntil, now + delay);
@@ -190,7 +190,7 @@ export function send(s: LiveState, l: Lit, gap: number): void {
     return;
   }
   l.nextAt = now + gap;
-  s.busFlow.send(l.lanes, l.dir, l.color, now, l.bus.w);
+  s.busFlow.send({ lanes: l.lanes, dir: l.dir, color: l.color, now, w: l.bus.w });
 }
 
 /** One message between the CPU and one stick. */

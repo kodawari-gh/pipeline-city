@@ -380,7 +380,7 @@ export function exteriorArt(T: Theme, o: ExteriorOpts): Container {
   g.fill({ color: slit, alpha: 1 });
   g.rect(mesh.x + 20, mesh.y + 20, mesh.w - 40, 4).fill({ color: '#ffffff', alpha: 0.04 });
   // the mains inlet in the rear wall at the PSU's end (the cord is drawn by the room)
-  acInlet(g, T, layout.PC_POWER, { wallX: IO_X, wallW: layout.WALL_T });
+  acInlet(g, T, { at: layout.PC_POWER, wallX: IO_X, wallW: layout.WALL_T });
   // the badge beside the intake: a plate of the body's metal with the name pressed into it (a lit edge above each letter's shadow)
   const bx = mesh.x + mesh.w + 260,
     area = { x: bx, y: layout.PSU.y + 60, w: ci.x + ci.w - 300 - bx, h: layout.PSU.h - 120 };
@@ -484,9 +484,10 @@ function rearIo(g: Graphics, T: Theme, o: ExteriorOpts) {
         : id.startsWith('usb')
           ? Number(id.slice(3)) < f.usbPorts
           : true;
-  shieldSheet(g, T, IO_X + 14, q.y + 20, layout.WALL_T - 28, q.h - 40);
+  shieldSheet(g, T, { x: IO_X + 14, y: q.y + 20, w: layout.WALL_T - 28, h: q.h - 40 });
+  const inWall = { wallX: IO_X, wallW: layout.WALL_T, depth: layout.WALL_T - 24 }; // only what sits in the wall shows
   for (const p of IO_PORTS) {
-    portProfile(g, T, p, fitted(p.id), { wallX: IO_X, wallW: layout.WALL_T, depth: layout.WALL_T - 24 });
+    portProfile(g, T, { port: p, fitted: fitted(p.id), ...inWall });
   }
   if (f.ethernetMbps > 0) {
     const e = IO_PORTS.find((p) => p.id === 'eth')!;
@@ -499,10 +500,10 @@ function rearIo(g: Graphics, T: Theme, o: ExteriorOpts) {
   // NIC cards: their jack comes out of the rear wall at the height of the card's slot
   for (const i of o.nics ?? []) {
     const j = layout.nicJack(i);
-    portProfile(g, T, { id: `nic${i}`, kind: 'rj45', x: j.x, y: layout.nicY(i), w: j.w, h: j.h }, true, {
-      wallX: IO_X,
-      wallW: layout.WALL_T,
-      depth: layout.WALL_T - 24,
+    portProfile(g, T, {
+      port: { id: `nic${i}`, kind: 'rj45', x: j.x, y: layout.nicY(i), w: j.w, h: j.h },
+      fitted: true,
+      ...inWall,
     });
     for (const lx of [j.x + 50, j.x + 112]) {
       g.circle(lx, j.y + j.h + 30, 11)
@@ -513,10 +514,10 @@ function rearIo(g: Graphics, T: Theme, o: ExteriorOpts) {
   // graphics cards: an HDMI port at the height of the card's slot
   for (const i of o.gpus ?? []) {
     const p = layout.gpuPort(i);
-    portProfile(g, T, { id: `gpu${i}`, kind: 'hdmi', x: p.x, y: p.y + p.h / 2, w: p.w, h: p.h }, true, {
-      wallX: IO_X,
-      wallW: layout.WALL_T,
-      depth: layout.WALL_T - 24,
+    portProfile(g, T, {
+      port: { id: `gpu${i}`, kind: 'hdmi', x: p.x, y: p.y + p.h / 2, w: p.w, h: p.h },
+      fitted: true,
+      ...inWall,
     });
   }
 }

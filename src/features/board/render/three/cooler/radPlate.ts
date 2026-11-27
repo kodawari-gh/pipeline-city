@@ -40,10 +40,10 @@ export function radPlate(rad: Rad, count: number): MeshStandardMaterial {
   const { root, fr, L, v0, v1, t, side, z1 } = rad;
   const edgeM = radAlu(0xa3_a8_b2, 0.28);
   for (const va of [v0 - 6, v1 - 4]) {
-    root.add(rectBox(fr.rect(0, va, L, 10), z1, z1 + 2, edgeM));
+    root.add(rectBox(fr.rect([0, va], [L, 10]), z1, z1 + 2, edgeM));
   }
   const panel = mat(0x95_9a_a3, { metalness: 0.5, roughness: 0.34, map: tiled(streaks(), 4, 1) });
-  root.add(rectBox(fr.rect(160, v0 + t * 0.2, L - 320, t * 0.6), z1, z1 + 3, panel));
+  root.add(rectBox(fr.rect([160, v0 + t * 0.2], [L - 320, t * 0.6]), z1, z1 + 3, panel));
   const name = `RX ${Math.round(FAN_LEN / 23) * count} / ${Math.round(t / 23)}`,
     PW = Math.min(1500, L * 0.4),
     PH = Math.min(t * 0.44, 420),
@@ -51,7 +51,7 @@ export function radPlate(rad: Rad, count: number): MeshStandardMaterial {
   const label = plateLabel(name, along);
   root.add(
     rectBox(
-      fr.rect(L / 2 - PW / 2, v0 + t / 2 - PH / 2, PW, PH),
+      fr.rect([L / 2 - PW / 2, v0 + t / 2 - PH / 2], [PW, PH]),
       z1 + 3,
       z1 + 7,
       mat(0xff_ff_ff, { map: label, roughness: 0.45, metalness: 0.2 }),

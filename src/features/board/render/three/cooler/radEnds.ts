@@ -15,7 +15,7 @@ export function radTanks(rad: Rad, bodyM: Material, plateM: Material): void {
     const u0 = near ? -TANK : L;
     root.add(
       softBox(
-        fr.rect(near ? u0 + CAP : u0, v0 - TANK_LIP, TANK - CAP, t + 2 * TANK_LIP),
+        fr.rect([near ? u0 + CAP : u0, v0 - TANK_LIP], [TANK - CAP, t + 2 * TANK_LIP]),
         z0 - TANK_LIP,
         z1 + TANK_LIP,
         bodyM,
@@ -24,7 +24,7 @@ export function radTanks(rad: Rad, bodyM: Material, plateM: Material): void {
     );
     root.add(
       softBox(
-        fr.rect(near ? u0 : u0 + TANK - CAP, v0 - TANK_LIP + 8, CAP, t + 2 * TANK_LIP - 16),
+        fr.rect([near ? u0 : u0 + TANK - CAP, v0 - TANK_LIP + 8], [CAP, t + 2 * TANK_LIP - 16]),
         z0 - TANK_LIP + 8,
         z1 + TANK_LIP - 8,
         plateM,
