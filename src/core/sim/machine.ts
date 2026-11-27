@@ -88,7 +88,9 @@ export class Machine {
     this.perCore = (
       [(c) => c.intc, (c) => c.mpu, (c) => c.timer, (c) => c.mmu] as ((c: Core) => hwDevice.Device)[]
     ).map((pick) => ({ pick, dev: this.deviceFor(pick) }));
-    for (const c of this.cores) c.mmu.onSpace = (table) => c.engine?.note?.({ kind: 10, a: table, b: 0, c: 0 }); // Ev.Space
+    for (const c of this.cores) {
+      c.mmu.onSpace = (table) => c.engine?.note?.({ kind: 10, a: table, b: 0, c: 0 }); // Ev.Space
+    }
     for (const e of this.perCore) {
       this.addDevice(e.dev);
     }
