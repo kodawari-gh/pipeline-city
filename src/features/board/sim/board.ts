@@ -1,5 +1,5 @@
 // Board model: pure data plus validation. A Board is plain JSON-serialisable data.
-
+import { requireDefined } from './requireDefined';
 import { BOARD_TIERS, CASE_TIERS, cardLeads, caseMounts, getSpec, pcieLabel } from './specs';
 import type * as specsTypes from './specs';
 
@@ -47,7 +47,8 @@ export function createBoard(tier = 0, caseTier?: number): Board {
     throw new RangeError(`unknown board tier ${tier}`);
   }
   const c = caseTier ?? CASE_TIERS.findIndex((x) => x.maxBoard >= tier);
-  if (!CASE_TIERS[c] || CASE_TIERS[c]!.maxBoard < tier) {
+  const fit = CASE_TIERS[c];
+  if (!fit || fit.maxBoard < tier) {
     throw new RangeError(`case ${c} cannot hold board tier ${tier}`);
   }
   return { tier, caseTier: c, nextId: 1, devices: [] };
@@ -56,6 +57,31 @@ export function createBoard(tier = 0, caseTier?: number): Board {
 /** Does the board's case hold a board of this tier? */
 export const caseHolds = (board: Board, boardTier: number): boolean =>
   (CASE_TIERS[board.caseTier]?.maxBoard ?? -1) >= boardTier;
+
+/** The sides of the case a radiator can bolt onto (the rear has one fan and the tubes cannot reach it). */
+const RADIATOR_SIDES = ['front', 'top'] as const;
+export type RadiatorSide = (typeof RADIATOR_SIDES)[number];
+
+/** The slot id of the radiator on a side of the case (`rad-front`, `rad-top`). */
+export const radiatorSlot = (side: RadiatorSide): string => `rad-${side}`;
+
+/** The side a radiator slot sits on, or null for any other slot. */
+function radiatorSide(slotId: string): RadiatorSide | null {
+  if (slotId === 'rad-front') {
+    return 'front';
+  }
+  if (slotId === 'rad-top') {
+    return 'top';
+  }
+  return null;
+}
+
+/** The fan mounts of one side of the case (`front0..`, `top0..`): the ones a radiator on that side spans. */
+export const sideMounts = (tier: number, side: RadiatorSide): string[] =>
+  caseMounts(tier).filter((m) => m.startsWith(side));
+
+/** Is `k` a key of `o`? Types the keys `Object.keys` gives as plain strings. */
+export const isKeyOf = <K extends string>(o: Partial<Record<K, unknown>>, k: string): k is K => Object.hasOwn(o, k);
 
 /** Fit another case, bigger or smaller, as long as it holds the board (the board and every part stay as they are). */
 export function upgradeCase(board: Board, tier: number): Result<object> {
@@ -69,7 +95,7 @@ export function upgradeCase(board: Board, tier: number): Result<object> {
   if (c.maxBoard < board.tier) {
     return {
       ok: false,
-      reason: `the ${c.name} is too small for the ${BOARD_TIERS[board.tier]!.name} board: fit a smaller board first`,
+      reason: `the ${c.name} is too small for the ${requireDefined(BOARD_TIERS[board.tier], 'board tier').name} board: fit a smaller board first`,
     };
   }
   for (const d of board.devices) {
@@ -89,8 +115,8 @@ export function boardSlots(board: Board): SlotInfo[] {
     return [];
   }
   const out: SlotInfo[] = [];
-  for (const [type, n] of Object.entries(t.slots) as [specsTypes.SlotType, number][]) {
-    for (let k = 0; k < n; k++) {
+  for (const type of Object.keys(t.slots).filter((key) => isKeyOf(t.slots, key))) {
+    for (let k = 0; k < (t.slots[type] ?? 0); k++) {
       out.push(type === 'pcie' ? { id: `${type}${k}`, type, width: t.pcieWidths[k] } : { id: `${type}${k}`, type });
     }
   }
@@ -120,7 +146,8 @@ export function fanSlots(board: Board): SlotInfo[] {
 
 /** A device's fan spots (an air heatsink, the fan fins), or null. */
 export function hostSpots(d: InstalledDevice): specsTypes.FanSpots | null {
-  return (getSpec(d.spec) as { fanSpots?: specsTypes.FanSpots } | undefined)?.fanSpots ?? null;
+  const s = getSpec(d.spec);
+  return s && 'fanSpots' in s ? (s.fanSpots ?? null) : null;
 }
 
 /** The slot of the heatsink a fan spot belongs to (`cooler0` for `cooler0.fan1`), or null for a case mount. */
@@ -139,7 +166,7 @@ export const mountFan = (board: Board, mount: string): InstalledDevice | undefin
 
 /** The summed airflow of these fans (burnt ones turn no more). */
 export const fanAir = (fans: readonly InstalledDevice[]): number =>
-  fans.reduce((a, d) => a + (d.burnt ? 0 : (getSpec(d.spec) as specsTypes.FanSpec).airflow), 0);
+  fans.reduce((a, d) => a + (d.burnt === true ? 0 : specOfDevice(d, 'fan').airflow), 0);
 
 /**
  * The fans whose spot is gone or takes another size now: a case swapped for one with fewer or other mounts, a heatsink taken out or swapped for one
@@ -149,31 +176,9 @@ export function strayFans(board: Board): InstalledDevice[] {
   const spots = new Map(fanSlots(board).map((s) => [s.id, s.size]));
   return board.devices.filter((d) => {
     const s = getSpec(d.spec);
-    return s?.kind === 'fan' && spots.get(d.slot) !== (s as specsTypes.FanSpec).size;
+    return s?.kind === 'fan' && spots.get(d.slot) !== s.size;
   });
 }
-
-/** The sides of the case a radiator can bolt onto (the rear has one fan and the tubes cannot reach it). */
-const RADIATOR_SIDES = ['front', 'top'] as const;
-export type RadiatorSide = (typeof RADIATOR_SIDES)[number];
-
-/** The slot id of the radiator on a side of the case (`rad-front`, `rad-top`). */
-export const radiatorSlot = (side: RadiatorSide): string => `rad-${side}`;
-
-/** The side a radiator slot sits on, or null for any other slot. */
-function radiatorSide(slotId: string): RadiatorSide | null {
-  if (slotId === 'rad-front') {
-    return 'front';
-  }
-  if (slotId === 'rad-top') {
-    return 'top';
-  }
-  return null;
-}
-
-/** The fan mounts of one side of the case (`front0..`, `top0..`): the ones a radiator on that side spans. */
-export const sideMounts = (tier: number, side: RadiatorSide): string[] =>
-  caseMounts(tier).filter((m) => m.startsWith(side));
 
 /** The radiator, the side it is on and the mounts it spans, if one is fitted. */
 export function fittedRadiator(board: Board): { dev: InstalledDevice; side: RadiatorSide; mounts: string[] } | null {
@@ -207,6 +212,23 @@ export function deviceSpec(d: InstalledDevice): specsTypes.DeviceSpec {
   return s;
 }
 
+const isOfKind = <K extends specsTypes.DeviceKind>(
+  s: specsTypes.DeviceSpec,
+  kinds: readonly K[],
+): s is specsTypes.DeviceSpec & { kind: K } => kinds.some((k) => k === s.kind);
+
+/** The spec of a device that must be of one of these kinds; throws on any other. */
+export function specOfDevice<K extends specsTypes.DeviceKind>(
+  d: InstalledDevice,
+  ...kinds: K[]
+): specsTypes.DeviceSpec & { kind: K } {
+  const s = deviceSpec(d);
+  if (!isOfKind(s, kinds)) {
+    throw new Error(`device spec ${d.spec} is not of kind ${kinds.join(' or ')}`);
+  }
+  return s;
+}
+
 export function findDevices(board: Board, kind: specsTypes.DeviceSpec['kind']): InstalledDevice[] {
   return board.devices.filter((d) => deviceSpec(d).kind === kind);
 }
@@ -214,7 +236,7 @@ export function findDevices(board: Board, kind: specsTypes.DeviceSpec['kind']): 
 /** Does `spec` fit the slot's size: a card narrow enough for its lanes, a fan of the spot's size? (Always, for a slot without a width or a size.) */
 export const slotFits = (slot: SlotInfo, spec: specsTypes.DeviceSpec): boolean =>
   (slot.width === undefined || (spec.pcieWidth ?? 1) <= slot.width) &&
-  (slot.size === undefined || (spec as Partial<specsTypes.FanSpec>).size === slot.size);
+  (slot.size === undefined || ('size' in spec && spec.size === slot.size));
 
 /** Why `spec` does not go into `slot`, or null if it does. */
 export function slotRefusal(slot: SlotInfo, spec: specsTypes.DeviceSpec): string | null {
@@ -240,7 +262,7 @@ export function freeSlots(board: Board, type: specsTypes.SlotType, spec?: specsT
     (s) => slotAccepts(s.type, type) && !used.has(s.id) && (!spec || slotFits(s, spec)),
   );
   const rank = (s: SlotInfo) => (s.width ?? 0) + (s.type === 'fan' && fanHost(s.id) === null ? 1 : 0);
-  return spec ? free.sort((a, b) => rank(a) - rank(b)) : free;
+  return spec ? free.toSorted((a, b) => rank(a) - rank(b)) : free;
 }
 
 /** Rated load (W, at base clocks) of everything except the PSU. */
@@ -260,7 +282,7 @@ export function pcieLeadsNeeded(board: Board): number {
   let n = 0;
   for (const d of board.devices) {
     const s = deviceSpec(d);
-    if (!d.burnt && (s.kind === 'gpu' || s.kind === 'npu')) {
+    if (d.burnt !== true && (s.kind === 'gpu' || s.kind === 'npu')) {
       n += cardLeads(s);
     }
   }

@@ -171,7 +171,7 @@ export interface CoolerSpec extends SpecBase {
 }
 
 /** A radiator for a liquid loop: it bolts along the front or the top of the case (slot `rad-front` / `rad-top`), spanning every fan mount of that side; the fans on those mounts push air through it, each on its mount's cable. */
-export interface RadiatorSpec extends SpecBase {
+interface RadiatorSpec extends SpecBase {
   kind: 'radiator';
   /** W per degree C it adds to the loop (every mount of its side with a basic fan turning). */
   coolingPerC: number;
@@ -193,7 +193,7 @@ export interface FanSpec extends SpecBase {
   airflow: number;
 }
 
-export interface DisplaySpec extends SpecBase {
+interface DisplaySpec extends SpecBase {
   kind: 'display';
   clock: ClockRange;
   /** Display ticks per landed write. */

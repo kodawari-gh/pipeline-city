@@ -5,6 +5,7 @@
 // rows (`ui/buildhud.ts`: `pillOf`) and the stage's amber line after a change (`BuildStage.caution`) all read it.
 import { Prng } from '@/core/sim';
 import { deviceSpec } from './board';
+import { requireDefined } from './requireDefined';
 import type * as boardTypes from './board';
 import { bootCheck } from './cables';
 import type * as cablesTypes from './cables';
@@ -89,11 +90,11 @@ function runHeat(
 function partHeatAlert(d: boardTypes.InstalledDevice, st: thermalTypes.DeviceThermal, peakC: number): Alert | null {
   const spec = deviceSpec(d),
     name = KIND_NAME[spec.kind];
-  if (!name || spec.thermal.throttleC >= 900) {
+  if (name === undefined || spec.thermal.throttleC >= 900) {
     return null;
   }
   const near = `${Math.round(peakC)} C`;
-  if (d.burnt) {
+  if (d.burnt === true) {
     return {
       id: 'hot-burn',
       level: 'bad',
@@ -130,7 +131,7 @@ function regulatorHeatAlerts(input: {
   skip: ReadonlySet<string>;
 }): Alert[] {
   const { copy, board, th, skip } = input;
-  if (copy.burnt) {
+  if (copy.burnt === true) {
     if (!skip.has('vrm-burn') && !skip.has('ram-vrm-burn')) {
       return [
         {
@@ -145,7 +146,7 @@ function regulatorHeatAlerts(input: {
     return [];
   }
   const out: Alert[] = [];
-  const board0 = BOARD_TIERS[board.tier]!;
+  const board0 = requireDefined(BOARD_TIERS[board.tier], 'board tier');
   for (const [v, spec, what, own] of [
     [th.vrm, board0.vrm, "the board's voltage regulator", 'vrm'],
     [th.ramVrm, board0.ramVrm, "the memory's regulator", 'ram-vrm'],
@@ -199,7 +200,7 @@ export function heatAlerts(
     }
   }
   out.push(...regulatorHeatAlerts({ copy, board, th, skip }));
-  return out.sort((a, b) => Number(b.level === 'bad') - Number(a.level === 'bad'));
+  return out.toSorted((a, b) => Number(b.level === 'bad') - Number(a.level === 'bad'));
 }
 
 /**
@@ -236,21 +237,21 @@ export function buildAlerts(input: BuildAlertsInput): Alert[] {
   const c = bootCheck(board, { ...cables, pcmains: true });
   const why = c.noPower ?? c.post?.reason ?? null;
   // (a card with no lead is said once, by the issue that names the supply)
-  const said = !c.noPower && c.post?.short === 'GPU power cable' && issues.some((i) => i.id === 'pcie-leads');
+  const said = c.noPower === null && c.post?.short === 'GPU power cable' && issues.some((i) => i.id === 'pcie-leads');
   const boot: Alert[] =
-    why && !said
+    why !== null && !said
       ? [
           {
             id: 'boot',
             level: 'warn',
-            title: sentence(why).split(':')[0]!,
+            title: requireDefined(sentence(why).split(':')[0], 'boot reason'),
             text: `${sentence(why)}. The machine does not start until it is fixed.`,
             part: null,
           },
         ]
       : [];
   const heat = fans ? heatAlerts(board, fans, new Set(issues.map((i) => i.id))) : [];
-  const all = [...issues.map(of), ...heat];
+  const all = [...issues.map((i) => of(i)), ...heat];
   return [...all.filter((a) => a.level === 'bad'), ...boot, ...all.filter((a) => a.level === 'warn')];
 }
 

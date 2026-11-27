@@ -30,6 +30,12 @@ const OUTSIDE = new Set(['video', 'lan', 'pcmains', 'monmains']);
 
 export type Graph = ReadonlyMap<string, readonly string[]>;
 
+/** A liquid loop's pump (a cooler whose spec has a `loop`). */
+export const isPump = (d: B.InstalledDevice): boolean => {
+  const spec = deviceSpec(d);
+  return spec.kind === 'cooler' && spec.loop !== undefined;
+};
+
 /** The parts (devices) that block removing `dev` by covering it, among `board.devices`. */
 function coveredBy(board: B.Board, dev: B.InstalledDevice): B.InstalledDevice[] {
   const spec = deviceSpec(dev),
@@ -105,16 +111,12 @@ function cablesOn(board: B.Board, cables: cablesTypes.Cables, dev: B.InstalledDe
     const hostKind = hostDev ? deviceSpec(hostDev).kind : null;
     ids.push(fanHeaderOf(host, hostKind, dev.slot));
   }
-  return ids.filter(plugged);
+  return ids.filter((id) => plugged(id));
 }
-
-/** A liquid loop's pump (a cooler whose spec has a `loop`). */
-export const isPump = (d: B.InstalledDevice): boolean =>
-  deviceSpec(d).kind === 'cooler' && (deviceSpec(d) as { loop?: unknown }).loop !== undefined;
 
 /** Does the machine have the loop's hoses: a pump and a radiator both fitted? (A graphics card's water block would join them here; none exists yet.) */
 export function hasLoop(board: B.Board): boolean {
-  return board.devices.some(isPump) && fittedRadiator(board) !== null;
+  return board.devices.some((d) => isPump(d)) && fittedRadiator(board) !== null;
 }
 
 const offBoard = (d: B.InstalledDevice): boolean =>
@@ -134,7 +136,7 @@ export function buildGraph(board: B.Board, cables: cablesTypes.Cables): Graph {
   }
   const cableIds = new Set(cablesOf(board).map((c) => c.id as string));
   for (const id of cableIds) {
-    if (cables[id]) {
+    if (cables[id] === true) {
       add(cableNode(id), ...(OUTSIDE.has(id) ? [] : [SIDE]));
     }
   }
@@ -148,27 +150,27 @@ export function buildGraph(board: B.Board, cables: cablesTypes.Cables): Graph {
       (isPump(d) ||
         spec.kind === 'radiator' ||
         spec.kind === 'vrm-sink' ||
-        (spec.kind === 'fan' && /^vrm-sink/u.test(fanHost(d.slot) ?? '')));
+        (spec.kind === 'fan' && (fanHost(d.slot) ?? '').startsWith('vrm-sink')));
     add(
       devNode(d.id),
       ...(inside ? [SIDE] : []),
       ...(hosed ? [HOSES] : []),
-      ...cablesOn(board, cables, d).map(cableNode),
+      ...cablesOn(board, cables, d).map((id) => cableNode(id)),
       ...coveredBy(board, d).map((o) => devNode(o.id)),
     );
   }
   // The board comes out only bare: every part that sits on it and every cable inside the case first. The PSU, the drives in the cage, the monitor, the
   // radiator and the fans on the case mounts hang off the case.
   const onBoard = board.devices.filter((d) => !offBoard(d));
-  const innerCables = ['atx', 'cpu', 'sysfan', 'vrmfan', 'ramfan'].filter((id) => cables[id]);
-  add(BOARD, SIDE, ...onBoard.map((d) => devNode(d.id)), ...innerCables.map(cableNode));
-  const fanCables = [...cableIds].filter((id) => cables[id] && (id.startsWith('fan:') || id === 'sysfan'));
+  const innerCables = ['atx', 'cpu', 'sysfan', 'vrmfan', 'ramfan'].filter((id) => cables[id] === true);
+  add(BOARD, SIDE, ...onBoard.map((d) => devNode(d.id)), ...innerCables.map((id) => cableNode(id)));
+  const fanCables = [...cableIds].filter((id) => cables[id] === true && (id.startsWith('fan:') || id === 'sysfan'));
   add(
     CASE,
     SIDE,
     BOARD,
     ...board.devices.map((d) => devNode(d.id)).filter((n) => !onBoard.some((d) => devNode(d.id) === n)),
-    ...fanCables.map(cableNode),
+    ...fanCables.map((id) => cableNode(id)),
   );
   return g;
 }
@@ -221,7 +223,7 @@ export function removalPlanAll(graph: Graph, targets: readonly string[]): string
 
 /** The nodes that come back, in the order to put them back: the plan reversed, without the target (the player puts the new part in its place). */
 export function restorePlan(plan: readonly string[]): string[] {
-  return plan.slice(0, -1).reverse();
+  return plan.slice(0, -1).toReversed();
 }
 
 /** What a node is, for the animation: the device's kind, `cable`, or the case's own parts. */
@@ -257,7 +259,8 @@ export function accessBlockers(input: AccessBlockersInput): string[] {
   if (kind === 'cpu') {
     out.push(...others.filter((o) => deviceSpec(o).kind === 'cooler').map((o) => devNode(o.id)));
   }
-  if (kind === 'cooler' && specId && (getSpec(specId) as { loop?: unknown } | undefined)?.loop) {
+  const next = specId === undefined ? undefined : getSpec(specId);
+  if (kind === 'cooler' && next?.kind === 'cooler' && next.loop !== undefined) {
     out.push(...others.filter((o) => deviceSpec(o).kind === 'vrm-sink').map((o) => devNode(o.id)));
   }
   if (kind === 'cooler') {

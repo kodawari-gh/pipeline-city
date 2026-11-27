@@ -11,14 +11,15 @@ import {
   CASE_TIERS,
   caseMounts,
   clockToRate,
-  deviceSpec,
   fanAir,
   findDevices,
   fittedRadiator,
   mountFan,
+  specOfDevice,
   UNFANNED_SHARE,
 } from '..';
 import type * as boardSimTypes from '..';
+import { requireDefined } from '../requireDefined';
 import { PchPhase } from '@/core/sim/memmap';
 import type { Game } from '@/worker/game/game';
 import type { Result } from '@/worker/game/types';
@@ -57,11 +58,11 @@ export function powerButton(this: Game): Result<{ powered: boolean }> {
     return { ok: true, powered: false };
   }
   const cut = this.cutReason();
-  if (cut) {
+  if (cut !== null) {
     return { ok: false, reason: `no power: ${cut}` };
   }
   const chk = bootCheck(this.board, this.cables);
-  if (chk.noPower) {
+  if (chk.noPower !== null) {
     return { ok: false, reason: `no power: ${chk.noPower}` };
   }
   this.powered = true;
@@ -83,21 +84,22 @@ export function fault(this: Game): string | null {
   if (!this.powered) {
     return null;
   }
-  if (this.board.burnt) {
+  if (this.board.burnt === true) {
     return 'board dead: replace the board';
   }
   if (this.thermal.power.tripped) {
     return 'the PSU overloaded and tripped (power cycle to reset)';
   }
   const [cpu] = findDevices(this.board, 'cpu');
-  if (cpu?.burnt) {
+  if (cpu?.burnt === true) {
     return 'the CPU burnt out';
   }
   const [psu] = findDevices(this.board, 'psu');
-  if (psu?.burnt) {
+  if (psu?.burnt === true) {
     return 'the PSU burnt out';
   }
-  if (this.os && this.pch.osMode && this.board.devices.find((d) => d.id === this.os!.deviceId)?.burnt) {
+  const { os } = this;
+  if (os && this.pch.osMode && this.board.devices.find((d) => d.id === os.deviceId)?.burnt === true) {
     return 'the OS drive burnt out';
   }
   return null;
@@ -105,7 +107,7 @@ export function fault(this: Game): string | null {
 
 export function monitorLive(this: Game): boolean {
   const [d] = findDevices(this.board, 'display');
-  if (!d || d.burnt || !this.cables['video'] || !this.cables['monmains']) {
+  if (!d || d.burnt === true || this.cables['video'] !== true || this.cables['monmains'] !== true) {
     return false;
   }
   return this.video === 'board' || this.videoCard() !== null;
@@ -120,7 +122,7 @@ export function fanPower(this: Game): boardSimTypes.FanPower {
     b = this.board;
   const hub = c['sysfan'] === true;
   const rad = fittedRadiator(b);
-  const radSpec = rad ? (deviceSpec(rad.dev) as boardSimTypes.RadiatorSpec) : null;
+  const radSpec = rad ? specOfDevice(rad.dev, 'radiator') : null;
   const flowOf = (m: string): number => {
     const f = mountFan(b, m);
     return f ? fanAir([f]) : 0;
@@ -128,18 +130,18 @@ export function fanPower(this: Game): boardSimTypes.FanPower {
   const turns = (m: string): boolean => hub && c[`fan:${m}`] === true && flowOf(m) > 0;
   // The radiator spans every mount of its side: those fans are not case fans, they push air through it, and the more air they move the nearer it gets
   // to its full cooling (none: UNFANNED_SHARE of it; a basic fan on every mount: all of it).
-  const mounts = caseMounts(b.caseTier).filter((m) => !rad?.mounts.includes(m));
+  const mounts = caseMounts(b.caseTier).filter((m) => rad?.mounts.includes(m) !== true);
   const radAir = rad
-    ? rad.mounts.filter(turns).reduce((a, m) => a + flowOf(m), 0) /
-      (rad.mounts.length * basicFan(CASE_TIERS[b.caseTier]!.fanSize).airflow)
+    ? rad.mounts.filter((m) => turns(m)).reduce((a, m) => a + flowOf(m), 0) /
+      (rad.mounts.length * basicFan(requireDefined(CASE_TIERS[b.caseTier], 'case tier').fanSize).airflow)
     : 0;
   const loopK =
-    radSpec && !rad!.dev.burnt
+    rad && radSpec && rad.dev.burnt !== true
       ? radSpec.coolingPerC * (UNFANNED_SHARE + (1 - UNFANNED_SHARE) * Math.min(1, radAir))
       : 0;
-  const spinning = mounts.filter(turns);
+  const spinning = mounts.filter((m) => turns(m));
   // the radiator's own fans move air through the case too (they count for the areas' air, not as case fans)
-  const radSpinning = rad ? rad.mounts.filter(turns) : [];
+  const radSpinning = rad ? rad.mounts.filter((m) => turns(m)) : [];
   const all = [...spinning, ...radSpinning];
   return {
     cpu: c['cpufan'] === true,
@@ -156,9 +158,10 @@ export function fanPower(this: Game): boardSimTypes.FanPower {
 /** The machine's draw on the wall this tick (the parts' draw; a monitor whose cord is out takes nothing) added to the energy meter. */
 export function meterWall(this: Game): void {
   const p = this.thermal.power;
-  const mon = this.cables['monmains']
-    ? 0
-    : findDevices(this.board, 'display').reduce((a, d) => a + (this.thermal.state(d.id)?.powerW ?? 0), 0);
+  const mon =
+    this.cables['monmains'] === true
+      ? 0
+      : findDevices(this.board, 'display').reduce((a, d) => a + (this.thermal.state(d.id)?.powerW ?? 0), 0);
   this.wallW = this.powered && !p.off ? Math.max(0, p.totalW - mon) : 0;
   this.wattTicks += this.wallW;
 }
@@ -214,7 +217,14 @@ export function cycleNow(this: Game): number {
 export function stepCycles(this: Game, cycles: number): number {
   const e = this.machine.engine;
   const n = Math.max(1, Math.min(100_000, Math.floor(cycles)));
-  if (!e || !this.powered || this.postError || this.bootDelay > 0 || this.mountTicksLeft() > 0 || this.fault()) {
+  if (
+    !e ||
+    !this.powered ||
+    this.postError ||
+    this.bootDelay > 0 ||
+    this.mountTicksLeft() > 0 ||
+    this.fault() !== null
+  ) {
     return 0;
   }
   const start = e.cycle,

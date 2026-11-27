@@ -128,7 +128,7 @@ export class Pch implements Device {
     if (this.key) {
       bits |= 1;
     }
-    if (this.key?.done) {
+    if (this.key?.done === true) {
       bits |= 2;
     }
     if (this.removed) {
@@ -251,20 +251,24 @@ export class Pch implements Device {
         }
         break;
       }
+      default: {
+        break;
+      }
     }
   }
 
+  // oxlint-disable-next-line class-methods-use-this, no-empty-function -- the Device interface requires tick; the PCH has no per-clock work
   tick(): void {}
 
   /** The text in the result window (up to the first NUL), as the epilogue copied it. */
   private resultText(): string {
     let s = '';
     for (let i = 0; i < this.resultLen * 4; i++) {
-      const b = this.result[i]!;
+      const b = this.result[i] ?? 0;
       if (b === 0) {
         break;
       }
-      s += String.fromCharCode(b);
+      s += String.fromCodePoint(b);
     }
     return s.trimEnd();
   }

@@ -3,7 +3,16 @@
 // unplugs it. The `pcie` lead also needs the PSU to have one (`pcieLeads`). The two cords from the wall are the part's own: the PC's cord goes into
 // the PSU's inlet (`pcmains`), the monitor's cord is built into the monitor (`monmains`), and the video cable (`video`) runs from the monitor too.
 
-import { deviceSpec, fansOn, findDevices, hostSpots, installedPsu, mountFan, pcieLeadsNeeded } from './board';
+import {
+  deviceSpec,
+  fansOn,
+  findDevices,
+  hostSpots,
+  installedPsu,
+  mountFan,
+  pcieLeadsNeeded,
+  specOfDevice,
+} from './board';
 import type * as boardTypes from './board';
 import { cardLeads } from './specs';
 import type * as specsTypes from './specs';
@@ -36,7 +45,7 @@ function blockedCpuFan(board: boardTypes.Board): string | null {
   if (!cooler) {
     return 'no CPU cooler installed for the CPU fan cable';
   }
-  if ((deviceSpec(cooler) as specsTypes.CoolerSpec).loop || fansOn(board, cooler.slot).length > 0) {
+  if (specOfDevice(cooler, 'cooler').loop !== undefined || fansOn(board, cooler.slot).length > 0) {
     return null;
   }
   return 'no fan on the CPU heatsink';
@@ -57,8 +66,8 @@ function blockedPcieLead(board: boardTypes.Board, id: string): string | null {
   return `this PSU has only ${have} PCIe power lead${have === 1 ? '' : 's'}`;
 }
 
-function missingSource(board: boardTypes.Board, from: string, name: string): string | null {
-  if (findDevices(board, from as specsTypes.DeviceKind).length > 0) {
+function missingSource(board: boardTypes.Board, from: specsTypes.DeviceKind, name: string): string | null {
+  if (findDevices(board, from).length > 0) {
     return null;
   }
   const who = from === 'display' ? 'monitor' : from.toUpperCase();
@@ -79,7 +88,7 @@ export function cableBlocked(board: boardTypes.Board, id: cableListTypes.CableId
     return mountFan(board, c.id.slice(4)) ? null : `no fan on the ${mountName(c.id.slice(4))} mount`;
   }
   if (c.id === 'vrmfan' || c.id === 'ramfan') {
-    return blockedSinkFan(board, c.from as 'vrm-sink' | 'ram-sink');
+    return blockedSinkFan(board, c.id === 'vrmfan' ? 'vrm-sink' : 'ram-sink');
   }
   if (c.id === 'cpufan') {
     return blockedCpuFan(board);
@@ -137,7 +146,7 @@ export interface LeadPlug {
 /** Deal the leads out to the working cards in slot order, each card taking `cardLeads` of them. The render and the sim share this, so a lead goes to the socket the board shows. */
 export function assignLeads(cards: readonly { slot: string; loadW: number }[]): LeadPlug[] {
   const out: LeadPlug[] = [];
-  for (const c of [...cards].sort((a, b) => a.slot.localeCompare(b.slot))) {
+  for (const c of cards.toSorted((a, b) => a.slot.localeCompare(b.slot))) {
     for (let k = 0; k < cardLeads(c); k++) {
       const lead = PCIE_LEADS[out.length];
       if (lead) {
@@ -151,7 +160,7 @@ export function assignLeads(cards: readonly { slot: string; loadW: number }[]): 
 /** Lead cable ids (`pcie`...) that feed this card, in the order of the leads used. */
 export const cardLeadIds = (board: boardTypes.Board, dev: boardTypes.InstalledDevice): cableListTypes.PcieLeadId[] => {
   const cards = board.devices
-    .filter((d) => !d.burnt && (deviceSpec(d).kind === 'gpu' || deviceSpec(d).kind === 'npu'))
+    .filter((d) => d.burnt !== true && (deviceSpec(d).kind === 'gpu' || deviceSpec(d).kind === 'npu'))
     .map((d) => ({ slot: d.slot, loadW: deviceSpec(d).loadW }));
   return assignLeads(cards)
     .filter((l) => l.slot === dev.slot)
@@ -163,7 +172,7 @@ export const cardPowered = (
   board: boardTypes.Board,
   cables: cableListTypes.Cables,
   dev: boardTypes.InstalledDevice,
-): boolean => cardLeadIds(board, dev).every((id) => cables[id]);
+): boolean => cardLeadIds(board, dev).every((id) => cables[id] === true);
 
 export function connectCable(
   board: boardTypes.Board,
@@ -174,14 +183,14 @@ export function connectCable(
   if (!c) {
     return { ok: false, reason: `unknown cable "${id}"` };
   }
-  if (cables[c.id]) {
+  if (cables[c.id] === true) {
     return { ok: false, reason: `${c.name} is already connected` };
   }
   if (c.from === 'router') {
     return { ok: false, reason: 'the ethernet cable is plugged in through the network (Game.connectCable)' };
   }
   const why = cableBlocked(board, c.id);
-  if (why) {
+  if (why !== null) {
     return { ok: false, reason: why };
   }
   cables[c.id] = true;
@@ -197,7 +206,7 @@ export function disconnectCable(
   if (!c) {
     return { ok: false, reason: `unknown cable "${id}"` };
   }
-  if (!cables[c.id]) {
+  if (cables[c.id] !== true) {
     return { ok: false, reason: `${c.name} is not connected` };
   }
   cables[c.id] = false;
@@ -211,7 +220,7 @@ export function pruneCables(board: boardTypes.Board, cables: cableListTypes.Cabl
     if (c.from === 'router' || c.from === 'case') {
       continue;
     }
-    if (cables[c.id] && (cableBlocked(board, c.id) || pcieLeadNo(c.id) > pcieLeadsNeeded(board))) {
+    if (cables[c.id] === true && (cableBlocked(board, c.id) !== null || pcieLeadNo(c.id) > pcieLeadsNeeded(board))) {
       // (a lead no card takes any more comes off too)
       cables[c.id] = false;
       off.push(c.id);
@@ -246,39 +255,39 @@ export interface BootCheck {
 export function bootCheck(board: boardTypes.Board, cables: cableListTypes.Cables): BootCheck {
   const psu = installedPsu(board);
   let noPower: string | null = null;
-  if (board.burnt) {
+  if (board.burnt === true) {
     noPower = 'board dead: replace the board';
   } else if (!psu) {
     noPower = 'no PSU installed';
-  } else if (psu.dev.burnt) {
+  } else if (psu.dev.burnt === true) {
     noPower = 'the PSU is burnt out';
-  } else if (!cables['atx']) {
+  } else if (cables['atx'] !== true) {
     noPower = 'the 24-pin ATX cable is not connected';
-  } else if (!cables['pcmains']) {
+  } else if (cables['pcmains'] !== true) {
     noPower = 'the PC power cord is not plugged into the wall';
   }
   let post: BootCheck['post'] = null;
   const [cpu] = findDevices(board, 'cpu');
-  const ram = findDevices(board, 'ram').filter((d) => !d.burnt);
+  const ram = findDevices(board, 'ram').filter((d) => d.burnt !== true);
   if (!cpu) {
     post = { reason: 'no CPU installed', short: 'NO CPU' };
-  } else if (cpu.burnt) {
+  } else if (cpu.burnt === true) {
     post = { reason: 'the CPU is burnt out', short: 'CPU FAILED' };
-  } else if (!findDevices(board, 'cooler').some((d) => !d.burnt)) {
+  } else if (!findDevices(board, 'cooler').some((d) => d.burnt !== true)) {
     post = { reason: 'no CPU cooler installed: it mounts on the CPU', short: 'NO CPU COOLER' };
   }
   // an air heatsink still cools without its fans (the CPU runs hot); a liquid loop's pump must run
   else if (
-    !cables['cpufan'] &&
-    findDevices(board, 'cooler').some((d) => (deviceSpec(d) as specsTypes.CoolerSpec).loop)
+    cables['cpufan'] !== true &&
+    findDevices(board, 'cooler').some((d) => specOfDevice(d, 'cooler').loop !== undefined)
   ) {
     post = { reason: 'the pump cable is not connected: plug it into the CPU_FAN header', short: 'NO CPU FAN' };
-  } else if (!cables['cpu']) {
+  } else if (cables['cpu'] !== true) {
     post = { reason: 'the 8-pin CPU power cable is not connected', short: 'NO CPU POWER' };
   } else if (ram.length === 0) {
     post = { reason: 'no working RAM installed', short: 'NO RAM' };
-  } else if (PCIE_LEADS.slice(0, pcieLeadsNeeded(board)).some((id) => !cables[id])) {
-    const missing = PCIE_LEADS.slice(0, pcieLeadsNeeded(board)).filter((id) => !cables[id]).length;
+  } else if (PCIE_LEADS.slice(0, pcieLeadsNeeded(board)).some((id) => cables[id] !== true)) {
+    const missing = PCIE_LEADS.slice(0, pcieLeadsNeeded(board)).filter((id) => cables[id] !== true).length;
     post = {
       reason: `a card needs PCIe power and ${missing} lead${missing === 1 ? ' is' : 's are'} not connected`,
       short: 'GPU power cable',

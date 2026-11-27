@@ -9,8 +9,10 @@ import {
   deviceSpec,
   findDevices,
   getSpec,
+  isKeyOf,
   pruneCables,
   setClock,
+  specOfDevice,
   strayFans,
   uninstall as boardUninstall,
 } from '..';
@@ -76,7 +78,7 @@ export function flagInstalled(this: Game, kind: boardSimTypes.DeviceKind): void 
 export function dropStrayFans(this: Game): void {
   for (const f of strayFans(this.board)) {
     boardUninstall(this.board, f.id);
-    if (!f.burnt) {
+    if (f.burnt !== true) {
       this.inventory.push({ id: `inv${this.nextInvId++}`, spec: f.spec });
     }
     this.note('install', `${deviceSpec(f).name} came off: its spot is gone`);
@@ -88,13 +90,13 @@ export function afterBoardChange(this: Game): void {
   this.dropStrayFans();
   // the cable of a case mount that is gone (a smaller case) comes out
   const mounts = new Set<string>(cablesOf(this.board).map((c) => c.id));
-  for (const k of Object.keys(this.cables) as boardSimTypes.CableId[]) {
-    if (k.startsWith('fan:') && this.cables[k] && !mounts.has(k)) {
+  for (const k of Object.keys(this.cables).filter((c) => isKeyOf(this.cables, c))) {
+    if (k.startsWith('fan:') && this.cables[k] === true && !mounts.has(k)) {
       this.cables[k] = false;
     }
   }
   // A cable plugged into a network card that left the board comes out with it.
-  if (this.lan && this.lan !== 'board' && !this.board.devices.some((d) => d.id === this.lan)) {
+  if (this.lan !== null && this.lan !== 'board' && !this.board.devices.some((d) => d.id === this.lan)) {
     this.lan = null;
     this.cables['lan'] = false;
     this.note('cable', 'Ethernet cable came unplugged');
@@ -102,7 +104,7 @@ export function afterBoardChange(this: Game): void {
   // A video cable plugged into a card that left the board (or into a card while the display is no longer a graphics one) comes out too.
   if (this.video !== 'board') {
     const [disp] = findDevices(this.board, 'display');
-    if (!this.videoCard() || !disp || !(deviceSpec(disp) as boardSimTypes.DisplaySpec).graphics) {
+    if (!this.videoCard() || !disp || specOfDevice(disp, 'display').graphics !== true) {
       this.video = 'board';
       this.cables['video'] = false;
       this.note('cable', 'Video cable came unplugged');
@@ -111,7 +113,7 @@ export function afterBoardChange(this: Game): void {
   for (const c of pruneCables(this.board, this.cables)) {
     this.note('cable', `${cableName(c)} came unplugged`);
   }
-  if (!this.cables['video']) {
+  if (this.cables['video'] !== true) {
     this.video = 'board';
   }
 }

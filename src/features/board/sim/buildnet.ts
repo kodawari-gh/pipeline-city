@@ -96,7 +96,7 @@ export function changeNet(g: Game, kind: NetKind, id: string | null): NetOutcome
 export function setNet(g: Game, kind: NetKind, id: string | null): Result {
   if (kind === 'isp') {
     if (id === null) {
-      if (!g.ispTier) {
+      if (g.ispTier === 0) {
         return { ok: false, reason: 'no internet plan is in place' };
       }
       g.ispTier = 0;
@@ -110,7 +110,7 @@ export function setNet(g: Game, kind: NetKind, id: string | null): Result {
       return r.ok ? { ok: true } : r;
     }
     const r = put(g, id);
-    if (r.ok && !g.cables['lan']) {
+    if (r.ok && g.cables['lan'] !== true) {
       g.connectLan(); // (a refusal here, no jack on the board and no card, is the machine's to answer: the cable waits)
     }
     return r;
@@ -127,14 +127,14 @@ export function setNet(g: Game, kind: NetKind, id: string | null): Result {
     }
     return r.ok ? { ok: true } : r;
   }
-  if (old) {
+  if (old !== null) {
     const r = g.uninstallOs();
     if (!r.ok) {
       return r;
     }
   }
   const r = put(g, id);
-  if (!r.ok && old) {
+  if (!r.ok && old !== null) {
     put(g, old); // (the OS that was there comes back)
   }
   bag();
