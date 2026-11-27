@@ -490,14 +490,14 @@ const LOG_NOTES: [string, string, string, string, string | null][] = [
   [
     'sandbox/sim/sandbox.ts',
     'sandbox',
-    'this.sandboxOff.size ? arrivals off: {} : every job class arrives again',
+    'this.sandboxOff.size > 0 ? arrivals off: {} : every job class arrives again',
     'every job class arrives again',
     'ui_notify',
   ],
   [
     'sandbox/sim/sandbox.ts',
     'sandbox',
-    'this.sandboxKindsOff.size ? {} kinds of job off : every kind of job arrives again',
+    'this.sandboxKindsOff.size > 0 ? {} kinds of job off : every kind of job arrives again',
     'every kind of job arrives again',
     'ui_notify',
   ],

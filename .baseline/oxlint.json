@@ -4761,8 +4761,7 @@
   "typescript(no-unnecessary-type-conversion)": 1,
   "typescript(no-unsafe-type-assertion)": 2,
   "typescript(strict-boolean-expressions)": 3,
-  "unicorn(catch-error-name)": 1,
-  "unicorn(explicit-length-check)": 2
+  "unicorn(catch-error-name)": 1
  },
  "src/features/sandbox/sim/speed.ts": {
   "eslint(eqeqeq)": 1,

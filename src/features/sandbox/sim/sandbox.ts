@@ -78,7 +78,7 @@ export function setJobClasses(this: Game, off: readonly string[]): Result<{ off:
   }
   this.note(
     'sandbox',
-    this.sandboxOff.size ? `arrivals off: ${[...this.sandboxOff].join(', ')}` : 'every job class arrives again',
+    this.sandboxOff.size > 0 ? `arrivals off: ${[...this.sandboxOff].join(', ')}` : 'every job class arrives again',
   );
   return { ok: true, off: [...this.sandboxOff] };
 }
@@ -107,7 +107,7 @@ export function setJobKinds(this: Game, off: readonly string[]): Result<{ off: s
   }
   this.note(
     'sandbox',
-    this.sandboxKindsOff.size ? `${this.sandboxKindsOff.size} kinds of job off` : 'every kind of job arrives again',
+    this.sandboxKindsOff.size > 0 ? `${this.sandboxKindsOff.size} kinds of job off` : 'every kind of job arrives again',
   );
   return { ok: true, off: [...this.sandboxKindsOff] };
 }
