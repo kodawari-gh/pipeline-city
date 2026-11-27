@@ -3,7 +3,7 @@
 
 import { Prng } from '@/core/sim/prng';
 
-export const DATA_BASE = 0x1000;
+export const DATA_BASE = 0x10_00;
 export const DATA_SIZE = 256;
 
 const GEN_REGS = ['a0', 'a1', 'a2', 'a3', 't0', 't1', 't2', 't3', 't4', 's0']; // freely written
@@ -33,12 +33,16 @@ class Gen {
   }
   /** Source register, biased towards recently written ones to create RAW hazards. */
   private src(): string {
-    if (this.chance(0.6)) return this.pick(this.recent);
+    if (this.chance(0.6)) {
+      return this.pick(this.recent);
+    }
     return this.chance(0.8) ? this.pick(GEN_REGS) : this.pick(SRC_EXTRA);
   }
   private wrote(rd: string): void {
     this.recent.push(rd);
-    if (this.recent.length > 3) this.recent.shift();
+    if (this.recent.length > 3) {
+      this.recent.shift();
+    }
   }
   private emit(s: string): void {
     this.lines.push(`  ${s}`);
@@ -58,12 +62,17 @@ class Gen {
       this.amo(rd);
       return;
     }
-    if (k < 4) this.emit(`${this.pick(R_OPS)} ${rd}, ${this.src()}, ${this.src()}`);
-    else if (k < 7) this.emit(`${this.pick(I_OPS)} ${rd}, ${this.src()}, ${this.imm()}`);
-    else if (k < 8) this.emit(`${this.pick(SH_OPS)} ${rd}, ${this.src()}, ${this.r.nextInt(32)}`);
-    else if (k < 9) this.emit(`lui ${rd}, ${this.r.nextInt(1 << 20)}`);
-    else if (k < 10) this.emit(`auipc ${rd}, ${this.r.nextInt(64)}`);
-    else if (k < 12) {
+    if (k < 4) {
+      this.emit(`${this.pick(R_OPS)} ${rd}, ${this.src()}, ${this.src()}`);
+    } else if (k < 7) {
+      this.emit(`${this.pick(I_OPS)} ${rd}, ${this.src()}, ${this.imm()}`);
+    } else if (k < 8) {
+      this.emit(`${this.pick(SH_OPS)} ${rd}, ${this.src()}, ${this.r.nextInt(32)}`);
+    } else if (k < 9) {
+      this.emit(`lui ${rd}, ${this.r.nextInt(1 << 20)}`);
+    } else if (k < 10) {
+      this.emit(`auipc ${rd}, ${this.r.nextInt(64)}`);
+    } else if (k < 12) {
       this.load(rd);
       return;
     } else {
@@ -75,8 +84,11 @@ class Gen {
 
   private load(rd: string): void {
     const k = this.r.nextInt(3);
-    if (k === 0) this.emit(`lw ${rd}, ${4 * this.r.nextInt(DATA_SIZE / 4)}(s3)`);
-    else this.emit(`${k === 1 ? 'lb' : 'lbu'} ${rd}, ${this.r.nextInt(DATA_SIZE)}(s3)`);
+    if (k === 0) {
+      this.emit(`lw ${rd}, ${4 * this.r.nextInt(DATA_SIZE / 4)}(s3)`);
+    } else {
+      this.emit(`${k === 1 ? 'lb' : 'lbu'} ${rd}, ${this.r.nextInt(DATA_SIZE)}(s3)`);
+    }
     this.wrote(rd);
   }
 
@@ -90,17 +102,25 @@ class Gen {
   }
 
   private store(): void {
-    if (this.chance(0.6)) this.emit(`sw ${this.src()}, ${4 * this.r.nextInt(DATA_SIZE / 4)}(s3)`);
-    else this.emit(`sb ${this.src()}, ${this.r.nextInt(DATA_SIZE)}(s3)`);
+    if (this.chance(0.6)) {
+      this.emit(`sw ${this.src()}, ${4 * this.r.nextInt(DATA_SIZE / 4)}(s3)`);
+    } else {
+      this.emit(`sb ${this.src()}, ${this.r.nextInt(DATA_SIZE)}(s3)`);
+    }
   }
 
   private block(n: number, depth: number): void {
     for (let i = 0; i < n; i++) {
       const k = this.r.nextInt(10);
-      if (k === 0 && depth < 2) this.loop(depth);
-      else if (k === 1 || k === 2) this.forwardBranch();
-      else if (k === 3 && depth === 0) this.emit('call sub');
-      else this.alu();
+      if (k === 0 && depth < 2) {
+        this.loop(depth);
+      } else if (k === 1 || k === 2) {
+        this.forwardBranch();
+      } else if (k === 3 && depth === 0) {
+        this.emit('call sub');
+      } else {
+        this.alu();
+      }
     }
   }
 
@@ -118,19 +138,25 @@ class Gen {
     const skip = this.label();
     this.emit(`${this.pick(BR_OPS)} ${this.src()}, ${this.src()}, ${skip}`);
     const n = 1 + this.r.nextInt(3);
-    for (let i = 0; i < n; i++) this.alu();
+    for (let i = 0; i < n; i++) {
+      this.alu();
+    }
     this.lines.push(`${skip}:`);
   }
 
   program(size: number): string {
     this.emit(`li s3, ${DATA_BASE}`);
-    for (const r of GEN_REGS) this.emit(`li ${r}, ${this.imm()}`);
+    for (const r of GEN_REGS) {
+      this.emit(`li ${r}, ${this.imm()}`);
+    }
     this.block(size, 0);
     this.emit('ecall');
     // Subroutine (straight-line), reached through `call sub`.
     this.lines.push('sub:');
     const n = 1 + this.r.nextInt(5);
-    for (let i = 0; i < n; i++) this.alu();
+    for (let i = 0; i < n; i++) {
+      this.alu();
+    }
     this.emit('ret');
     return `${this.lines.join('\n')}\n`;
   }
@@ -143,8 +169,10 @@ export function genProgram(seed: number, size = 30, atomics = false): string {
 
 /** Pseudo-random initial contents for the data region (deterministic). */
 export function genData(seed: number): Uint8Array {
-  const r = new Prng(seed ^ 0x9e3779b9);
+  const r = new Prng(seed ^ 0x9e_37_79_b9);
   const d = new Uint8Array(DATA_SIZE);
-  for (let i = 0; i < d.length; i++) d[i] = r.nextInt(256);
+  for (let i = 0; i < d.length; i++) {
+    d[i] = r.nextInt(256);
+  }
   return d;
 }

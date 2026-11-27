@@ -4,16 +4,20 @@ import { assemble } from '../asm';
 import { disassemble } from '../isa';
 import { Machine } from '@/core/sim';
 import { RefCpu } from '../ref';
-import { InOrderEngine, type InOrderSettings } from './inorder';
-import { STAGE_CODE_CHARS, type EngineView } from './view';
+import { InOrderEngine } from './inorder';
+import type * as inorder from './inorder';
+import { STAGE_CODE_CHARS } from './view';
+import type * as views from './view';
 import { UnpipelinedEngine } from './unpipelined';
-import type { PipelineEngine } from './contract';
+import type { EngineSettings, PipelineEngine } from './contract';
 import { DATA_BASE, DATA_SIZE } from './testgen';
 import { Prng } from '@/core/sim/prng';
+import { OooEngine } from './ooo';
+import type * as ooo from './ooo';
 
 export interface Config {
   name: string;
-  make: (extra?: InOrderSettings) => PipelineEngine;
+  make: (extra?: inorder.InOrderSettings) => PipelineEngine;
 }
 
 export const CONFIGS: Config[] = [
@@ -36,7 +40,9 @@ export interface Outcome {
 export function runRef(src: string, data?: Uint8Array): Outcome {
   const cpu = new RefCpu();
   cpu.load(assemble(src).program);
-  if (data) data.forEach((b, i) => cpu.mem.store8(DATA_BASE + i, b));
+  if (data) {
+    data.forEach((b, i) => cpu.mem.store8(DATA_BASE + i, b));
+  }
   cpu.run(1_000_000);
   return {
     regs: Array.from(cpu.regs),
@@ -61,13 +67,21 @@ export function runEngine(
 ): Outcome & { machine: Machine } {
   const machine = new Machine();
   machine.attach(engine, assemble(src).program);
-  if (data) data.forEach((b, i) => (machine.ram[DATA_BASE + i] = b));
+  if (data) {
+    data.forEach((b, i) => (machine.ram[DATA_BASE + i] = b));
+  }
   const r = chaos ? new Prng(chaos.seed) : null;
   while (!engine.halted) {
-    if (engine.cycle >= maxCycles) throw new Error('did not halt');
+    if (engine.cycle >= maxCycles) {
+      throw new Error('did not halt');
+    }
     if (r && chaos) {
-      if (r.next() < chaos.p) engine.invalidateCache();
-      if (r.next() < chaos.p) engine.flipPredictor(r.next() < 0.5 ? undefined : 4 * r.nextInt(64));
+      if (r.next() < chaos.p) {
+        engine.invalidateCache();
+      }
+      if (r.next() < chaos.p) {
+        engine.flipPredictor(r.next() < 0.5 ? undefined : 4 * r.nextInt(64));
+      }
     }
     engine.step();
   }
@@ -81,7 +95,11 @@ export function runEngine(
 }
 
 export function firstMemDiff(a: Uint8Array, b: Uint8Array): number {
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return i;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) {
+      return i;
+    }
+  }
   return -1;
 }
 
@@ -89,7 +107,7 @@ export function firstMemDiff(a: Uint8Array, b: Uint8Array): number {
 export function chart(engine: PipelineEngine, src: string, summary?: (counters: Float64Array) => string): string {
   const machine = new Machine();
   machine.attach(engine, assemble(src).program);
-  const v: EngineView = engine.view;
+  const v: views.EngineView = engine.view;
   const t = v.timeline;
   const cells = new Map<number, string[]>();
   const info = new Map<number, string>();
@@ -98,7 +116,9 @@ export function chart(engine: PipelineEngine, src: string, summary?: (counters: 
     const c = engine.cycle;
     for (let r = 0; r < t.rows; r++) {
       const id = t.id[r]!;
-      if (id < 0) continue;
+      if (id < 0) {
+        continue;
+      }
       if (!cells.has(id)) {
         cells.set(id, []);
         info.set(id, `${t.pc[r]!.toString(16).padStart(2, '0')} ${disassemble(t.word[r]!)}`);
@@ -113,29 +133,30 @@ export function chart(engine: PipelineEngine, src: string, summary?: (counters: 
   for (const id of [...cells.keys()].sort((a, b) => a - b)) {
     const row = cells.get(id)!;
     let s = '';
-    for (let i = 0; i < n; i++) s += row[i] ?? '.';
+    for (let i = 0; i < n; i++) {
+      s += row[i] ?? '.';
+    }
     lines.push(`${info.get(id)!.padEnd(w)} |${s}`);
   }
   const c = v.counters;
-  if (summary) lines.push(summary(c));
-  else
+  if (summary) {
+    lines.push(summary(c));
+  } else {
     lines.push(
       `cycles=${c[0]} retired=${c[1]} load=${c[2]} data=${c[3]} flush=${c[4]} struct=${c[5]} cache=${c[6]} flushes=${c[7]} hits=${c[11]} misses=${c[12]}`,
     );
+  }
   return `\n${lines.join('\n')}\n`;
 }
 
 // ---- Wide engines (inorder2, ooo) ----
-
-import { OooEngine, type OooSettings } from './ooo';
-import type { EngineSettings } from './contract';
 
 export interface WideConfig {
   name: string;
   make: (extra?: EngineSettings) => PipelineEngine;
 }
 
-const OOO_SIZES: Record<string, OooSettings> = {
+const OOO_SIZES: Record<string, ooo.OooSettings> = {
   default: {},
   tiny: { robSize: 2, schedSize: 1, fetchQueue: 2 },
   small: { robSize: 4, schedSize: 3, fetchQueue: 2 },
@@ -176,10 +197,16 @@ export function runProgram(engine: PipelineEngine, program: Uint32Array, chaos?:
   m.attach(engine, program);
   const r = chaos ? new Prng(chaos.seed) : null;
   while (!engine.halted) {
-    if (engine.cycle >= maxCycles) throw new Error('did not halt');
+    if (engine.cycle >= maxCycles) {
+      throw new Error('did not halt');
+    }
     if (r && chaos) {
-      if (r.next() < chaos.p) engine.invalidateCache();
-      if (r.next() < chaos.p) engine.flipPredictor(r.next() < 0.5 ? undefined : 4 * r.nextInt(64));
+      if (r.next() < chaos.p) {
+        engine.invalidateCache();
+      }
+      if (r.next() < chaos.p) {
+        engine.flipPredictor(r.next() < 0.5 ? undefined : 4 * r.nextInt(64));
+      }
     }
     engine.step();
   }
