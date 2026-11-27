@@ -8,96 +8,173 @@
 // Gates: HUD >= 88 desktop, >= 80 phone and landscape; Build >= 75 everywhere; Gallery >= 85 desktop. The Gallery phone figure is not in
 // the package, so it is printed, not gated. Exit code 1 when a gate fails or a page error shows.
 // The pure part (the figures, the judgement, the grid and the share) is unit-tested in tools/scene-coverage.test.ts.
-import { spawn } from 'node:child_process';
-import { chromium, firefox } from 'playwright-core';
+import { launch, SCENES, startServer } from './scene-coverage-browser.mjs';
+import { obstructedFlags } from './scene-coverage-page.mjs';
 
+/** @typedef {'hud' | 'build' | 'gallery'} Screen */
+/** @typedef {{ w: number, h: number, name: string, phone: boolean }} Viewport */
+/** @typedef {{ vp: Viewport, screen: Screen }} Shot */
+/** @typedef {import('./scene-coverage-browser.mjs').Target} Target */
+/** @typedef {import('playwright-core').Page} Page */
+
+/** @type {Screen[]} */
 export const SCREENS = ['hud', 'build', 'gallery'];
+/** @type {Record<Screen, { desktop: number, phone?: number }>} */
 export const FIGURES = {
   hud: { desktop: 88, phone: 80 },
   build: { desktop: 75, phone: 75 },
   gallery: { desktop: 85 },
 };
-/** The scene root each screen is measured in (the element that holds the screen's panels). */
+/**
+ * The scene root each screen is measured in (the element that holds the screen's panels).
+ * @type {Record<Screen, string>}
+ */
 export const ROOTS = { hud: '#hud', build: '.build.mode', gallery: '.gallery' };
 
-/** The gate for a screen: the desktop figure, or the phone figure for a phone or landscape layout. */
+/**
+ * @param {string} name
+ * @returns {name is Screen}
+ */
+const isScreen = (name) => Object.hasOwn(FIGURES, name);
+
+/**
+ * The gate for a screen: the desktop figure, or the phone figure for a phone or landscape layout.
+ * @param {string} screen
+ */
 export function figureFor(screen, phone = false) {
+  if (!isScreen(screen)) {
+    throw new Error(`unknown screen "${screen}"`);
+  }
   const f = FIGURES[screen];
-  if (!f) throw new Error(`unknown screen "${screen}"`);
-  if (!phone) return f.desktop;
-  if (f.phone === undefined) throw new Error(`no phone figure for ${screen}`);
+  if (!phone) {
+    return f.desktop;
+  }
+  if (f.phone === undefined) {
+    throw new Error(`no phone figure for ${screen}`);
+  }
   return f.phone;
 }
 
-/** Pass when the share is at the gate or above. */
+/**
+ * Pass when the share is at the gate or above.
+ * @param {string} screen
+ * @param {number} share
+ */
 export function judge(screen, share, phone = false) {
   const gate = figureFor(screen, phone);
   return { gate, ok: share >= gate };
 }
 
-/** Points on a grid over a w x h viewport: `cols` across, rows by the aspect ratio. Returns [x, y] pairs in CSS pixels. */
+/**
+ * Points on a grid over a w x h viewport: `cols` across, rows by the aspect ratio. Returns [x, y] pairs in CSS pixels.
+ * @param {number} w
+ * @param {number} h
+ */
 export function gridPoints(w, h, cols = 80) {
   const rows = Math.max(1, Math.round((cols * h) / w));
+  /** @type {[number, number][]} */
   const pts = [];
-  for (let r = 0; r < rows; r++)
-    for (let c = 0; c < cols; c++) pts.push([((c + 0.5) * w) / cols, ((r + 0.5) * h) / rows]);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      pts.push([((c + 0.5) * w) / cols, ((r + 0.5) * h) / rows]);
+    }
+  }
   return pts;
 }
 
-/** The coverage in % (one decimal) from one flag per point: true when the point is obstructed. */
+/**
+ * The coverage in % (one decimal) from one flag per point: true when the point is obstructed.
+ * @param {boolean[]} obstructed
+ */
 export function shareOf(obstructed) {
-  if (!obstructed.length) throw new Error('no points');
+  if (obstructed.length === 0) {
+    throw new Error('no points');
+  }
   const hit = obstructed.filter(Boolean).length;
   return Math.round(1000 * (1 - hit / obstructed.length)) / 10;
 }
 
 // ---- the browser part -------------------------------------------------------------------------------------------------
 
-if (process.argv[1]?.replace(/\\/g, '/').endsWith('/scene-coverage.mjs') === true) await main();
+/** @type {Viewport[]} */
+const VIEWPORTS = [
+  { w: 1920, h: 1080, name: 'desktop', phone: false },
+  { w: 390, h: 844, name: 'phone', phone: true },
+  { w: 360, h: 800, name: 'phone-small', phone: true },
+  { w: 412, h: 915, name: 'phone-large', phone: true },
+  { w: 844, h: 390, name: 'landscape', phone: true },
+];
+
+/**
+ * Opens the screen and measures its coverage.
+ * @param {Page} page
+ * @param {Target} target
+ * @param {Shot} shot
+ */
+async function coverage(page, target, { vp, screen }) {
+  await SCENES[screen](page, target);
+  const points = gridPoints(vp.w, vp.h);
+  const flags = await page.evaluate(obstructedFlags, { points, rootSel: ROOTS[screen] });
+  if (flags === null) {
+    throw new Error(`no ${ROOTS[screen]} on the page`);
+  }
+  return shareOf(flags);
+}
+
+/**
+ * One screen at one viewport, in its own browser context: the report line and the failures.
+ * @param {import('playwright-core').Browser} browser
+ * @param {Target} target
+ * @param {Shot} shot
+ */
+async function measure(browser, target, shot) {
+  const { vp, screen } = shot;
+  const tag = `${screen} ${vp.name} ${vp.w}x${vp.h}`;
+  const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h } });
+  const page = await ctx.newPage();
+  /** @type {string[]} */
+  const errors = [];
+  page.on('pageerror', (e) => {
+    errors.push(e.message.slice(0, 200));
+  });
+  page.setDefaultTimeout(60_000);
+  /** @type {string[]} */
+  const failures = [];
+  let row = '';
+  try {
+    const share = await coverage(page, target, shot);
+    // the phone Gallery figure is not in the package: it is measured and printed, not gated
+    const gate = screen === 'gallery' && vp.phone ? null : figureFor(screen, vp.phone);
+    const ok = gate === null || share >= gate;
+    const wanted = gate === null ? 'no gate' : `gate ${gate} %`;
+    const pageError = errors.length > 0 ? ` PAGE ERROR ${errors.join(' | ')}` : '';
+    row = `${ok ? 'ok  ' : 'FAIL'} ${tag}: coverage ${share} % (${wanted})${pageError}`;
+    if (!ok) {
+      failures.push(`${tag} ${share} % below ${gate} %`);
+    }
+  } catch (error) {
+    const message = error instanceof Error && error.message !== '' ? error.message : String(error);
+    const [reason = ''] = message.split('\n');
+    row = `FAIL ${tag}: ${reason}`;
+    failures.push(`${tag}: ${reason}`);
+  }
+  if (errors.length > 0) {
+    failures.push(`${tag}: page error ${errors.join(' | ')}`);
+  }
+  await ctx.close();
+  return { row, failures };
+}
 
 async function main() {
-  const args = process.argv.slice(2);
-  const PROD = args.includes('--prod');
-  const FIREFOX = args.includes('--firefox'); // Firefox (WebGL forced on, as shot.mjs) instead of Chrome
-  const PORT = Number(process.env.PORT || (PROD ? 5300 : 5199));
-  const url = `http://localhost:${PORT}/`;
-  const VIEWPORTS = [
-    { w: 1920, h: 1080, name: 'desktop', phone: false },
-    { w: 390, h: 844, name: 'phone', phone: true },
-    { w: 360, h: 800, name: 'phone-small', phone: true },
-    { w: 412, h: 915, name: 'phone-large', phone: true },
-    { w: 844, h: 390, name: 'landscape', phone: true },
-  ];
+  const args = new Set(process.argv.slice(2));
+  const prod = args.has('--prod');
+  const envPort = process.env.PORT;
+  const defaultPort = prod ? 5300 : 5199;
+  const port = Number(envPort !== undefined && envPort !== '' ? envPort : defaultPort);
+  const target = { url: `http://localhost:${port}/`, prod };
 
-  // The dev server or the preview server must answer; this run starts the one it needs and stops it at the end.
-  const up = async () => {
-    try {
-      return (await fetch(url)).ok;
-    } catch {
-      return false;
-    }
-  };
-  let server = null;
-  if (!(await up())) {
-    if (PROD) {
-      const b = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], { stdio: 'inherit' });
-      if (await new Promise((r) => b.on('exit', r))) {
-        console.error('the build failed');
-        process.exit(1);
-      }
-    }
-    server = spawn(
-      process.execPath,
-      ['node_modules/vite/bin/vite.js', ...(PROD ? ['preview'] : []), '--port', String(PORT), '--strictPort'],
-      { stdio: 'ignore' },
-    );
-    for (let i = 0; i < 100 && !(await up()); i++) await new Promise((r) => setTimeout(r, 300));
-    if (!(await up())) {
-      console.error(`no server at ${url}`);
-      server.kill();
-      process.exit(1);
-    }
-  }
+  // this run stops the server it starts
+  const server = await startServer(target, port);
   const stop = () => {
     try {
       server?.kill();
@@ -107,143 +184,34 @@ async function main() {
   };
   process.on('exit', stop);
 
-  const gpu = ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'];
-  const browser = FIREFOX
-    ? await firefox.launch({ headless: true, firefoxUserPrefs: { 'webgl.force-enabled': true } })
-    : await chromium.launch({
-        headless: true,
-        ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
-        args: gpu,
-      });
-
-  /** The menu, booted: every row enabled (the rows stay disabled "after loading"). */
-  async function openMenu(page) {
-    await page.goto(url);
-    await page.waitForSelector('.pl-row', { timeout: 60000 });
-    await page.waitForFunction(() => document.querySelectorAll('.pl-row:disabled').length === 0, null, {
-      timeout: 90000,
-    });
-    await page.waitForTimeout(900);
-  }
-
-  /** The picture is steady: the workshop has loaded (its "Loading" note is gone) and the screen has faded in. */
-  async function settled(page) {
-    await page
-      .waitForFunction(() => !/Loading the workshop/.test(document.body.innerText), null, { timeout: 120000 })
-      .catch(() => {});
-    await page.waitForTimeout(2500);
-  }
-
-  /** Opens each screen; resolves when it should be steady. The HUD is measured after its welcome card is skipped. */
-  const scenes = {
-    async hud(page) {
-      await openMenu(page);
-      await page.click('.pl-row:has-text("New game")');
-      await page.click('.pl-val:has-text("Sandbox")');
-      await page.click('button:has-text("Start")');
-      if (PROD) await page.waitForSelector('canvas', { timeout: 60000 });
-      else await page.waitForFunction(() => !!window.__board, null, { timeout: 60000 });
-      await page.waitForSelector('header.hud', { timeout: 60000 }).catch(() => {});
-      await page.waitForTimeout(PROD ? 9000 : 4000);
-      const skip = page.locator('button', { hasText: /^Skip$/ });
-      if (await skip.count()) {
-        await skip.first().click();
-        await page.waitForTimeout(1500);
-      }
-    },
-    async build(page) {
-      await openMenu(page);
-      await page.click('.pl-row:has-text("Build my PC")');
-      await page.waitForSelector('.bld-foot', { timeout: 60000 });
-      await settled(page);
-    },
-    async gallery(page) {
-      await openMenu(page);
-      await page.click('.pl-row:has-text("Gallery")');
-      await page.waitForSelector('.gallery .bld-tile', { timeout: 60000 });
-      await settled(page);
-    },
-  };
-
-  /** Runs in the page: one flag per point, true when the element on top is a painted part of the root. Self-contained (serialised). */
-  function obstructedFlags({ points, rootSel }) {
-    const root = document.querySelector(rootSel);
-    if (!root) return null;
-    // the alpha of a computed colour: rgba(r, g, b, a) or color(... / a); an opaque colour has none (1)
-    const bgAlpha = (s) => {
-      if (!s || s === 'transparent') return 0;
-      if (s.includes(',') && /^rgba\(/.test(s)) return Number(s.slice(0, -1).split(',').pop());
-      if (s.includes('/')) return Number(s.slice(0, -1).split('/').pop());
-      return 1;
-    };
-    const cache = new Map();
-    // A painted part is a control, or a box with a background, a border, a shadow or glass. The stage (an element that holds the 3D
-    // canvas) is not UI, whatever it paints; so are bare texts, which sit on a panel or on the stage.
-    const paints = (el) => {
-      if (cache.has(el)) return cache.get(el);
-      let p = false;
-      if (el.querySelector('canvas') || el.tagName === 'CANVAS') p = false;
-      else {
-        const cs = getComputedStyle(el);
-        p =
-          el.matches('button, input, select, textarea, a[href], [role="tab"], [role="button"]') ||
-          cs.backgroundImage !== 'none' ||
-          bgAlpha(cs.backgroundColor) > 0 ||
-          (cs.borderTopStyle !== 'none' && parseFloat(cs.borderTopWidth) > 0) ||
-          cs.boxShadow !== 'none' ||
-          cs.backdropFilter !== 'none';
-      }
-      cache.set(el, p);
-      return p;
-    };
-    return points.map(([x, y]) => {
-      const hit = document.elementFromPoint(x, y);
-      if (!hit || !root.contains(hit)) return false;
-      for (let e = hit; e && e !== root; e = e.parentElement) if (paints(e)) return true;
-      return false;
-    });
-  }
-
-  const failures = [];
+  const browser = await launch(args.has('--firefox'));
+  /** @type {string[]} */
   const rows = [];
+  /** @type {string[]} */
+  const failures = [];
   try {
     for (const vp of VIEWPORTS) {
       for (const screen of SCREENS) {
-        const tag = `${screen} ${vp.name} ${vp.w}x${vp.h}`;
-        const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h } });
-        const page = await ctx.newPage();
-        const errors = [];
-        page.on('pageerror', (e) => errors.push(e.message.slice(0, 200)));
-        page.setDefaultTimeout(60000);
-        try {
-          await scenes[screen](page);
-          const points = gridPoints(vp.w, vp.h);
-          const flags = await page.evaluate(obstructedFlags, { points, rootSel: ROOTS[screen] });
-          if (!flags) throw new Error(`no ${ROOTS[screen]} on the page`);
-          const share = shareOf(flags);
-          // the phone Gallery figure is not in the package: it is measured and printed, not gated
-          const gate = screen === 'gallery' && vp.phone ? null : figureFor(screen, vp.phone);
-          const ok = gate === null || share >= gate;
-          rows.push(
-            `${ok ? 'ok  ' : 'FAIL'} ${tag}: coverage ${share} % (${gate === null ? 'no gate' : `gate ${gate} %`})${errors.length ? ' PAGE ERROR ' + errors.join(' | ') : ''}`,
-          );
-          if (!ok) failures.push(`${tag} ${share} % below ${gate} %`);
-        } catch (e) {
-          rows.push(`FAIL ${tag}: ${(e.message || String(e)).split('\n')[0]}`);
-          failures.push(`${tag}: ${(e.message || String(e)).split('\n')[0]}`);
-        }
-        if (errors.length) failures.push(`${tag}: page error ${errors.join(' | ')}`);
-        await ctx.close();
+        const result = await measure(browser, target, { vp, screen });
+        rows.push(result.row);
+        failures.push(...result.failures);
       }
     }
   } finally {
     await browser.close();
     stop();
   }
-  for (const r of rows) console.log(r);
-  if (failures.length) {
+  for (const r of rows) {
+    console.log(r);
+  }
+  if (failures.length > 0) {
     console.error(`${failures.length} failure(s):\n  ${failures.join('\n  ')}`);
     process.exit(1);
   }
   console.log('all scene coverage gates pass');
+}
+
+// (last: the constants above must exist when it runs)
+if (process.argv[1]?.replaceAll('\\', '/').endsWith('/scene-coverage.mjs') === true) {
+  await main();
 }

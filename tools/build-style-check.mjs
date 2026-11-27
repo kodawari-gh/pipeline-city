@@ -3,12 +3,15 @@
 // A chip (class contains "chip" or "key", or the element sets data-chip) may have a radius up to 4 px. Exit: 0 when the list is empty, 1 when not,
 // 2 on software GL. Dev server by default; `--prod` builds and serves the optimized game. Env: PORT (5199), CHROME_PATH.
 import { spawn } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium, firefox } from 'playwright-core';
 
-const args = process.argv.slice(2);
-const PROD = args.includes('--prod');
-const FIREFOX = args.includes('--firefox'); // Firefox (WebGL forced on, as shot.mjs) instead of Chrome
-const PORT = Number(process.env.PORT || 5199);
+const args = new Set(process.argv.slice(2));
+const PROD = args.has('--prod');
+const FIREFOX = args.has('--firefox'); // Firefox (WebGL forced on, as shot.mjs) instead of Chrome
+const envPort = process.env.PORT;
+const PORT = Number(envPort === undefined || envPort === '' ? 5199 : envPort);
+const chromePath = process.env.CHROME_PATH ?? '';
 const url = `http://localhost:${PORT}/`;
 const SIZES = [
   [1920, 1080],
@@ -19,7 +22,12 @@ const SIZES = [
 ];
 if (PROD) {
   const b = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], { stdio: 'inherit' });
-  if (await new Promise((r) => b.on('exit', r))) {
+  /** @type {Promise<number | null>} */
+  const exited = new Promise((resolve) => {
+    b.on('exit', resolve);
+  });
+  const exit = await exited;
+  if (exit !== null && exit !== 0) {
     console.log('the build failed');
     process.exit(1);
   }
@@ -27,7 +35,8 @@ if (PROD) {
 let server = null;
 const up = async () => {
   try {
-    return (await fetch(url)).ok;
+    const res = await fetch(url);
+    return res.ok;
   } catch {
     return false;
   }
@@ -38,7 +47,9 @@ if (!(await up())) {
     ['node_modules/vite/bin/vite.js', ...(PROD ? ['preview'] : []), '--port', String(PORT), '--strictPort'],
     { stdio: 'ignore' },
   );
-  for (let i = 0; i < 100 && !(await up()); i++) await new Promise((r) => setTimeout(r, 300));
+  for (let i = 0; i < 100 && !(await up()); i++) {
+    await sleep(300);
+  }
 }
 const stop = () => {
   try {
@@ -52,39 +63,86 @@ const browser = FIREFOX
   ? await firefox.launch({ headless: true, firefoxUserPrefs: { 'webgl.force-enabled': true } })
   : await chromium.launch({
       headless: true,
-      ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
+      ...(chromePath === '' ? { channel: 'chrome' } : { executablePath: chromePath }),
       args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'],
     });
-/** Page side: every element inside .build that breaks a rule. */
-const walk = () => {
-  const out = [];
-  const name = (e) =>
-    `${e.tagName.toLowerCase()}${e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).join('.') : ''}`;
-  for (const e of document.querySelectorAll('.build, .build *')) {
+const SIDES = ['top', 'right', 'bottom', 'left'];
+const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+/** The computed style properties the rules read. */
+const PROPS = [
+  ...SIDES.flatMap((s) => [`border-${s}-width`, `border-${s}-style`]),
+  ...CORNERS.map((c) => `border-${c}-radius`),
+  'box-shadow',
+  'text-shadow',
+  'backdrop-filter',
+  'filter',
+  'background-image',
+];
+/** Page side: the name and computed style of every shown element inside .build. */
+const walk = (/** @type {string[]} */ props) =>
+  [...document.querySelectorAll('.build, .build *')].flatMap((e) => {
     const cs = getComputedStyle(e);
-    if (cs.display === 'none' || e.closest('canvas')) continue;
     const r = e.getBoundingClientRect();
-    if (r.width === 0 && r.height === 0) continue;
-    const why = [];
-    for (const s of ['Top', 'Right', 'Bottom', 'Left'])
-      if (parseFloat(cs[`border${s}Width`]) > 0 && cs[`border${s}Style`] !== 'none') {
-        why.push(`border-${s.toLowerCase()} ${cs[`border${s}Width`]}`);
-      }
-    const chip = /chip|\bkey\b|kbd/.test(String(e.className)) || e.tagName === 'KBD';
-    const rad = Math.max(
-      ...['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].map((c) => parseFloat(cs[`border${c}Radius`]) || 0),
-    );
-    if (rad > 4 || (rad > 0 && !chip && r.width < 4000 && false)) why.push(`radius ${rad}`);
-    if (cs.boxShadow !== 'none') why.push(`box-shadow ${cs.boxShadow.slice(0, 40)}`);
-    if (cs.textShadow !== 'none') why.push('text-shadow');
-    if (cs.backdropFilter && cs.backdropFilter !== 'none') why.push(`backdrop-filter ${cs.backdropFilter}`);
-    if (cs.filter !== 'none') why.push(`filter ${cs.filter.slice(0, 30)}`);
-    if (/gradient/.test(cs.backgroundImage)) why.push('gradient');
-    if (why.length) out.push(`${name(e)} :: ${why.join(', ')}`);
+    if (cs.display === 'none' || e.closest('canvas') !== null || (r.width === 0 && r.height === 0)) {
+      return [];
+    }
+    const classes = e instanceof HTMLElement ? e.className : '';
+    const suffix = classes === '' ? '' : `.${classes.trim().split(/\s+/u).join('.')}`;
+    const style = Object.fromEntries(props.map((k) => [k, cs.getPropertyValue(k)]));
+    return [{ name: `${e.tagName.toLowerCase()}${suffix}`, style }];
+  });
+/** The border and radius breaks of one style. */
+function boxBreaks(/** @type {(k: string) => string} */ css) {
+  // a computed length carries its unit ("1px"): only parseFloat reads it
+  const px = (/** @type {string} */ k) => {
+    // oxlint-disable-next-line unicorn/prefer-number-coercion -- Number("1px") is NaN
+    const v = Number.parseFloat(css(k));
+    return Number.isNaN(v) ? 0 : v;
+  };
+  const why = SIDES.filter((s) => px(`border-${s}-width`) > 0 && css(`border-${s}-style`) !== 'none').map(
+    (s) => `border-${s} ${css(`border-${s}-width`)}`,
+  );
+  const radii = CORNERS.map((c) => px(`border-${c}-radius`));
+  const rad = Math.max(...radii);
+  if (rad > 4) {
+    why.push(`radius ${rad}`);
   }
-  return out;
-};
+  return why;
+}
+/** The shadow, filter and gradient breaks of one style. */
+function effectBreaks(/** @type {(k: string) => string} */ css) {
+  const why = [];
+  if (css('box-shadow') !== 'none') {
+    why.push(`box-shadow ${css('box-shadow').slice(0, 40)}`);
+  }
+  if (css('text-shadow') !== 'none') {
+    why.push('text-shadow');
+  }
+  if (css('backdrop-filter') !== '' && css('backdrop-filter') !== 'none') {
+    why.push(`backdrop-filter ${css('backdrop-filter')}`);
+  }
+  if (css('filter') !== 'none') {
+    why.push(`filter ${css('filter').slice(0, 30)}`);
+  }
+  if (css('background-image').includes('gradient')) {
+    why.push('gradient');
+  }
+  return why;
+}
+/** @type {Map<string, Set<string>>} each break, and the sizes it shows at */
 const all = new Map();
+/** Adds the breaks the page shows now, at this size. */
+async function collect(/** @type {import('playwright-core').Page} */ p, /** @type {string} */ size) {
+  for (const { name, style } of await p.evaluate(walk, PROPS)) {
+    const css = (/** @type {string} */ k) => style[k] ?? '';
+    const why = [...boxBreaks(css), ...effectBreaks(css)];
+    if (why.length > 0) {
+      const key = `${name} :: ${why.join(', ')}`;
+      const sizes = all.get(key) ?? new Set();
+      all.set(key, sizes.add(size));
+    }
+  }
+}
 let gl = false;
 try {
   for (const [w, h] of SIZES) {
@@ -92,48 +150,53 @@ try {
     const p = await ctx.newPage();
     await p.goto(url);
     // The menu rows (Build my PC among them) stay disabled until the 3D world boots: wait for that, capped at 120 s.
-    await p.waitForSelector('.pl-row', { timeout: 60000 });
+    await p.waitForSelector('.pl-row', { timeout: 60_000 });
     await p.waitForFunction(() => document.querySelectorAll('.pl-row:disabled').length === 0, null, {
-      timeout: 120000,
+      timeout: 120_000,
     });
     await p.waitForTimeout(1500);
     const rend = await p.evaluate(() => {
       const g = document.createElement('canvas').getContext('webgl2');
       const e = g?.getExtension('WEBGL_debug_renderer_info');
-      return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown';
+      return g && e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : 'unknown';
     });
-    if (/swiftshader|llvmpipe|software/i.test(rend)) {
+    if (/swiftshader|llvmpipe|software/iu.test(rend)) {
       console.log('software GL: stopping');
       gl = true;
       break;
     }
     await p.click('text=Build my PC');
-    await p.waitForSelector('.bld-foot', { timeout: 20000 });
+    await p.waitForSelector('.bld-foot', { timeout: 20_000 });
     await p.waitForTimeout(3000);
     const tabs = p.locator('.bld-panes [role=tab]:visible');
     const n = await tabs.count().catch(() => 0);
-    if (n)
+    if (n > 0) {
       for (let i = 0; i < n; i++) {
         await tabs.nth(i).click();
         await p.waitForTimeout(300);
-        for (const x of await p.evaluate(walk)) (all.get(x) ?? all.set(x, new Set()).get(x)).add(`${w}x${h}`);
+        await collect(p, `${w}x${h}`);
       }
-    else {
-      for (const x of await p.evaluate(walk)) (all.get(x) ?? all.set(x, new Set()).get(x)).add(`${w}x${h}`);
+    } else {
+      await collect(p, `${w}x${h}`);
       await p
         .locator('.bld-mtog')
         .first()
         .click()
-        .catch(() => {});
+        .catch(() => {
+          // a layout with no such toggle: the walk below still runs
+        });
       await p.waitForTimeout(400);
     }
-    for (const x of await p.evaluate(walk)) (all.get(x) ?? all.set(x, new Set()).get(x)).add(`${w}x${h}`);
+    await collect(p, `${w}x${h}`);
     await ctx.close();
   }
 } finally {
   await browser.close();
   stop();
 }
-for (const [k, v] of all) console.log(`${k}  [${[...v].join(' ')}]`);
+for (const [k, v] of all) {
+  console.log(`${k}  [${[...v].join(' ')}]`);
+}
 console.log(`${all.size} distinct break(s)`);
-process.exit(gl ? 2 : all.size ? 1 : 0);
+const failed = all.size > 0 ? 1 : 0;
+process.exit(gl ? 2 : failed);

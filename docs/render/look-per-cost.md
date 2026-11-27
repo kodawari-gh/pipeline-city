@@ -78,7 +78,7 @@ The Low shimmer window differs from the earlier 0.17 % by about 0.2 points, so a
 
 ## Flicker, strict shimmer (2026-11-16, GFX-01)
 
-Correction: `turns()` in `tools/flicker.mjs` gave a pixel that turned 4 times a range of 32 (n x 8), which is over the 24 threshold, so the "turns 8 times or more" share counted 4 or more. It is fixed: only `--turns` (8) or more count, and the map shows 12 grey a turn (white from 8). New: `--control x,y,w,h`, a rect of plain wall (default 1520,0,80,410: no lamp, no shelf, no thin geometry), reported with its still, pan and shimmer numbers as the floor of the method.
+Correction: `turns()` in `tools/flicker.mjs` (now in `tools/flicker-pictures.mjs`) gave a pixel that turned 4 times a range of 32 (n x 8), which is over the 24 threshold, so the "turns 8 times or more" share counted 4 or more. It is fixed: only `--turns` (8) or more count, and the map shows 12 grey a turn (white from 8). New: `--control x,y,w,h`, a rect of plain wall (default 1520,0,80,410: no lamp, no shelf, no thin geometry), reported with its still, pan and shimmer numbers as the floor of the method.
 
 `npm run flicker`, night, 30 frames, 2 px/frame pan, RTX 5080 (ANGLE D3D11), after the 15 s settle:
 

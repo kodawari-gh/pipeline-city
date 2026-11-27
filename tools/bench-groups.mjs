@@ -104,7 +104,7 @@ const PRESETS = {
 const PRESET = flag('preset', 'low');
 if (!PRESETS[PRESET]) throw new Error(`--preset: one of ${Object.keys(PRESETS).join(', ')}`);
 const VIEWS = flag('views', 'idle,zoom').split(',');
-for (const v of VIEWS) if (!['idle', 'zoom'].includes(v)) throw new Error('--views: idle, zoom');
+for (const v of VIEWS) if (!['idle', 'zoom'].includes(String(v))) throw new Error('--views: idle, zoom');
 const MS = Number(flag('ms', 3500));
 const THROTTLE = Number(flag('throttle', 1));
 const TOP = Number(flag('top', 20));

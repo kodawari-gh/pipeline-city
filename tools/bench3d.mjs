@@ -155,7 +155,9 @@ const installProbe = () => {
         gl.deleteQuery(p.q);
       }
     };
-    flush = () => mark(null);
+    flush = () => {
+      mark(null);
+    };
     // the post chain's steps (`post.ts` `steps`), each labelled by what it draws
     const step = (o, name, label) => {
       const f = o[name];
@@ -372,7 +374,9 @@ try {
     p = page;
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
-  await p.addInitScript(() => localStorage.setItem('pipeline-city.graphics', JSON.stringify({ fps: 0 })));
+  await p.addInitScript(() => {
+    localStorage.setItem('pipeline-city.graphics', JSON.stringify({ fps: 0 }));
+  });
   // a cold server transforms every module on the first load and may reload the page for a new dependency: warm it, then start clean
   await p.goto(url);
   await p.waitForFunction(() => !!window.__board, null, { timeout: 180000 });
@@ -726,7 +730,10 @@ try {
   // a render scale of the player's own over the preset's (the owner plays Medium at 100 %)
   if (flag('scale', ''))
     await p.evaluate(
-      async (k) => (await import('/src/app/graphics.ts')).setGraphic('scale', k),
+      async (k) => {
+        const { setGraphic } = await import('/src/app/graphics.ts');
+        setGraphic('scale', k);
+      },
       Number(flag('scale', '')),
     );
   await p.click('.pl-menu.settings .pl-back');

@@ -18,10 +18,10 @@ import { chromium, firefox } from 'playwright-core';
 
 const args = process.argv.slice(2);
 const flag = (n, d) => {
-  const i = args.indexOf('--' + n);
-  return i < 0 ? d : args[i + 1];
+  const i = args.indexOf(`--${n}`);
+  return i === -1 ? d : args[i + 1];
 };
-const has = (n) => args.includes('--' + n);
+const has = (n) => args.includes(`--${n}`);
 const out = args.find((a, i) => a.endsWith('.json') && !(args[i - 1] ?? '').startsWith('--'));
 // `--device`: a phone's Chrome viewport (CSS px) and DPR; implies `--phone`. razr: Motorola razr 2025 (1080x2640 panel, 420 dpi in its user agent, so
 // DPR 2.625 and a 411x1006 CSS screen, less about 92 px of status, address and gesture bars). razr-plus: razr+ 2025, the same panel (its density
@@ -40,8 +40,10 @@ const DEVICES = {
 };
 const deviceFlag = flag('device', has('phone') ? 'phone' : '');
 const DEVICE = typeof deviceFlag === 'string' ? deviceFlag : '';
-const PHONE = !!DEVICE;
-if (DEVICE && !DEVICES[DEVICE]) throw new Error(`--device: one of ${Object.keys(DEVICES).join(', ')}`);
+const PHONE = Boolean(DEVICE);
+if (DEVICE && !DEVICES[DEVICE]) {
+  throw new Error(`--device: one of ${Object.keys(DEVICES).join(', ')}`);
+}
 const [W, H, DPR] = PHONE ? DEVICES[DEVICE] : [1920, 1080, 1];
 // `--tier low|medium|high`: that tier's settings, set in the page (`setTier`) with the frame limit off, so the frame time shows the headroom.
 // `--keep-limit` (with `--tier`): keep that tier's own frame limit, so a cap shows in the FPS
@@ -49,7 +51,9 @@ const TIER = flag('tier', '');
 const KEEP = has('keep-limit');
 // `--views idle,zoom,late`: the views to measure. `late`: the frames 40 s after the last input (the pointer pokes stop for it; a build with a no-input cap drops to 30 here, the current build does not)
 const VIEWS = flag('views', 'idle,zoom').split(',');
-for (const v of VIEWS) if (!['idle', 'zoom', 'late'].includes(v)) throw new Error('--views: one of idle, zoom, late');
+for (const v of VIEWS) {
+  if (!['idle', 'zoom', 'late'].includes(String(v))) throw new Error('--views: one of idle, zoom, late');
+}
 const poke = () => {
   window.__bmPoke = setInterval(() => window.dispatchEvent(new Event('pointermove')), 2000);
 };
@@ -117,10 +121,11 @@ const PRESETS = {
 const presets = flag('presets', 'low,medium,high').split(',');
 // `--tier` sets that tier in every page (`setTier`), so each row is that tier whatever its preset label says (the page's boot-time build is the
 // preset's, its live settings and every Low cut are the tier's). Rows that differ by preset need no `--tier`: the stored presets already have the limit off.
-if (TIER && presets.length > 1)
+if (TIER && presets.length > 1) {
   throw new Error(
     '--tier runs every row at that tier: give one --presets value with it, or drop --tier to compare presets',
   );
+}
 const modes = flag('modes', 'menu,gallery,build').split(',');
 
 const up = async () => {
@@ -135,7 +140,9 @@ if (!(await up())) {
   server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort'], {
     stdio: 'ignore',
   });
-  for (let i = 0; i < 100 && !(await up()); i++) await new Promise((r) => setTimeout(r, 300));
+  for (let i = 0; i < 100 && !(await up()); i++) {
+    await new Promise((r) => setTimeout(r, 300));
+  }
 }
 const FF = has('firefox');
 // the CPU slow-down that is applied: Firefox has no CDP session, so none (the label says so)
@@ -177,7 +184,9 @@ const probe = () => {
     return b;
   };
   const per = (g, mode, count, inst = 1) => {
-    if (!c.rec) return;
+    if (!c.rec) {
+      return;
+    }
     c.calls++;
     const k = (mode === 4 ? count / 3 : mode === 5 || mode === 6 ? count - 2 : 0) * inst;
     c.tris += k;
@@ -193,15 +202,21 @@ const probe = () => {
     if (!timers.has(g)) {
       const ext = g instanceof WebGL2RenderingContext ? g.getExtension('EXT_disjoint_timer_query_webgl2') : null;
       timers.set(g, ext && { ext, open: false });
-      if (ext) c.timer = true;
+      if (ext) {
+        c.timer = true;
+      }
     }
     return timers.get(g);
   };
   // the GPU time: one query from a context's first GL work in a callback to the callback's end (queries cannot nest), filed under its frame
   const work = (g) => {
-    if (!off.get(g) && g.canvas.isConnected) shot.add(g);
+    if (!off.get(g) && g.canvas.isConnected) {
+      shot.add(g);
+    }
     const s = c.rec && timer(g);
-    if (!s || s.open) return;
+    if (!s || s.open) {
+      return;
+    }
     const q = g.createQuery(),
       at = [c.win, c.fn];
     g.beginQuery(s.ext.TIME_ELAPSED_EXT, q);
@@ -215,30 +230,56 @@ const probe = () => {
   const poll = () => {
     for (let i = 0; i < c.pend.length;) {
       const p = c.pend[i],
-        g = p.g,
+        { g } = p,
         lost = g.isContextLost();
       if (!lost && !g.getQueryParameter(p.q, g.QUERY_RESULT_AVAILABLE)) {
         i++;
         continue;
       }
       c.pend.splice(i, 1);
-      if (lost) continue;
-      if (g.getParameter(p.ext.GPU_DISJOINT_EXT)) c.disjoint++;
-      else if (p.at[0] === c.win)
+      if (lost) {
+        continue;
+      }
+      if (g.getParameter(p.ext.GPU_DISJOINT_EXT)) {
+        c.disjoint++;
+      } else if (p.at[0] === c.win) {
         c.gpu.set(p.at[1], (c.gpu.get(p.at[1]) ?? 0) + g.getQueryParameter(p.q, g.QUERY_RESULT) / 1e6);
+      }
       g.deleteQuery(p.q);
     }
   };
   for (const G of [WebGL2RenderingContext, WebGLRenderingContext]) {
     const P = G.prototype;
     for (const [name, f] of [
-      ['drawElements', (g, m, n) => per(g, m, n)],
-      ['drawArrays', (g, m, _f, n) => per(g, m, n)],
-      ['drawElementsInstanced', (g, m, n, _t, _o, i) => per(g, m, n, i)],
-      ['drawArraysInstanced', (g, m, _f, n, i) => per(g, m, n, i)],
+      [
+        'drawElements',
+        (g, m, n) => {
+          per(g, m, n);
+        },
+      ],
+      [
+        'drawArrays',
+        (g, m, _f, n) => {
+          per(g, m, n);
+        },
+      ],
+      [
+        'drawElementsInstanced',
+        (g, m, n, _t, _o, i) => {
+          per(g, m, n, i);
+        },
+      ],
+      [
+        'drawArraysInstanced',
+        (g, m, _f, n, i) => {
+          per(g, m, n, i);
+        },
+      ],
     ]) {
       const o = P[name];
-      if (!o) continue;
+      if (!o) {
+        continue;
+      }
       P[name] = function (...a) {
         c.ctx.add(this);
         f(this, ...a);
@@ -248,30 +289,41 @@ const probe = () => {
     }
     for (const name of ['clear', 'blitFramebuffer']) {
       const o = P[name];
-      if (o)
+      if (o) {
         P[name] = function (...a) {
           work(this);
           return o.apply(this, a);
         };
+      }
     }
     const bind = P.bindFramebuffer;
     // (FRAMEBUFFER or DRAW_FRAMEBUFFER: where the draws go)
     P.bindFramebuffer = function (t, fb) {
-      if (t === 0x8d40 || t === 0x8ca9) off.set(this, !!fb);
-      return bind.call(this, t, fb);
+      if (t === 0x8d_40 || t === 0x8c_a9) {
+        off.set(this, !!fb);
+      }
+      bind.call(this, t, fb);
     };
   }
   new PerformanceObserver((l) => {
-    if (c.rec) for (const e of l.getEntries()) c.long += e.duration;
+    if (c.rec) {
+      for (const e of l.getEntries()) c.long += e.duration;
+    }
   }).observe({ type: 'longtask' });
   const tick = (t) => {
-    if (c.rec && c.last) c.frames.push(t - c.last);
+    if (c.rec && c.last) {
+      c.frames.push(t - c.last);
+    }
     // the frame before this one drew into a canvas: it counts at its own time
-    if (shot.size && c.rec && c.last) {
-      if (c.dlast) c.drawn.push(c.last - c.dlast);
+    if (shot.size > 0 && c.rec && c.last) {
+      if (c.dlast) {
+        c.drawn.push(c.last - c.dlast);
+      }
       c.dlast = c.last;
       c.nd++;
-      for (const g of shot) bucket(g).drawn++;
+      for (const g of shot) {
+        bucket(g).drawn++;
+      }
     }
     shot.clear();
     c.last = t;
@@ -300,7 +352,9 @@ const probe = () => {
     stop: async () => {
       c.rec = false;
       // (the last frames' GPU times come back a frame or two later)
-      for (let i = 0; i < 30 && c.pend.length; i++) await new Promise((r) => requestAnimationFrame(r));
+      for (let i = 0; i < 30 && c.pend.length > 0; i++) {
+        await new Promise((r) => requestAnimationFrame(r));
+      }
       const live = [...c.ctx].filter((g) => !g.isContextLost() && g.canvas.isConnected);
       return {
         frames: c.frames,
@@ -336,7 +390,9 @@ const memory = () => {
     mats = new Set();
   const mips = (f) => f !== 1003 && f !== 1006; // (Nearest, Linear: no mip levels)
   const texBytes = (t) => {
-    if (t.isCompressedTexture) return (t.mipmaps ?? []).reduce((a, m) => a + (m.data?.byteLength ?? 0), 0);
+    if (t.isCompressedTexture) {
+      return (t.mipmaps ?? []).reduce((a, m) => a + (m.data?.byteLength ?? 0), 0);
+    }
     const k = t.generateMipmaps && mips(t.minFilter) ? 1.33 : 1;
     return (Array.isArray(t.image) ? t.image : [t.image]).reduce(
       (a, im) =>
@@ -350,7 +406,9 @@ const memory = () => {
     );
   };
   const tex = (t, owner) => {
-    if (!t?.isTexture || texs.has(t)) return;
+    if (!t?.isTexture || texs.has(t)) {
+      return;
+    }
     const im = Array.isArray(t.image) ? t.image[0] : t.image;
     texs.set(t, {
       bytes: texBytes(t),
@@ -369,7 +427,9 @@ const memory = () => {
   for (const [, scene] of renders) {
     scene.traverse((o) => {
       let p = o;
-      while (p && !p.name) p = p.parent; // (the first named object up the tree)
+      while (p && !p.name) {
+        p = p.parent;
+      } // (the first named object up the tree)
       const owner = p?.name || o.type;
       if (o.isInstancedMesh) {
         buf(o.instanceMatrix?.array, owner);
@@ -378,16 +438,23 @@ const memory = () => {
       const g = o.geometry;
       if (g && !geos.has(g)) {
         geos.add(g);
-        for (const a of [...Object.values(g.attributes), ...Object.values(g.morphAttributes).flat()])
+        for (const a of [...Object.values(g.attributes), ...Object.values(g.morphAttributes).flat()]) {
           buf(a.data?.array ?? a.array, owner);
+        }
         buf(g.index?.array, owner);
       }
       for (const m of [].concat(o.material ?? [])) {
-        if (!m || mats.has(m)) continue;
+        if (!m || mats.has(m)) {
+          continue;
+        }
         mats.add(m);
         const mine = `${owner} · ${m.name || m.type}`;
-        for (const k of Object.keys(m)) if (m[k]?.isTexture) tex(m[k], `${mine}.${k}`);
-        for (const u of Object.values(m.uniforms ?? {})) if (u?.value?.isTexture) tex(u.value, mine);
+        for (const k of Object.keys(m)) {
+          if (m[k]?.isTexture) tex(m[k], `${mine}.${k}`);
+        }
+        for (const u of Object.values(m.uniforms ?? {})) {
+          if (u?.value?.isTexture) tex(u.value, mine);
+        }
       }
     });
     tex(scene.environment, 'environment');
@@ -415,9 +482,9 @@ const memory = () => {
   };
 };
 
-const pct = (a, k) => (a.length ? a[Math.min(a.length - 1, Math.floor(a.length * k))] : 0);
+const pct = (a, k) => (a.length > 0 ? a[Math.min(a.length - 1, Math.floor(a.length * k))] : 0);
 const r1 = (v) => Math.round(v * 10) / 10;
-const mb = (b) => (b / 1048576).toFixed(1);
+const mb = (b) => (b / 1_048_576).toFixed(1);
 const r2 = (v) => Math.round(v * 100) / 100;
 const rows = [],
   mems = [];
@@ -429,7 +496,8 @@ try {
     `${W}x${H} @${DPR}x${DEVICE ? ` (${DEVICE})` : ''}, CPU /${CPU_LABEL}${TIER ? `, tier ${TIER}, frame limit ${KEEP ? 'kept' : 'off'}` : ''}; over16: % of drawn frames over ${BUDGET.toFixed(1)} ms`,
   );
   console.log(
-    'mode'.padEnd(9) +
+    `${
+      'mode'.padEnd(9) +
       'preset'.padEnd(8) +
       'view'.padEnd(8) +
       'FPS'.padStart(7) +
@@ -442,8 +510,8 @@ try {
       'gpu'.padStart(7) +
       'long'.padStart(7) +
       'calls'.padStart(7) +
-      'ktri'.padStart(7) +
-      '  px/contexts',
+      'ktri'.padStart(7)
+    }  px/contexts`,
   );
   let warm = false;
   for (const preset of presets) {
@@ -456,7 +524,7 @@ try {
       });
       const p = await ctx.newPage();
       // `default`: store nothing, so the first-start settings of this device class apply (their frame limit too: read the FPS against it)
-      if (preset !== 'default')
+      if (preset !== 'default') {
         await p.addInitScript(
           ([g]) => {
             localStorage.setItem(
@@ -466,15 +534,20 @@ try {
           },
           [PRESETS[preset]],
         );
+      }
       await p.addInitScript(probe);
-      p.on('pageerror', (e) => console.log('page error:', e.message.slice(0, 200)));
+      p.on('pageerror', (e) => {
+        console.log('page error:', e.message.slice(0, 200));
+      });
       await p.goto(PHONE && preset === 'default' ? `${url}${url.includes('?') ? '&' : '?'}tier=low` : url); // the tier, not touch, picks the phone's settings
-      await p.waitForSelector('text=Build my PC', { timeout: warm ? 60000 : 180000 });
+      await p.waitForSelector('text=Build my PC', { timeout: warm ? 60_000 : 180_000 });
       warm = true;
       // (the CDP session is Chrome's: under `--firefox` the CPU slow-down is not set)
       const cdp = FF ? null : await ctx.newCDPSession(p);
-      if (THROTTLE > 1 && cdp) await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
-      if (TIER)
+      if (THROTTLE > 1 && cdp) {
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
+      }
+      if (TIER) {
         await p.evaluate(
           async ([t, keep]) => {
             const G = await import('/src/app/graphics.ts');
@@ -483,25 +556,28 @@ try {
           },
           [TIER, KEEP],
         );
+      }
       // (a pointer move each 2 s. Builds from before the no-input cap was dropped (e.g. 0305cab, AwayWatch) would hold the loop to 30 fps after 30 s with no input; the pokes keep old and new builds comparable)
       await p.evaluate(poke);
       if (mode === 'gallery') {
         await p.click('text=Gallery');
-        await p.waitForSelector('.gallery', { timeout: 20000 });
+        await p.waitForSelector('.gallery', { timeout: 20_000 });
       }
       if (mode === 'build') {
         await p.click('text=Build my PC');
-        await p.waitForSelector('.bld-read', { timeout: 30000 });
+        await p.waitForSelector('.bld-read', { timeout: 30_000 });
       }
       if (mode.startsWith('game')) {
         await p.click('text=New game');
-        await p.waitForSelector('#ng-title', { timeout: 20000 });
+        await p.waitForSelector('#ng-title', { timeout: 20_000 });
         if (mode === 'game-max') {
           await p.click('.ng-back >> text=Sandbox');
           await p.click('text=Assembled machine');
-        } else await p.click('text=No, I know the game');
+        } else {
+          await p.click('text=No, I know the game');
+        }
         await p.click('.ng-back button.primary');
-        await p.waitForSelector('header.hud', { timeout: 60000 });
+        await p.waitForSelector('header.hud', { timeout: 60_000 });
         await p.waitForTimeout(4000); // (the flight in from the room)
       }
       await p.waitForTimeout(4000);
@@ -515,7 +591,7 @@ try {
       const views = [];
       for (const v of VIEWS) {
         if (v === 'zoom') {
-          if (mode !== 'menu')
+          if (mode !== 'menu') {
             views.push([
               'zoom',
               async () => {
@@ -526,18 +602,25 @@ try {
                 }
               },
             ]);
-        } else views.push([v, () => p.waitForTimeout(MS)]);
+          }
+        } else {
+          views.push([v, async () => p.waitForTimeout(MS)]);
+        }
       }
       for (const [view, run] of views) {
         // (late: stop the pokes, wait 40 s with no input, then measure; the pokes start again after)
         if (view === 'late') {
-          await p.evaluate(() => clearInterval(window.__bmPoke));
-          await p.waitForTimeout(40000);
+          await p.evaluate(() => {
+            clearInterval(window.__bmPoke);
+          });
+          await p.waitForTimeout(40_000);
         }
         await p.evaluate(() => window.__bm.start());
         await run();
         const s = await p.evaluate(() => window.__bm.stop());
-        if (view === 'late') await p.evaluate(poke);
+        if (view === 'late') {
+          await p.evaluate(poke);
+        }
         const f = [...s.frames].sort((a, b) => a - b),
           mean = f.reduce((a, b) => a + b, 0) / Math.max(1, f.length),
           n = Math.max(1, f.length);
@@ -545,10 +628,10 @@ try {
           preset,
           mode,
           view,
-          fps: r1(f.length ? 1000 / mean : 0),
+          fps: r1(f.length > 0 ? 1000 / mean : 0),
           p50: r1(pct(f, 0.5)),
           p95: r1(pct(f, 0.95)),
-          max: r1(f[f.length - 1] ?? 0),
+          max: r1(f.at(-1) ?? 0),
           longMs: Math.round(s.long),
           calls: Math.round(s.calls / n),
           ktris: Math.round(s.tris / n / 1000),
@@ -570,10 +653,10 @@ try {
           over16: r1((100 * d.filter((x) => x > BUDGET).length) / Math.max(1, d.length)),
           drawnMean: r1(dmean),
           drawn: s.nd,
-          drawnFps: r1(d.length ? 1000 / dmean : 0),
+          drawnFps: r1(d.length > 0 ? 1000 / dmean : 0),
           drawnP50: r1(pct(d, 0.5)),
           drawnP95: r1(pct(d, 0.95)),
-          drawnMax: r1(d[d.length - 1] ?? 0),
+          drawnMax: r1(d.at(-1) ?? 0),
           gpuMs: s.timer ? r2(g.reduce((a, b) => a + b, 0) / Math.max(1, s.nd)) : null,
           gpuP95: s.timer ? r2(pct(g, 0.95)) : null,
         });
@@ -581,7 +664,8 @@ try {
         disjoint += s.disjoint;
         rows.push(row);
         console.log(
-          mode.padEnd(9) +
+          `${
+            mode.padEnd(9) +
             preset.padEnd(8) +
             view.padEnd(8) +
             String(row.fps).padStart(7) +
@@ -595,11 +679,8 @@ try {
             String(row.gpuMs ?? 'n/a').padStart(7) +
             String(row.longMs).padStart(7) +
             String(row.calls).padStart(7) +
-            String(row.ktris).padStart(7) +
-            '  ' +
-            sizeCol(s) +
-            '  ' +
-            row.by.map((b) => `[${b.px} ${b.calls}c ${b.ktris}kt ${b.drawn}d]`).join(' '),
+            String(row.ktris).padStart(7)
+          }  ${sizeCol(s)}  ${row.by.map((b) => `[${b.px} ${b.calls}c ${b.ktris}kt ${b.drawn}d]`).join(' ')}`,
         );
       }
       await ctx.close();
@@ -610,7 +691,7 @@ try {
       ? `GPU timer: EXT_disjoint_timer_query_webgl2${disjoint ? ` (${disjoint} disjoint results dropped)` : ''}${CPU > 1 ? `; CPU /${CPU}: the GPU ms hold its waits for the CPU, read them at --throttle 1` : ''}`
       : 'GPU timer: n/a',
   );
-  if (out)
+  if (out) {
     writeFileSync(
       out,
       JSON.stringify(
@@ -629,6 +710,7 @@ try {
         1,
       ),
     );
+  }
 } finally {
   await stop();
 }

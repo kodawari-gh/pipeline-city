@@ -7,110 +7,182 @@
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 
-function readPng(path) {
+/** @param {string} path */
+function chunks(path) {
   const buf = readFileSync(path);
-  let pos = 8,
-    w = 0,
-    h = 0,
-    depth = 0,
-    type = 0,
-    interlace = 0;
+  let pos = 8;
+  let header = Buffer.alloc(13);
+  /** @type {Buffer[]} */
   const idat = [];
   while (pos < buf.length) {
     const len = buf.readUInt32BE(pos),
       tag = buf.toString('latin1', pos + 4, pos + 8),
       d = buf.subarray(pos + 8, pos + 8 + len);
     if (tag === 'IHDR') {
-      w = d.readUInt32BE(0);
-      h = d.readUInt32BE(4);
-      depth = d[8];
-      type = d[9];
-      interlace = d[12];
-    } else if (tag === 'IDAT') idat.push(d);
-    else if (tag === 'IEND') break;
+      header = d;
+    } else if (tag === 'IDAT') {
+      idat.push(d);
+    } else if (tag === 'IEND') {
+      break;
+    }
     pos += 12 + len;
   }
-  const ch = type === 6 ? 4 : type === 2 ? 3 : 0;
-  if (depth !== 8 || !ch || interlace) throw new Error(`${path}: only 8-bit non-interlaced RGB/RGBA PNG is supported`);
-  const raw = inflateSync(Buffer.concat(idat)),
-    stride = w * ch,
-    out = Buffer.alloc(h * stride);
+  return { header, idat };
+}
+
+/** The Paeth predictor: the neighbour (left, up, up-left) nearest to `a + b - c`. */
+function paeth(/** @type {number} */ a, /** @type {number} */ b, /** @type {number} */ c) {
+  const p = a + b - c,
+    pa = Math.abs(p - a),
+    pb = Math.abs(p - b),
+    pc = Math.abs(p - c);
+  if (pa <= pb && pa <= pc) {
+    return a;
+  }
+  return pb <= pc ? b : c;
+}
+
+/** @param {number} filter @param {{ a: number; b: number; c: number }} near */
+function predict(filter, { a, b, c }) {
+  switch (filter) {
+    case 1: {
+      return a;
+    }
+    case 2: {
+      return b;
+    }
+    case 3: {
+      return (a + b) >> 1;
+    }
+    case 4: {
+      return paeth(a, b, c);
+    }
+    default: {
+      return 0;
+    }
+  }
+}
+
+/** @param {Buffer} raw @param {{ stride: number; h: number; ch: number }} size */
+function removeFilters(raw, { stride, h, ch }) {
+  const out = Buffer.alloc(h * stride);
   for (let y = 0; y < h; y++) {
-    const f = raw[y * (stride + 1)],
+    const f = raw[y * (stride + 1)] ?? 0,
       src = y * (stride + 1) + 1,
       dst = y * stride;
     for (let i = 0; i < stride; i++) {
-      const x = raw[src + i],
-        a = i >= ch ? out[dst + i - ch] : 0,
-        b = y ? out[dst - stride + i] : 0,
-        c = y && i >= ch ? out[dst - stride + i - ch] : 0;
-      let v = x;
-      if (f === 1) v = x + a;
-      else if (f === 2) v = x + b;
-      else if (f === 3) v = x + ((a + b) >> 1);
-      else if (f === 4) {
-        const p = a + b - c,
-          pa = Math.abs(p - a),
-          pb = Math.abs(p - b),
-          pc = Math.abs(p - c);
-        v = x + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
-      }
-      out[dst + i] = v & 255;
+      const x = raw[src + i] ?? 0,
+        a = i >= ch ? (out[dst + i - ch] ?? 0) : 0,
+        b = y > 0 ? (out[dst - stride + i] ?? 0) : 0,
+        c = y > 0 && i >= ch ? (out[dst - stride + i - ch] ?? 0) : 0;
+      out[dst + i] = (x + predict(f, { a, b, c })) & 255;
     }
-  }
-  return { w, h, ch, data: out };
-}
-
-// 1D max filter of radius r over a 0/1 array of rows (axis 0 = along a column, 1 = along a row), by prefix sums.
-function grow(m, w, h, r, axis) {
-  const out = new Uint8Array(w * h),
-    n = axis ? w : h,
-    lines = axis ? h : w,
-    step = axis ? 1 : w,
-    lstep = axis ? w : 1;
-  const c = new Int32Array(n + 1);
-  for (let l = 0; l < lines; l++) {
-    const base = l * lstep;
-    for (let i = 0; i < n; i++) c[i + 1] = c[i] + m[base + i * step];
-    for (let i = 0; i < n; i++) out[base + i * step] = c[Math.min(n, i + r + 1)] - c[Math.max(0, i - r)] > 0 ? 1 : 0;
   }
   return out;
 }
 
-export function unobstructed(uiPath, noUiPath, dilate = 12, threshold = 6) {
-  const a = readPng(uiPath),
-    b = readPng(noUiPath);
-  if (a.w !== b.w || a.h !== b.h) throw new Error(`size mismatch: ${a.w}x${a.h} vs ${b.w}x${b.h}`);
-  let m = new Uint8Array(a.w * a.h);
+/** The channel count of a PNG colour type (0: not supported here). */
+const channels = (/** @type {number | undefined} */ type) => {
+  if (type === 6) {
+    return 4;
+  }
+  return type === 2 ? 3 : 0;
+};
+
+/** @param {string} path */
+function readPng(path) {
+  const { header, idat } = chunks(path);
+  const w = header.readUInt32BE(0),
+    h = header.readUInt32BE(4);
+  const ch = channels(header.readUInt8(9));
+  if (header.readUInt8(8) !== 8 || ch === 0 || header.readUInt8(12) !== 0) {
+    throw new Error(`${path}: only 8-bit non-interlaced RGB/RGBA PNG is supported`);
+  }
+  const data = removeFilters(inflateSync(Buffer.concat(idat)), { stride: w * ch, h, ch });
+  return { w, h, ch, data };
+}
+
+/**
+ * 1D max filter of radius r over a 0/1 array of rows (axis 0 = along a column, 1 = along a row), by prefix sums.
+ * @param {Uint8Array} m
+ * @param {{ w: number; h: number; r: number }} size
+ * @param {0 | 1} axis
+ */
+function grow(m, { w, h, r }, axis) {
+  const out = new Uint8Array(w * h),
+    along = axis === 1;
+  const n = along ? w : h,
+    lines = along ? h : w,
+    step = along ? 1 : w,
+    lstep = along ? w : 1;
+  const c = new Int32Array(n + 1);
+  for (let l = 0; l < lines; l++) {
+    const base = l * lstep;
+    for (let i = 0; i < n; i++) {
+      c[i + 1] = (c[i] ?? 0) + (m[base + i * step] ?? 0);
+    }
+    for (let i = 0; i < n; i++) {
+      out[base + i * step] = (c[Math.min(n, i + r + 1)] ?? 0) - (c[Math.max(0, i - r)] ?? 0) > 0 ? 1 : 0;
+    }
+  }
+  return out;
+}
+
+/**
+ * 1 for each pixel whose red, green or blue differs by more than the threshold.
+ * @param {ReturnType<typeof readPng>} a
+ * @param {ReturnType<typeof readPng>} b
+ * @param {number} threshold
+ */
+function difference(a, b, threshold) {
+  const m = new Uint8Array(a.w * a.h);
   for (let p = 0; p < m.length; p++) {
-    for (let k = 0; k < 3; k++)
-      if (Math.abs(a.data[p * a.ch + k] - b.data[p * b.ch + k]) > threshold) {
+    for (let k = 0; k < 3; k++) {
+      if (Math.abs((a.data[p * a.ch + k] ?? 0) - (b.data[p * b.ch + k] ?? 0)) > threshold) {
         m[p] = 1;
         break;
       }
+    }
   }
-  if (dilate > 0) m = grow(grow(m, a.w, a.h, dilate, 0), a.w, a.h, dilate, 1);
+  return m;
+}
+
+/** @param {string} uiPath @param {string} noUiPath @param {{ dilate?: number; threshold?: number }} [options] */
+export function unobstructed(uiPath, noUiPath, { dilate = 12, threshold = 6 } = {}) {
+  const a = readPng(uiPath),
+    b = readPng(noUiPath);
+  if (a.w !== b.w || a.h !== b.h) {
+    throw new Error(`size mismatch: ${a.w}x${a.h} vs ${b.w}x${b.h}`);
+  }
+  let m = difference(a, b, threshold);
+  if (dilate > 0) {
+    const size = { w: a.w, h: a.h, r: dilate };
+    m = grow(grow(m, size, 0), size, 1);
+  }
   let covered = 0;
-  for (let p = 0; p < m.length; p++) covered += m[p];
+  for (const v of m) {
+    covered += v;
+  }
   return Math.round(1000 * (1 - covered / m.length)) / 10;
 }
 
 const args = process.argv.slice(2),
-  opt = (k, d) => {
+  opt = (/** @type {string} */ k, /** @type {number} */ d) => {
     const i = args.indexOf(k);
-    return i < 0 ? d : Number(args.splice(i, 2)[1]);
+    return i === -1 ? d : Number(args.splice(i, 2)[1]);
   };
 if (process.argv[1]?.endsWith('hud-coverage.mjs') === true) {
   const dilate = opt('--dilate', 12),
     threshold = opt('--threshold', 6),
-    min = opt('--min', NaN);
-  if (args.length !== 2) {
+    min = opt('--min', Number.NaN);
+  const [uiPath, noUiPath] = args;
+  if (args.length !== 2 || uiPath === undefined || noUiPath === undefined) {
     console.error(
       'usage: node tools/hud-coverage.mjs with-ui.png without-ui.png [--dilate 12] [--threshold 6] [--min 88]',
     );
     process.exit(2);
   }
-  const share = unobstructed(args[0], args[1], dilate, threshold);
+  const share = unobstructed(uiPath, noUiPath, { dilate, threshold });
   console.log(`unobstructed ${share} %`);
   if (!Number.isNaN(min) && share < min) {
     console.error(`below ${min} %`);
