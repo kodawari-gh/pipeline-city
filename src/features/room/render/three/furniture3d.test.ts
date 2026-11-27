@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- the furniture test builds each piece from its own module and checks it against the room plan */
 import {
   Box3,
   BufferAttribute,

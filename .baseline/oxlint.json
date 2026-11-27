@@ -4445,9 +4445,6 @@
   "unicorn(max-nested-calls)": 4,
   "unicorn(no-array-reverse)": 1
  },
- "src/features/room/render/three/furniture3d.test.ts": {
-  "import(max-dependencies)": 1
- },
  "src/features/room/render/three/hoodiecloth.ts": {
   "eslint(max-lines)": 1,
   "eslint(max-lines-per-function)": 2,
