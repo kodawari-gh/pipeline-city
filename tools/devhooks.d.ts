@@ -7,7 +7,22 @@ interface BoardHook {
   parts: () => {
     room: import('@/features/room/render/three/room3d').Room3D | null;
     machine: import('@/features/board/render/three/machine3d').Machine3D | null;
+    post?: {
+      scene?: { target?: import('three').WebGLRenderTarget };
+      ao?: object;
+      outline?: { enabled?: boolean };
+      bloom?: object;
+      local?: object;
+    } | null;
+    hand?: { root?: import('three').Object3D } | null;
+    probe?: object | null;
+    chips?: object;
+    fx?: object;
+    lens?: object;
+    bakes?: object;
   };
+  /** The 3D scene the board and the room are in. */
+  scene: import('three').Scene;
   flyToRoom?: () => void;
   flyToBoard: () => void;
   flyToCpu: () => void;
@@ -16,7 +31,10 @@ interface BoardHook {
   camera: { set: (v: { x: number; y: number; z: number }) => void };
   /** A close look: a layout point (x, y) at depth z, turned by `yaw`, from `pitch` above, `height` world units tall. */
   lookAt: (at: { x: number; y: number; z: number; yaw: number; pitch: number; height: number }) => void;
-  renderer: { domElement: HTMLElement; getContext: () => WebGL2RenderingContext };
+  renderer: Omit<import('three').WebGLRenderer, 'getContext' | 'domElement'> & {
+    domElement: HTMLElement;
+    getContext: () => WebGL2RenderingContext;
+  };
   /** True once the 3D world is up. */
   three: boolean;
   view: () => import('@/core/render/three/camera').OrbitView;
@@ -97,6 +115,61 @@ declare var __animDiff: (
 /** `bench-costs-page.mjs` sets these before the page's code runs: a draw into a canvas on the page since the last frame, and the frame record. */
 declare var __costHit: boolean | undefined;
 declare var __cost: { start: () => void; stop: () => { all: number[]; drawn: number[] } } | undefined;
+/**
+ * `bench-modes-probe.mjs` sets these before the page's code runs: its counts, its GPU timer, the reader of a window, and the window.
+ * `bench-modes-memory.mjs` sets `__bmm`, what its walk of the scenes found, and `__bmTex`, which adds one texture.
+ */
+declare var __bmp: import('./bench-modes-probe.mjs').Probe;
+declare var __bmGpu: import('./bench-modes-probe.mjs').GpuTimer;
+declare var __bmRead: () => import('./bench-modes-probe.mjs').Sample;
+declare var __bm: { start: () => void; stop: () => Promise<import('./bench-modes-probe.mjs').Sample> } | undefined;
+declare var __bmm: import('./bench-modes-memory.mjs').Memory;
+declare var __bmTex: import('./bench-modes-memory.mjs').Memory['tex'];
+/** `bench-groups-gl-probe.mjs` sets this before the page's code runs: every WebGL draw of every context, counted. */
+declare var __glc: import('./bench-groups-gl-probe.mjs').GlCounter;
+/**
+ * `bench-groups-probe.mjs` sets `__bg` in the running game, what the window recorded. Its installers set one helper each:
+ * `bench-groups-held.mjs` the frame's parts and their names, `-classify` the class of a draw, `-collect` the recording window.
+ */
+declare var __bg: import('./bench-groups-probe.mjs').Groups;
+declare var __bgTops: (pr: ReturnType<BoardHook['parts']>) => import('./bench-groups-held.mjs').Held['tops'];
+declare var __bgRoomTops: (pr: ReturnType<BoardHook['parts']>) => import('./bench-groups-held.mjs').Held['roomTops'];
+declare var __bgRefresh: () => import('./bench-groups-held.mjs').Held;
+declare var __bgNames: import('./bench-groups-held.mjs').Names;
+declare var __bgOver: (
+  object: import('three').Object3D,
+  held: import('./bench-groups-held.mjs').Held,
+) => import('./bench-groups-classify.mjs').Over;
+declare var __bgTagged: (
+  id: string,
+  held: import('./bench-groups-held.mjs').Held,
+) => import('./bench-groups-classify.mjs').Class;
+declare var __bgMachine: (
+  object: import('three').Object3D,
+  over: import('./bench-groups-classify.mjs').Over & { top: import('three').Object3D },
+  held: import('./bench-groups-held.mjs').Held,
+) => import('./bench-groups-classify.mjs').Class;
+declare var __bgScene: (
+  object: import('three').Object3D,
+  held: import('./bench-groups-held.mjs').Held,
+) => import('./bench-groups-classify.mjs').Class;
+declare var __bgPasses: import('./bench-groups-classify.mjs').Passes;
+declare var __bgClassify: (
+  object: import('three').Object3D,
+  material: import('./bench-groups-classify.mjs').Draw['material'],
+  isShadow: boolean,
+) => import('./bench-groups-classify.mjs').Class;
+declare var __bgAt: (
+  object: import('./bench-groups-collect.mjs').Drawn,
+) => import('./bench-groups-collect.mjs').Point | null;
+declare var __bgDraws: (top: number) => import('./bench-groups-collect.mjs').TopDraw[];
+declare var __bgWindow: import('./bench-groups-collect.mjs').Recorder;
+declare var __b3: import('./bench3d-probe.mjs').Probe3d;
+declare var __probe: import('./bench3d-probe.mjs').ProbeApi;
+/** Dev only: the live renders (`trackRender` in `core/render/three/init.ts`). */
+declare var __renders: Map<import('three').WebGLRenderer, import('three').Scene> | undefined;
+/** Chrome's gc, with `--js-flags=--expose-gc`. */
+declare var gc: (() => void) | undefined;
 /** A bench tool's timer in the page: it moves the pointer, so the game does not go idle. */
 declare var __bmPoke: ReturnType<typeof setInterval> | undefined;
 
