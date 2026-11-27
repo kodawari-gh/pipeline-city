@@ -75,7 +75,7 @@ const runSteps = SPEEDS.filter((x) => x !== 0);
 const nextSpeed = (v: number) => runSteps[(runSteps.indexOf(v as (typeof runSteps)[number]) + 1) % runSteps.length]!;
 /** The phone layout (ui.css, the same query): the rail shows the speed only, and a tap on it steps to the next one. */
 // Same breakpoint as the CSS in ui.css, so JS and CSS agree at any root font size
-const phoneLayout = () => window.matchMedia?.('(max-width: 48em)').matches ?? false;
+const phoneLayout = () => globalThis.window.matchMedia?.('(max-width: 48em)').matches ?? false;
 
 /**
  * Pause/play plus the speed. Collapsed it is two small buttons (the play state and the current speed); hovering or
@@ -207,11 +207,11 @@ function PauseKey() {
         e.preventDefault();
       }
     };
-    window.addEventListener('keydown', down);
-    window.addEventListener('keyup', up);
+    globalThis.window.addEventListener('keydown', down);
+    globalThis.window.addEventListener('keyup', up);
     return () => {
-      window.removeEventListener('keydown', down);
-      window.removeEventListener('keyup', up);
+      globalThis.window.removeEventListener('keydown', down);
+      globalThis.window.removeEventListener('keyup', up);
     };
   }, []);
   // (no pause pill: the speed rail shows the paused state)
@@ -405,8 +405,8 @@ function MenuKeys() {
         gameMenuOpen.value = true;
       }
     };
-    window.addEventListener('keydown', down);
-    return () => window.removeEventListener('keydown', down);
+    globalThis.window.addEventListener('keydown', down);
+    return () => globalThis.window.removeEventListener('keydown', down);
   }, []);
   return null;
 }

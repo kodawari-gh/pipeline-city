@@ -1356,7 +1356,6 @@
  },
  "src/core/sim/machine.ts": {
   "eslint(class-methods-use-this)": 2,
-  "eslint(curly)": 1,
   "eslint(max-depth)": 1,
   "eslint(max-lines)": 1,
   "eslint(max-params)": 2,
@@ -1394,7 +1393,6 @@
   "typescript(no-unsafe-type-assertion)": 6,
   "typescript(strict-boolean-expressions)": 2,
   "unicorn(consistent-function-scoping)": 1,
-  "unicorn(prefer-global-this)": 7,
   "unicorn(prefer-number-coercion)": 1,
   "unicorn(prefer-query-selector)": 1
  },
