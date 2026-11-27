@@ -482,8 +482,9 @@ class Swarm {
     const args = this.agentArgs(role, tier, schema);
     let limitWaits = 0;
     let limitWhy = '';
+    let ask = prompt;
     for (let attempt = 1; attempt <= 2; attempt++) {
-      const r = await sh(this.claude, args, { cwd, input: prompt, timeoutMs: this.sw.agentTimeoutMin * 60e3 });
+      const r = await sh(this.claude, args, { cwd, input: ask, timeoutMs: this.sw.agentTimeoutMin * 60e3 });
       let j = null;
       try {
         j = JSON.parse(r.out);
@@ -516,8 +517,17 @@ class Swarm {
         continue;
       }
       this.emit(`#${n} ${role} attempt ${attempt} failed: ${why}`);
+      ask += this.retryNote(cwd, r, attempt);
     }
     throw new Critical(`${role} agent failed twice`);
+  }
+
+  /** A timeout leaves the edits on disk: tell the next attempt to keep them instead of starting over. */
+  retryNote(cwd, r, attempt) {
+    if (!r.timedOut || attempt !== 1 || !git(cwd, 'status', '--porcelain')) {
+      return '';
+    }
+    return `\nYour previous attempt timed out after ${this.sw.agentTimeoutMin} min. Its uncommitted edits are still in this worktree (git status). Keep them: check them, commit them first, then go on. Commit after each small step, so a timeout loses little.`;
   }
 
   /** Log each refused tool call with its command or path, so a missing allow rule is easy to see. */
