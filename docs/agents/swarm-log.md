@@ -131,3 +131,4 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #143 | 5 | haiku xhigh | FAIL | runner check failed: npm run test:fast |
 | #143 | 6 | sonnet medium | PASS | git diff parent/115...HEAD: 3 files (.baseline/oxlint.json shrunk, buildtabs.test.ts gets only suppression comments with reasons, vite.config.ts raises the fast project testTimeout to 15 s so test:fas |
 | #149 | 2 | haiku medium | PASS | npx vitest run src/core/render/three/arealoop.test.ts: passed (1 file, 2 tests); Read .baseline/oxlint.json at HEAD: no entries remain for test files under src/core/render (checked by path match); Rea |
+| #158 | 2 | haiku medium | PASS | git diff parent/115...HEAD --stat (2 files: .baseline/oxlint.json, Gallery.acceptance.test.ts); git show parent/115:.baseline/oxlint.json, parsed: economy test-file baseline entries at base = 1 (Galle |

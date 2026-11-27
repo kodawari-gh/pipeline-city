@@ -3482,9 +3482,6 @@
   "unicorn(no-array-callback-reference)": 1,
   "unicorn(no-array-sort)": 1
  },
- "src/features/economy/ui/shop/Gallery.acceptance.test.ts": {
-  "vitest(prefer-import-in-mock)": 1
- },
  "src/features/economy/ui/shop/Gallery.tsx": {
   "jsx-a11y(prefer-tag-over-role)": 1,
   "react(button-has-type)": 1,

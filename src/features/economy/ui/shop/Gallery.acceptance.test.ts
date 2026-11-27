@@ -46,6 +46,7 @@ const rt = vi.hoisted(() => ({
 }));
 const rig: { viewer: FakeViewer | null } = vi.hoisted(() => ({ viewer: null }));
 
+// oxlint-disable-next-line vitest/prefer-import-in-mock -- the hook stubs do not fit preact's overload types
 vi.mock('preact/hooks', () => ({
   useRef: (init: unknown) => {
     const k = rt.at++;
