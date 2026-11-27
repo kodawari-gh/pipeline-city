@@ -121,8 +121,8 @@ function useGalleryKeys(opts: {
     const onKey = (e: KeyboardEvent) => {
       onGalleryKey({ e, all, n, setGi, setIi });
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    globalThis.window.addEventListener('keydown', onKey);
+    return () => globalThis.window.removeEventListener('keydown', onKey);
   }, [open, all, n, setGi, setIi]);
 }
 
