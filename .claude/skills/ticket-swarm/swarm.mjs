@@ -1379,6 +1379,10 @@ Guidance from the orchestrator: ${note}`
           }
           return false;
         }
+        // A resumed or retried ticket waits for its open blockers too, like a ready one.
+        if (issue.openBlockers?.length) {
+          return false;
+        }
         const planned = issue.item?.planned;
         if (!planned || !MODELS.includes(planned.toLowerCase())) {
           if (!warned.has(n)) {
