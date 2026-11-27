@@ -3067,10 +3067,6 @@
   "typescript(no-unsafe-type-assertion)": 1,
   "typescript(strict-boolean-expressions)": 1
  },
- "src/features/board/ui/buildtabs.test.ts": {
-  "typescript(no-unsafe-type-assertion)": 3,
-  "vitest(prefer-import-in-mock)": 1
- },
  "src/features/board/ui/savedbuilds.ts": {
   "typescript(no-unsafe-type-assertion)": 2,
   "typescript(strict-boolean-expressions)": 1,

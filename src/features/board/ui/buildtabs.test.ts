@@ -30,6 +30,7 @@ function must<T>(value: T): NonNullable<T> {
 }
 
 const hook = vi.hoisted(() => ({ ref: null as unknown, fx: [] as (() => void)[] }));
+// oxlint-disable-next-line vitest/prefer-import-in-mock -- the mock is a partial hook set, which the typed import form rejects (TS2769); the hooks stay the real module's names
 vi.mock('preact/hooks', () => ({
   useEffect: vi.fn<() => void>(),
   useLayoutEffect: (f: () => void) => {
@@ -249,9 +250,11 @@ interface Edges {
   bottom: number;
 }
 /** A panel over the stage, as the part card measures it (the node run has no DOM to lay one out). */
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the node run has no DOM: the fake panel stands in for an HTMLElement, with the one member the card reads
 const box = (edges: Edges) => ({ getBoundingClientRect: () => edges }) as unknown as HTMLElement;
 /** The Build stage the part card reads (the node run has no 3D stage): one fitted part, anchored mid-screen. */
 const cardStage = (spec: string) =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the node run has no 3D stage: the fake stage stands in for the Build stage, with the members the part card reads
   ({
     viewRev: { value: 0 },
     status: { value: { rev: 0, busy: false } },
@@ -304,6 +307,7 @@ describe('the part card stays on the phone screen (ticket #41)', () => {
 
 /** The Build stage the run tab reads (the node run has no 3D stage): on or off, and what a click asked of it. */
 const runStage = (on: boolean, calls: string[]) =>
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the node run has no 3D stage: the fake stage stands in for the Build stage, with the members the run tab reads
   ({
     state: { value: { on } },
     simSpeed: { value: 1 },
