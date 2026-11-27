@@ -130,3 +130,4 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #143 | 3 | haiku high | FAIL | docs/agents/swarm-log.md: Unrelated edit to an existing swarm log row (#96, round 2). The backticks in the text '##`<Questionnaire title>`' were removed. Ticket #143 does not ask for any change to the swarm log, and the log is a historical record. Revert this hunk and keep the branch to the buildta |
 | #143 | 5 | haiku xhigh | FAIL | runner check failed: npm run test:fast |
 | #143 | 6 | sonnet medium | PASS | git diff parent/115...HEAD: 3 files (.baseline/oxlint.json shrunk, buildtabs.test.ts gets only suppression comments with reasons, vite.config.ts raises the fast project testTimeout to 15 s so test:fas |
+| #149 | 2 | haiku medium | PASS | npx vitest run src/core/render/three/arealoop.test.ts: passed (1 file, 2 tests); Read .baseline/oxlint.json at HEAD: no entries remain for test files under src/core/render (checked by path match); Rea |

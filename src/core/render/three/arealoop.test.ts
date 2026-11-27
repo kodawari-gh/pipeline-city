@@ -1,5 +1,6 @@
 import { ShaderChunk } from 'three';
 import { describe, expect, it } from 'vitest';
+// oxlint-disable-next-line import/no-unassigned-import -- the import patches ShaderChunk for its side effect; the test reads the result
 import './arealoop';
 
 describe("the area lights' loop", () => {

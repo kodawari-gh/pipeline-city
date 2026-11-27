@@ -825,9 +825,6 @@
   "unicorn(prefer-add-event-listener)": 3,
   "unicorn(require-post-message-target-origin)": 1
  },
- "src/core/render/three/arealoop.test.ts": {
-  "import(no-unassigned-import)": 1
- },
  "src/core/render/three/artlod.ts": {
   "eslint(max-classes-per-file)": 1,
   "eslint(max-lines)": 1,
