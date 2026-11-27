@@ -32,7 +32,7 @@ export function NewGameScreen() {
   const lastKey = useRef<number | null>(null);
   const save = autosaveOffer.value;
   const running = snapshot.value !== null;
-  const tp = !window.matchMedia(PHONE_QUERY).matches;
+  const tp = !globalThis.window.matchMedia(PHONE_QUERY).matches;
 
   // The choices of a row: the game type (0), the tutorial or the sandbox start (1).
   const optionsOf = (g: number): string[] =>

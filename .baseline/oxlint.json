@@ -1524,8 +1524,7 @@
   "typescript(consistent-return)": 1,
   "typescript(explicit-module-boundary-types)": 1,
   "typescript(no-confusing-void-expression)": 1,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "unicorn(prefer-global-this)": 2
+  "typescript(no-unsafe-type-assertion)": 1
  },
  "src/core/ui/panels/CrashPanel.test.ts": {
   "typescript(no-explicit-any)": 1,
@@ -1663,8 +1662,7 @@
   "typescript(no-confusing-void-expression)": 4,
   "typescript(no-non-null-assertion)": 1,
   "typescript(no-unsafe-type-assertion)": 1,
-  "typescript(strict-boolean-expressions)": 4,
-  "unicorn(prefer-global-this)": 1
+  "typescript(strict-boolean-expressions)": 4
  },
  "src/core/ui/panels/Paused.layout.test.ts": {
   "typescript(ban-ts-comment)": 2,
@@ -1734,8 +1732,7 @@
   "typescript(no-unsafe-type-assertion)": 6,
   "typescript(strict-boolean-expressions)": 1,
   "unicorn(consistent-function-scoping)": 1,
-  "unicorn(max-nested-calls)": 1,
-  "unicorn(prefer-global-this)": 4
+  "unicorn(max-nested-calls)": 1
  },
  "src/core/ui/panels/Stats.tsx": {
   "eslint(complexity)": 1,

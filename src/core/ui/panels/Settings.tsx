@@ -281,9 +281,9 @@ export function Settings() {
         closeSettings();
       }
     };
-    window.addEventListener('keydown', onKey);
+    globalThis.window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('keydown', onKey);
+      globalThis.window.removeEventListener('keydown', onKey);
       if (before && document.contains(before)) {
         before.focus();
       }
@@ -301,11 +301,11 @@ export function Settings() {
       setPeek((held) => settingsnav.peekHeld(held, { type: e.type, key: (e as KeyboardEvent).key }));
     const names = ['pointerup', 'pointercancel', 'blur', 'keyup'];
     for (const n of names) {
-      window.addEventListener(n, onEnd);
+      globalThis.window.addEventListener(n, onEnd);
     }
     return () => {
       for (const n of names) {
-        window.removeEventListener(n, onEnd);
+        globalThis.window.removeEventListener(n, onEnd);
       }
     };
   }, [peek]);

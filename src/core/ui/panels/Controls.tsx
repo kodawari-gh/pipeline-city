@@ -74,9 +74,9 @@ export function Controls() {
         closeControls();
       }
     };
-    window.addEventListener('keydown', onKey);
+    globalThis.window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('keydown', onKey);
+      globalThis.window.removeEventListener('keydown', onKey);
       if (before && document.contains(before)) {
         before.focus();
       }
