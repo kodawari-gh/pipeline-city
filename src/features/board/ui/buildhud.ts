@@ -83,7 +83,14 @@ export function powerMeter(sheet: Pick<SpecSheet, 'headroom'>): { pct: number; t
   if (h === null) {
     return { pct: 0, tone: 'none' };
   }
-  return { pct: Math.min(100, Math.round(h * 100)), tone: h > 1 ? 'bad' : h > 0.75 ? 'warn' : 'ok' };
+  return { pct: Math.min(100, Math.round(h * 100)), tone: loadTone(h) };
+}
+
+function loadTone(headroom: number): Tone {
+  if (headroom > 1) {
+    return 'bad';
+  }
+  return headroom > 0.75 ? 'warn' : 'ok';
 }
 
 /** The devices grouped by kind, in the order of `order` (a kind it does not list goes last); each group keeps the devices' own order. */
@@ -143,6 +150,14 @@ export function freeName(taken: readonly string[], base = 'My build'): string {
 export const rate = (mbps: number): string =>
   mbps >= 1000 ? `${Number((mbps / 1000).toFixed(1))} Gbit/s` : `${Math.round(mbps)} Mbit/s`;
 
+/** The words for a link that lacks its router, its internet plan or both. */
+function noHardware(router: boolean, isp: boolean): string {
+  if (!router && !isp) {
+    return 'No router and no internet plan: pick them from the shelf';
+  }
+  return `No ${router ? 'internet plan' : 'router'}: pick one from the shelf`;
+}
+
 /**
  * What the machine's link says (the network rows' last line): the speed it gets and what holds it back, or what is missing (a router, a plan, an OS, the
  * cable). `tone`: amber while something is missing or the machine is off, green once the link is up.
@@ -153,10 +168,7 @@ export function linkLine(n: Pick<NetSnap, 'state' | 'reason' | 'bandwidth' | 'ro
 } {
   // (the game's words say "buy one" and "install one next to the monitor": here the shelf has them)
   if (!n.router || !n.isp) {
-    return {
-      tone: 'warn',
-      text: `No ${!n.router && !n.isp ? 'router and no internet plan' : !n.router ? 'router' : 'internet plan'}: pick ${!n.router && !n.isp ? 'them' : 'one'} from the shelf`,
-    };
+    return { tone: 'warn', text: noHardware(Boolean(n.router), Boolean(n.isp)) };
   }
   if (n.state === 'no-cable') {
     return { tone: 'warn', text: 'The ethernet cable is not plugged in' };
@@ -195,37 +207,27 @@ export interface HintState {
   holding?: boolean;
 }
 
-/** The one line under the stage: what the player can do now. */
-export function hintLine(h: HintState): string {
-  if (h.busy) {
-    return h.step || 'Working…';
+/** The hint while a part off the shelf is in the air. */
+function shelfHint({ over, shell, shown }: HintState): string {
+  const there = (letGo: string, drag: string): string => (over === 'stage' ? letGo : drag);
+  if (shell === 'net') {
+    return there('Let go to fit it', 'Drag it onto the stage');
   }
-  if (h.holding) {
-    return 'Carry the plug to its socket and let go · Esc drops it';
-  }
-  if (h.dragging === 'shelf' && h.shell === 'net') {
-    return h.over === 'stage' ? 'Let go to fit it' : 'Drag it onto the stage';
-  }
-  if (h.dragging === 'shelf' && h.shown === 'nothing') {
-    return h.shell === 'case'
-      ? h.over === 'stage'
-        ? 'Let go to bring the case in'
-        : 'Drag it onto the stage'
+  if (shown === 'nothing') {
+    return shell === 'case'
+      ? there('Let go to bring the case in', 'Drag it onto the stage')
       : 'Fit a case first: every part goes in it';
   }
-  if (h.dragging === 'shelf' && h.shown === 'case') {
-    return h.shell
-      ? h.over === 'stage'
-        ? 'Let go on the case to fit it'
-        : 'Drag it onto the case'
+  if (shown === 'case') {
+    return shell
+      ? there('Let go on the case to fit it', 'Drag it onto the case')
       : 'Fit a motherboard first: every other part plugs into it';
   }
-  if (h.dragging === 'shelf') {
-    return h.over === 'stage' ? 'Let go on a lit socket to fit it' : 'Drag it onto the PC';
-  }
-  if (h.dragging === 'machine') {
-    return h.over === 'bin' ? 'Let go to take it out' : 'Drop it on the shelf to take it out';
-  }
+  return there('Let go on a lit socket to fit it', 'Drag it onto the PC');
+}
+
+/** The hint with nothing in the air. */
+function idleHint(h: HintState): string {
   if (h.shown === 'nothing') {
     return 'The stage is empty. Click a case on the shelf to bring it in.';
   }
@@ -245,4 +247,21 @@ export function hintLine(h: HintState): string {
     return 'Click the side panel to reach the parts inside';
   }
   return 'Drag a part onto the PC, or off it onto the shelf';
+}
+
+/** The one line under the stage: what the player can do now. */
+export function hintLine(h: HintState): string {
+  if (h.busy) {
+    return h.step || 'Working…';
+  }
+  if (h.holding) {
+    return 'Carry the plug to its socket and let go · Esc drops it';
+  }
+  if (h.dragging === 'shelf') {
+    return shelfHint(h);
+  }
+  if (h.dragging === 'machine') {
+    return h.over === 'bin' ? 'Let go to take it out' : 'Drop it on the shelf to take it out';
+  }
+  return idleHint(h);
 }

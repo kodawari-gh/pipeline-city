@@ -82,6 +82,9 @@ buildmoves
 buildnet
 buildpick
 buildfit
+buildhint
+buildhooks
+buildkeys
 buildpreset
 buildrun
 buildscript
@@ -971,7 +974,10 @@ vnode
 vnoise
 vreg
 vregs
+vrmcards
 vrmfan
+machinegroup
+noninteractive
 vsink
 vsll
 vslli

@@ -5,9 +5,6 @@ import { BOARD_TIERS, getSpec } from '../sim/specs';
 import type * as specs from '../sim/specs';
 import { currentDemand, loadRatio, ramDemand, VRM_OVERLOAD } from '../sim/vrm';
 import type { Snapshot } from '@/worker/game/game';
-import { isNextLevelLock, lockOf, lockTooltip, moreOffer } from '../../economy/ui/progress/levelui';
-import type * as levelui from '../../economy/ui/progress/levelui';
-import { fmtMoney } from '@/core/ui/logic';
 import type * as logic from '@/core/ui/logic';
 
 /** Above this share of the phases' rating the VRM is "working hard" (the efficiency curve starts to fall here). */
@@ -64,6 +61,23 @@ export interface VrmReadout {
   sink: { name: string; coolingPerC: number } | null;
 }
 
+type BoardSnap = NonNullable<Snapshot['board']>;
+
+function tempLevelOf(v: BoardSnap['vrm']): logic.Level {
+  if (v.burnt || v.tempC >= v.unstableC) {
+    return 'bad';
+  }
+  return v.tempC >= v.throttleC - 5 ? 'warn' : 'ok';
+}
+
+/** The heat the asked regulator makes now, W (the snapshot's total covers both). */
+function lossOf(power: Snapshot['power'], b: BoardSnap, rail: VrmRail): number {
+  if (rail === 'ram') {
+    return b.ramVrm.heatW;
+  }
+  return power.vrmLossW === undefined ? b.vrm.heatW : power.vrmLossW - b.ramVrm.heatW;
+}
+
 /** The VRM readout, or null for a snapshot without a board (never produced by the sim; kept for old fixtures). */
 export function vrmReadout(s: Snapshot, rail: VrmRail = 'cpu'): VrmReadout | null {
   const b = s.board;
@@ -74,7 +88,6 @@ export function vrmReadout(s: Snapshot, rail: VrmRail = 'cpu'): VrmReadout | nul
   const sinkDev = rail === 'ram' ? b.ramSink : b.vrmSink;
   const capacityA = v.phases * v.ampsPerPhase;
   const sinkSpec = sinkDev ? (getSpec(sinkDev.spec) as specs.VrmSinkSpec | undefined) : undefined;
-  const tempLevel: logic.Level = v.burnt || v.tempC >= v.unstableC ? 'bad' : v.tempC >= v.throttleC - 5 ? 'warn' : 'ok';
   return {
     rail,
     burnt: v.burnt,
@@ -93,9 +106,9 @@ export function vrmReadout(s: Snapshot, rail: VrmRail = 'cpu'): VrmReadout | nul
     throttle: v.throttle,
     unstable: v.unstable,
     errProb: v.errProb,
-    lossW: rail === 'ram' ? v.heatW : s.power.vrmLossW !== undefined ? s.power.vrmLossW - b.ramVrm.heatW : v.heatW,
+    lossW: lossOf(s.power, b, rail),
     ripple: v.ripple,
-    tempLevel,
+    tempLevel: tempLevelOf(v),
     sink:
       sinkDev && sinkSpec && (sinkSpec.kind === 'vrm-sink' || sinkSpec.kind === 'ram-sink')
         ? { name: sinkSpec.name.split(' (')[0]!, coolingPerC: sinkSpec.coolingPerC }
@@ -139,160 +152,8 @@ export function vrmLines(v: VrmReadout): { level: logic.Level | 'info'; text: st
   return out;
 }
 
-/** Slot counts shown on a board card, with the icon that stands for each. */
-type BoardSlotIcon = 'cpu' | 'memory' | 'slot' | 'disk' | 'fan' | 'bolt';
-interface BoardSlotCount {
-  key: string;
-  label: string;
-  count: number;
-  icon: BoardSlotIcon;
-}
-
-type BoardCardState = 'installed' | 'dead' | 'crate' | 'ready' | 'poor' | 'blocked' | 'locked' | 'level';
-
-/** One motherboard tier as a card: slots, features, VRM strength with before/after bars, price and the state. */
-export interface BoardCard {
-  tier: number;
-  id: string;
-  name: string;
-  state: BoardCardState;
-  price: number;
-  /** Sandbox: nothing is paid. */
-  free: boolean;
-  /** Why it cannot be taken now (blocked, poor, locked, crate), for the tooltip. */
-  reason?: string | undefined;
-  /** State `level`: the player level that opens this tier, and whether it is the very next one. */
-  lock?: levelui.LevelLock | undefined;
-  soon?: boolean;
-  /** Copies of this board in the inventory. */
-  spares?: number | undefined;
-  /** Buying another: set on a fitted or spare card. */
-  more?: levelui.MoreOffer | undefined;
-  /** The buy (or replace) button is live: the sim offers it, nothing blocks it and it is affordable. */
-  canBuy: boolean;
-  slots: BoardSlotCount[];
-  ethernetMbps: number;
-  usbPorts: number;
-  displayPorts: number;
-  phases: number;
-  ampsPerPhase: number;
-  /** Total current the phases can deliver, A. */
-  totalA: number;
-  peakEfficiency: number;
-  ripple: number;
-  /** The memory regulator of this tier. */
-  ramPhases: number;
-  ramAmpsPerPhase: number;
-  ramTotalA: number;
-  /** Bar lengths 0..1 against the strongest tier: the installed board (grey) and this tier (coloured). */
-  curBar: number;
-  optBar: number;
-  trend: 'better' | 'worse' | 'same';
-  deltaText: string;
-}
-
-const SLOT_LABELS: { key: string; label: string; icon: BoardSlotIcon }[] = [
-  { key: 'cpu', label: 'processor sockets', icon: 'cpu' },
-  { key: 'dimm', label: 'memory slots', icon: 'memory' },
-  { key: 'pcie', label: 'expansion (PCIe) slots', icon: 'slot' },
-  { key: 'sata', label: 'drive bays (SATA)', icon: 'disk' },
-  { key: 'm2', label: 'M.2 slots (fast drives)', icon: 'disk' },
-  { key: 'vrm-sink', label: 'VRM heatsink slots', icon: 'fan' },
-  { key: 'ram-sink', label: 'memory VRM heatsink slots', icon: 'fan' },
-  { key: 'atx-plus', label: 'big power connector (ATX+)', icon: 'bolt' },
-];
-
-const phaseAmps = (t: { vrm: { phases: number; ampsPerPhase: number } }) => t.vrm.phases * t.vrm.ampsPerPhase;
-
-/** Cards for every board tier: the installed one, the spares you own and each tier the shop sells (smaller ones too: a downgrade, a second machine). */
-export function boardCards(s: Snapshot): BoardCard[] {
-  const { boardTier: cur } = s;
-  const burnt = Boolean(s.board?.burnt);
-  const maxA = Math.max(...BOARD_TIERS.map(phaseAmps));
-  const curA = phaseAmps(BOARD_TIERS[cur] ?? BOARD_TIERS[0]!);
-  const out: BoardCard[] = [];
-  for (const t of BOARD_TIERS) {
-    const id = `board${t.tier}`;
-    const p = s.purchases.find((x) => x.id === id);
-    const copies = s.inventory.filter((i) => i.spec === id);
-    const [crate] = copies;
-    const price = p?.price ?? t.price;
-    const free = s.sandbox;
-    const canAfford = free || (p ? p.affordable : false);
-    const lock = lockOf(s, id, p);
-    let state: BoardCardState;
-    let reason: string | undefined;
-    if (t.tier === cur) {
-      state = burnt ? 'dead' : 'installed';
-      if (burnt) {
-        reason = p?.blocked ?? (canAfford ? undefined : `Need ${fmtMoney(price - s.money)} more`);
-      } else {
-        reason = 'Fitted in the machine';
-      }
-    } else if (crate) {
-      state = 'crate';
-      reason = 'In your inventory: drag it onto the board';
-    } else if (lock) {
-      state = 'level';
-      reason = lockTooltip(lock, { blocked: p?.blocked, priceShort: p && !s.sandbox ? price - s.money : 0 });
-    } else if (p?.later) {
-      state = 'locked';
-      reason = p.description ?? 'Not available yet';
-    } else if (p) {
-      if (p.blocked) {
-        state = 'blocked';
-        reason = p.blocked;
-      } else if (canAfford) {
-        state = 'ready';
-      } else {
-        state = 'poor';
-        reason = `Need ${fmtMoney(price - s.money)} more`;
-      }
-    } else {
-      state = 'locked';
-      reason = 'Not available yet';
-    }
-    const a = phaseAmps(t);
-    const trend: BoardCard['trend'] = a === curA ? 'same' : a > curA ? 'better' : 'worse';
-    const diff = a - curA;
-    out.push({
-      tier: t.tier,
-      id,
-      name: t.name,
-      state,
-      price,
-      free,
-      reason,
-      lock,
-      spares: copies.length > 0 ? copies.length : undefined,
-      more: p && !p.later && (state === 'installed' || state === 'crate') ? moreOffer(s, p, lock) : undefined,
-      soon: isNextLevelLock(lock, s.level.level),
-      canBuy: (state === 'ready' || state === 'dead') && p !== undefined && !p.blocked && canAfford,
-      slots: SLOT_LABELS.map((x) => ({
-        key: x.key,
-        label: x.label,
-        icon: x.icon,
-        count: t.slots[x.key as keyof typeof t.slots] ?? 0,
-      })).filter((x) => x.count > 0),
-      ethernetMbps: t.features.ethernetMbps,
-      usbPorts: t.features.usbPorts,
-      displayPorts: t.features.displayPorts,
-      phases: t.vrm.phases,
-      ampsPerPhase: t.vrm.ampsPerPhase,
-      totalA: a,
-      peakEfficiency: t.vrm.peakEfficiency,
-      ripple: t.vrm.ripple,
-      ramPhases: t.ramVrm.phases,
-      ramAmpsPerPhase: t.ramVrm.ampsPerPhase,
-      ramTotalA: t.ramVrm.phases * t.ramVrm.ampsPerPhase,
-      curBar: curA / maxA,
-      optBar: a / maxA,
-      trend,
-      deltaText: diff === 0 ? 'same' : `${diff > 0 ? '+' : '-'}${Math.abs(diff)} A`,
-    });
-  }
-  return out;
-}
+export { boardCards } from './vrmcards';
+export type { BoardCard } from './vrmcards';
 
 /** The motherboard tier the sim would plan: the installed one, or a bigger board in the inventory. */
 export function plannedBoardTier(s: Snapshot): number {
