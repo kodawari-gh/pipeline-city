@@ -1514,6 +1514,26 @@ function parentBranch(root, parent, from) {
 }
 // ---------- lock ----------
 
+/**
+ * Join argv into one shell line and quote each word that holds a space or a shell character,
+ * so `--click "a|b"` stays one argument and the shell never sees the `|` as a pipe.
+ */
+export function shellJoin(args, platform = process.platform) {
+  if (args.length === 1) {
+    return args[0];
+  }
+  return args
+    .map((a) => {
+      if (a !== '' && !/[\s"'`$&|<>^%()!;*?\\]/u.test(a)) {
+        return a;
+      }
+      return platform === 'win32'
+        ? `"${a.replaceAll('"', String.raw`\"`)}"`
+        : `'${a.replaceAll("'", String.raw`'\''`)}'`;
+    })
+    .join(' ');
+}
+
 async function lock(name, cmd) {
   const common = resolve(run('git', ['rev-parse', '--git-common-dir']));
   const dir = join(tmpdir(), `swarm-${createHash('sha1').update(common).digest('hex').slice(0, 10)}-${name}.lock`);
@@ -1678,7 +1698,7 @@ async function main(argv) {
     if (i < 0) {
       throw new Error('lock needs -- <command>');
     }
-    return lock(opt(a.slice(0, i), '--name', 'browser'), a.slice(i + 1).join(' '));
+    return lock(opt(a.slice(0, i), '--name', 'browser'), shellJoin(a.slice(i + 1)));
   }
   const root = repoRoot();
   const cfg = loadConfig(root);
