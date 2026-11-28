@@ -280,8 +280,13 @@ dpwm
 drawsort
 drivecage
 drivecasing
+drivecover
 driveinner
 drivelive
+driveports
+driveprint
+driveshapes
+drivetray
 drow
 dseq
 dsub
@@ -412,6 +417,7 @@ heatpipes
 heatsink
 heatsink's
 heatsinks
+hddlabel
 heightfield
 hemi
 heur
@@ -746,6 +752,16 @@ nview
 nvld
 nvli
 nvme
+nvmeboard
+nvmechips
+nvmecover
+nvmeframe
+nvmeinsert
+nvmelabel
+nvmepassives
+nvmeprint
+nvmesink
+nvmesticker
 nvslli
 nwords
 ocula
@@ -849,6 +865,7 @@ predecoded
 prefilter
 prefiltered
 prefilters
+printkit
 prio
 procs
 programiv
@@ -1021,6 +1038,7 @@ srli
 sroad
 srow
 srtt
+ssdlabel
 sstep
 ssthresh
 stagebase

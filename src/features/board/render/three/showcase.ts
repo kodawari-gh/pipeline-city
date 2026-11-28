@@ -167,7 +167,11 @@ export function buildShowcaseModel(specId: string, T: themeTypes.Theme = builtin
       return upright(
         withLayout(() =>
           withArt((art) => {
-            const st = ramStick(rs.visual, Boolean(rs.ecc), GEO.dimm[0]!.rect, rs.name, { art, T, spec: rs }),
+            const st = ramStick(rs.visual, Boolean(rs.ecc), GEO.dimm[0]!.rect, rs.name, {
+                art,
+                T,
+                spec: rs,
+              }),
               seen = st.dies.map(() => 0);
             st.dies.forEach((at, i) =>
               art.reveal(at, (zoom) => {
@@ -262,11 +266,14 @@ export function buildShowcaseModel(specId: string, T: themeTypes.Theme = builtin
         withLayout(() =>
           withArt((art) => {
             const g = new Group();
-            nvmeStick(g, driveBody(kind, 'm20'), nvmeLook(ss), {
-              art,
-              T,
-              reveal: (r, z, apply) => {
-                art.reveal(marker(g, r, z), apply);
+            nvmeStick(g, driveBody(kind, 'm20'), {
+              ...nvmeLook(ss),
+              dies: {
+                art,
+                T,
+                reveal: (r, z, apply) => {
+                  art.reveal(marker(g, r, z), apply);
+                },
               },
             });
             return g;

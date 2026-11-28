@@ -155,14 +155,24 @@ export const emptyLists = (): Lists => ({
 
 /** The slot's number (`dimm3` is 3). */
 export const idx = (slot: string): number => Number(/\d+$/u.exec(slot)?.[0] ?? 0);
-export const grow = (r: RectLike, e: number): RectLike => ({ x: r.x - e, y: r.y - e, w: r.w + 2 * e, h: r.h + 2 * e });
+export const grow = (r: RectLike, e: number): RectLike => ({
+  x: r.x - e,
+  y: r.y - e,
+  w: r.w + 2 * e,
+  h: r.h + 2 * e,
+});
 export const union = (a: RectLike, b: RectLike): RectLike => {
   const x = Math.min(a.x, b.x),
     y = Math.min(a.y, b.y);
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
 };
 /** A stick's rect on the board. */
-export const dimmRect = (i: number): RectLike => ({ x: DIMM_X(i), y: DIMM_Y(i), w: DIMM_W, h: DIMM_H });
+export const dimmRect = (i: number): RectLike => ({
+  x: DIMM_X(i),
+  y: DIMM_Y(i),
+  w: DIMM_W,
+  h: DIMM_H,
+});
 
 /**
  * Run `apply` every frame with the zoom seen at the centre of `r` (depth `z`). For the camera zoom there, wherever the view centre is,
@@ -307,7 +317,11 @@ function ramPart(k: Kit, spec: SpecOf<'ram'>): Built {
   const { b, d } = k,
     i = idx(d.slot),
     r = dimmRect(i);
-  const st = ramStick(spec.visual, Boolean(spec.ecc), r, spec.name, { art: k.ctx.art, T: k.ctx.T, spec });
+  const st = ramStick(spec.visual, Boolean(spec.ecc), r, spec.name, {
+    art: k.ctx.art,
+    T: k.ctx.T,
+    spec,
+  });
   k.g.add(st.root);
   b.spins.push(...st.spins);
   b.fades.push(st.spreader);
@@ -403,7 +417,7 @@ function storagePart(k: Kit, spec: SpecOf<'storage'>): Built {
     b.reveals.push(revealAt(r, z, apply));
   };
   const body = driveBody(kind, d.slot),
-    mat = nvmeStick(k.g, body, nvmeLook(spec), { art: ctx.art, T: ctx.T, reveal });
+    mat = nvmeStick(k.g, body, { ...nvmeLook(spec), dies: { art: ctx.art, T: ctx.T, reveal } });
   skin(k, soft([mat]));
   const rail = railOf(d.id, k.g, DRIVE_DIE_ZOOM);
   if (rail) {

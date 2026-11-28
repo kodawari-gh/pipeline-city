@@ -71,7 +71,7 @@ const look = { name: 'Drive', capacityBytes: 96 * 1024 };
 
 function assert_stands_in_the_drive_a_package_for_each_die_contr(): void {
   const h = host(),
-    b = driveinner3d.ssdBoard(h, 100, 70, 200);
+    b = driveinner3d.ssdBoard(h, { x: 100, y: 70, z: 200 });
   expect(h.asks).toHaveLength(6);
   const box = boxOf(b);
   // (the board's x runs across the drive, its y along it, its depth up: nothing leaves the 2.5 in. drive's box)

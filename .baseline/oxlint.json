@@ -394,41 +394,12 @@
   "typescript(strict-boolean-expressions)": 25,
   "unicorn(prefer-dom-node-append)": 2
  },
- "src/features/board/render/three/drive3d.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 6,
-  "eslint(max-params)": 12,
-  "import(max-dependencies)": 1,
-  "typescript(explicit-module-boundary-types)": 1,
-  "typescript(no-confusing-void-expression)": 7,
-  "typescript(no-non-null-assertion)": 8,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "unicorn(consistent-function-scoping)": 2,
-  "unicorn(max-nested-calls)": 41,
-  "unicorn(no-array-for-each)": 7
- },
  "src/features/board/render/three/drivecage3d.ts": {
-  "eslint(max-lines-per-function)": 2,
-  "eslint(max-params)": 2,
-  "eslint(no-nested-ternary)": 1,
   "import(max-dependencies)": 1,
-  "oxc(no-map-spread)": 1,
-  "typescript(consistent-type-imports)": 1,
-  "typescript(explicit-module-boundary-types)": 1,
-  "typescript(no-non-null-assertion)": 2,
-  "unicorn(consistent-function-scoping)": 2,
-  "unicorn(max-nested-calls)": 2,
   "unicorn(no-useless-spread)": 1
  },
  "src/features/board/render/three/driveinner3d.ts": {
-  "eslint(max-lines-per-function)": 2,
-  "eslint(max-params)": 5,
-  "import(max-dependencies)": 1,
-  "typescript(no-confusing-void-expression)": 3,
-  "typescript(no-non-null-assertion)": 4,
-  "typescript(strict-void-return)": 1,
-  "unicorn(max-nested-calls)": 8,
-  "unicorn(no-array-for-each)": 3
+  "import(max-dependencies)": 1
  },
  "src/features/board/render/three/fanhub3d.ts": {
   "eslint(max-lines-per-function)": 3,
@@ -532,24 +503,6 @@
   "unicorn(max-nested-calls)": 28,
   "unicorn(no-array-reverse)": 1,
   "unicorn(no-immediate-mutation)": 1
- },
- "src/features/board/render/three/nvme3d.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 5,
-  "eslint(max-params)": 9,
-  "eslint(no-nested-ternary)": 2,
-  "eslint(no-param-reassign)": 1,
-  "eslint(no-shadow)": 2,
-  "import(max-dependencies)": 1,
-  "typescript(explicit-module-boundary-types)": 5,
-  "typescript(no-confusing-void-expression)": 5,
-  "typescript(no-misused-spread)": 1,
-  "typescript(no-non-null-assertion)": 2,
-  "typescript(strict-void-return)": 1,
-  "unicorn(consistent-function-scoping)": 3,
-  "unicorn(max-nested-calls)": 5,
-  "unicorn(no-array-for-each)": 5,
-  "unicorn(prefer-code-point)": 1
  },
  "src/features/board/render/three/partfade.ts": {
   "typescript(no-unsafe-type-assertion)": 1,

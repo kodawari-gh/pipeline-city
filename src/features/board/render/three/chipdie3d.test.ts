@@ -63,7 +63,7 @@ function assert_asks_for_a_place_for_its_label_or_sink_and_each_(): void {
   const d = host(),
     g = new three.Group(),
     b = driveBody('ssd-nvme', 'm20');
-  nvmeStick(g, b, { name: 'NVMe', capacityBytes: 128 * 1024, heatsink: false }, d);
+  nvmeStick(g, b, { name: 'NVMe', capacityBytes: 128 * 1024, heatsink: false, dies: d });
   // the cover, the controller, the DRAM, two NAND packages
   expect(d.asks).toHaveLength(5);
   // (the packages ask as they are built, the cover last: it spans all of them)
