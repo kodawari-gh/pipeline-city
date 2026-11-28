@@ -1262,6 +1262,7 @@ Guidance from the orchestrator: ${note}`
       const head = git(merge, 'rev-parse', 'HEAD');
       T.reviewHead = head;
       this.save();
+      setStatus(this.cfg, n, 'In review');
       const rv = await this.agent(
         'swarm-reviewer',
         n,
@@ -1288,6 +1289,7 @@ Guidance from the orchestrator: ${note}`
         this.save();
         return this.land(n, issue, tier);
       }
+      setStatus(this.cfg, n, 'In progress');
       const prev = new Set(T.findings.map((f) => `${f.file}|${f.problem}`));
       T.findings = rv.findings.map((f) => ({ ...f, repeat: prev.has(`${f.file}|${f.problem}`) }));
       // Small, new findings need no stronger model: they count as a soft failure, like a gate failure.
