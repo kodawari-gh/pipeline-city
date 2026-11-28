@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- the bar and the shelf compose their buttons, tiles and signals here */
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { InventorySnap, Snapshot } from '@/worker/game/game';
@@ -111,6 +112,7 @@ function KindChips({ s }: { s: Snapshot }): JSX.Element | null {
     return null;
   }
   return (
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset brings its own box styles
     <span class="inv-chips" role="group" aria-label="Filter by kind">
       <button
         type="button"

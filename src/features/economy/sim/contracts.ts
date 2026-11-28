@@ -139,9 +139,13 @@ export function rollTerms(rng: Prng, kind: ContractKind, levelPay: number): Cont
   const duration = between(rng, kind.duration);
   const readEvery = between(rng, kind.readEvery);
   const reads = Math.max(1, Math.floor(duration / readEvery));
+  const client = CLIENT_NAMES[rng.nextInt(CLIENT_NAMES.length)];
+  if (client === undefined) {
+    throw new Error('no client name for a contract offer');
+  }
   return {
     kind: kind.id,
-    client: CLIENT_NAMES[rng.nextInt(CLIENT_NAMES.length)]!,
+    client,
     seed: rng.nextU32(),
     blocks: between(rng, kind.blocks),
     duration,

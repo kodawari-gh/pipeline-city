@@ -26,7 +26,7 @@ export function enqueue(this: Game, opts: EnqueueOpts): boolean {
   const pick = opts.pick === true;
   const seed = this.machine.prng.nextU32();
   // A class with several kinds of job sends one the player's level has reached, chosen by the seed (no extra draw: the PRNG stream does not depend on it).
-  const c = pick && cls ? levelsSim.jobClass(cls) : undefined;
+  const c = pick && cls !== undefined && cls !== '' ? levelsSim.jobClass(cls) : undefined;
   const task = c && pickTask(c, this.level, { seed, off: this.sandbox ? this.sandboxKindsOff : undefined });
   if (task) {
     ({ template } = task);
@@ -47,7 +47,7 @@ export function enqueue(this: Game, opts: EnqueueOpts): boolean {
     scale,
     arrival: this.baseTick,
     deadline: this.baseTick + this.deadlineTicks(),
-    ...(cls ? { cls } : {}),
+    ...(cls !== undefined && cls !== '' ? { cls } : {}),
   });
   src.offer(key);
   this.dexSeen(key);
@@ -107,8 +107,8 @@ export function caps(this: Game): levelsSim.Caps {
 
 /** Caps with the network need decided by the caller (`netOk`): admission asks about the link as it is right now. */
 export function capsWith(this: Game, netOk: boolean): levelsSim.Caps {
-  const storage = this.board.devices.filter((d) => !d.burnt && deviceSpec(d).kind === 'storage');
-  const tpms = this.board.devices.filter((d) => !d.burnt && deviceSpec(d).kind === 'tpm');
+  const storage = this.board.devices.filter((d) => d.burnt !== true && deviceSpec(d).kind === 'storage');
+  const tpms = this.board.devices.filter((d) => d.burnt !== true && deviceSpec(d).kind === 'tpm');
   const tpm = tpms.length > 0;
   return {
     ...levelsSim.NO_CAPS,
@@ -125,8 +125,8 @@ export function capsWith(this: Game, netOk: boolean): levelsSim.Caps {
   };
 }
 
-export function runnable(this: Game, k: Key, caps = this.caps()): boolean {
-  return levelsSim.needsMet(k.needs, caps).ok;
+export function runnable(this: Game, k: Key, have = this.caps()): boolean {
+  return levelsSim.needsMet(k.needs, have).ok;
 }
 
 /** The client takes back a job the machine cannot run once its deadline passes: a give-up in the turnaround average. */
@@ -134,13 +134,13 @@ export function expireKeys(this: Game): void {
   if (!this.progress.poweredOn) {
     return;
   }
-  const caps = this.caps();
+  const have = this.caps();
   // Retired keys (docs/NETWORK.md "Retired keys") leave silently at their deadline, runnable or not: no penalty, no count.
   for (const k of this.tray.waiting().filter((x) => x.retired && this.baseTick >= x.deadline)) {
     this.tray.take(k.id);
   }
   for (const k of [...this.tray.waiting(), ...this.offersQ.waiting()]) {
-    if (this.baseTick < k.deadline || this.runnable(k, caps)) {
+    if (this.baseTick < k.deadline || this.runnable(k, have)) {
       continue;
     }
     this.tray.take(k.id);
@@ -175,16 +175,21 @@ export function addClientBase(this: Game, rep: number): void {
 /** Turnaround that drives reputation: the average, or the oldest waiting key's age if that is worse. */
 export function serviceTurnaround(this: Game): number {
   // Jobs the machine cannot run are left out: they cost reputation once, when they expire, not also while they wait.
-  const caps = this.caps();
+  const have = this.caps();
   // Retired USB keys (docs/NETWORK.md "Retired keys") are left out too: the client went online.
   const waiting = [
-    ...this.tray.waiting().filter((k) => !k.retired && this.runnable(k, caps)),
-    ...this.offersQ.waiting().filter((k) => this.runnable(k, caps)),
+    ...this.tray.waiting().filter((k) => !k.retired && this.runnable(k, have)),
+    ...this.offersQ.waiting().filter((k) => this.runnable(k, have)),
     ...this.downloads.map((t) => t.key),
     ...this.rx,
     ...this.spool.filter((k) => !this.uploads.some((t) => t.key.id === k.id)),
   ];
-  const oldest = waiting.reduce<Key | undefined>((o, k) => (!o || k.arrival < o.arrival ? k : o), undefined);
+  let oldest: Key | undefined;
+  for (const k of waiting) {
+    if (oldest === undefined || k.arrival < oldest.arrival) {
+      oldest = k;
+    }
+  }
   const age = oldest && this.progress.poweredOn ? this.baseTick - oldest.arrival : 0;
   return Math.max(this.avgTurnaround, age);
 }

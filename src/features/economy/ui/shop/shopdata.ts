@@ -1,7 +1,7 @@
 // The shop and the inventory's category icons, pure logic: every kind of item the game sells, in the order a build meets them.
 
-import type { DeviceKind } from '@/features/board/sim/specs';
 import { BOARD_TIERS, CASE_TIERS, getSpec, specsOfKind } from '@/features/board/sim/specs';
+import type { DeviceKind } from '@/features/board/sim/specTypes';
 import type { Snapshot } from '@/worker/game/game';
 import { getOsSpec } from '@/features/os/sim';
 import { ISP_SPECS, ROUTER_SPECS } from '@/features/network/sim/specs';
@@ -55,8 +55,15 @@ export const SHOP_ORDER: ShopKind[] = [
   'isp',
 ];
 
+const isShopKind = (k: string): k is ShopKind => Object.hasOwn(KIND_ICON, k);
+
 /** Category name as the shelf and the shop say it ("Software" for the OS group). */
-export const kindLabel = (k: string): string => (k === 'os' ? 'Software' : (KIND_LABEL[k as ShopKind] ?? k));
+export const kindLabel = (k: string): string => {
+  if (k === 'os') {
+    return 'Software';
+  }
+  return isShopKind(k) ? KIND_LABEL[k] : k;
+};
 /**
  * A category's short name for the shelf's rail, where it stands beside its icon in a column of about 4 rem: one word, 9 letters at most. The heading,
  * the tooltip and the screen reader say it in full (`kindLabel`).
@@ -75,7 +82,7 @@ const RAIL_LABEL: Partial<Record<ShopKind, string>> = {
   os: 'Software',
   isp: 'Internet',
 };
-export const railLabel = (k: string): string => RAIL_LABEL[k as ShopKind] ?? kindLabel(k);
+export const railLabel = (k: string): string => (isShopKind(k) ? RAIL_LABEL[k] : undefined) ?? kindLabel(k);
 /** A category's opcode tag (SPEC 4.2): the short caps the rail and the spine show before the name. */
 const RAIL_TAG: Partial<Record<ShopKind, string>> = {
   case: 'CS',
@@ -98,9 +105,9 @@ const RAIL_TAG: Partial<Record<ShopKind, string>> = {
   router: 'RTR',
   isp: 'ISP',
 };
-export const railTag = (k: string): string => RAIL_TAG[k as ShopKind] ?? k.slice(0, 3).toUpperCase();
+export const railTag = (k: string): string => (isShopKind(k) ? RAIL_TAG[k] : undefined) ?? k.slice(0, 3).toUpperCase();
 /** The icon of a category, with a plain box for anything unknown. */
-export const kindIcon = (k: string): picker.IconName => KIND_ICON[k as ShopKind] ?? 'box';
+export const kindIcon = (k: string): picker.IconName => (isShopKind(k) ? KIND_ICON[k] : 'box');
 
 /** Has this kind a 3D model in the showcase? (Boards, software and plans are not parts you can turn in your hand; a router is.) */
 export const hasModel = (k: string | null): boolean => k !== null && k !== '' && !['board', 'os', 'isp'].includes(k);
@@ -122,8 +129,9 @@ export function priceOf(item: string): number | null {
 
 /** A part's name in two: the name, and what the catalogue says of it in brackets (`Tiny-5F+I (front end: I-cache)` is `Tiny-5F+I` and `front end: I-cache`). */
 export function splitName(name: string): { title: string; detail: string } {
-  const m = /^(?<title>.*?)\s+\((?<detail>.*)\)$/u.exec(name);
-  return m ? { title: m[1]!, detail: m[2]! } : { title: name, detail: '' };
+  const parts: Partial<Record<string, string>> = /^(?<title>.*?)\s+\((?<detail>.*)\)$/u.exec(name)?.groups ?? {};
+  const { title, detail } = parts;
+  return title !== undefined && detail !== undefined ? { title, detail } : { title: name, detail: '' };
 }
 
 /** How many of `n` pips a tier lights: at least one, all of them at the kind's top tier. */
@@ -142,7 +150,7 @@ export interface GalleryItem {
 }
 export interface GalleryGroup {
   key: string;
-  kind: string;
+  kind: picker.PickerKind;
   items: GalleryItem[];
 }
 
@@ -160,12 +168,12 @@ export function galleryGroups(): GalleryGroup[] {
       kind: 'case',
       items: CASE_TIERS.map((c) => ({ id: `case${c.tier}`, name: c.name, note: `${c.form} case`, tier: c.tier })),
     },
+    {
+      key: 'board',
+      kind: 'board',
+      items: BOARD_TIERS.map((b) => ({ id: `board${b.tier}`, name: b.name, note: 'motherboard', tier: b.tier })),
+    },
   ];
-  out.push({
-    key: 'board',
-    kind: 'board',
-    items: BOARD_TIERS.map((b) => ({ id: `board${b.tier}`, name: b.name, note: 'motherboard', tier: b.tier })),
-  });
   for (const k of GALLERY_KINDS) {
     out.push({
       key: k,

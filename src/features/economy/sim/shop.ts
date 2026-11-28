@@ -20,7 +20,7 @@ export function purchase(this: Game, itemId: string): Result<{ invId: string }> 
     if (lock) {
       return { ok: false, reason: lockText(lock) };
     }
-    if (extra.blocked) {
+    if (extra.blocked !== undefined && extra.blocked !== '') {
       return { ok: false, reason: extra.blocked };
     }
     if (this.money < extra.price) {
@@ -110,9 +110,9 @@ export function extraOffers(this: Game): PurchaseSnap[] {
       price: this.cost(os.price),
       affordable: this.money >= this.cost(os.price),
       description: os.description,
-      ...(os.later ? { later: true } : {}),
+      ...(os.later === true ? { later: true } : {}),
     };
-    if (os.later) {
+    if (os.later === true) {
       o.blocked = 'planned: not available yet';
     }
     out.push(o);

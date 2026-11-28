@@ -1,3 +1,4 @@
+import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { Snapshot } from '@/worker/game/game';
 import { Icon } from '@/core/ui/kit/Icons';
@@ -12,17 +13,20 @@ import { closeMilestones, dismissLevelUp, levelUp, milestones, openMilestones } 
  * Hover explains "client base" in plain words; a click opens the milestone screen. In the sandbox it is a chip
  * ("rules level N") because the sandbox pins the rules level and has no progress.
  */
-export function LevelBar({ s }: { s: Snapshot }) {
+export function LevelBar({ s }: { s: Snapshot }): JSX.Element {
   const m = levelUi.levelBar(s);
   if (m.sandbox) {
     return (
       <button
+        type="button"
         class="lvl-chip"
         data-cue="ui_click"
         data-cue-next="ui_transition_in"
         title={m.tooltip}
         aria-label={`Rules level ${m.level}, ${m.name}. Open the levels`}
-        onClick={() => openMilestones()}
+        onClick={() => {
+          openMilestones();
+        }}
       >
         {m.label}
       </button>
@@ -34,12 +38,15 @@ export function LevelBar({ s }: { s: Snapshot }) {
   const filled = Math.round((m.pct / 100) * n);
   return (
     <button
+      type="button"
       class={`lvl ${m.atMax ? 'max' : ''}`}
       data-cue="ui_click"
       data-cue-next="ui_transition_in"
       title={m.tooltip}
       aria-label={`Level ${m.level}, ${m.name}. Client base ${m.label}. Open the levels`}
-      onClick={() => openMilestones()}
+      onClick={() => {
+        openMilestones();
+      }}
     >
       <span class="lvl-n">{m.level}</span>
       <span class="lvl-name">{m.name}</span>
@@ -61,11 +68,15 @@ function UnlockChip({ u, small }: { u: levelUi.MilestoneUnlock; small?: boolean 
   const art = levelUi.hasArt(u.id, u.kind, u.planned);
   return (
     <span
-      class={`ut ${small ? 'small' : ''} ${u.planned ? 'planned' : ''}`}
+      class={`ut ${small === true ? 'small' : ''} ${u.planned ? 'planned' : ''}`}
       title={u.planned ? `${u.name}: planned, not in the game yet` : u.name}
     >
       <span class="ut-art">
-        {art ? <PartArt id={u.id} size={small ? 30 : 48} /> : <Icon name={u.icon} size={small ? 14 : 22} />}
+        {art ? (
+          <PartArt id={u.id} size={small === true ? 30 : 48} />
+        ) : (
+          <Icon name={u.icon} size={small === true ? 14 : 22} />
+        )}
       </span>
       <span class="ut-name">{u.name.split(' (')[0]}</span>
     </span>
@@ -133,8 +144,10 @@ function Row({ r }: { r: levelUi.MilestoneRow }) {
         )}
         <RowRules r={r} />
         {r.unlocks.length > 0 && (
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the div and its styles stay
           <div class="ms-unl" role="list" aria-label={`Unlocks at level ${r.level}`}>
             {r.unlocks.map((u) => (
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the span and its styles stay
               <span role="listitem" key={u.id}>
                 <UnlockChip u={u} />
               </span>
@@ -157,6 +170,7 @@ function MilestoneModal({ s, focus }: { s: Snapshot; focus: number | null }) {
   const target = focus ?? s.level.level;
   useModalFocus(box, list, target);
   return (
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- a pointer shortcut: Escape and the close button do the same by keyboard
     <div
       class="modal-back ms-back"
       onClick={(e) => {
@@ -165,6 +179,7 @@ function MilestoneModal({ s, focus }: { s: Snapshot; focus: number | null }) {
         }
       }}
     >
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a dialog element brings its own box styles and stays shut without showModal */}
       <div ref={box} class="card ms" role="dialog" aria-modal="true" aria-labelledby="ms-title">
         <header class="ms-top">
           <div>
@@ -175,10 +190,11 @@ function MilestoneModal({ s, focus }: { s: Snapshot; focus: number | null }) {
                 : 'Serve clients to grow your client base. Each level unlocks parts and brings new kinds of work.'}
             </div>
           </div>
-          <button class="close" aria-label="Close levels" title="Close (Esc)" onClick={closeMilestones}>
+          <button type="button" class="close" aria-label="Close levels" title="Close (Esc)" onClick={closeMilestones}>
             <Icon name="close" size={12} />
           </button>
         </header>
+        {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the list scrolls: it takes focus so the keyboard can scroll it */}
         <ol class="ms-list" ref={list} tabIndex={0} aria-label="All levels">
           {rows.map((r) => (
             <Row key={r.level} r={r} />
@@ -190,7 +206,7 @@ function MilestoneModal({ s, focus }: { s: Snapshot; focus: number | null }) {
   );
 }
 
-export function MilestoneScreen({ s }: { s: Snapshot }) {
+export function MilestoneScreen({ s }: { s: Snapshot }): JSX.Element | null {
   const m = milestones.value;
   if (!m) {
     return null;
@@ -218,19 +234,21 @@ function NewUnlocks({ items }: { items: readonly levelUi.MilestoneUnlock[] }) {
  * The level-up: a modal over everything (it waits for Next, whatever else is on screen). The new level swells in with rings
  * going out from it, then what the level unlocks pops in one item after the other. Enter or Space also presses Next.
  */
-export function LevelUpModal() {
+export function LevelUpModal(): JSX.Element | null {
   const up = levelUp.value;
   const next = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (up) {
       next.current?.focus();
     }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- focus Next once per new level, not on every new object for the same level
   }, [up?.level]);
   if (!up) {
     return null;
   }
   return (
     <div class="modal-back lvlmodal">
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a dialog element brings its own box styles and stays shut without showModal */}
       <div class="card modal lvl-card" role="dialog" aria-modal="true" aria-label={`Level ${up.level}: ${up.name}`}>
         <div class="lvl-hero" aria-hidden="true">
           <i class="ring r1" />
@@ -243,6 +261,7 @@ export function LevelUpModal() {
         {up.unlocked.length > 0 && <NewUnlocks items={up.unlocked} />}
         <div class="pactions lvl-actions">
           <button
+            type="button"
             class="link"
             onClick={() => {
               openMilestones(up.level);
@@ -251,7 +270,7 @@ export function LevelUpModal() {
           >
             All levels
           </button>
-          <button class="primary" ref={next} onClick={dismissLevelUp}>
+          <button type="button" class="primary" ref={next} onClick={dismissLevelUp}>
             Next
           </button>
         </div>

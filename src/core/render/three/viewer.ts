@@ -36,7 +36,7 @@ import type * as padTypes from './pad';
 import { pickPoint } from './pick';
 
 /** The strips of the stage that panels float over (CSS pixels): the part is framed and centred in what is left. */
-export interface StageInsets {
+interface StageInsets {
   left: number;
   right: number;
   top: number;
@@ -59,14 +59,14 @@ export interface Viewer {
  * What a node of the part may carry in its userData: work before each render (`H`: the view's height in device pixels), its own disposal,
  * and `open`: show the part as from up close (a CPU's die under its lid). A shop tile's still opens it, so each part's tile tells it apart.
  */
-export interface PartHooks {
+interface PartHooks {
   frame?: (cam: PerspectiveCamera, H: number) => void;
   dispose?: () => void;
   open?: () => void;
 }
 
 /** The turn and zoom limits: all the way round, from just under the floor to straight above; in close enough to read a chip's marking. */
-export const VIEW_LIMITS = { pitchMin: -0.1, pitchMax: 1.5, zoomMin: 0.06, zoomMax: 2.5 };
+const VIEW_LIMITS = { pitchMin: -0.1, pitchMax: 1.5, zoomMin: 0.06, zoomMax: 2.5 };
 /** The shadow map's side by the shadow quality (Off, Low, Med, High, Ultra). */
 const SHADOW_PX = [1, 512, 1024, 2048, 4096];
 const FOV = 28,
@@ -78,7 +78,7 @@ const STILL_FILL = 0.9;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** The view that frames a box of this size (`base`: the height it shows at zoom 1, by default the box's largest side plus a margin). */
-export function frameView(
+function frameView(
   size: Vector3,
   centre: Vector3,
   zoom: number,
@@ -99,7 +99,7 @@ const probe = new PerspectiveCamera(FOV, 1, 1, 1e6),
  * pixels. The box's corners are projected from twelve turns of the table at the first pitch, and the height is set again until the widest
  * just fits, so a tall box (a case) or a long one (a stick coming at the camera) is not cut off at any angle of the turn.
  */
-export function holdHeight(size: Vector3, centre: Vector3, w: number, h: number, fw: number, fh: number): number {
+function holdHeight(size: Vector3, centre: Vector3, w: number, h: number, fw: number, fh: number): number {
   let height = Math.max(size.x, size.y, size.z, 1) * 2;
   const halfW = Math.max(1, fw) / w,
     halfH = Math.max(1, fh) / h; // (the free rectangle's half-size in the stage's -1..1 space)

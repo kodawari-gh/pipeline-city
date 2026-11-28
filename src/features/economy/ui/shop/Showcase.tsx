@@ -1,10 +1,11 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Object3D } from 'three';
+import type { Viewer } from '@/core/render/three/viewer';
 import { openSettings, settingsOpen } from '@/core/ui/state';
 import { Icon } from '@/core/ui/kit/Icons';
 
-type Viewer = import('@/core/render/three/viewer').Viewer;
-type Build = (specId: string) => import('three').Object3D | null;
+type Build = (specId: string) => Object3D | null;
 interface Studio {
   frame: () => HTMLElement | null;
 }
@@ -43,37 +44,38 @@ function startShowcase(opts: {
   let dead = false;
   let ro: ResizeObserver | null = null;
   const { host, studio, viewer, build, setState } = opts;
-  Promise.all([import('@/core/render/three/viewer'), import('@/features/board/render/three/showcase')])
-    .then(([v, sc]) => {
+  const load = async () => {
+    try {
+      const [v, sc] = await Promise.all([
+        import('@/core/render/three/viewer'),
+        import('@/features/board/render/three/showcase'),
+      ]);
       if (dead || !host.current) {
         return;
       }
-      try {
-        const el = host.current;
-        const vw = v.mountViewer(el);
-        viewer.current = vw;
-        build.current = sc.buildShowcaseModel;
-        // (the panels' own size changes too: the dock grows with a part's variants)
-        const fit = () => {
-          fitShowcase(el, vw, studio);
-        };
-        ro = new ResizeObserver(fit);
-        ro.observe(el);
-        const f = studio?.frame();
-        if (f) {
-          ro.observe(f);
-        }
-        fit();
-        setState('ready');
-      } catch {
-        setState('failed');
+      const el = host.current;
+      const vw = v.mountViewer(el);
+      viewer.current = vw;
+      build.current = sc.buildShowcaseModel;
+      // (the panels' own size changes too: the dock grows with a part's variants)
+      const fit = () => {
+        fitShowcase(el, vw, studio);
+      };
+      ro = new ResizeObserver(fit);
+      ro.observe(el);
+      const f = studio?.frame();
+      if (f) {
+        ro.observe(f);
       }
-    })
-    .catch(() => {
+      fit();
+      setState('ready');
+    } catch {
       if (!dead) {
         setState('failed');
       }
-    });
+    }
+  };
+  void load();
   return () => {
     dead = true;
     ro?.disconnect();
@@ -102,6 +104,7 @@ function useShowcaseViewer(opts: {
         build,
         setState,
       }),
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- one viewer for the life of this view: the host and the studio do not change under it
     [],
   );
 
@@ -112,6 +115,7 @@ function useShowcaseViewer(opts: {
     const model = build.current?.(specId) ?? null;
     viewer.current?.setObject(model);
     setState(model ? 'ready' : 'none');
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs when the viewer comes up or the part changes, not when this effect flips 'ready' and 'none'
   }, [specId, state === 'loading' || state === 'failed']);
 
   useEffect(() => {
@@ -121,12 +125,21 @@ function useShowcaseViewer(opts: {
   return { viewer, state };
 }
 
-export function Showcase({ specId, onClose, studio }: { specId: string; onClose: () => void; studio?: Studio }) {
+export function Showcase({
+  specId,
+  onClose,
+  studio,
+}: {
+  specId: string;
+  onClose: () => void;
+  studio?: Studio;
+}): JSX.Element {
   const host = useRef<HTMLDivElement>(null);
   const [turning, setTurning] = useState(true);
   const { viewer, state } = useShowcaseViewer({ host, studio, specId, turning });
 
   return (
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset brings its own box styles
     <div class={`showcase ${studio ? 'studio' : ''}`} role="group" aria-label="3D view">
       <div class="showcase-host" ref={host} />
       {state === 'loading' && <div class="showcase-note mute">Loading the 3D view…</div>}
@@ -153,10 +166,13 @@ function ShowcaseBars(opts: {
         {reset}
         <i class="mode-sep" aria-hidden="true" />
         <button
+          type="button"
           class={settingsOpen.value ? 'on' : ''}
           aria-haspopup="dialog"
           title="Picture, light and detail settings"
-          onClick={() => openSettings('studio')}
+          onClick={() => {
+            openSettings('studio');
+          }}
         >
           <Icon name="sliders" size={12} />
           Settings
@@ -174,7 +190,7 @@ function ShowcaseBars(opts: {
       </span>
       {spin}
       {reset}
-      <button title="Back to the picture" aria-label="Close 3D view" onClick={onClose}>
+      <button type="button" title="Back to the picture" aria-label="Close 3D view" onClick={onClose}>
         <Icon name="close" size={12} />
       </button>
     </div>
@@ -192,16 +208,19 @@ function spinReset(opts: {
   return {
     spin: (
       <button
+        type="button"
         class={turning ? 'on' : ''}
         aria-pressed={turning}
         title="Turn by itself"
-        onClick={() => setTurning(!turning)}
+        onClick={() => {
+          setTurning(!turning);
+        }}
       >
         {studio && <Icon name="spin" size={12} />}Spin
       </button>
     ),
     reset: (
-      <button title="Reset the view (double-click)" onClick={() => viewer.current?.reset()}>
+      <button type="button" title="Reset the view (double-click)" onClick={() => viewer.current?.reset()}>
         {studio && <Icon name="reset" size={12} />}Reset
       </button>
     ),

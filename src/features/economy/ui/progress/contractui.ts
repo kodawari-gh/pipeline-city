@@ -115,7 +115,7 @@ const isContract = (e: JobLogEntry): boolean => e.contract !== undefined;
 export function splitLog(log: readonly JobLogEntry[]): { jobs: JobLogEntry[]; contracts: JobLogEntry[] } {
   return {
     jobs: log.filter((e) => !isContract(e)),
-    contracts: log.filter(isContract).sort((a, b) => b.end - a.end || b.id - a.id),
+    contracts: log.filter((e) => isContract(e)).toSorted((a, b) => b.end - a.end || b.id - a.id),
   };
 }
 
@@ -128,7 +128,10 @@ export interface FinishedView {
 }
 
 export function finishedView(e: JobLogEntry): FinishedView {
-  const c = e.contract!;
+  const c = e.contract;
+  if (!c) {
+    throw new Error(`log entry ${e.id} is not a contract`);
+  }
   const labels: Record<string, string> = { completed: 'Held', lost: 'Data lost', breached: 'Breached' };
   const label = labels[e.outcome] ?? 'Breached';
   const tone: Tone = e.outcome === 'completed' ? 'compute' : 'lost';

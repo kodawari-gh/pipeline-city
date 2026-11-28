@@ -1,4 +1,4 @@
-import type { RefObject } from 'preact';
+import type { JSX, RefObject } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { Icon } from '@/core/ui/kit/Icons';
 import * as modeKit from '@/core/ui/kit/ModeKit';
@@ -31,7 +31,7 @@ export function GalleryRead({
   group: shopData.GalleryGroup;
   item: shopData.GalleryItem;
   at: number;
-}) {
+}): JSX.Element {
   const price = shopData.priceOf(item.id),
     top = Math.max(...group.items.map((i) => i.tier)),
     lit = shopData.pips(item.tier, top);
@@ -47,6 +47,7 @@ export function GalleryRead({
         <em>Price</em>
       </span>
       <span class="bld-fig" title={`Tier ${item.tier} of ${top}`}>
+        {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the span and its styles stay */}
         <span class="bld-pips" role="img" aria-label={`Tier ${item.tier} of ${top}`}>
           {Array.from({ length: 5 }, (_, i) => (
             <i key={i} class={i < lit ? 'on' : ''} />
@@ -76,7 +77,7 @@ export function GalleryPart({
   side: RefObject<HTMLDivElement | null>;
   group: shopData.GalleryGroup;
   item: shopData.GalleryItem;
-}) {
+}): JSX.Element {
   const stats = useMemo(() => picker.statsOf(item.id), [item.id]);
   const { title, detail } = shopData.splitName(item.name);
   // (a case says its form; the other notes only repeat the eyebrow)
@@ -103,7 +104,7 @@ export function GalleryPart({
                 <span class="bld-bar" aria-hidden="true">
                   <i
                     style={{
-                      width: `${Math.round(picker.goodness(group.kind as picker.PickerKind, s) * 100)}%`,
+                      width: `${Math.round(picker.goodness(group.kind, s) * 100)}%`,
                     }}
                   />
                 </span>
@@ -118,6 +119,34 @@ export function GalleryPart({
   );
 }
 
+/** One arrow of the stepper; `arrow` is the key that does the same. */
+function StepButton({
+  icon,
+  label,
+  arrow,
+  disabled,
+  onClick,
+}: {
+  icon: 'prev' | 'next';
+  label: string;
+  arrow: string;
+  disabled: boolean;
+  onClick: () => void;
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      class="bld-ico"
+      aria-label={label}
+      title={`${label} (${arrow})`}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <Icon name={icon} size={14} />
+    </button>
+  );
+}
+
 /** The bottom: what to do now, the stepper through the category, and the keys. */
 export function GalleryFoot({
   foot,
@@ -129,7 +158,7 @@ export function GalleryFoot({
   at: number;
   n: number;
   step: (d: number) => void;
-}) {
+}): JSX.Element {
   return (
     <div class="bld-foot gal-foot" ref={foot}>
       <div class="bld-hint">
@@ -138,21 +167,11 @@ export function GalleryFoot({
       </div>
       <div class="bld-dock">
         <div class="mode-bar gal-step" role="toolbar" aria-label="Parts of this kind">
-          <button
-            class="bld-ico"
-            aria-label="Previous part"
-            title="Previous part (←)"
-            disabled={n < 2}
-            onClick={() => step(-1)}
-          >
-            <Icon name="prev" size={14} />
-          </button>
+          <StepButton icon="prev" label="Previous part" arrow="←" disabled={n < 2} onClick={step.bind(null, -1)} />
           <span class="gal-pos">
             <b>{at + 1}</b> of {n}
           </span>
-          <button class="bld-ico" aria-label="Next part" title="Next part (→)" disabled={n < 2} onClick={() => step(1)}>
-            <Icon name="next" size={14} />
-          </button>
+          <StepButton icon="next" label="Next part" arrow="→" disabled={n < 2} onClick={step.bind(null, 1)} />
         </div>
       </div>
       <modeKit.ModeKeys keys={KEYS} />

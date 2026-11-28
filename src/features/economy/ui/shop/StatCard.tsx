@@ -1,3 +1,4 @@
+import type { JSX } from 'preact';
 import type { Snapshot } from '@/worker/game/game';
 import { describeId } from '@/core/ui/logic';
 import { Icon } from '@/core/ui/kit/Icons';
@@ -6,7 +7,10 @@ import { Compare } from './PickerCompare';
 import { compareRows, kindOf } from './picker';
 import { currentSpecFor, hasModel, kindIcon, kindLabel, tierOfSpec } from './shopdata';
 
-const shortName = (name: string) => name.split(' (')[0]!;
+const shortName = (name: string): string => {
+  const [head = name] = name.split(' (');
+  return head;
+};
 
 /**
  * A part's stats as bars: the part against the one fitted now (grey), each row an icon, a bar and a delta. Used by the
@@ -22,7 +26,7 @@ export function StatCard({
   specId: string;
   fit?: { ok: boolean; text: string };
   onPreview?: (() => void) | undefined;
-}) {
+}): JSX.Element {
   const kind = kindOf(specId, s);
   const current = kind ? currentSpecFor(s, kind) : null;
   const rows = kind ? compareRows(kind, current, specId) : [];
@@ -37,12 +41,12 @@ export function StatCard({
           <b title={d?.plain}>{shortName(d?.title ?? specId)}</b>
           <span class="mute">
             {kind && <Icon name={kindIcon(kind)} size={11} />} {kind ? kindLabel(kind) : ''}
-            {tier !== null ? ` · Tier ${tier}` : ''}
+            {tier === null ? '' : ` · Tier ${tier}`}
           </span>
         </div>
       </header>
       {onPreview && hasModel(kind) && (
-        <button class="sc-3d" title="Look at it in 3D: turn and zoom" onClick={onPreview}>
+        <button type="button" class="sc-3d" title="Look at it in 3D: turn and zoom" onClick={onPreview}>
           <Icon name="box" size={12} /> 3D view
         </button>
       )}
@@ -51,7 +55,9 @@ export function StatCard({
           <Icon name={fit.ok ? 'check' : 'lock'} size={11} /> {fit.text}
         </div>
       )}
-      {current && current !== specId && <div class="sc-vs mute">Grey bars: what is fitted now.</div>}
+      {current !== null && current !== '' && current !== specId && (
+        <div class="sc-vs mute">Grey bars: what is fitted now.</div>
+      )}
       <Compare rows={rows} option={specId} />
     </div>
   );

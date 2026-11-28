@@ -1,3 +1,4 @@
+import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { Snapshot } from '@/worker/game/game';
 import { billOpen } from '@/core/ui/state';
@@ -24,6 +25,7 @@ function billMessage(b: Bill, baseTick: number): string {
 
 function BillPopover({ b, wallW, baseTick, rate }: { b: Bill; wallW: number; baseTick: number; rate: string }) {
   return (
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a dialog element brings its own box styles and stays shut without showModal
     <div id="bill-pop" class="card bill-pop" role="dialog" aria-label="Power bill">
       <dl>
         <dt>Rate</dt>
@@ -52,15 +54,17 @@ function BillPopover({ b, wallW, baseTick, rate }: { b: Bill; wallW: number; bas
   );
 }
 
-export function PowerBill({ s }: { s: Snapshot }) {
+const setOpen = (v: boolean) => {
+  billOpen.value = v;
+};
+
+export function PowerBill({ s }: { s: Snapshot }): JSX.Element | null {
   const open = billOpen.value;
-  const setOpen = (v: boolean) => {
-    billOpen.value = v;
-  };
   const chip = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) {
-      return;
+      // oxlint-disable-next-line unicorn/no-useless-undefined -- noImplicitReturns needs the value
+      return undefined;
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') {
@@ -70,7 +74,9 @@ export function PowerBill({ s }: { s: Snapshot }) {
       chip.current?.focus();
     };
     globalThis.addEventListener('keydown', onKey);
-    return () => globalThis.removeEventListener('keydown', onKey);
+    return () => {
+      globalThis.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
   const c = billChip(s);
@@ -82,6 +88,7 @@ export function PowerBill({ s }: { s: Snapshot }) {
   return (
     <div class="bill">
       <button
+        type="button"
         ref={chip}
         class={`chip ${c.level}`}
         data-cue="ui_click"
@@ -89,7 +96,9 @@ export function PowerBill({ s }: { s: Snapshot }) {
         aria-controls="bill-pop"
         data-hud="bill"
         title={`Power bill: ${rate}, issued every ${fmtTicks(b.periodTicks)} and paid from your money. Click for the details.`}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setOpen(!open);
+        }}
       >
         <Icon name="bolt" size={12} /> {c.text}
       </button>

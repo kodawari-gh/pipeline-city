@@ -1,3 +1,4 @@
+import type { JSX } from 'preact';
 import * as shopData from './shopdata';
 
 /**
@@ -12,16 +13,19 @@ export function GallerySpine({
   groups: readonly shopData.GalleryGroup[];
   kind: string;
   setKind: (k: string) => void;
-}) {
+}): JSX.Element {
   return (
     <nav class="gal-spine" aria-label="Part kinds">
       {groups.map((g) => (
         <button
+          type="button"
           key={g.key}
           class={`gal-row ${g.kind === kind ? 'on' : ''}`}
           aria-current={g.kind === kind ? 'true' : undefined}
           title={`${shopData.kindLabel(g.kind)} (${g.items.length})`}
-          onClick={() => setKind(g.kind)}
+          onClick={() => {
+            setKind(g.kind);
+          }}
         >
           <span class="gal-tag" aria-hidden="true">
             {shopData.railTag(g.kind)}

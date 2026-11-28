@@ -1,6 +1,7 @@
 // The Contracts section of the job log (docs/JOBS.md "Contracts"): cloud-storage offers to accept or ignore, the contracts running, and the last
 // ones that ended. Offers are opt-in: nothing is sent to the tray or the network queue, and an ignored offer costs nothing.
 import { signal } from '@preact/signals';
+import type { JSX } from 'preact';
 import { acceptContract, ignoreContract } from '@/app/store';
 import type { ContractOfferSnap, ContractSnap, ContractsSnap } from '@/worker/game/types';
 import type { JobLogEntry } from '@/features/jobs/sim/joblog';
@@ -36,7 +37,7 @@ function OfferCard({ o }: { o: ContractOfferSnap }) {
           </li>
         ))}
       </ul>
-      {v.accept.why && (
+      {v.accept.why !== undefined && v.accept.why !== null && v.accept.why !== '' && (
         <p class="jc-why">
           <Icon name="lock" size={11} /> {v.accept.why}
         </p>
@@ -54,7 +55,7 @@ function OfferFooter({ o, v, pick }: { o: ContractOfferSnap; v: contractUi.Offer
           aria-label="Which drive holds it"
           value={pick}
           onChange={(e) => {
-            chosen.value = { ...chosen.value, [o.id]: (e.currentTarget as HTMLSelectElement).value };
+            chosen.value = { ...chosen.value, [o.id]: e.currentTarget.value };
           }}
         >
           <option value="">Best drive</option>
@@ -66,6 +67,7 @@ function OfferFooter({ o, v, pick }: { o: ContractOfferSnap; v: contractUi.Offer
         </select>
       )}
       <button
+        type="button"
         class="primary"
         disabled={!v.accept.enabled}
         title={v.accept.why ?? 'Put the dataset on a drive and start holding it'}
@@ -73,7 +75,7 @@ function OfferFooter({ o, v, pick }: { o: ContractOfferSnap; v: contractUi.Offer
       >
         Accept
       </button>
-      <button onClick={() => ignoreContract(o.id)} title="Turn it down: it goes away, no penalty">
+      <button type="button" onClick={() => ignoreContract(o.id)} title="Turn it down: it goes away, no penalty">
         Ignore
       </button>
       <span class="mute jc-exp">{v.expires}</span>
@@ -91,6 +93,7 @@ function ActiveCard({ c }: { c: ContractSnap }) {
           <Icon name={healthIcon(v.health.tone)} size={11} /> {v.health.label}
         </span>
       </header>
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the span and its styles stay */}
       <span class="jl-bar" role="img" aria-label={`${Math.round(v.progress * 100)}% of the hold done`}>
         <i class="jl-run" style={{ width: `${v.progress * 100}%` }} />
       </span>
@@ -132,7 +135,13 @@ function FinishedList({ finished }: { finished: JobLogEntry[] }) {
   );
 }
 
-export function ContractsSection({ contracts, finished }: { contracts: ContractsSnap; finished: JobLogEntry[] }) {
+export function ContractsSection({
+  contracts,
+  finished,
+}: {
+  contracts: ContractsSnap;
+  finished: JobLogEntry[];
+}): JSX.Element | null {
   if (!contracts.open && contracts.active.length === 0 && finished.length === 0) {
     return null;
   }

@@ -23,6 +23,7 @@ function TileBody({ p, lit, price }: { p: ShelfPart; lit: number; price: number 
       </span>
       <span class="bld-tname">{p.name}</span>
       <span class="bld-tmeta">
+        {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the span and its styles stay */}
         <span class="bld-pips" role="img" aria-label={`Tier ${p.tier}`}>
           {Array.from({ length: 5 }, (_, i) => (
             <i key={i} class={i < lit ? 'on' : ''} />
@@ -97,6 +98,7 @@ function ShelfTile({ p, top, actions }: { p: ShelfPart; top: number; actions: Ti
   const { press, click } = pointerHandlers(p, actions);
   return (
     <div
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the div and its styles stay
       role="button"
       tabIndex={0}
       data-item={p.id}
@@ -154,7 +156,7 @@ function ShelfSection({
  * is the screen's: the Gallery's click shows the part (`current` is the one shown), Build my PC's press starts a drag (`onPress`) and Enter fits it
  * (`onActivate`). Styles: ui.css (the shelf, `.bld-*`).
  */
-export function PartShelf(props: PartShelfProps) {
+export function PartShelf(props: PartShelfProps): JSX.Element {
   const { shelf, class: cls = '', eyebrow, title, kinds, parts, kind, setKind, children } = props;
   const { all = false, rail = true, current } = props;
   const list = useRef<HTMLDivElement>(null);
@@ -175,7 +177,7 @@ export function PartShelf(props: PartShelfProps) {
   useRailFit(railBox, kind, rail);
 
   return (
-    <aside class={`bld-bin mode-panel ${cls}`} ref={shelf ?? null} style={`--sel: ${sel}`}>
+    <aside class={`bld-bin mode-panel ${cls}`} ref={shelf ?? null} style={{ '--sel': String(sel) }}>
       <header class="mode-head">
         <span class="mode-eyebrow">{eyebrow}</span>
         <b>{title}</b>

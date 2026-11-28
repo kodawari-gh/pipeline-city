@@ -1,3 +1,4 @@
+import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { galleryOpen, settingsOpen } from '@/core/ui/state';
 import { playCue } from '@/app/audio/engine';
@@ -13,7 +14,22 @@ import { galleryGroups } from './shopdata';
 // right (`PartShelf`: a click shows the part), the view options at the top right, and the foot with the stepper and the keys. The model fills the screen and
 // sits clear of them all. Left and Right (or the stepper) change the part, Up and Down the category, Escape closes.
 
-export function Gallery() {
+/** The category and the part shown: the part index is clamped to the category's size. */
+function galleryPick(
+  all: ReturnType<typeof galleryGroups>,
+  gi: number,
+  ii: number,
+): Pick<GalleryBits, 'group' | 'at' | 'item'> {
+  const group = all[gi];
+  const at = group ? Math.min(ii, group.items.length - 1) : 0;
+  const item = group?.items[at];
+  if (!group || !item) {
+    throw new Error(`no gallery part at category ${gi}, part ${ii}`);
+  }
+  return { group, at, item };
+}
+
+export function Gallery(): JSX.Element | null {
   const open = galleryOpen.value;
   const all = useMemo(galleryGroups, []);
   const kinds = useMemo(() => all.map((g) => g.kind), [all]);
@@ -29,9 +45,7 @@ export function Gallery() {
   const side = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
-  const group = all[gi]!,
-    at = Math.min(ii, group.items.length - 1),
-    item = group.items[at]!;
+  const { group, at, item } = galleryPick(all, gi, ii);
   const n = group.items.length;
 
   useGalleryKeys({ open, all, n, setGi, setIi });
@@ -115,14 +129,17 @@ function useGalleryKeys(opts: {
   const { open, all, n, setGi, setIi } = opts;
   useEffect(() => {
     if (!open) {
-      return;
+      // oxlint-disable-next-line unicorn/no-useless-undefined -- noImplicitReturns needs the value
+      return undefined;
     }
     // (the cues of a part and a category change, ticket #66: the turntable's drag and zoom stay silent)
     const onKey = (e: KeyboardEvent) => {
       onGalleryKey({ e, all, n, setGi, setIi });
     };
     globalThis.window.addEventListener('keydown', onKey);
-    return () => globalThis.window.removeEventListener('keydown', onKey);
+    return () => {
+      globalThis.window.removeEventListener('keydown', onKey);
+    };
   }, [open, all, n, setGi, setIi]);
 }
 
@@ -147,6 +164,7 @@ interface GalleryBits {
 function GalleryView(opts: GalleryBits) {
   const { all, kinds, parts, total, group, item, at, n, setGi, setIi, shelf, read, side, foot, frame } = opts;
   return (
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a dialog element brings its own box styles and stays shut without showModal
     <div class="gallery mode" role="dialog" aria-modal="true" aria-label="Gallery">
       <div class="gal-main">
         <Showcase
@@ -232,6 +250,7 @@ function GalleryCloseFoot(opts: {
   return (
     <>
       <button
+        type="button"
         class="mode-close"
         data-cue="ui_panel_close"
         title="Close (Esc)"

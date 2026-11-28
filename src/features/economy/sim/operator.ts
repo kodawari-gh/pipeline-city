@@ -21,33 +21,41 @@ export class Operator {
   step(): void {
     const { g } = this;
     const plugged = g.pluggedKey();
-    if (plugged?.done && g.currentPhase() !== 'writing' && g.currentPhase() !== 'flashing') {
-      return this.act(() => {
+    if (plugged?.done === true && g.currentPhase() !== 'writing' && g.currentPhase() !== 'flashing') {
+      this.act(() => {
         g.ejectKey();
       });
+      return;
     }
     if ((!plugged || g.currentPhase() === 'error') && this.hasMaintenance()) {
-      return this.act(() => this.assemble(false));
+      this.act(() => {
+        this.assemble(false);
+      });
+      return;
     }
     if (g.hasOs()) {
-      return this.stepOs(plugged);
+      this.stepOs(plugged);
+      return;
     }
     const phase = g.currentPhase();
     // A halted machine (job done, or no key at boot) stays halted until it is power-cycled by hand.
     if (g.powered && !plugged && phase === 'halted') {
-      return this.act(() => {
+      this.act(() => {
         g.powerButton();
       });
+      return;
     }
     if (!g.powered && !plugged && g.trayKeyIds().length > 0) {
-      return this.act(() => {
-        g.plugKey(g.trayKeyIds()[0]!);
+      this.act(() => {
+        this.plugOldest();
       });
+      return;
     }
     if (!g.powered && plugged) {
-      return this.act(() => {
+      this.act(() => {
         g.powerButton();
       });
+      return;
     }
     this.wait = 0;
   }
@@ -55,13 +63,15 @@ export class Operator {
   private stepOs(plugged: { id: number; done: boolean } | null): void {
     const { g } = this;
     if (!g.powered) {
-      return this.act(() => {
+      this.act(() => {
         g.powerButton();
       });
+      return;
     }
     // The OS keeps the key until the result is written, then it pops out by itself: the bot only plugs the next one.
     if (plugged) {
-      return void (this.wait = 0);
+      this.wait = 0;
+      return;
     }
     if (
       g.trayKeyIds().length > 0 &&
@@ -69,11 +79,19 @@ export class Operator {
       g.currentPhase() !== 'posting' &&
       g.currentPhase() !== 'mounting'
     ) {
-      return this.act(() => {
-        g.plugKey(g.trayKeyIds()[0]!);
+      this.act(() => {
+        this.plugOldest();
       });
+      return;
     }
     this.wait = 0;
+  }
+
+  private plugOldest(): void {
+    const [id] = this.g.trayKeyIds();
+    if (id !== undefined) {
+      this.g.plugKey(id);
+    }
   }
 
   private act(fn: () => void): void {
@@ -93,7 +111,7 @@ export class Operator {
   /** Inventory items worth installing: they fit, and they fill an empty kind or beat the installed part (no downgrades, no spares). */
   private wanted(): string[] {
     const { g } = this;
-    const tier = (id: string): number => getSpec(g.inventoryItems().find((i) => i.id === id)!.spec)?.tier ?? 99;
+    const tier = (id: string): number => this.specOf(id)?.tier ?? 99;
     return g
       .inventoryItems()
       .filter((it) => {
@@ -115,23 +133,29 @@ export class Operator {
           }
           return true; // an OS
         }
-        const have = g.board.devices.filter((d) => deviceSpec(d).kind === spec.kind && !d.burnt);
+        const have = g.board.devices.filter((d) => deviceSpec(d).kind === spec.kind && d.burnt !== true);
         return have.length === 0 || spec.tier > Math.max(...have.map((d) => deviceSpec(d).tier));
       })
       .map((it) => it.id)
-      .sort((a, b) => tier(b) - tier(a));
+      .toSorted((a, b) => tier(b) - tier(a));
+  }
+
+  /** The device spec of an inventory item, if it is a device. */
+  private specOf(invId: string): ReturnType<typeof getSpec> {
+    const item = this.g.inventoryItems().find((i) => i.id === invId);
+    return item && getSpec(item.spec);
   }
 
   /** Swap over the weakest installed part of the same kind (a second RAM stick would not speed the first one up). */
   private slotFor(invId: string): string | undefined {
     const { g } = this;
-    const spec = getSpec(g.inventoryItems().find((i) => i.id === invId)!.spec);
+    const spec = this.specOf(invId);
     if (!spec) {
       return undefined;
     }
     const have = g.board.devices
       .filter((d) => deviceSpec(d).kind === spec.kind)
-      .sort((a, b) => deviceSpec(a).tier - deviceSpec(b).tier);
+      .toSorted((a, b) => deviceSpec(a).tier - deviceSpec(b).tier);
     return have[0]?.slot;
   }
 

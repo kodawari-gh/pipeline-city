@@ -1,3 +1,5 @@
+/* oxlint-disable import/max-dependencies -- the card joins the selection, the clock commands, the sim's heat model and the popup's own pieces */
+import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { selected } from '@/app/hover';
 import { setCpuClock, setRamClock, snapshot } from '@/app/store';
@@ -20,9 +22,9 @@ const ZONE_HELP: Record<picker.ZoneName, string> = {
 
 /** Overclock dial: the track is coloured by zone (safe, throttle, unstable) from the sim's heat model. */
 function ClockDial({ s, cpu }: { s: Snapshot; cpu: NonNullable<picker.PickerModel['device']> }) {
-  const c = s.cpuClock!;
-  const spec = boardSim.getSpec(cpu.spec) as boardSim.CpuSpec | undefined;
-  if (!spec || spec.kind !== 'cpu') {
+  const c = s.cpuClock;
+  const spec = boardSim.getSpec(cpu.spec);
+  if (!c || spec?.kind !== 'cpu') {
     return null;
   }
   const cooler = picker.installedCooler(s);
@@ -54,7 +56,9 @@ function ClockDial({ s, cpu }: { s: Snapshot; cpu: NonNullable<picker.PickerMode
         step={0.05}
         value={c.value}
         aria-label="CPU clock"
-        onInput={(e) => setCpuClock(Number(e.currentTarget.value))}
+        onInput={(e) => {
+          setCpuClock(Number(e.currentTarget.value));
+        }}
       />
       <div class="drow">
         <span class={`zchip ${zone}`}>{ZONE_WORD[zone]}</span>
@@ -77,9 +81,9 @@ function ramZone(z: { throttleAt: number; unstableAt: number; overloadAt: number
 
 /** Memory overclock dial: like the processor's, with a second marker where the memory regulator runs out of rating. */
 function RamClockDial({ s, dev }: { s: Snapshot; dev: NonNullable<picker.PickerModel['device']> }) {
-  const spec = boardSim.getSpec(dev.spec) as boardSim.RamSpec | undefined;
+  const spec = boardSim.getSpec(dev.spec);
   const z = vrm.ramZones(s, dev.id);
-  if (!spec || spec.kind !== 'ram' || !z) {
+  if (spec?.kind !== 'ram' || !z) {
     return null;
   }
   const value = dev.requestedClock ?? spec.clock.base;
@@ -110,7 +114,9 @@ function RamClockDial({ s, dev }: { s: Snapshot; dev: NonNullable<picker.PickerM
         step={0.05}
         value={value}
         aria-label="Memory clock"
-        onInput={(e) => setRamClock(dev.id, Number(e.currentTarget.value))}
+        onInput={(e) => {
+          setRamClock(dev.id, Number(e.currentTarget.value));
+        }}
       />
       <div class="drow">
         <span class={`zchip ${zone}`}>{ZONE_WORD[zone]}</span>
@@ -141,7 +147,7 @@ function ClockDials({ m, s }: { m: picker.PickerModel; s: Snapshot }) {
  * Ids without a world rect (hidden at far zoom, off screen) dock at the bottom right of the free area, next to the
  * inventory shelf; `inv:<id>` tiles anchor to their DOM tile, above it.
  */
-export function PickerCard() {
+export function PickerCard(): JSX.Element | null {
   const id = selected.value;
   const s = snapshot.value;
   const shell = useRef<HTMLDivElement>(null);
@@ -149,8 +155,9 @@ export function PickerCard() {
 
   // Escape closes the card. Registered while a card is open only.
   useEffect(() => {
-    if (!id) {
-      return;
+    if (id === null || id === '') {
+      // oxlint-disable-next-line unicorn/no-useless-undefined -- noImplicitReturns needs the value
+      return undefined;
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -158,14 +165,16 @@ export function PickerCard() {
       }
     };
     globalThis.addEventListener('keydown', onKey);
-    return () => globalThis.removeEventListener('keydown', onKey);
+    return () => {
+      globalThis.removeEventListener('keydown', onKey);
+    };
   }, [id]);
 
   // A spare part in the inventory shows its stats in the shelf's own side card, not here.
-  const m = id && s && !id.startsWith('inv:') ? picker.pickerFor(id, s) : null;
+  const m = id !== null && id !== '' && s && !id.startsWith('inv:') ? picker.pickerFor(id, s) : null;
   usePopupPlacement({ shell, content, open: m !== null, id });
 
-  if (!id || !s || !m) {
+  if (id === null || id === '' || !s || !m) {
     return null;
   }
   // The shell is not keyed (position and height glide); the content is (a different selection starts with the default comparison).
