@@ -44,7 +44,7 @@ export function* lanLead(m: MachineParts, o: Outside): Generator<void> {
       engage: 380,
       port: now.port,
       alts: jacks.filter((j) => j !== now).map((j) => ({ port: j.port, at: j.at, model: plug(j) })),
-      seated: (ex) => [hangPts(from, nth(ex, 0), look, env, hang)],
+      seated: (ex) => [hangPts(from, nth(ex, 0), { ...hang, look, env })],
       deck: o.deck,
       n: hang.n,
       stiff: hang.stiff,

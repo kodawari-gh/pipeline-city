@@ -15,7 +15,7 @@ export function psuShowcase(spec: specsTypes.PsuSpec): threeTypes.Object3D {
   lay.rotation.x = -Math.PI / 2;
   lay.add(
     withLayout(
-      () => psuUnit(basementPlan(), spec.visual, spec.fan ?? true, spec.watts).root,
+      () => psuUnit(basementPlan(), { visual: spec.visual, fan: spec.fan ?? true, watts: spec.watts }).root,
       spec.visual === 'psu-big' ? 3 : 0,
     ),
   );

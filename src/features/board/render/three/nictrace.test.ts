@@ -42,7 +42,7 @@ describe("the network card's copper, alive", () => {
     v.setSight('pcie0', { zoom: 1, shown: true });
     v.frame(0);
     expect(v.busy('pcie0')).toBe(false);
-    expect(v.launch('pcie9', 'rx', 0, 1000)).toBe(0);
+    expect(v.launch('pcie9', { dir: 'rx', at: 0, total: 1000 })).toBe(0);
     expect(v.busy('pcie9')).toBe(false);
     expect(v.lead('pcie9', 'tx')).toBe(0);
   });
@@ -61,7 +61,7 @@ describe("the network card's copper, alive", () => {
 
   it("lights the jack's pairs for a frame from the cable, answers with their time, and lets them fade once it has arrived", () => {
     const { v } = view();
-    const lead = v.launch('pcie0', 'rx', 1000, 1200);
+    const lead = v.launch('pcie0', { dir: 'rx', at: 1000, total: 1200 });
     expect(lead).toBe(v.lead('pcie0', 'rx'));
     v.frame(1000);
     expect(v.busy('pcie0')).toBe(true);
@@ -74,7 +74,7 @@ describe("the network card's copper, alive", () => {
 
   it("runs a frame the host sends over the slot's pairs, then, once the die has passed it, out over the jack's", () => {
     const { v } = view();
-    const lead = v.launch('pcie0', 'tx', 0, 1200),
+    const lead = v.launch('pcie0', { dir: 'tx', at: 0, total: 1200 }),
       tail = tripMs(lanesOf('nic-gbe').media);
     expect(lead).toBe(v.lead('pcie0', 'tx'));
     v.frame(0);
@@ -94,7 +94,7 @@ describe("the network card's copper, alive", () => {
     v.setScene(builtinTheme());
     v.add('pcie0', lanesOf('nic-gbe', 0));
     v.add('pcie1', lanesOf('nic-10g', 1));
-    v.launch('pcie1', 'rx', 0, 1000);
+    v.launch('pcie1', { dir: 'rx', at: 0, total: 1000 });
     v.frame(0);
     expect(v.busy('pcie1')).toBe(true);
     expect(v.busy('pcie0')).toBe(false);
@@ -103,16 +103,16 @@ describe("the network card's copper, alive", () => {
   it('ages its packets whether the face is seen or not, and a new scene takes them all away', () => {
     const { v } = view();
     v.setSight('pcie0', { zoom: 1, shown: false });
-    const lead = v.launch('pcie0', 'rx', 0, 1000);
+    const lead = v.launch('pcie0', { dir: 'rx', at: 0, total: 1000 });
     v.frame(10);
     expect(v.busy('pcie0')).toBe(true);
     v.frame(lead + FADE_MS + 20);
     expect(v.busy('pcie0')).toBe(false);
-    v.launch('pcie0', 'rx', 5000, 1000);
+    v.launch('pcie0', { dir: 'rx', at: 5000, total: 1000 });
     v.setScene(builtinTheme());
     expect(v.busy('pcie0')).toBe(false);
     expect(v.root.children).toHaveLength(0);
-    expect(v.launch('pcie0', 'rx', 5000, 1000)).toBe(0);
+    expect(v.launch('pcie0', { dir: 'rx', at: 5000, total: 1000 })).toBe(0);
   });
 });
 

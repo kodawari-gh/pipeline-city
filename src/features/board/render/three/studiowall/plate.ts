@@ -8,7 +8,8 @@ import { outlinePts, shapeOf, slab } from '../casekit3d';
 import type { PortKind } from '../plugs3d';
 import { qsfpLook } from '../qsfp3d';
 import { jackLook } from '../rj45jack3d';
-import { CAGE, cageAt, jackAt, RJ } from '../router3d';
+import { CAGE, RJ } from '../router3d';
+import { cageAt, jackAt } from '../routerjacks3d';
 import type { WallPlan } from './plan';
 
 /** A layout rect (y down) over a box of the world (y up). */
@@ -37,7 +38,7 @@ function addPort(g: threeTypes.Group, plan: WallPlan, kind: PortKind): void {
   const [x, y, z] = plan.isp.jack,
     steelShell = mat(0x95_9a_a3, { metalness: 0.8, roughness: 0.44 });
   if (kind === 'qsfp') {
-    cageAt(g, x, y, z, qsfpLook(steelShell));
+    cageAt(g, { x, y, face: z }, { look: qsfpLook(steelShell) });
     return;
   }
   // (a wall jack has no lights of its own)
@@ -45,7 +46,7 @@ function addPort(g: threeTypes.Group, plan: WallPlan, kind: PortKind): void {
   for (const l of [look.link, look.act]) {
     l.emissiveIntensity = 0;
   }
-  jackAt(g, x, y, z, look);
+  jackAt(g, { x, y, face: z }, { look });
 }
 
 /** The ISP's plate with the port the plan arrives on (`ispPort`): an RJ45 jack, or a QSFP+ cage for the plan copper cannot carry. The lamps along its foot are the wall's (`buildStill`). */

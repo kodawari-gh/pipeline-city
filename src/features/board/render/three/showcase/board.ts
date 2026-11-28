@@ -25,7 +25,7 @@ export function routerShowcase(tier: number, T: Theme): threeTypes.Object3D {
       const g = new Group(),
         m = routerModel(tier, { drive: [] });
       g.add(m.root);
-      routerInsides(art, T, tier, g, m);
+      routerInsides(art, T, { tier, parent: g, model: m });
       return g;
     }),
   );

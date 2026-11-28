@@ -85,7 +85,7 @@ function assert_takes_the_first_part_of_a_polyline_by_length_spr(): void {
 function assert_starts_with_the_plug_small_in_its_hole_every_str(): void {
   const r = rig(),
     ex = r.model().strands,
-    a = cablerig3d.reelAt(r, ex, home(r), end(r), 0);
+    a = cablerig3d.reelAt(r, ex, { strands: home(r), end: end(r), f: 0 });
   expect(a.size).toBe(0);
   for (const [i, s] of a.strands.entries()) {
     expect(s[0], `strand ${i}`).toStrictEqual(must(r.fixed[i]).at);
@@ -97,7 +97,7 @@ function assert_ends_as_the_built_cable_stands_the_plug_seated_f(): void {
   const r = rig(),
     ex = r.model().strands,
     path = home(r),
-    z = cablerig3d.reelAt(r, ex, path, end(r), 1);
+    z = cablerig3d.reelAt(r, ex, { strands: path, end: end(r), f: 1 });
   expect(z.size).toBe(1);
   expect(rope.dist(z.pose.at, r.seat.at)).toBeLessThan(1e-6);
   expect(z.pose.q.angleTo(new Quaternion())).toBeLessThan(1e-6);
@@ -119,7 +119,7 @@ function assert_keeps_the_cable_whole_on_the_way_each_strand_end(): void {
     path = home(r);
   let last = 0;
   for (const f of [0.35, 0.5, 0.7, 0.9]) {
-    const a = cablerig3d.reelAt(r, ex, path, end(r), f);
+    const a = cablerig3d.reelAt(r, ex, { strands: path, end: end(r), f });
     expect(a.size).toBe(1);
     for (const [i, s] of a.strands.entries()) {
       const endAt = must(s.at(-1));
@@ -134,8 +134,8 @@ function assert_keeps_the_cable_whole_on_the_way_each_strand_end(): void {
 describe('a cable rig', () => {
   it('keeps a point within reach of another', () => {
     const from: rope.V3 = [100, 200, 300];
-    expect(cablerig3d.withinReach([150, 200, 300], from, 500)).toStrictEqual([150, 200, 300]);
-    const p = cablerig3d.withinReach([100, 200, 2300], from, 500);
+    expect(cablerig3d.withinReach([150, 200, 300], from, { reach: 500 })).toStrictEqual([150, 200, 300]);
+    const p = cablerig3d.withinReach([100, 200, 2300], from, { reach: 500 });
     expect(rope.dist(p, from)).toBeCloseTo(500);
     expect(p[0]).toBeCloseTo(100);
     expect(p[2]).toBeCloseTo(800);
@@ -144,11 +144,11 @@ describe('a cable rig', () => {
   it('keeps a plug held over the board at its height when its cable pulls it in (never down toward the grommet behind)', () => {
     // the grommet 300 behind the plane the plug moves on, the plug 1000 out along it
     const from: rope.V3 = [0, 0, 0],
-      p = cablerig3d.withinReach([1000, 0, 300], from, 500, [0, 0, 1]);
+      p = cablerig3d.withinReach([1000, 0, 300], from, { reach: 500, n: [0, 0, 1] });
     expect(p[2]).toBeCloseTo(300);
     expect(rope.dist(p, from)).toBeCloseTo(500);
     expect(p[0]).toBeCloseTo(400);
-    expect(cablerig3d.withinReach([300, 0, 300], from, 500, [0, 0, 1])).toStrictEqual([300, 0, 300]);
+    expect(cablerig3d.withinReach([300, 0, 300], from, { reach: 500, n: [0, 0, 1] })).toStrictEqual([300, 0, 300]);
   });
 
   it('lets a plug go only as far as its cable reaches: the length each strand has seated', () => {
@@ -164,14 +164,14 @@ describe('a cable rig', () => {
         [must(ex[i]).at[0] + p[0], must(ex[i]).at[1] - 600 + p[1], must(ex[i]).at[2] - 300 + p[2] + 25],
         [must(r.fixed[i]).at[0], 0, 25],
       );
-    expect(cablerig3d.withinCable(r, ex, L, [0, 600, 300], q)).toStrictEqual([0, 600, 300]);
+    expect(cablerig3d.withinCable(r, ex, { lengths: L, at: [0, 600, 300], q })).toStrictEqual([0, 600, 300]);
     // far off: pulled back until its strands are taut
-    const p = cablerig3d.withinCable(r, ex, L, [0, 9000, 300], q),
+    const p = cablerig3d.withinCable(r, ex, { lengths: L, at: [0, 9000, 300], q }),
       most = Math.max(span(p, 0), span(p, 1));
     expect(most).toBeLessThanOrEqual(must(L[0]) - 50 + 1e-6);
     expect(most).toBeGreaterThan(must(L[0]) - 50 - 20);
     // held with some slack, at its height over the deck
-    const h = cablerig3d.withinCable(r, ex, L, [0, 9000, 300], q, 0.5, [0, 0, 1]);
+    const h = cablerig3d.withinCable(r, ex, { lengths: L, at: [0, 9000, 300], q, share: 0.5, n: [0, 0, 1] });
     expect(h[2]).toBeCloseTo(300);
     expect(Math.max(span(h, 0), span(h, 1))).toBeLessThanOrEqual((must(L[0]) - 50) * 0.5 + 1e-6);
   });
@@ -207,8 +207,8 @@ describe('a cable run out of its hole', () => {
     const r = rig(),
       ex = r.model().strands,
       path = home(r),
-      a = cablerig3d.reelAt(r, ex, path, end(r), 0.6),
-      b = cablerig3d.reelAt(r, ex, path, end(r), 0.6);
+      a = cablerig3d.reelAt(r, ex, { strands: path, end: end(r), f: 0.6 }),
+      b = cablerig3d.reelAt(r, ex, { strands: path, end: end(r), f: 0.6 });
     expect(a.pose.at).toStrictEqual(b.pose.at);
     expect(a.strands).toStrictEqual(b.strands);
   });
@@ -217,7 +217,7 @@ describe('a cable run out of its hole', () => {
     const r = rig(),
       ex = r.model().strands,
       { rest, strands } = cablerig3d.looseState(r, ex, NO_REST),
-      z = cablerig3d.reelAt(r, ex, strands, rest.pose, 1);
+      z = cablerig3d.reelAt(r, ex, { strands, end: rest.pose, f: 1 });
     expect(rope.dist(z.pose.at, rest.pose.at)).toBeLessThan(1e-3);
     expect(z.pose.q.angleTo(rest.pose.q)).toBeLessThan(1e-6);
     expect(z.size).toBe(1);

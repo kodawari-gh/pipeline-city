@@ -396,7 +396,7 @@ function tpmPart(k: Kit): Built {
 
 /** At the basement's back corner, by its mains inlet (`psuUnit`); the shroud's panel over it answers the click. */
 function psuPart(k: Kit, spec: SpecOf<'psu'>): Built {
-  const u = psuUnit(k.ctx.plan, k.visual, spec.fan, spec.watts);
+  const u = psuUnit(k.ctx.plan, { visual: k.visual, fan: spec.fan, watts: spec.watts });
   k.g.add(u.root);
   tag(k.g, 'psu');
   skin(k, soft([u.body]));
@@ -470,7 +470,7 @@ function sinkPart(k: Kit, spec: SpecOf<'vrm-sink' | 'ram-sink'>): Built {
   const [fit] = fanFits(k);
   if (fit && spot) {
     const depth = fanDepth(fit.spec.size),
-      fan = fanPart(fit.spec, spot.w, depth);
+      fan = fanPart(fit.spec, spot.w, { depth });
     fan.root.position.set(spot.x + spot.w / 2, -(spot.y + spot.h / 2), foot + depth / 2);
     g.add(tag(fan.root, fit.id));
     b.powerRoots.push([fit.id, g]);
@@ -500,7 +500,7 @@ function fanPartOf(k: Kit, spec: SpecOf<'fan'>): Built {
     return false;
   }
   const rear = m.side === 'rear',
-    f = caseFan({ slot: d.slot, spec }, m.side, m.rect, rear ? REAR_ZC : FAN_ZC, FAN_MAX);
+    f = caseFan({ slot: d.slot, spec }, m.side, { rect: m.rect, zc: rear ? REAR_ZC : FAN_ZC, maxD: FAN_MAX });
   g.add(f.root);
   if (rear) {
     g.add(rearFanScrews());

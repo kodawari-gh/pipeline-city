@@ -37,7 +37,7 @@ export function patchLead(p: planTypes.WallPlan, net: planTypes.WallNet): Group 
   };
   const [from, to] = ends.flatMap((e) => e.strands.slice(0, 1));
   if (from && to) {
-    g.add(cableMesh(hangPts(from, to, LOOK, env, { slack: 1.12, extra: 500, stiff: 0.35, n: 30 }), LOOK));
+    g.add(cableMesh(hangPts(from, to, { look: LOOK, env, slack: 1.12, extra: 500, stiff: 0.35, n: 30 }), LOOK));
   }
   g.name = 'wall.lead';
   return g;

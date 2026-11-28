@@ -88,7 +88,11 @@ export const jackLook = (shell: threeTypes.Material): JackLook => ({
  * toward +y, the insert `deep` behind (`jackInside`), the lights in their windows on the contact side's corners. Returns the mouth. `fine` false:
  * no springs and no comb (their eight and nine boxes are two draws a jack).
  */
-export function jackFace(g: Group, x: number, s: casekit3dTypes.Span, deep: number, M: JackLook, fine = true): Mouth {
+export function jackFace(
+  g: Group,
+  { x, span: s }: { x: number; span: casekit3dTypes.Span },
+  { deep, look: M, fine = true }: { deep: number; look: JackLook; fine?: boolean },
+): Mouth {
   const k = (s.z1 - s.z0) / 13.75,
     zm = (s.z0 + s.z1) / 2,
     a = s.y0 + 1.4 * k,
@@ -105,17 +109,8 @@ export function jackFace(g: Group, x: number, s: casekit3dTypes.Span, deep: numb
   // (the shell's opening a hair wider than the insert's lip)
   g.add(wallX(x, x + 1.05 * k, s, [mouthPts(m, 0.13 * k), win(-1), win(1)], M.shell));
   const e = 0.35 * k;
-  jackInside(
-    g,
-    x + 0.1 * k,
-    deep,
-    m,
-    { y0: s.y0 + e, y1: s.y1 - e, z0: s.z0 + e, z1: s.z1 - e },
-    k,
-    M.insert,
-    M.contact,
-    fine,
-  );
+  const outer = { y0: s.y0 + e, y1: s.y1 - e, z0: s.z0 + e, z1: s.z1 - e };
+  jackInside(g, m, { x: x + 0.1 * k, deep, outer, k, insert: M.insert, contact: M.contact, fine });
   // the lights' lenses, a hair proud of the insert's face behind them
   for (const [side, lm] of [
     [-1, M.link],
@@ -129,83 +124,88 @@ export function jackFace(g: Group, x: number, s: casekit3dTypes.Span, deep: numb
   return m;
 }
 
+/** Where a mouth's inside stands and what it is made of: the mouth opens at `x`, runs `deep` back, its insert's outside is `outer`, `k` units a mm. */
+interface Inside {
+  x: number;
+  deep: number;
+  outer: casekit3dTypes.Span;
+  k: number;
+  insert: threeTypes.Material;
+  contact: threeTypes.Material;
+  fine: boolean;
+}
+
 /**
  * What is seen in a jack's mouth `m` opening at x: the plastic insert round it to `deep` (its outside the span `outer`, which the shell holds) and
  * its back; the eight contact springs at the 1.02 mm pitch (`k` units a mm), each from the contact side's lip sloping back in toward the latch
  * side; the comb's ribs between them. The plug's blades meet the springs; its latch rides in the slot.
  */
-function jackInside(
-  g: Group,
-  x: number,
-  deep: number,
-  m: Mouth,
-  outer: casekit3dTypes.Span,
-  k: number,
-  insert: threeTypes.Material,
-  contact: threeTypes.Material,
-  fine = true,
-): void {
+function jackInside(g: Group, m: Mouth, o: Inside): void {
+  const { x, deep, outer, k, insert } = o;
   const c = m.y - m.dir * (m.h / 2),
-    s = m.y + m.dir * (m.h / 2 + m.slot),
-    pitch = 1.02 * k;
+    s = m.y + m.dir * (m.h / 2 + m.slot);
   // (the insert's outside holds the whole mouth with a rim: a cut that meets the outline breaks the faces)
   const e = 0.3 * k,
-    o: casekit3dTypes.Span = {
+    rim: casekit3dTypes.Span = {
       y0: Math.min(outer.y0, Math.min(c, s) - e),
       y1: Math.max(outer.y1, Math.max(c, s) + e),
       z0: Math.min(outer.z0, m.z - m.w / 2 - e),
       z1: Math.max(outer.z1, m.z + m.w / 2 + e),
     };
-  g.add(unshadowed(wallX(x, x + deep, o, [mouthPts(m)], insert)));
-  g.add(
-    unshadowed(
-      rectBox({ x: x + deep - k, y: Math.min(c, s), w: k, h: Math.abs(s - c) }, m.z - m.w / 2, m.z + m.w / 2, insert),
-    ),
-  );
-  if (!fine) {
+  const hole = mouthPts(m),
+    sleeve = wallX(x, x + deep, rim, [hole], insert);
+  g.add(unshadowed(sleeve));
+  const base = { x: x + deep - k, y: Math.min(c, s), w: k, h: Math.abs(s - c) },
+    back = rectBox(base, m.z - m.w / 2, m.z + m.w / 2, insert);
+  g.add(unshadowed(back));
+  if (!o.fine) {
     return; // (the springs and the comb are a pixel or two across in the room: the router's jacks at Low leave them out, CITY-06)
   }
-  // the springs: from just inside the lip, sloping in toward the latch side as they run back, as far as the plug's blades reach
-  const ax = x + 1.2 * k,
+  jackSprings(g, m, o);
+  jackComb(g, m, o);
+}
+
+/** An instanced box per placement, of `material`, unshadowed. */
+function boxes(g: Group, material: threeTypes.Material, at: Parameters<typeof instanced>[2]): void {
+  const mesh = instanced(new BoxGeometry(1, 1, 1), material, at);
+  g.add(unshadowed(mesh));
+}
+
+/** The springs: from just inside the lip, sloping in toward the latch side as they run back, as far as the plug's blades reach. */
+function jackSprings(g: Group, m: Mouth, { x, deep, k, contact }: Inside): void {
+  const c = m.y - m.dir * (m.h / 2),
+    pitch = 1.02 * k,
+    ax = x + 1.2 * k,
     bx = x + Math.min(deep - 2 * k, 9 * k),
     ay = c + m.dir * 0.35 * k,
     by = c + m.dir * Math.min(2.4 * k, m.h * 0.4);
   const len = Math.hypot(bx - ax, by - ay),
     rz = Math.atan2(-(by - ay), bx - ax);
-  g.add(
-    unshadowed(
-      instanced(
-        new BoxGeometry(1, 1, 1),
-        contact,
-        Array.from({ length: 8 }, (_, i) => ({
-          x: (ax + bx) / 2,
-          y: -(ay + by) / 2,
-          z: m.z + (i - 3.5) * pitch,
-          sx: len,
-          sy: 0.25 * k,
-          sz: 0.42 * k,
-          rz,
-        })),
-      ),
-    ),
-  );
-  // the comb: a rib between each pair of springs (and one past each end), standing off the contact side behind the lip
-  const rh = Math.min(1.3 * k, m.h * 0.22),
+  const at = Array.from({ length: 8 }, (_, i) => ({
+    x: (ax + bx) / 2,
+    y: -(ay + by) / 2,
+    z: m.z + (i - 3.5) * pitch,
+    sx: len,
+    sy: 0.25 * k,
+    sz: 0.42 * k,
+    rz,
+  }));
+  boxes(g, contact, at);
+}
+
+/** The comb: a rib between each pair of springs (and one past each end), standing off the contact side behind the lip. */
+function jackComb(g: Group, m: Mouth, { x, deep, k, insert }: Inside): void {
+  const c = m.y - m.dir * (m.h / 2),
+    pitch = 1.02 * k,
+    rh = Math.min(1.3 * k, m.h * 0.22),
     rx = x + 3 * k;
-  g.add(
-    unshadowed(
-      instanced(
-        new BoxGeometry(1, 1, 1),
-        insert,
-        Array.from({ length: 9 }, (_, i) => ({
-          x: (rx + x + deep) / 2,
-          y: -(c + (m.dir * rh) / 2),
-          z: m.z + (i - 4) * pitch,
-          sx: x + deep - rx,
-          sy: rh,
-          sz: 0.3 * k,
-        })),
-      ),
-    ),
-  );
+  const at = Array.from({ length: 9 }, (_, i) => ({
+    x: (rx + x + deep) / 2,
+    y: -(c + (m.dir * rh) / 2),
+    z: m.z + (i - 4) * pitch,
+    sx: x + deep - rx,
+    sy: rh,
+    sz: 0.3 * k,
+  }));
+  boxes(g, insert, at);
 }

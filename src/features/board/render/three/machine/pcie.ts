@@ -55,7 +55,7 @@ export function* pcieLead(m: MachineParts, c: Inside, d: Deal): Generator<void> 
       seat: { at: [at.x, -at.y, at.z], axis: [0, 0, 1] },
       canSeat: Boolean(sock),
       engage: 110,
-      seated: (ex) => ex.map((e, i) => hangPts(nth(fixed, i), e, look, env, o)),
+      seated: (ex) => ex.map((e, i) => hangPts(nth(fixed, i), e, { ...o, look, env })),
       deck: c.deck,
       n: o.n,
       stiff: o.stiff,

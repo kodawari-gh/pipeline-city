@@ -63,7 +63,7 @@ export class NicTraceView {
    * A frame leaves at game time `at` and takes `total` ms in the die (`NicView.fly`). It comes in from the cable (`rx`): the jack's pairs run toward the controller. The host sends it (`tx`): the slot's
    * pairs run toward the controller, and once the die has passed it the jack's pairs run out. Returns how long the copper before the die takes, which the die's packets wait.
    */
-  launch(slot: string, dir: NicDir, at: number, total: number): number {
+  launch(slot: string, { dir, at, total }: { dir: NicDir; at: number; total: number }): number {
     const c = this.cards.get(slot),
       { T } = this;
     if (!c || !T) {
@@ -92,7 +92,8 @@ export class NicTraceView {
     c.last[bus] = this.clock;
     const lanes = bus === 'host' ? c.lanes.host : c.lanes.media;
     if (lanes.length > 0) {
-      const color = bus === 'host' ? (dir > 0 ? T.alu : T.st) : dir > 0 ? T.st : T.ld;
+      const [toward, away] = bus === 'host' ? [T.alu, T.st] : [T.st, T.ld],
+        color = dir > 0 ? toward : away;
       c.flow.send({ lanes, dir, color, now: this.clock, w: LIT_W });
     }
   }

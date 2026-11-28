@@ -68,10 +68,15 @@ function over(c: Chips3D, { tier, look, k }: { tier: number; look: string; k: nu
   setLayoutTier(tier, tier);
   const plan = nicGeo(look, BOARD_BAND).die,
     root = new three.Group();
-  const chip = phyChip(must(GEO.phy), look, `${BOARD_NIC}.nic-ctl`, plan, (frame, S) => {
-    const r = new three.Group();
-    frame.add(r);
-    return { root: r, z: 3 / S };
+  const chip = phyChip(must(GEO.phy), {
+    look,
+    id: `${BOARD_NIC}.nic-ctl`,
+    plan,
+    floor: (frame, S) => {
+      const r = new three.Group();
+      frame.add(r);
+      return { root: r, z: 3 / S };
+    },
   });
   root.add(chip.root);
   root.updateMatrixWorld(true);

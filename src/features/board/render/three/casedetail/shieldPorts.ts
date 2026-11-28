@@ -46,7 +46,7 @@ const rj45: Draw = (sh, p) => {
   rim(sh, mouth, true);
   const look = jackLook(shell);
   const lamps = { link: own(look.link), act: own(look.act) };
-  jackFace(g, x - 20, { y0: ly - h, y1: ly + h, z0, z1 }, 170, look);
+  jackFace(g, { x: x - 20, span: { y0: ly - h, y1: ly + h, z0, z1 } }, { deep: 170, look });
   fingers(sh, mouth);
   return lamps;
 };

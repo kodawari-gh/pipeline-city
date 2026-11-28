@@ -38,6 +38,12 @@ export const qsfpLook = (shell: threeTypes.Material): QsfpLook => ({
 /** Which way is up on a face: a card's lying (+z, off the PCB), or a router's front (layout -y). */
 export type Up = 'z' | '-y';
 
+/** Where a cage's face stands: at `x`, over the span. */
+export interface QsfpAt {
+  x: number;
+  span: casekit3dTypes.Span;
+}
+
 /** The cage's measure on a span: units a mm, whether its width lies along y, its middle (layout y, depth z). */
 function measure(s: casekit3dTypes.Span) {
   const dy = s.y1 - s.y0,
@@ -64,11 +70,9 @@ function qsfpCavity(
       r: 0.4 * k,
     };
   g.add(unshadowed(wallX(x + t, x + deep - 0.6 * k, { ...mouth, r: 0.4 * k }, [sleeve], M.dark)));
-  g.add(
-    unshadowed(
-      rectBox({ x: x + deep - 0.6 * k, y: mouth.y0, w: 0.6 * k, h: mouth.y1 - mouth.y0 }, mouth.z0, mouth.z1, M.dark),
-    ),
-  );
+  const back = { x: x + deep - 0.6 * k, y: mouth.y0, w: 0.6 * k, h: mouth.y1 - mouth.y0 };
+  const wall = rectBox(back, mouth.z0, mouth.z1, M.dark);
+  g.add(unshadowed(wall));
 }
 
 /**
@@ -77,12 +81,10 @@ function qsfpCavity(
  */
 export function qsfpFace(
   g: threeTypes.Group,
-  x: number,
-  s: casekit3dTypes.Span,
-  deep: number,
-  M: QsfpLook,
-  fine = true,
+  at: QsfpAt,
+  { deep, look: M, fine = true }: { deep: number; look: QsfpLook; fine?: boolean },
 ): void {
+  const { x, span: s } = at;
   const { k, wideY, cy, cz } = measure(s),
     t = QSFP.plate * k,
     m = half(wideY, QSFP.mouth.w * k, QSFP.mouth.h * k);
@@ -113,7 +115,8 @@ export function qsfpFace(
         : { x: cx - 0.05 * k, y: -(cy + o), z: cz + a, sx: 0.1 * k, sy: 0.9 * k, sz: 0.4 * k };
     }),
   );
-  g.add(unshadowed(instanced(new BoxGeometry(1, 1, 1), M.gold, pins)));
+  const contacts = instanced(new BoxGeometry(1, 1, 1), M.gold, pins);
+  g.add(unshadowed(contacts));
 }
 
 /**
@@ -123,13 +126,11 @@ export function qsfpFace(
  */
 export function qsfpLamps(
   g: threeTypes.Group,
-  x: number,
-  s: casekit3dTypes.Span,
-  up: Up,
-  lamps: rj45jack3dTypes.JackLamps,
-  M: QsfpLook,
-  block: boolean,
+  at: QsfpAt,
+  o: { up: Up; lamps: rj45jack3dTypes.JackLamps; look: QsfpLook; block: boolean },
 ): void {
+  const { x, span: s } = at,
+    { up, lamps, look: M, block } = o;
   const { k, wideY, cy, cz } = measure(s),
     h = QSFP.lamp.h * k,
     gap = block ? 0 : 0.9 * k;

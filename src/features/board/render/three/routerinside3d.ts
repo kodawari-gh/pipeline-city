@@ -28,9 +28,7 @@ function markOver(parent: threeTypes.Group, l: { x: number; w: number; y: number
 export function routerInsides(
   art: artset3dTypes.ArtSet,
   T: Theme,
-  tier: number,
-  parent: threeTypes.Group,
-  m: router3dTypes.RouterModel,
+  { tier, parent, model: m }: { tier: number; parent: threeTypes.Group; model: router3dTypes.RouterModel },
 ): () => void {
   const geo = routerGeo(tier),
     die = art.baker(() => routerDie(T, tier)),

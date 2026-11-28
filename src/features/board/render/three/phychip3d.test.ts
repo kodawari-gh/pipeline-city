@@ -25,9 +25,14 @@ const LOOKS = ['board-fe', 'board-ge'];
 /** The chip over the board's own rectangle for it (a tier with an Ethernet chip), with its plan and a floorplan that only records how it was put on. */
 function chip(look: string, seen: { frame: three.Group; scale: number }[] = [], root = new three.Group()) {
   setLayoutTier(3, 3);
-  return phyChip(must(GEO.phy), look, ID, nicGeo(look, BOARD_BAND).die, (frame, scale) => {
-    seen.push({ frame, scale });
-    return { root, z: 3 / scale };
+  return phyChip(must(GEO.phy), {
+    look,
+    id: ID,
+    plan: nicGeo(look, BOARD_BAND).die,
+    floor: (frame, scale) => {
+      seen.push({ frame, scale });
+      return { root, z: 3 / scale };
+    },
   });
 }
 
@@ -149,7 +154,7 @@ describe('the Ethernet chip on the motherboard, in 3D', () => {
 
   it('has no floorplan when it is given none (a plain die)', () => {
     setLayoutTier(3, 3);
-    const c = phyChip(must(GEO.phy), 'board-ge', ID, nicGeo('board-ge', BOARD_BAND).die);
+    const c = phyChip(must(GEO.phy), { look: 'board-ge', id: ID, plan: nicGeo('board-ge', BOARD_BAND).die });
     expect(c.die).toBeNull();
     c.lod(30);
     expect(c.lid.visible).toBe(false);

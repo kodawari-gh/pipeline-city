@@ -40,7 +40,7 @@ function assert_stands_over_its_span_and_runs_back_to_its_depth_(): void {
     ['router', front],
   ] as const) {
     const g = new three.Group();
-    qsfpFace(g, 0, s, DEEP, look);
+    qsfpFace(g, { x: 0, span: s }, { deep: DEEP, look });
     const b = boxOf(g, look.shell);
     expect(b.x0).toBeCloseTo(0, 3);
     expect(b.x1).toBeCloseTo(DEEP, 3);
@@ -54,8 +54,8 @@ function assert_stands_over_its_span_and_runs_back_to_its_depth_(): void {
 function assert_draws_the_connector_its_housing_the_slot_and_the(): void {
   const plain = new three.Group(),
     fine = new three.Group();
-  qsfpFace(plain, 0, card, DEEP, look, false);
-  qsfpFace(fine, 0, card, DEEP, look, true);
+  qsfpFace(plain, { x: 0, span: card }, { deep: DEEP, look, fine: false });
+  qsfpFace(fine, { x: 0, span: card }, { deep: DEEP, look, fine: true });
   expect(fine.children.length - plain.children.length).toBe(3);
   // the gold: one instanced draw, 19 contacts a row
   const gold = fine.children.find((o) => asMesh(o).material === look.gold);
@@ -87,7 +87,7 @@ describe("the QSFP+ cage's face", () => {
 
   it("puts the link light and the activity light 5.3 mm either side of the cage's middle, in a block over a card's cage", () => {
     const g = new three.Group();
-    qsfpLamps(g, 0, card, 'z', lamps, look, true);
+    qsfpLamps(g, { x: 0, span: card }, { up: 'z', lamps, look, block: true });
     // the block: the cage's width, 2.4 mm tall over it, 8.6 mm deep (it ends inside the bracket)
     const block = boxOf(g, look.housing),
       mid = (card.y0 + card.y1) / 2;
@@ -110,7 +110,7 @@ describe("the QSFP+ cage's face", () => {
 
   it("puts a router's lights in its front over the cage with no block, and a room router's over its side cage in a block", () => {
     const bare = new three.Group();
-    qsfpLamps(bare, 0, front, '-y', lamps, look, false);
+    qsfpLamps(bare, { x: 0, span: front }, { up: '-y', lamps, look, block: false });
     expect(boxOf(bare, look.housing).empty).toBe(true);
     const link = boxOf(bare, lamps.link),
       act = boxOf(bare, lamps.act),
@@ -121,7 +121,7 @@ describe("the QSFP+ cage's face", () => {
     expect((link.z0 + link.z1) / 2).toBeCloseTo(mid - 5.3 * K, 3);
     expect((act.z0 + act.z1) / 2).toBeCloseTo(mid + 5.3 * K, 3);
     const withBlock = new three.Group();
-    qsfpLamps(withBlock, 0, front, '-y', lamps, look, true);
+    qsfpLamps(withBlock, { x: 0, span: front }, { up: '-y', lamps, look, block: true });
     const b = boxOf(withBlock, look.housing);
     expect(b.y1).toBeCloseTo(front.y0, 3);
     expect(b.y1 - b.y0).toBeCloseTo(QSFP.lamp.h * K, 3);

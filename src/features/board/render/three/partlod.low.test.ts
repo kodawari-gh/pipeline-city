@@ -66,7 +66,7 @@ describe('the lower detail level of the costly part shapes (LOD-05)', () => {
   it('a braided sleeve has a level of 6 sides and half the steps, in the same skin', () => {
     expect.hasAssertions();
     const pts = [0, 1, 2, 3, 4].map((i) => new three.Vector3(i * 40, Math.sin(i) * 20, i * 10));
-    const { mesh } = braidedTube(pts, 4, '#0c1226', '#464078');
+    const { mesh } = braidedTube(pts, 4, { base: '#0c1226', tint: '#464078' });
     expectHalf(mesh.geometry, 'braidedTube');
     const low = must(lowOf(mesh.geometry));
     expect(Object.keys(low.attributes).toSorted()).toStrictEqual(Object.keys(mesh.geometry.attributes).toSorted());
@@ -94,7 +94,7 @@ describe('the lower detail level of the costly part shapes (LOD-05)', () => {
 
   it('a pin coil has a level of 24 steps and 4 sides on the same curve', () => {
     expect.hasAssertions();
-    expectHalf(pinCoil(0, 0, 0, m).geometry, 'pinCoil');
+    expectHalf(pinCoil({ px: 0, py: 0, b1: 0 }, m).geometry, 'pinCoil');
   });
 
   it('an ATX cable (a sleeve of several strands) has a level of half the steps and 6 sides, on the same paths', () => {

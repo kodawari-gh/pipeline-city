@@ -17,10 +17,15 @@ export function addPhy({ T, art, small }: BoardCtx, ethernetMbps: number): phych
   const look = boardLook(ethernetMbps),
     geo = nicGeo(look, BOARD_BAND),
     baked = art.baker(() => nicDie(T, look, BOARD_BAND));
-  const phy = phyChip(GEO.phy, look, `${BOARD_NIC}.nic-ctl`, geo.die, (frame, S) => ({
-    root: art.surface(frame, baked.bake, geo.die, 1 / S, LV_DIE, FINISH.die).root,
-    z: 3 / S,
-  }));
+  const phy = phyChip(GEO.phy, {
+    look,
+    id: `${BOARD_NIC}.nic-ctl`,
+    plan: geo.die,
+    floor: (frame, S) => ({
+      root: art.surface(frame, baked.bake, geo.die, 1 / S, LV_DIE, FINISH.die).root,
+      z: 3 / S,
+    }),
+  });
   small.add(phy.root);
   return phy;
 }

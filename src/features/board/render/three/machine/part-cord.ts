@@ -42,7 +42,7 @@ export function partCord(m: MachineParts, k: Cord): CableRig {
   const hole = { x: p.seat[0] - 40, y: BD.y + BD.h + 70, w: 80, h: 60 };
   m.wires.add(grommet(hole, m.grommets));
   const holeEnd = nth(fromSlot(hole, 1), 0),
-    hubRun = hangPts(nth(k.hubEnds, 0), anchor, k.look, fenv, { slack: 1.2, extra: 80, n: 14 });
+    hubRun = hangPts(nth(k.hubEnds, 0), anchor, { look: k.look, env: fenv, slack: 1.2, extra: 80, n: 14 });
   return cord(
     k,
     { fixed: holeEnd, env: fenv, o: { slack: 1.25, extra: 120, n: 16 } },

@@ -46,7 +46,7 @@ function gpuFan(
     ),
   );
   body.add(duct);
-  motor(body, r, depth, 4);
+  motor(body, r, { depth, n: 4 });
   const bladeM = mat(0x1d_1e_22, { roughness: 0.42, metalness: 0.05, side: DoubleSide }),
     hubM = mat(0x1d_1e_22, { roughness: 0.45, side: DoubleSide });
   const rotor = fanRotor(r * 0.97, blades, { blade: bladeM, hub: hubM, chord: blades > 9 ? 0.5 : 0.6, pitch: 0.72 });
@@ -54,7 +54,7 @@ function gpuFan(
   rotor.scale.z = Math.min(1, (depth * 0.44) / (r * 0.22));
   // (the sticker's rim merges with the hub; its printed face is one draw)
   const face = mat(0xff_ff_ff, { map: hubSticker('ocula'), roughness: 0.5 });
-  rotor.add(...labelDisc(r * 0.27, r * 0.012, r * 0.212, SEG.drum, hubM, face));
+  rotor.add(...labelDisc(r * 0.27, { t: r * 0.012, z: r * 0.212, sides: SEG.drum }, { edge: hubM, face }));
   if (rim) {
     // the barrier ring tying the blade tips together
     const ring = place(

@@ -51,16 +51,17 @@ export const HOSE_LOOK = ['#0c1226', '#464078'] as const,
 export function hose(a: RopeEnd, b: RopeEnd, env: Env): Group {
   const g = new Group(),
     pts = hang(hoseRope(a, b, env));
+  const [base, tint] = HOSE_LOOK;
   const { mesh, curve } = braidedTube(
       pts.map((p) => new Vector3(p[0], p[1], p[2])),
       HOSE_R,
-      ...HOSE_LOOK,
+      { base, tint },
     ),
     len = curve.getLength(),
     ferrule = ferruleMat();
   g.add(mesh);
   for (const s of [70, len - 70]) {
-    g.add(band(curve, s, HOSE_R + 20, 140, ferrule));
+    g.add(band(curve, { s, r: HOSE_R + 20, len: 140 }, ferrule));
   }
   return g;
 }

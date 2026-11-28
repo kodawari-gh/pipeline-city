@@ -33,6 +33,6 @@ export function monitorRun(o: Outside, g: Group, vz: number): void {
   const monSeat: Seat = o.seats.video,
     mon = seatPlug(monSeat, hdmiPlug(hdmiReal(video.r)));
   const path = rounded(run, 250),
-    drop = hangPts(up, nth(mon.strands, 0), video, stand, hang);
+    drop = hangPts(up, nth(mon.strands, 0), { ...hang, look: video, env: stand });
   g.add(mon.root, cableMesh([...path, ...drop], video));
 }

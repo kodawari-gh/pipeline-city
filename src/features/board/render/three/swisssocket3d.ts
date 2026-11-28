@@ -79,7 +79,11 @@ export function recessHoles(r: Recess, k: number): [number, number][] {
 }
 
 /** The black mouths of the contact holes in the floor of each recess (`floor`: the z of the floor), at `k` units a mm. */
-function cutHoles(into: Group, rs: readonly Recess[], k: number, floor: number, black: threeTypes.Material): void {
+function cutHoles(
+  into: Group,
+  rs: readonly Recess[],
+  { k, floor, black }: { k: number; floor: number; black: threeTypes.Material },
+): void {
   for (const r of rs) {
     for (const [x, y] of recessHoles(r, k)) {
       into.add(drum({ x, y: -y, z0: floor - 2, z1: floor + 0.3 * k, r: (T13.hole / 2) * k, sides: SEG.part }, black));
@@ -104,7 +108,7 @@ export interface TripleIn {
 }
 
 /** A layout rect (y down) over a box of the world (y up). */
-const lay = (x0: number, x1: number, y0: number, y1: number): geometryTypes.RectLike => ({
+const lay = ([x0, x1]: [number, number], [y0, y1]: [number, number]): geometryTypes.RectLike => ({
   x: x0,
   y: -y1,
   w: x1 - x0,
@@ -121,34 +125,28 @@ export function tripleSocket(into: Group, o: TripleIn): Group {
   g.name = 'wall.mains';
   // (a square of `h` mm half-side round the screw, its corners `r` mm)
   const sq = (h: number, r: number): Vector2[] =>
-    outlinePts(lay(cx - h * MM, cx + h * MM, cy - h * MM, cy + h * MM), r * MM, undefined, SEG.cornerCoarse);
+    outlinePts(lay([cx - h * MM, cx + h * MM], [cy - h * MM, cy + h * MM]), r * MM, undefined, SEG.cornerCoarse);
   const floor = fz - T13.deep * MM,
     top = fz - 0.4 * MM,
     half = TRIPLE.insert / 2;
   // (each socket of the pinwheel as a recess of the world: its middle moved from the screw, its turn the pinwheel's)
   const recesses = pinwheel().map((s): Recess => ({ x: cx + s.x * MM, y: cy + s.y * MM, roll: s.roll }));
   // the frame, with the insert's opening; the insert: its floor under the recesses, its face with a recess in it for each socket
-  g.add(slab(shapeOf(sq(TRIPLE.frame / 2, 5), [sq(half, 1.2)]), z, fz, m.plate, 2.2 * MM));
-  g.add(slab(shapeOf(sq(half, 1.2)), z, floor, m.plate));
-  g.add(
-    slab(
-      shapeOf(
-        sq(half, 1.2),
-        recesses.map((r) => recessOutline(r, MM)),
-      ),
-      floor,
-      top,
-      m.plate,
-      0.5 * MM,
-    ),
-  );
+  const frame = sq(TRIPLE.frame / 2, 5),
+    opening = sq(half, 1.2),
+    outlines = recesses.map((r) => recessOutline(r, MM));
+  const frameShape = shapeOf(frame, [opening]),
+    floorShape = shapeOf(opening),
+    faceShape = shapeOf(opening, outlines);
+  g.add(slab(frameShape, z, fz, m.plate, 2.2 * MM));
+  g.add(slab(floorShape, z, floor, m.plate));
+  g.add(slab(faceShape, floor, top, m.plate, 0.5 * MM));
   // the holes in each floor: a black mouth
-  cutHoles(g, recesses, MM, floor, m.black);
+  cutHoles(g, recesses, { k: MM, floor, black: m.black });
   // the screw at the middle: a steel head let into the face, its slot
   g.add(drum({ x: cx, y: -cy, z0: top - 0.6 * MM, z1: top + 0.3 * MM, r: 3.1 * MM, sides: SEG.part }, m.steel));
-  g.add(
-    rectBox(lay(cx - 0.45 * MM, cx + 0.45 * MM, cy - 2.6 * MM, cy + 2.6 * MM), top - 0.1 * MM, top + 0.4 * MM, m.black),
-  );
+  const slot = lay([cx - 0.45 * MM, cx + 0.45 * MM], [cy - 2.6 * MM, cy + 2.6 * MM]);
+  g.add(rectBox(slot, top - 0.1 * MM, top + 0.4 * MM, m.black));
   into.add(g);
   return g;
 }
@@ -187,21 +185,14 @@ export function wallPlate(into: Group, o: WallPlateIn): Group {
       SEG.cornerCoarse,
     );
   const recesses = o.outlets.map((p): Recess => ({ x: p.x, y: -p.y, roll: 0 }));
-  g.add(slab(shapeOf(edge, [inner]), 0, face, o.look.plate, 2.2 * k));
-  g.add(slab(shapeOf(inner), 0, floor, o.look.plate));
-  g.add(
-    slab(
-      shapeOf(
-        inner,
-        recesses.map((c) => recessOutline(c, k)),
-      ),
-      floor,
-      top,
-      o.look.plate,
-      0.5 * k,
-    ),
-  );
-  cutHoles(g, recesses, k, floor, o.look.black);
+  const outlines = recesses.map((c) => recessOutline(c, k));
+  const frameShape = shapeOf(edge, [inner]),
+    floorShape = shapeOf(inner),
+    faceShape = shapeOf(inner, outlines);
+  g.add(slab(frameShape, 0, face, o.look.plate, 2.2 * k));
+  g.add(slab(floorShape, 0, floor, o.look.plate));
+  g.add(slab(faceShape, floor, top, o.look.plate, 0.5 * k));
+  cutHoles(g, recesses, { k, floor, black: o.look.black });
   into.add(g);
   return g;
 }

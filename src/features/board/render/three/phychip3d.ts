@@ -30,14 +30,17 @@ export interface PhyChip extends nicchip3dTypes.NicChip {
  */
 export function phyChip(
   r: RectLike,
-  look: string,
-  id: string,
-  plan: RectLike,
-  floor?: nicchip3dTypes.DieFloor,
+  { look, id, plan, floor }: { look: string; id: string; plan: RectLike; floor?: nicchip3dTypes.DieFloor },
 ): PhyChip {
   const root = tag(new Group(), id);
   // (the die fills the package to a thin rim, as a card's QFN's does, and has the package's shape (`BOARD_DIE`): the floorplan covers the whole chip)
-  const core = nicChip(root, mirror(r), true, BOARD_Z, PHY_MARK[look] ?? PHY_MARK['board-ge']!, mirror, plan, floor, {
+  const core = nicChip(root, mirror(r), {
+    qfn: true,
+    zu: BOARD_Z,
+    mark: PHY_MARK[look] ?? PHY_MARK['board-ge']!,
+    U: mirror,
+    plan,
+    floor,
     height: CHIP_H,
     die: r.w - 6,
   });

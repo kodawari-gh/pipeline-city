@@ -46,14 +46,16 @@ export function nicInside(
     Z = spec.HINGE_Z;
   const cu = nicCopper(visual, f, c.tab),
     geo = nicGeo(visual, slot),
-    built = nicParts(g.parts, visual, f, Z, NIC_BRACKET_X + spec.BRACKET_T, cu, {
-      slot: options.id ?? `pcie${slot}`,
-      plan: geo.die,
-      ...(options.floor ? { floor: options.floor } : {}),
+    built = nicParts(g.parts, visual, {
+      f,
+      Z,
+      inX: NIC_BRACKET_X + spec.BRACKET_T,
+      cu,
+      build: { slot: options.id ?? `pcie${slot}`, plan: geo.die, ...(options.floor ? { floor: options.floor } : {}) },
     });
   // where each part stands on the standing card: its footprint as it is built, and how high its top stands off the PCB's top face
   const bodies = built.bodies.map((b) => ({ id: b.id, lie: spec.standIn(slot, b.rect, Z + b.h) }));
-  nicBack(g.fades, visual, f, Z - spec.PCB_T, cu);
+  nicBack(g.fades, visual, { f, Zp: Z - spec.PCB_T, cu });
   // the lit copper's frame: in the top face's group, shifted so the lanes' drawing (the card's band of the shared one) lands on the card; its plane stands just over the mask's face
   const lit = nicLanes(cu, slot),
     tr = new Group();

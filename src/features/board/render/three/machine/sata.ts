@@ -5,7 +5,8 @@ import { tag } from '@/core/render/three/pick';
 import { GEO } from '../../layout/layout';
 import { cageGrommet } from '../drivecage3d';
 import { drivePlug } from '../drive3d';
-import { TRAY_Z, cableMesh, fromSlot, grommet, hangPts, hung, sataPlug } from '../wires3d';
+import { sataPlug } from '../sockets3d';
+import { TRAY_Z, cableMesh, fromSlot, grommet, hangPts, hung } from '../wires3d';
 import { reversed } from '../power/runs';
 import { idx } from '../parts';
 import type { DeviceSnap, Inside, Look, MachineParts, RectLike, RopeEnd, V3 } from './types';
@@ -36,7 +37,14 @@ function driveCable(m: MachineParts, d: DeviceSnap, at: { g: Group; slot: RectLi
     ],
     dir: [0, 0, 1],
   };
-  const pts = hangPts(p.end, back, look, { planes: [], solids: [] }, { slack: 1.15, extra: 60, stiff: 0.7, n: 16 });
+  const pts = hangPts(p.end, back, {
+    look,
+    env: { planes: [], solids: [] },
+    slack: 1.15,
+    extra: 60,
+    stiff: 0.7,
+    n: 16,
+  });
   g.add(p.root, cableMesh(pts, look));
   // (the power cable is the lens's: from the slot behind the cage, where the supply's lead comes in, to the drive)
   if (power) {
@@ -60,7 +68,7 @@ function driveCables(m: MachineParts, c: Inside, { d, ends }: { d: DeviceSnap; e
     g = tag(new Group(), d.id);
   if (port && end) {
     const p = sataPlug(port);
-    g.add(p.root, hung(p.end, end, DATA, c.env, { natural: true, slack: 1.05, stiff: 0.7, n: 18 }));
+    g.add(p.root, hung(p.end, end, { look: DATA, env: c.env, natural: true, slack: 1.05, stiff: 0.7, n: 18 }));
   }
   const drive = m.driveSockets.get(d.slot),
     slot = cageGrommet(m.cages.find((x) => x.trays.some((t) => t.slot === i)) ?? m.cage);

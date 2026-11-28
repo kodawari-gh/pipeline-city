@@ -42,7 +42,7 @@ describe('the 3D power supply', () => {
         expect(b.z0).toBeGreaterThanOrEqual(u.z0);
         expect(b.z1).toBeLessThanOrEqual(u.z1);
         // the whole model stays in the basement: the screw heads on the case's back, the modular sockets 4 mm proud of the east end
-        const box = new Box3().setFromObject(psuUnit(p, v, v === 'psu-big', 500).root);
+        const box = new Box3().setFromObject(psuUnit(p, { visual: v, fan: v === 'psu-big', watts: 500 }).root);
         expect(box.min.x).toBeGreaterThan(CASE.x - 5 * MM);
         expect(box.max.x).toBeLessThanOrEqual(u.x + u.w + 5 * MM);
         expect(-box.max.y).toBeGreaterThan(p.top);

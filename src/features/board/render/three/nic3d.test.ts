@@ -36,6 +36,14 @@ const build = (visual: string, floor?: nic3d.NicBuild['floor']): nic3d.NicBuild 
   plan: nicGeo(visual, 0).die,
   ...(floor ? { floor } : {}),
 });
+/** A card's parts on its frame, the bracket's inner face a little in from it. */
+const spec = (visual: string, f: CardFrame, floor?: nic3d.NicBuild['floor']) => ({
+  f,
+  Z,
+  inX: NIC_BRACKET_X + 24,
+  cu: copper(visual, f),
+  build: build(visual, floor),
+});
 
 function assert_builds_the_ports_at_their_real_size_the_RJ45_jac(): void {
   setLayoutTier(3, 3);
@@ -83,7 +91,7 @@ function assert_stands_every_part_on_the_PCB_s_top_face_the_jack(): void {
   for (const visual of ['nic-gbe', 'nic-10g', 'nic-40g']) {
     const f = frame(visual),
       g = new Group(),
-      out = nic3d.nicParts(g, visual, f, Z, NIC_BRACKET_X + 24, copper(visual, f), build(visual));
+      out = nic3d.nicParts(g, visual, spec(visual, f));
     const b = new Box3().setFromObject(g),
       up = new Box3().setFromObject(out.top);
     // (nothing is under the top face; the part east of the jacks rises off it no higher than the card's north reach)
@@ -111,7 +119,7 @@ function assert_tags_each_body_a_pick_can_meet_with_its_id_the_s(): void {
   for (const visual of ['nic-gbe', 'nic-10g', 'nic-40g']) {
     const f = frame(visual),
       g = new Group(),
-      out = nic3d.nicParts(g, visual, f, Z, NIC_BRACKET_X + 24, copper(visual, f), build(visual));
+      out = nic3d.nicParts(g, visual, spec(visual, f));
     const ids = ['jack', 'ctl', 'xtal', 'nvm', 'vreg', 'label'].map((p) => `pcie0.nic-${p}`);
     expect(out.bodies.map((b) => b.id)).toStrictEqual(ids);
     for (const id of ids) {
@@ -153,11 +161,7 @@ function assert_puts_a_die_of_the_real_size_under_each_controller(): void {
     const out = nic3d.nicParts(
       g,
       visual,
-      f,
-      Z,
-      NIC_BRACKET_X + 24,
-      copper(visual, f),
-      build(visual, (fr, scale) => {
+      spec(visual, f, (fr, scale) => {
         seen.push({ frame: fr, scale });
         return { root, z: 3 / scale };
       }),
@@ -191,7 +195,7 @@ function assert_dresses_the_back_the_solder_side_under_the_PCB_i(): void {
     const f = frame(visual),
       g = new Group(),
       cu = copper(visual, f);
-    nic3d.nicBack(g, visual, f, Zp, cu);
+    nic3d.nicBack(g, visual, { f, Zp, cu });
     const b = new Box3().setFromObject(g);
     // under the PCB's underside (a unit over it at most: the mask's face), no deeper than the card's reach south of the slot's line
     expect(b.max.z).toBeLessThanOrEqual(Zp + 1.5);
@@ -230,7 +234,7 @@ describe("the network card's real parts", () => {
   it('has no die at all when it is given no floorplan (the plain chip of the gallery)', () => {
     setLayoutTier(3, 3);
     const f = frame('nic-gbe'),
-      out = nic3d.nicParts(new Group(), 'nic-gbe', f, Z, NIC_BRACKET_X + 24, copper('nic-gbe', f), build('nic-gbe'));
+      out = nic3d.nicParts(new Group(), 'nic-gbe', spec('nic-gbe', f));
     expect(out.chip.die).toBeNull();
     out.chip.lod(30);
     expect(out.chip.lid.visible).toBe(false);

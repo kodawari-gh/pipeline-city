@@ -17,7 +17,7 @@ export function coolerShowcase(visual: string): threeTypes.Object3D {
 
 /** (faces the viewer; 25 mm deep, the 40 mm fan 10 mm) */
 export function fanShowcase(spec: specsTypes.FanSpec): threeTypes.Object3D {
-  return centred(fanPart(spec, fanLen(spec.size), fanDepth(spec.size)).root);
+  return centred(fanPart(spec, fanLen(spec.size), { depth: fanDepth(spec.size) }).root);
 }
 
 /** The radiator the game fits on the Full tower's top: as long as its fan mounts there, no fans fitted. */

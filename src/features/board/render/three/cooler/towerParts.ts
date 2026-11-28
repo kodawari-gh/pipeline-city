@@ -109,7 +109,7 @@ export function towerFans(g: Group, rig: { spins: Spin[]; fans: readonly FanFit[
     if (!b) {
       throw new Error('the tower cooler has a box for every fan spot');
     }
-    const f = fanPart(fan.spec, TOWER_FAN, b.r.w, spot ? -1 : 1);
+    const f = fanPart(fan.spec, TOWER_FAN, { depth: b.r.w, ringSide: spot ? -1 : 1 });
     f.root.position.set(b.r.x + b.r.w / 2, -(b.r.y + b.r.h / 2), TOWER_ZC);
     f.root.rotation.y = Math.PI / 2;
     g.add(tag(f.root, fan.id));

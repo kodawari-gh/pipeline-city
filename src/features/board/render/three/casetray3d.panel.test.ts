@@ -108,8 +108,8 @@ function assert_can_be_run_out_of_the_hole_and_taken_back_like_a(): void {
         at: [...r.seat.at] as [number, number, number],
         q: looseState(r, model.strands, NO_REST).rest.pose.q,
       };
-    const start = reelAt(r, model.strands, path, { at: end.at, q: end.q.clone().identity() }, 0),
-      done = reelAt(r, model.strands, path, { at: end.at, q: end.q.clone().identity() }, 1);
+    const start = reelAt(r, model.strands, { strands: path, end: { at: end.at, q: end.q.clone().identity() }, f: 0 }),
+      done = reelAt(r, model.strands, { strands: path, end: { at: end.at, q: end.q.clone().identity() }, f: 1 });
     // (at the start the plug is a speck at the hole, at the end it is whole at its header)
     expect(start.size).toBeLessThan(0.1);
     expect(done.size).toBeCloseTo(1, 5);

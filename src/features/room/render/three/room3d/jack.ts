@@ -42,11 +42,11 @@ export function sideJack(tier: number, { jackSteel, lan }: RouterKit): { side: G
       h = QSFP.cage.h * QSFP_SIDE_K,
       s = { y0: lan.y - h / 2, y1: lan.y + h / 2, z0: -lan.z - w / 2, z1: -lan.z + w / 2 },
       cage = qsfpLook(jackSteel);
-    qsfpFace(side, -lan.x, s, DEEP, cage, !lowDetail());
-    qsfpLamps(side, -lan.x, s, '-y', look, cage, true);
+    qsfpFace(side, { x: -lan.x, span: s }, { deep: DEEP, look: cage, fine: !lowDetail() });
+    qsfpLamps(side, { x: -lan.x, span: s }, { up: '-y', lamps: look, look: cage, block: true });
   } else {
     const s = { y0: lan.y - PORT.h / 2, y1: lan.y + PORT.h / 2, z0: -lan.z - PORT.w / 2, z1: -lan.z + PORT.w / 2 };
-    jackFace(side, -lan.x, s, DEEP, look, !lowDetail());
+    jackFace(side, { x: -lan.x, span: s }, { deep: DEEP, look, fine: !lowDetail() });
   }
   return { side, look };
 }

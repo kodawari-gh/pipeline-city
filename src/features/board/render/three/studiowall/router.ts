@@ -33,7 +33,7 @@ export function shelfRouter({ router: r }: WallPlan, tier: number, art: ArtSet |
   rig.position.set(r.east, r.base, r.front);
   rig.add(m.root);
   group.add(rig);
-  const insides = art ? routerInsides(art, builtinTheme(), tier, rig, m) : null;
+  const insides = art ? routerInsides(art, builtinTheme(), { tier, parent: rig, model: m }) : null;
   group.name = 'wall.router';
   return { group, status: m.status, jacks: m.jacks, insides };
 }

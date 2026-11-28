@@ -6,7 +6,7 @@ import type * as boardhw3dTypes from '../boardhw3d';
 import { ioShield } from '../casedetail3d';
 import { light } from '../fans3d';
 import { chipset, coinCell } from '../parts3d';
-import { atxSocket, epsSocket, sataPort } from '../wires3d';
+import { atxSocket, epsSocket, sataPort } from '../sockets3d';
 import type { BoardCtx } from './ctx';
 
 /** The rear I/O: the connectors and their cover, and the shield fitted over their mouths (the case's rear wall between). */

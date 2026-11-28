@@ -4,7 +4,8 @@ import { tag } from '@/core/render/three/pick';
 import { BOARD_Z } from '@/features/room/render/three/roomplan';
 import { BD, GEO } from '../../layout/layout';
 import { ACCENT } from '../../devices';
-import { atxPlug, epsPlug, fromSlot, grommet, hangPts } from '../wires3d';
+import { atxPlug, epsPlug } from '../sockets3d';
+import { fromSlot, grommet, hangPts } from '../wires3d';
 import { nth } from './keys';
 import { addRig } from './rigs';
 import type { CableRig, HangOpts, Inside, MachineParts, Object3D, RectLike, RopeEnd } from './types';
@@ -43,7 +44,7 @@ function* powerLead(m: MachineParts, c: Inside, p: Lead): Generator<void> {
       seat: p.seat,
       canSeat: true,
       engage: p.engage,
-      seated: (ex) => ex.map((e, i) => hangPts(nth(fixed, i), e, look, env, o)),
+      seated: (ex) => ex.map((e, i) => hangPts(nth(fixed, i), e, { ...o, look, env })),
       deck: c.deck,
       n: o.n,
       stiff: o.stiff,

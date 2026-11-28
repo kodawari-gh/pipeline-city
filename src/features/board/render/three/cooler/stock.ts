@@ -45,7 +45,7 @@ export function stock(g: Group, spins: Spin[], fans: readonly FanFit[]): MeshSta
   stockShroud(g, black);
   const [fan] = fans;
   if (fan) {
-    const f = fanPart(fan.spec, STOCK_FAN, fanDepth(92));
+    const f = fanPart(fan.spec, STOCK_FAN, { depth: fanDepth(92) });
     f.root.position.set(0, 0, z1 + fanDepth(92) / 2);
     g.add(tag(f.root, fan.id));
     spins.push({ ...f.spin, needs: 'cpufan', gain: 0 });

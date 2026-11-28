@@ -16,7 +16,11 @@ function assert_maps_the_print_as_the_cap_of_a_cylinder_turned_t(): void {
     t = 4,
     z = 10,
     sides = 16;
-  const [rim, top] = labelDisc(r, t, z, sides, new MeshStandardMaterial(), new MeshStandardMaterial());
+  const [rim, top] = labelDisc(
+    r,
+    { t, z, sides },
+    { edge: new MeshStandardMaterial(), face: new MeshStandardMaterial() },
+  );
   // the old part: a full cylinder, its +y cap turned to +z
   const old = new CylinderGeometry(r, r, t, sides).rotateX(Math.PI / 2),
     op = must(old.attributes['position']),

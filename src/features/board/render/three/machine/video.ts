@@ -50,7 +50,7 @@ export function* videoCable(m: MachineParts, o: Outside): Generator<void> {
       engage: 380,
       port: now.port === 'board' ? undefined : now.port,
       alts: ports.filter((p) => p !== now).map((p) => ({ port: p.port, at: p.at, model: plug(p.port) })),
-      seated: (ex) => [hangPts(grom, nth(ex, 0), video, env, pc)],
+      seated: (ex) => [hangPts(grom, nth(ex, 0), { ...pc, look: video, env })],
       deck: o.deck,
       n: pc.n,
       stiff: pc.stiff,

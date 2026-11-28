@@ -189,20 +189,13 @@
   "typescript(strict-boolean-expressions)": 2
  },
  "src/features/board/render/three/cablerig3d.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-params)": 5,
-  "typescript(no-non-null-assertion)": 26,
-  "unicorn(max-nested-calls)": 5,
-  "unicorn(no-array-callback-reference)": 2,
-  "unicorn(no-array-for-each)": 1
+  "typescript(no-non-null-assertion)": 5
  },
  "src/features/board/render/three/cables3d.ts": {
-  "eslint(max-params)": 3,
   "eslint(no-shadow)": 1,
   "typescript(no-non-null-assertion)": 3,
   "typescript(strict-boolean-expressions)": 1,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(max-nested-calls)": 1
+  "unicorn(consistent-function-scoping)": 1
  },
  "src/features/board/render/three/casedoor.ts": {
   "eslint(default-case)": 1,
@@ -229,67 +222,17 @@
   "import(max-dependencies)": 1
  },
  "src/features/board/render/three/fanhub3d.ts": {
-  "eslint(max-lines-per-function)": 3,
-  "oxc(no-map-spread)": 1,
-  "typescript(no-non-null-assertion)": 2,
-  "unicorn(max-nested-calls)": 2,
-  "unicorn(no-array-for-each)": 1
+  "oxc(no-map-spread)": 1
  },
  "src/features/board/render/three/fans3d.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 6,
-  "typescript(no-non-null-assertion)": 3,
-  "typescript(no-unnecessary-type-assertion)": 3,
   "typescript(no-unsafe-class-instance-assignment)": 1,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "unicorn(max-nested-calls)": 3,
-  "unicorn(prefer-single-call)": 1
+  "typescript(no-unsafe-type-assertion)": 1
  },
  "src/features/board/render/three/footshade3d.ts": {
   "eslint(no-empty-function)": 1
  },
  "src/features/board/render/three/nic3d.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 3,
-  "eslint(max-params)": 9,
-  "eslint(no-shadow)": 2,
-  "eslint(no-use-before-define)": 1,
-  "import(max-dependencies)": 1,
-  "typescript(consistent-type-imports)": 1,
-  "typescript(explicit-module-boundary-types)": 1,
-  "typescript(no-confusing-void-expression)": 3,
-  "typescript(no-non-null-assertion)": 9,
-  "typescript(strict-boolean-expressions)": 5,
-  "typescript(strict-void-return)": 1,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(max-nested-calls)": 2,
-  "unicorn(no-array-for-each)": 4,
-  "unicorn(prefer-export-from)": 5,
-  "unicorn(prefer-single-call)": 3
- },
- "src/features/board/render/three/nicchip3d.ts": {
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 1
- },
- "src/features/board/render/three/niccopper.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 5,
-  "eslint(no-negated-condition)": 4,
-  "eslint(no-nested-ternary)": 4,
-  "eslint(no-shadow)": 1,
-  "oxc(no-map-spread)": 6,
-  "typescript(consistent-type-definitions)": 1,
-  "typescript(no-non-null-assertion)": 27,
-  "typescript(strict-void-return)": 6,
-  "unicorn(consistent-function-scoping)": 2,
-  "unicorn(no-array-callback-reference)": 3,
-  "unicorn(no-array-for-each)": 13,
-  "unicorn(no-array-sort)": 1,
-  "unicorn(no-useless-spread)": 1,
-  "unicorn(prefer-single-call)": 1
+  "import(max-dependencies)": 1
  },
  "src/features/board/render/three/nicflow.ts": {
   "oxc(no-map-spread)": 1,
@@ -299,8 +242,6 @@
   "unicorn(no-array-reverse)": 2
  },
  "src/features/board/render/three/nictrace.ts": {
-  "eslint(max-params)": 1,
-  "eslint(no-nested-ternary)": 1,
   "typescript(prefer-readonly)": 1
  },
  "src/features/board/render/three/npu3d.ts": {
@@ -336,41 +277,10 @@
   "typescript(no-non-null-assertion)": 1
  },
  "src/features/board/render/three/phychip3d.ts": {
-  "eslint(max-params)": 1,
   "typescript(no-non-null-assertion)": 1
  },
  "src/features/board/render/three/plughand3d.ts": {
-  "eslint(class-methods-use-this)": 7,
-  "eslint(complexity)": 1,
-  "eslint(default-case)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 5,
-  "eslint(max-params)": 3,
-  "eslint(no-multi-assign)": 2,
-  "eslint(no-nested-ternary)": 1,
-  "eslint(operator-assignment)": 1,
-  "typescript(method-signature-style)": 5,
-  "typescript(no-non-null-assertion)": 40,
-  "typescript(promise-function-async)": 6,
-  "typescript(strict-boolean-expressions)": 11,
-  "typescript(unbound-method)": 2,
-  "unicorn(max-nested-calls)": 10,
-  "unicorn(no-array-callback-reference)": 1,
-  "unicorn(no-array-for-each)": 1,
-  "unicorn(no-array-reduce)": 2
- },
- "src/features/board/render/three/plugs3d.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 5,
-  "eslint(max-params)": 10,
-  "eslint(no-param-reassign)": 1,
-  "typescript(no-non-null-assertion)": 15,
-  "typescript(no-unnecessary-type-assertion)": 1,
-  "typescript(no-unsafe-class-instance-assignment)": 1,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "typescript(strict-void-return)": 1,
-  "unicorn(max-nested-calls)": 9,
-  "unicorn(no-array-for-each)": 1
+  "typescript(promise-function-async)": 6
  },
  "src/features/board/render/three/power/flows.ts": {
   "eslint(max-classes-per-file)": 1,
@@ -404,21 +314,6 @@
   "typescript(strict-boolean-expressions)": 1,
   "unicorn(no-array-sort)": 1
  },
- "src/features/board/render/three/psu3d.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 6,
-  "eslint(max-params)": 7,
-  "eslint(no-nested-ternary)": 1,
-  "typescript(no-confusing-void-expression)": 2,
-  "typescript(no-non-null-assertion)": 3,
-  "typescript(strict-boolean-expressions)": 1,
-  "unicorn(max-nested-calls)": 4,
-  "unicorn(no-array-for-each)": 3
- },
- "src/features/board/render/three/qsfp3d.ts": {
-  "eslint(max-params)": 2,
-  "unicorn(max-nested-calls)": 1
- },
  "src/features/board/render/three/ram3d.ts": {
   "import(max-dependencies)": 1
  },
@@ -436,44 +331,16 @@
   "unicorn(no-array-for-each)": 2
  },
  "src/features/board/render/three/rj45jack3d.ts": {
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 2,
   "typescript(consistent-type-imports)": 1,
-  "typescript(explicit-module-boundary-types)": 1,
-  "unicorn(max-nested-calls)": 7
+  "typescript(explicit-module-boundary-types)": 1
  },
  "src/features/board/render/three/router3d.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 6,
-  "eslint(no-nested-ternary)": 1,
-  "eslint(no-use-before-define)": 1,
   "import(max-dependencies)": 1,
   "typescript(consistent-type-imports)": 1,
-  "typescript(no-non-null-assertion)": 7,
-  "typescript(no-unsafe-class-instance-assignment)": 1,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(max-nested-calls)": 8,
+  "typescript(no-non-null-assertion)": 3,
   "unicorn(no-array-for-each)": 1
  },
- "src/features/board/render/three/routerboard3d.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 2,
-  "eslint(no-shadow)": 1,
-  "import(max-dependencies)": 1,
-  "oxc(no-map-spread)": 1,
-  "typescript(no-confusing-void-expression)": 1,
-  "typescript(no-non-null-assertion)": 5,
-  "typescript(strict-void-return)": 1,
-  "unicorn(no-array-for-each)": 2,
-  "unicorn(prefer-single-call)": 1
- },
  "src/features/board/render/three/routerinside3d.ts": {
-  "eslint(max-params)": 1,
   "typescript(no-non-null-assertion)": 3
  },
  "src/features/board/render/three/sink3d.ts": {
@@ -488,9 +355,7 @@
   "unicorn(consistent-function-scoping)": 1
  },
  "src/features/board/render/three/swisssocket3d.ts": {
-  "eslint(max-params)": 2,
-  "typescript(no-non-null-assertion)": 2,
-  "unicorn(max-nested-calls)": 6
+  "typescript(no-non-null-assertion)": 2
  },
  "src/features/board/render/three/testutil.ts": {
   "eslint(no-empty-function)": 2,
@@ -503,13 +368,9 @@
   "typescript(no-unsafe-type-assertion)": 2
  },
  "src/features/board/render/three/wires3d.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-params)": 3,
   "typescript(no-non-null-assertion)": 1,
   "typescript(no-unsafe-type-assertion)": 1,
   "typescript(strict-boolean-expressions)": 3,
-  "unicorn(max-nested-calls)": 7,
-  "unicorn(no-array-reverse)": 1,
   "unicorn(no-array-sort)": 1,
   "unicorn(no-object-as-default-parameter)": 1
  },

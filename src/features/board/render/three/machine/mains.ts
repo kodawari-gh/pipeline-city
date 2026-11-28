@@ -26,15 +26,14 @@ const floorOf = (o: Outside): Env => ({
   solids: [],
 });
 
+/** A room's mains cord: its wall socket, and its place in the grommet. */
+type RoomMains = Mains & { socket: { x: number; y: number }; dx: number };
+
 /**
  * A mains cord in the room: it runs from its device through the desk's grommet for good; what the player moves is the plug under the desk. It lies
  * loose on the floor by the wall socket and goes into its outlet (`socket`), out of the wall. `dx`: its place in the grommet.
  */
-export function roomMains(
-  m: MachineParts,
-  o: Outside,
-  c: Mains & { socket: { x: number; y: number }; dx: number },
-): void {
+export function roomMains(m: MachineParts, o: Outside, c: RoomMains): void {
   const { id, from, socket, dx } = c,
     { dg, cord } = o;
   if (!o.has(id)) {
@@ -48,7 +47,11 @@ export function roomMains(
     hang = { slack: 1.1, extra: 700, stiff: 0.4, n: 30 };
   const floor = floorOf(o),
     ground = nth(floor.planes, 0);
-  const run = hangPts(from, { at: hole, dir: [0, 1, 0] }, cord, o.room, { slack: 1.1, extra: 500, stiff: 0.4, n: 30 });
+  const run = hangPts(
+    from,
+    { at: hole, dir: [0, 1, 0] },
+    { look: cord, env: o.room, slack: 1.1, extra: 500, stiff: 0.4, n: 30 },
+  );
   g.add(cableMesh(run, cord));
   // (a thin cord seen from afar is a pixel wide: an unseen sleeve three times as thick round it is what the pointer finds)
   const grab = cableMesh(run, { ...cord, r: cord.r * 3 });
@@ -67,7 +70,7 @@ export function roomMains(
       seat,
       canSeat: true,
       engage: roomEngage(),
-      seated: (ex) => [hangPts(low, nth(ex, 0), cord, floor, hang)],
+      seated: (ex) => [hangPts(low, nth(ex, 0), { ...hang, look: cord, env: floor })],
       deck: ground,
       n: hang.n,
       stiff: hang.stiff,
@@ -108,7 +111,7 @@ export function wallMains(m: MachineParts, o: Outside, { id, from }: Mains): voi
       seat,
       canSeat: true,
       engage: wallEngage(),
-      seated: (ex) => [hangPts(from, nth(ex, 0), cord, stage, hang)],
+      seated: (ex) => [hangPts(from, nth(ex, 0), { ...hang, look: cord, env: stage })],
       deck: ground,
       n: hang.n,
       stiff: hang.stiff,

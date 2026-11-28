@@ -58,7 +58,7 @@ function plateOf(
     const ct = spec.coolerT(kind, visual);
     return npuBracket({ f, Zp, ct }, { x0: bx0, x1: bx1, s: plate }, steel);
   }
-  return nicBracket(visual, f.y0, Z, bx0, bx1, plate, steel);
+  return nicBracket(visual, { y0: f.y0, Z, x0: bx0, x1: bx1, s: plate, m: steel });
 }
 
 /**

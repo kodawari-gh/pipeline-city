@@ -117,7 +117,15 @@ function placeDie(
     dh = (plan.h / plan.w) * side,
     k = 1 / DIE_FILL;
   const pkgRect = { x: cx - (side * k) / 2, y: s.at.y - (dh * k) / 2, w: side * k, h: dh * k };
-  const chip = nicChip(top, mirror(pkgRect), false, Z, marks, mirror, plan, s.floor(part), { die: side });
+  const chip = nicChip(top, mirror(pkgRect), {
+    qfn: false,
+    zu: Z,
+    mark: marks,
+    U: mirror,
+    plan,
+    floor: s.floor(part),
+    die: side,
+  });
   return { part, chip, rect: mirror(chip.rect), plan };
 }
 

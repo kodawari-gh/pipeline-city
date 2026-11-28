@@ -3,7 +3,8 @@ import type { RopeEnd, V3 } from '@/core/render/three/rope';
 import { BOARD_Z } from '@/features/room/render/three/roomplan';
 import { GEO } from '../../layout/layout';
 import type { CableRig } from '../cablerig3d';
-import { fanPlug, fromSlot, hangPts } from '../wires3d';
+import { fanPlug } from '../sockets3d';
+import { fromSlot, hangPts } from '../wires3d';
 import type * as wires3dTypes from '../wires3d';
 import { LEADS, leadHole, panelId } from './leadLooks';
 
@@ -56,7 +57,7 @@ function leadRig({ h, looks, plug }: Lead, fixed: RopeEnd[], env: wires3dTypes.E
       ex.flatMap((e, k) => {
         const from = fixed[k],
           wire = looks[k];
-        return from && wire ? [hangPts(from, e, wire, env, o)] : [];
+        return from && wire ? [hangPts(from, e, { ...o, look: wire, env })] : [];
       }),
   };
 }

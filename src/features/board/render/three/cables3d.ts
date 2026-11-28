@@ -81,8 +81,7 @@ export const samplesFor = (n: number): number => Math.max(24, (n - 1) * 3);
 export function braidedTube(
   pts: readonly Vector3[],
   r: number,
-  base: string,
-  tint: string,
+  { base, tint }: { base: string; tint: string },
 ): { mesh: Mesh; curve: CatmullRomCurve3 } {
   const path = [pts.map((p): V3 => [p.x, p.y, p.z])],
     steps = samplesFor(pts.length);
@@ -91,13 +90,10 @@ export function braidedTube(
   // (the lower level: half the steps, 6 sides; the same skin, so it fits the full one)
   const low = new Sleeve(1, r, { samples: Math.max(SEG.sleeveStepsLow, Math.ceil(steps / 2)), radial: SEG.sleeveLow });
   low.update(path);
+  const geometry = withLow(sl.geometry, () => low.geometry),
+    skin = new Mesh(geometry, sleeveMat(base, tint));
   return {
-    mesh: place(
-      new Mesh(
-        withLow(sl.geometry, () => low.geometry),
-        sleeveMat(base, tint),
-      ),
-    ),
+    mesh: place(skin),
     curve: new CatmullRomCurve3(
       pts.map((p) => p.clone()),
       false,
@@ -109,9 +105,7 @@ export function braidedTube(
 /** A band round a tube at `s` along its curve (a hose clamp, a cable tie), `len` long. */
 export function band(
   curve: CatmullRomCurve3,
-  s: number,
-  r: number,
-  len: number,
+  { s, r, len }: { s: number; r: number; len: number },
   m: threeTypes.MeshStandardMaterial,
 ): Mesh {
   const u = Math.max(0, Math.min(1, s / curve.getLength())),
@@ -124,23 +118,16 @@ export function band(
 /** A plug's body over a layout rect from depth z0 to z1, the accent collar round it near z1 where the cable leaves, the dark cap over that end. */
 export function plugBody(
   r: { x: number; y: number; w: number; h: number },
-  z0: number,
-  z1: number,
+  { z0, z1 }: { z0: number; z1: number },
   accent: string,
 ): Group {
   const g = new Group(),
     dark = mat(0x1d_1e_22, { roughness: 0.5 }),
-    k = Math.min(14, r.w / 4, r.h / 4);
+    k = Math.min(14, r.w / 4, r.h / 4),
+    tint = hex(accent),
+    collar = mat(tint, { roughness: 0.45 });
   g.add(softBox(r, z0, z1 - 34, dark, k));
-  g.add(
-    softBox(
-      { x: r.x - 4, y: r.y - 4, w: r.w + 8, h: r.h + 8 },
-      z1 - 36,
-      z1 - 12,
-      mat(hex(accent), { roughness: 0.45 }),
-      Math.min(8, k),
-    ),
-  );
+  g.add(softBox({ x: r.x - 4, y: r.y - 4, w: r.w + 8, h: r.h + 8 }, z1 - 36, z1 - 12, collar, Math.min(8, k)));
   g.add(softBox(r, z1 - 14, z1, dark, Math.min(6, k)));
   return g;
 }
@@ -154,7 +141,7 @@ export const CARD_PLUG = { w: 20.5 * 23, h: 9.1 * 23 };
  */
 export function standingPlug(at: { x: number; y: number; z: number }, accent: string, top: number): Group {
   const { w, h } = CARD_PLUG,
-    g = plugBody({ x: at.x - w / 2, y: at.y - h / 2, w, h }, at.z - 30, top, accent),
+    g = plugBody({ x: at.x - w / 2, y: at.y - h / 2, w, h }, { z0: at.z - 30, z1: top }, accent),
     m = mat(0x1d_1e_22, { roughness: 0.5 });
   const y1 = at.y + 6.5 * 23;
   g.add(rectBox({ x: at.x - 60, y: y1, w: 120, h: 30 }, at.z - 125, at.z + 70, m));

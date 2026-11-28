@@ -40,7 +40,7 @@ const meshes = (root: three.Object3D): three.Mesh[] => {
 };
 const tris = (g: three.BufferGeometry): number => (g.index ? g.index.count : g.getAttribute('position').count) / 3;
 const census = (level: fans3d.FanLevel, tier = 0) => {
-  const { root, spin } = fans3d.fanPart({ size: 120, tier }, D, DEPTH, 1, level),
+  const { root, spin } = fans3d.fanPart({ size: 120, tier }, D, { depth: DEPTH, level }),
     all = meshes(root);
   const inRotor = (m: three.Object3D): boolean => {
     for (let p: three.Object3D | null = m; p; p = p.parent) {

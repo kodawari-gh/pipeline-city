@@ -1,6 +1,7 @@
 // What a fan's cord is made of (machine3d.ts, the fans' cords): its rig from where it is fixed, and its plug in a fan header on the board.
 import { BOARD_Z } from '@/features/room/render/three/roomplan';
-import { at, fanPlug, hangPts } from '../wires3d';
+import { fanPlug } from '../sockets3d';
+import { at, hangPts } from '../wires3d';
 import { nth } from './keys';
 import type { CableRig, Env, FanCordPlan, Inside, Look, RopeEnd } from './types';
 
@@ -31,7 +32,7 @@ export const cord = (k: Cord, { fixed, env, o }: Run, rest: Rest): CableRig => (
   fixed: [fixed],
   canSeat: true,
   deck: k.c.deck,
-  seated: (ex) => [hangPts(fixed, nth(ex, 0), k.look, env, o)],
+  seated: (ex) => [hangPts(fixed, nth(ex, 0), { ...o, look: k.look, env })],
   n: o.n,
   stiff: 0.5,
   lead: k.look.r * 2.5,
