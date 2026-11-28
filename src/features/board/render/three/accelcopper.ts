@@ -63,11 +63,7 @@ export function hostFingers(tab: { x: number; w: number }): { net: string; x: nu
 function staircase(
   xs: number[],
   ts: number[],
-  y0: number,
-  yEnd: number,
-  low: number,
-  top: number,
-  step: number,
+  { y0, yEnd, low, top, step }: { y0: number; yEnd: number; low: number; top: number; step: number },
 ): { lines: niccopperTypes.Pt[][]; step: number } {
   const n = xs.length,
     out: niccopperTypes.Pt[][] = new Array(n);
@@ -92,11 +88,10 @@ function staircase(
   return { lines: out.map((p) => chamfer(clean(p), 0.3 * MM)), step: st };
 }
 
-export function accelCopper(a: AccelCopperIn): AccelCopper {
-  const traces: niccopperTypes.Trace[] = [],
-    f = hostFingers(a.tab),
-    { core, mem } = a;
-  // ---- the slot's receive pairs: down from the fingers to the die's north edge, closing to a pitch the die takes (centred on it)
+/** The slot's receive pairs: down from the fingers to the die's north edge, closing to a pitch the die takes (centred on it). */
+function hostRuns(a: AccelCopperIn): { traces: niccopperTypes.Trace[]; lanes: number } {
+  const f = hostFingers(a.tab),
+    { core } = a;
   const lo = core.x + 1.6 * MM,
     hi = core.x + core.w - 1.6 * MM,
     n = f.length,
@@ -107,22 +102,17 @@ export function accelCopper(a: AccelCopperIn): AccelCopper {
   const { lines, step } = staircase(
     f.map((q) => q.x),
     ts,
-    a.y0 + 0.2 * MM,
-    yEnd,
-    core.y - 3.8 * MM,
-    a.y0 + 2.6 * MM,
-    0.42 * MM,
+    { y0: a.y0 + 0.2 * MM, yEnd, low: core.y - 3.8 * MM, top: a.y0 + 2.6 * MM, step: 0.42 * MM },
   );
   // (the width follows the pitch the bus closes to and the levels' step: the lines' clearance holds on the tightest die)
   const w = Math.max(2.4, Math.min(SIG, pitch - CLEAR, step - CLEAR));
-  const host: niccopperTypes.Pt[][] = [];
-  lines.forEach((pts, i) => {
-    traces.push({ net: f[i]!.net, layer: 'top', w, pts });
-    host.push(pts);
-  });
-  // ---- the memory bus: straight east across the gap, at the memory die's pitch about the dies' common middle
+  return { traces: lines.map((pts, i) => ({ net: f[i]!.net, layer: 'top', w, pts })), lanes: n / 2 };
+}
+
+/** The memory bus: straight east across the gap, at the memory die's pitch about the dies' common middle. */
+function memRuns({ core, mem }: AccelCopperIn): niccopperTypes.Trace[] {
   const cy = Math.min(Math.max(core.y + core.h / 2, mem.y + mem.h / 2 - 0.2 * MM), mem.y + mem.h / 2 + 0.2 * MM),
-    memLines: niccopperTypes.Pt[][] = [];
+    traces: niccopperTypes.Trace[] = [];
   const span = (MEM_LINES - 1) * MEM_PITCH * MM,
     fit = Math.min(1, (mem.h - 1.6 * MM) / span);
   for (let k = 0; k < MEM_LINES; k++) {
@@ -132,21 +122,32 @@ export function accelCopper(a: AccelCopperIn): AccelCopper {
         [mem.x + 1.2 * MM, y],
       ];
     traces.push({ net: `MEM${k}`, layer: 'top', w: SIG - 0.6, pts });
-    memLines.push(pts);
   }
-  // ---- the power stage: each inductor's east end to the die's west edge, a wide run
-  for (const r of a.inductors) {
-    traces.push({
-      net: 'VCORE',
-      layer: 'top',
-      w: WIDE,
-      pts: [
-        [r.x + r.w - 0.2 * MM, r.y + r.h / 2],
-        [core.x + 1.2 * MM, r.y + r.h / 2],
-      ],
-    });
-  }
-  return { traces, host, mem: memLines, lanes: n / 2 };
+  return traces;
+}
+
+/** The power stage: each inductor's east end to the die's west edge, a wide run. */
+function powerRuns({ core, inductors }: AccelCopperIn): niccopperTypes.Trace[] {
+  return inductors.map((r) => ({
+    net: 'VCORE',
+    layer: 'top',
+    w: WIDE,
+    pts: [
+      [r.x + r.w - 0.2 * MM, r.y + r.h / 2],
+      [core.x + 1.2 * MM, r.y + r.h / 2],
+    ],
+  }));
+}
+
+export function accelCopper(a: AccelCopperIn): AccelCopper {
+  const host = hostRuns(a),
+    mem = memRuns(a);
+  return {
+    traces: [...host.traces, ...mem, ...powerRuns(a)],
+    host: host.traces.map((t) => t.pts),
+    mem: mem.map((t) => t.pts),
+    lanes: host.lanes,
+  };
 }
 
 /**

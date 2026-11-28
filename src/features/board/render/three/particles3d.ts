@@ -20,7 +20,8 @@ function dot(): CanvasTexture | null {
     return null; // (the tests in Node)
   }
   const c = document.createElement('canvas');
-  c.width = c.height = 64;
+  c.width = 64;
+  c.height = 64;
   const g = c.getContext('2d')!,
     r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   r.addColorStop(0, 'rgba(255,255,255,1)');
@@ -112,8 +113,8 @@ export class Particles3D {
       this.age[i] = a;
       const l = this.life[i]!;
       if (a >= l) {
-        this.pos[i * 3] = this.pos[i * 3 + 1] = this.pos[i * 3 + 2] = 1e7;
-        this.col[i * 3] = this.col[i * 3 + 1] = this.col[i * 3 + 2] = 0;
+        this.pos.fill(1e7, i * 3, i * 3 + 3);
+        this.col.fill(0, i * 3, i * 3 + 3);
         continue;
       }
       alive++;

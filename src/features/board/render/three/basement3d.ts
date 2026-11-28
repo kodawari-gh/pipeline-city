@@ -63,6 +63,13 @@ export function basementPlan(): BasementPlan {
   return { floor, top, east, shelf, psu, vent: { x, w: Math.max(0, shelf - 140 - x) } };
 }
 
+/** The case's colours and its rivets' and screws' metals. */
+export interface ShroudFinish {
+  look: { body: number; ink: string };
+  rivet: threeTypes.Material;
+  screw: threeTypes.Material;
+}
+
 /**
  * The shroud over the basement: its top (a sheet with cable holes by the tray and vent slots over the vent span, riveted to the tray along a flange),
  * its glass-side cover over the power supply (the case's name printed on it, a vented band, two thumbscrews and two screws; it comes off to reach
@@ -70,41 +77,63 @@ export function basementPlan(): BasementPlan {
  * (its edge folded down, the hub and the basement's cage under it) and the shroud's east wall, slotted so the front fans' air reaches the supply. On the
  * floor, the strips the supply stands on.
  */
-export function shroud(
-  p: BasementPlan,
-  look: { body: number; ink: string } = { body: 0x26_28_2d, ink: '#c9ced6' },
-  rivet: threeTypes.Material = mat(0x2a_2d_32, { metalness: 0.45, roughness: 0.42 }),
-  screw: threeTypes.Material = mat(0x2a_2d_32, { metalness: 0.65, roughness: 0.38 }),
-): Group {
+export function shroud(p: BasementPlan, finish: Partial<ShroudFinish> = {}): Group {
+  const {
+    look = { body: 0x26_28_2d, ink: '#c9ced6' },
+    rivet = mat(0x2a_2d_32, { metalness: 0.45, roughness: 0.42 }),
+    screw = mat(0x2a_2d_32, { metalness: 0.65, roughness: 0.38 }),
+  } = finish;
   const g = new Group(),
-    m = mat(look.body, { roughness: 0.45, metalness: 0.3 }),
-    zb = CASE_Z + 70,
-    zf = FRONT - 70;
+    m = mat(look.body, { roughness: 0.45, metalness: 0.3 });
+  const parts: Parts = { p, look, m, screw, zf: FRONT - 70 };
   g.name = SHROUD;
-  const bg = `#${look.body.toString(16).padStart(6, '0')}`;
+  g.add(...deck(parts, rivet));
+  const west = { x: CASE_IN.x, y: p.top, w: p.vent.x - 110 - CASE_IN.x, h: p.floor - p.top };
+  g.add(cover(parts, west));
+  fixedPanel(g, parts, west.x + west.w);
+  g.add(...eastEnd(parts), ...feet(p.psu));
+  return g;
+}
+
+/** The back face of the shroud's sheet. */
+const ZB = CASE_Z + 70;
+
+/** What the shroud's helpers build with: the plan, the case's look, the sheet's material, the screws' and the glass-side face (it follows the case's depth, so each build reads it). */
+interface Parts {
+  p: BasementPlan;
+  look: ShroudFinish['look'];
+  m: threeTypes.Material;
+  screw: threeTypes.Material;
+  zf: number;
+}
+
+/** The top sheet, its openings, and the flange up the tray with its rivets. */
+function deck({ p, look, m, zf }: Parts, rivet: threeTypes.Material): threeTypes.Object3D[] {
   // one hole method: the plate stays whole; its cable and vent openings are perforated sheets on a dark backing (casekit3d `perforatedFlat`)
-  g.add(plateY(CASE_IN.x, p.east, zb, zf, p.top, 30, [], m, 4));
+  const plate = plateY(CASE_IN.x, p.east, ZB, zf, p.top, 30, [], m, 4);
   const topY = -p.top,
     slot = { kind: 'slot' as const, pitch: 110, tone: look.body, o: { metal: 0.35, rough: 0.5 } };
   const open: [number, number, number, number][] = [CASE_IN.x + 520, p.psu.x + p.psu.w - 620].map((x) => [
     x,
     x + 760,
-    zb + 130,
-    zb + 300,
+    ZB + 130,
+    ZB + 300,
   ]);
   if (p.vent.w > 40) {
-    open.push([p.vent.x + 40, p.vent.x + p.vent.w, zb + 340, zf - 110]);
+    open.push([p.vent.x + 40, p.vent.x + p.vent.w, ZB + 340, zf - 110]);
   }
-  g.add(perforatedFlatRun(topY, open, slot.kind, slot.pitch, slot.tone, slot.o));
+  const openings = perforatedFlatRun(topY, open, slot.kind, slot.pitch, slot.tone, slot.o);
   // the flange up the tray, and its rivets (under the cage, the cage's own flanges hold it)
-  g.add(softBox({ x: CASE_IN.x, y: p.top - 50, w: p.shelf - CASE_IN.x, h: 50 }, zb - 1, zb + 10, m, 3));
+  const flange = softBox({ x: CASE_IN.x, y: p.top - 50, w: p.shelf - CASE_IN.x, h: 50 }, ZB - 1, ZB + 10, m, 3);
   const tray: casekit3dTypes.Spot[] = [];
   for (let x = CASE_IN.x + 300; x < p.shelf - 150; x += 620) {
-    tray.push({ x, y: -(p.top - 25), z: zb + 10 });
+    tray.push({ x, y: -(p.top - 25), z: ZB + 10 });
   }
-  g.add(rivets(tray, 'z+', 40, rivet));
+  return [plate, openings, flange, rivets(tray, 'z+', 40, rivet)];
+}
 
-  const west = { x: CASE_IN.x, y: p.top, w: p.vent.x - 110 - CASE_IN.x, h: p.floor - p.top };
+/** The cover over the power supply: the printed sheet, its thumbscrews and screws and the vented band. */
+function cover({ look, m, screw, zf }: Parts, west: geometryTypes.RectLike): Group {
   const panel = tag(new Group(), 'psu');
   panel.name = PSU_COVER;
   panel.add(softBox(west, zf - 40, zf, m, 8));
@@ -127,9 +156,20 @@ export function shroud(
       screw,
     ),
   );
+  panel.add(print(look, west, zf));
+  const vent: geometryTypes.RectLike = { x: west.x + west.w - 1020, y: west.y + 170, w: 640, h: west.h - 340 };
+  panel.add(ring(vent, 14, NONE, 14, zf, zf + 9, m));
+  perforated(panel, vent, { z: zf + 3, kind: 'slot', pitch: 110, tone: look.body, metal: 0.35, rough: 0.5 });
+  return panel;
+}
+
+/** The case's name printed on the cover, whose face is at `zf`. */
+function print(look: ShroudFinish['look'], west: geometryTypes.RectLike, zf: number): Mesh {
+  const bg = `#${look.body.toString(16).padStart(6, '0')}`;
   const W = 1024,
-    H = Math.max(64, Math.round((W * west.h) / west.w));
-  const print = paintLow({ w: W, h: H }, (c) => {
+    aspect = Math.round((W * west.h) / west.w),
+    H = Math.max(64, aspect);
+  const art = paintLow({ w: W, h: H }, (c) => {
     c.fillStyle = bg;
     c.fillRect(0, 0, W, H);
     c.fillStyle = 'rgba(255,255,255,0.05)';
@@ -140,23 +180,20 @@ export function shroud(
   });
   const face = new Mesh(
     new PlaneGeometry(west.w, west.h),
-    mat(0xff_ff_ff, { map: print, roughness: 0.45, metalness: 0.2 }),
+    mat(0xff_ff_ff, { map: art, roughness: 0.45, metalness: 0.2 }),
   );
   face.position.set(west.x + west.w / 2, -(west.y + west.h / 2), zf + 2);
-  panel.add(face);
-  const vent: geometryTypes.RectLike = { x: west.x + west.w - 1020, y: west.y + 170, w: 640, h: west.h - 340 };
-  panel.add(ring(vent, 14, NONE, 14, zf, zf + 9, m));
-  perforated(panel, vent, zf + 3, 'slot', 110, look.body, { metal: 0.35, rough: 0.5 });
-  g.add(panel);
+  return face;
+}
 
-  // the fixed panel east of the cover: perforated over the vent span, screwed at its corners
-  const x0 = west.x + west.w,
-    fixed: geometryTypes.RectLike = { x: x0 + 12, y: p.top, w: p.shelf - x0 - 12, h: p.floor - p.top };
+/** The fixed panel east of the cover, from layout x `x0`: perforated over the vent span, screwed at its corners. */
+function fixedPanel(g: Group, { p, look, m, screw, zf }: Parts, x0: number): void {
+  const fixed: geometryTypes.RectLike = { x: x0 + 12, y: p.top, w: p.shelf - x0 - 12, h: p.floor - p.top };
   g.add(softBox(fixed, zf - 40, zf, m, 8));
   if (p.vent.w > 400) {
     const band: geometryTypes.RectLike = { x: p.vent.x + 60, y: fixed.y + 170, w: p.vent.w - 120, h: fixed.h - 340 };
     g.add(ring(band, 14, NONE, 14, zf, zf + 9, m));
-    perforated(g, band, zf + 3, 'slot', 110, look.body, { metal: 0.35, rough: 0.5 });
+    perforated(g, band, { z: zf + 3, kind: 'slot', pitch: 110, tone: look.body, metal: 0.35, rough: 0.5 });
   }
   g.add(
     screws(
@@ -171,24 +208,28 @@ export function shroud(
       screw,
     ),
   );
-  // the shelf's glass-side edge, folded down (stiff enough for a cage of disks), and the panel's folded east edge
-  if (p.east - p.shelf > 200) {
-    g.add(
-      softBox({ x: p.shelf, y: p.top, w: p.east - p.shelf, h: 110 }, zf - 40, zf, m, 6),
-      softBox({ x: p.shelf - 30, y: p.top, w: 30, h: p.floor - p.top }, zf - 200, zf, m, 4),
-    );
-  }
+}
+
+/** The shelf's glass-side edge, folded down (stiff enough for a cage of disks), the panel's folded east edge and the slotted east wall. */
+function eastEnd({ p, m, zf }: Parts): threeTypes.Object3D[] {
+  const edges =
+    p.east - p.shelf > 200
+      ? [
+          softBox({ x: p.shelf, y: p.top, w: p.east - p.shelf, h: 110 }, zf - 40, zf, m, 6),
+          softBox({ x: p.shelf - 30, y: p.top, w: 30, h: p.floor - p.top }, zf - 200, zf, m, 4),
+        ]
+      : [];
   const slots: casekit3dTypes.Span[] = [];
   for (let y = p.top + 170; y + 60 < p.floor - 90; y += 130) {
-    slots.push({ y0: y, y1: y + 60, z0: zb + 320, z1: zf - 320, r: 30 });
+    slots.push({ y0: y, y1: y + 60, z0: ZB + 320, z1: zf - 320, r: 30 });
   }
-  g.add(wallX(p.east - 40, p.east, { y0: p.top, y1: p.floor, z0: zb, z1: zf }, slots, m));
+  return [...edges, wallX(p.east - 40, p.east, { y0: p.top, y1: p.floor, z0: ZB, z1: zf }, slots, m)];
+}
 
-  // the rubber strips under the power supply, either side of its fan
-  const u = p.psu,
-    rubber = mat(0x05_06_08, { roughness: 0.92 });
-  for (const z of [u.z0 + 60, u.z1 - 200]) {
-    g.add(rectBox({ x: u.x + 90, y: u.y + u.h, w: u.w - 180, h: PSU_FEET }, z, z + 140, rubber));
-  }
-  return g;
+/** The rubber strips under the power supply, either side of its fan. */
+function feet(u: BasementPlan['psu']): Mesh[] {
+  const rubber = mat(0x05_06_08, { roughness: 0.92 });
+  return [u.z0 + 60, u.z1 - 200].map((z) =>
+    rectBox({ x: u.x + 90, y: u.y + u.h, w: u.w - 180, h: PSU_FEET }, z, z + 140, rubber),
+  );
 }

@@ -18,20 +18,44 @@ export const RINGS: readonly (readonly [number, number])[] = [
 const ARC = 6;
 const NO_HIT = () => {};
 
+/** How a skirt looks: as dark as `peak` under the footprint, gone `reach` out, `round` the footprint's own corner radius. */
+export interface Shade {
+  reach: number;
+  peak: number;
+  round?: number;
+}
+
 /**
  * A skirt round `r` (layout units: x right, y down) in the plane z 0, facing +z, `round` the footprint's own corner radius. The caller puts it
  * on its surface: on the board just over `BOARD_Z`, on a floor turned to face up (`rotation.x = -π/2` takes the rect's y to world z).
  */
-export function footShade(r: RectLike, reach: number, peak: number, round = 0): Mesh {
+export function footShade(r: RectLike, shade: Shade): Mesh {
+  const m = new Mesh(
+    skirtGeometry(r, shade),
+    new MeshBasicMaterial({
+      color: 0x00_00_00,
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -4,
+    }),
+  );
+  m.name = 'footShade';
+  m.raycast = NO_HIT; // (a shade, not a part: a click goes through it)
+  return m;
+}
+
+/** The rings' vertices: the middle first, then each ring's corners, `4 * (ARC + 1)` of them. */
+function skirtGeometry(r: RectLike, { reach, peak, round = 0 }: Shade): BufferGeometry {
   const rc = Math.max(0, Math.min(round, r.w / 2, r.h / 2)),
     cx = r.x + r.w / 2,
     cy = -(r.y + r.h / 2),
     hx = r.w / 2 - rc,
     hy = r.h / 2 - rc;
   const pos: number[] = [cx, cy, 0],
-    col: number[] = [0, 0, 0, peak],
-    idx: number[] = [],
-    per = 4 * (ARC + 1);
+    col: number[] = [0, 0, 0, peak];
   for (const [t, k] of RINGS) {
     const rad = rc + t * reach;
     // the four corners counter-clockwise from the north-east, each a quarter round about its centre
@@ -48,7 +72,16 @@ export function footShade(r: RectLike, reach: number, peak: number, round = 0): 
       }
     }
   }
-  // the middle's fan, then each band between two rings
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new Float32BufferAttribute(col, 4));
+  geo.setIndex(skirtIndex(4 * (ARC + 1)));
+  return geo;
+}
+
+/** The middle's fan, then each band between two rings of `per` vertices. */
+function skirtIndex(per: number): number[] {
+  const idx: number[] = [];
   for (let j = 0; j < per; j++) {
     idx.push(0, 1 + j, 1 + ((j + 1) % per));
   }
@@ -60,23 +93,5 @@ export function footShade(r: RectLike, reach: number, peak: number, round = 0): 
       idx.push(a + j, b + j, b + n, a + j, b + n, a + n);
     }
   }
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  geo.setAttribute('color', new Float32BufferAttribute(col, 4));
-  geo.setIndex(idx);
-  const m = new Mesh(
-    geo,
-    new MeshBasicMaterial({
-      color: 0x00_00_00,
-      vertexColors: true,
-      transparent: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -4,
-    }),
-  );
-  m.name = 'footShade';
-  m.raycast = NO_HIT; // (a shade, not a part: a click goes through it)
-  return m;
+  return idx;
 }

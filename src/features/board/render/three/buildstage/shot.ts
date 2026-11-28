@@ -79,7 +79,7 @@ export abstract class StageShot extends StageFrame {
     }
     const view: OrbitView = { ...start, height };
     applyView(camera, view, cw / ch);
-    return { view, crop: centred(project(), win, cw, ch) };
+    return { view, crop: centred(project(), win, { w: cw, h: ch }) };
   }
 
   /** Draw the machine alone (no monitor, no wall, its side panel off) from `view`, and read the crop as a data URL of `out`'s size and type. The view comes back as it was. */

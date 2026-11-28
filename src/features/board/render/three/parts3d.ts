@@ -13,21 +13,24 @@ import { m2Standoffs } from '../layout/pins';
 import { hexNum, skinOf } from '../skins';
 import { brushed, grow, NONE, outlinePts, shapeOf, slab, tiled } from './casekit3d';
 
-/** Stand a rect up from depth z0 to z1, its top wearing the 2D drawing of that rect (`bevel` rounds a moulded body). */
-export type Raise = (
-  parent: Group,
-  r: geometryTypes.RectLike,
-  z0: number,
-  z1: number,
-  side: threeTypes.Material,
-  bevel?: number,
-) => Group;
+/** A box on `parent`, stood up from depth z0 to z1 over `r`, its sides in `side` (`bevel` rounds a moulded body). */
+export interface RaisedBox {
+  parent: Group;
+  r: geometryTypes.RectLike;
+  z0: number;
+  z1: number;
+  side: threeTypes.Material;
+  bevel?: number;
+}
+
+/** Stand a box up, its top wearing the 2D drawing of its rect. */
+export type Raise = (box: RaisedBox) => Group;
 
 const brass = () => mat(0xd4_af_5f, { metalness: 0.9, roughness: 0.3 });
 const steel = () => mat(0x95_9a_a3, { metalness: 0.85, roughness: 0.32 });
 
 /** A pan-head screw from depth z, radius r: the head and its cross slot. */
-function screw(g: Group, x: number, y: number, z: number, r: number) {
+function screw(g: Group, { x, y, z, r }: { x: number; y: number; z: number; r: number }) {
   g.add(drum({ x, y, z0: z, z1: z + r * 0.45, r, sides: SEG.disc }, steel()));
   const slot = mat(0x1d_1e_22, { roughness: 0.6 });
   g.add(
@@ -58,6 +61,64 @@ export function m2Standoff(m: geometryTypes.RectLike): Group {
 /** How far the chipset's heat sink runs on past the package, over its legs (the lanes go in under its edge, as real traces do). */
 export const PCH_OVER = 44;
 
+/** The depths of the chipset's heat sink: its base on the thermal pad, its top. */
+interface SinkZ {
+  pad: number;
+  top: number;
+}
+
+/** The heat sink's plate over the package and its legs, and its plateau. */
+function pchSink(
+  g: Group,
+  q: geometryTypes.RectLike,
+  { tier, raise, pad, top }: SinkZ & { tier: number; raise: Raise },
+): void {
+  const facet = tier >= 2,
+    s = grow(q, PCH_OVER),
+    sk = skinOf(tier),
+    body = facet
+      ? mat(hexNum(sk.sink), { metalness: 0.55, roughness: 0.42, map: tiled(brushed(), 2, 2) })
+      : mat(hexNum(sk.sink), { metalness: 0.35, roughness: 0.55 });
+  // (the chamfers stay clear of the corner legs' tips: a leg row starts 30 in from the package's corner and its legs reach 22 out)
+  const cut = 64,
+    pts = outlinePts(s, facet ? 0 : 24, facet ? [cut, cut, cut, cut] : NONE);
+  g.add(slab(shapeOf(pts), pad, top, body, facet ? 10 : 8));
+  const pl = pchPlateau(q, tier);
+  raise({
+    parent: g,
+    r: pl,
+    z0: top - 4,
+    z1: top + (facet ? 38 : 14),
+    side: sk.insert ? mat(hexNum(sk.insert), { metalness: 0.6, roughness: 0.42 }) : body,
+    bevel: facet ? 8 : 4,
+  });
+}
+
+/** What holds the sink: two spring screws on a faceted one, two push pins on the flat one. */
+function pchHolders(g: Group, q: geometryTypes.RectLike, { tier, top }: { tier: number; top: number }): void {
+  for (const [x, y] of pchFixings(q, tier)) {
+    if (tier >= 2) {
+      // a spring screw: the coil round the shank under the head
+      const coil = mat(0x95_9a_a3, { metalness: 0.7, roughness: 0.4 });
+      g.add(drum({ x, y, z0: top, z1: top + 26, r: 13, sides: SEG.chipRound }, coil));
+      screw(g, { x, y, z: top + 26, r: 20 });
+    } else {
+      g.add(
+        drum({ x, y, z0: top, z1: top + 10, r: 18, sides: SEG.roundCap }, mat(NYLON, { roughness: 0.6 })),
+        drum({ x, y, z0: top + 10, z1: top + 18, r: 11, sides: SEG.chipRound }, mat(NYLON, { roughness: 0.6 })),
+      );
+    }
+  }
+}
+
+/** The lit strip along the south face of the Enthusiast's sink; returns its material. */
+function pchStrip(g: Group, q: geometryTypes.RectLike, { pad, top }: SinkZ): threeTypes.MeshStandardMaterial {
+  const s = grow(q, PCH_OVER),
+    glow = mat(0x1d_1e_22, { emissive: hexNum(skinOf(3).accent), emissiveIntensity: 0.9, roughness: 0.4 });
+  g.add(rectBox({ x: s.x + 110, y: s.y + s.h - 3, w: s.w - 220, h: 8 }, pad + 30, top - 30, glow));
+  return glow;
+}
+
 /**
  * The chipset over its 2D rect, by board tier, as real boards carry it. The Starter's bare moulded package. On the others a low heat sink over
  * the package and its legs, sitting on a thermal pad: a flat black anodised plate with a grooved plateau held by two push pins (Basic); a faceted
@@ -72,55 +133,20 @@ export function chipset(
   const g = new Group(),
     Z = BOARD_Z;
   if (tier === 0) {
-    raise(g, q, Z, Z + 50, mat(0x05_06_08, { roughness: 0.62 }), 8);
+    raise({ parent: g, r: q, z0: Z, z1: Z + 50, side: mat(0x05_06_08, { roughness: 0.62 }), bevel: 8 });
     return { root: g, glow: null };
   }
   // (the package's legs stand 30 high: the sink's base clears them by a hair, so from any angle its edge hides them)
-  const facet = tier >= 2,
-    s = grow(q, PCH_OVER),
-    pad = Z + 34,
-    top = Z + (facet ? 150 : 112);
+  const pad = Z + 34,
+    top = Z + (tier >= 2 ? 150 : 112);
   // the package under it (its sides show in the shadow gap) and the thermal pad's edge
   g.add(
     rectBox(q, Z, pad - 4, mat(0x05_06_08, { roughness: 0.6 })),
     rectBox(grow(q, -16), pad - 4, pad, mat(0x95_9a_a3, { roughness: 0.85 })),
   );
-  const sk = skinOf(tier),
-    body = facet
-      ? mat(hexNum(sk.sink), { metalness: 0.55, roughness: 0.42, map: tiled(brushed(), 2, 2) })
-      : mat(hexNum(sk.sink), { metalness: 0.35, roughness: 0.55 });
-  // (the chamfers stay clear of the corner legs' tips: a leg row starts 30 in from the package's corner and its legs reach 22 out)
-  const cut = 64;
-  g.add(
-    slab(shapeOf(outlinePts(s, facet ? 0 : 24, facet ? [cut, cut, cut, cut] : NONE)), pad, top, body, facet ? 10 : 8),
-  );
-  const pl = pchPlateau(q, tier);
-  raise(
-    g,
-    pl,
-    top - 4,
-    top + (facet ? 38 : 14),
-    sk.insert ? mat(hexNum(sk.insert), { metalness: 0.6, roughness: 0.42 }) : body,
-    facet ? 8 : 4,
-  );
-  for (const [x, y] of pchFixings(q, tier)) {
-    if (facet) {
-      // a spring screw: the coil round the shank under the head
-      const coil = mat(0x95_9a_a3, { metalness: 0.7, roughness: 0.4 });
-      g.add(drum({ x, y, z0: top, z1: top + 26, r: 13, sides: SEG.chipRound }, coil));
-      screw(g, x, y, top + 26, 20);
-    } else {
-      g.add(
-        drum({ x, y, z0: top, z1: top + 10, r: 18, sides: SEG.roundCap }, mat(NYLON, { roughness: 0.6 })),
-        drum({ x, y, z0: top + 10, z1: top + 18, r: 11, sides: SEG.chipRound }, mat(NYLON, { roughness: 0.6 })),
-      );
-    }
-  }
-  let glow: threeTypes.MeshStandardMaterial | null = null;
-  if (tier === 3) {
-    glow = mat(0x1d_1e_22, { emissive: hexNum(sk.accent), emissiveIntensity: 0.9, roughness: 0.4 });
-    g.add(rectBox({ x: s.x + 110, y: s.y + s.h - 3, w: s.w - 220, h: 8 }, pad + 30, top - 30, glow));
-  }
+  pchSink(g, q, { tier, raise, pad, top });
+  pchHolders(g, q, { tier, top });
+  const glow = tier === 3 ? pchStrip(g, q, { pad, top }) : null;
   return { root: g, glow };
 }
 
@@ -160,13 +186,9 @@ export function coinCell(r: geometryTypes.RectLike): Group {
   g.add(drum({ x: cx, y: cy, z0: BOARD_Z, z1: BOARD_Z + 26, r: R + 14, sides: SEG.bigDisc }, holder));
   // (a satin top: a mirror one flares white under the lamp up close)
   const side = mat(0xb9_ba_bf, { metalness: 0.8, roughness: 0.4 }),
-    cell = place(
-      new Mesh(new CylinderGeometry(R, R, 30, SEG.drum).rotateX(Math.PI / 2), [
-        side,
-        mat(0xff_ff_ff, { map: cellTop(), metalness: 0.65, roughness: 0.48 }),
-        side,
-      ]),
-    );
+    disc = new CylinderGeometry(R, R, 30, SEG.drum).rotateX(Math.PI / 2),
+    faces = [side, mat(0xff_ff_ff, { map: cellTop(), metalness: 0.65, roughness: 0.48 }), side],
+    cell = place(new Mesh(disc, faces));
   cell.position.set(cx, -cy, BOARD_Z + 34);
   cell.rotation.z = -Math.PI / 2; // the stamp reads across, as the board's text does
   g.add(cell);

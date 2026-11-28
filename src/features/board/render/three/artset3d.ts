@@ -9,7 +9,7 @@ import type * as artlodTypes from '@/core/render/three/artlod';
 import { rectBox, softBox } from '@/core/render/three/geometry';
 import type * as geometryTypes from '@/core/render/three/geometry';
 import { ArtBaker, startBaker } from './bake';
-import type { Raise } from './parts3d';
+import type { Raise, RaisedBox } from './parts3d';
 
 /** The texture densities (pixels per unit) of the board's own face and of a part raised off it, rising. */
 export const LV_BOARD = [0.2, 0.8, 2.4, 7];
@@ -42,6 +42,7 @@ export class ArtSet {
   }
 
   /** A flat face at depth `z` over `r` that wears the art of `bake`. */
+  // oxlint-disable-next-line eslint/max-params -- a positional signature that part builders outside this file set call
   surface(
     parent: threeTypes.Object3D,
     bake: artlodTypes.Bake,
@@ -72,26 +73,17 @@ export class ArtSet {
   }
 
   /** A box whose top wears the art of its own rect: the flat drawing stood up into a part; `bevel` rounds its edges. */
-  raised(
-    parent: threeTypes.Object3D,
-    b: ArtBaker,
-    r: geometryTypes.RectLike,
-    z0: number,
-    z1: number,
-    side: threeTypes.Material,
-    levels: readonly number[] = LV_RAISED,
-    bevel = 0,
-  ): Group {
+  private raised(b: ArtBaker, { parent, r, z0, z1, side, bevel = 0 }: RaisedBox): Group {
     const g = new Group();
     g.add(bevel > 0 ? softBox(r, z0, z1, side, bevel) : rectBox(r, z0, z1, side));
-    this.surface(g, b.bake, r, z1, levels);
+    this.surface(g, b.bake, r, z1, LV_RAISED);
     parent.add(g);
     return g;
   }
 
   /** The `Raise` of a part's builder (parts3d.ts): its raised boxes wear `b` on top. */
   raise(b: ArtBaker): Raise {
-    return (parent, r, z0, z1, side, bevel = 0) => this.raised(parent, b, r, z0, z1, side, LV_RAISED, bevel);
+    return (box) => this.raised(b, box);
   }
 
   /** On its own (`frame`): run `apply` every frame with the zoom seen at `at` (screen pixels per unit), as the machine's reveals do (a lid fades). */
@@ -113,6 +105,7 @@ export class ArtSet {
   };
 
   /** Each face asks for the tiles the camera needs (`H`: the view's height in device pixels). */
+  // oxlint-disable-next-line eslint/max-params -- a positional signature that machine/lod.ts calls
   update(cam: threeTypes.PerspectiveCamera, frustum: Frustum, H: number, dpr: number, now: number): void {
     const view = { cam, frustum, H, dpr, now };
     for (const s of this.surfaces) {
@@ -131,7 +124,8 @@ export class ArtSet {
   readonly look = (cam: threeTypes.PerspectiveCamera, H: number, dpr: number): void => {
     const now = performance.now();
     for (const r of this.reveals) {
-      r.apply(this.opened ? Infinity : screenPx(cam.position.distanceTo(r.at.getWorldPosition(AT)), cam.fov, H));
+      const at = r.at.getWorldPosition(AT);
+      r.apply(this.opened ? Infinity : screenPx(cam.position.distanceTo(at), cam.fov, H));
     }
     frustumOf(cam, this.frustum);
     this.update(cam, this.frustum, H, dpr, now);

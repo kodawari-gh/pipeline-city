@@ -28,7 +28,7 @@ export abstract class StageLook extends StageOutline {
     if (this.marker?.visible === true) {
       this.marker.material.opacity = 0.22 + 0.14 * Math.sin(now / 160);
     }
-    this.lens.frame(camera, this.H, snap, dt, renderer.getPixelRatio(), this.machine);
+    this.lens.frame({ cam: camera, H: this.H, s: snap, dt, dpr: renderer.getPixelRatio(), machine: this.machine });
     // (the power lens darkens the picture on purpose: the eye holds where it stood, and the local eye is out, or both would lift the dark back up)
     const { dark } = this.lens;
     this.post.setDark(dark);

@@ -19,8 +19,7 @@ function must<T>(value: T): NonNullable<T> {
 /** A `Raise` that only stands the box up (no art in a test), and keeps what it raised. */
 const raiser = () => {
   const raised: geometry.RectLike[] = [];
-  const raise: parts3d.Raise = (...args) => {
-    const [parent, r, z0, z1, side] = args;
+  const raise: parts3d.Raise = ({ parent, r, z0, z1, side }) => {
     raised.push(r);
     const g = new three.Group();
     g.add(geometry.softBox(r, z0, z1, side, 0));

@@ -25,19 +25,20 @@ export function newHands(s: Scope): { hand: PlugHand; lift: Drag3D } {
     canvas,
   );
   scene.add(hand.root);
-  const lift = new Drag3D(
-    (cx, cy, raw) => idAt(s, { clientX: cx, clientY: cy }, { raw: raw === true }),
+  const lift = new Drag3D({
+    idAt: (cx, cy, raw) => idAt(s, { clientX: cx, clientY: cy }, { raw: raw === true }),
     canvas,
-    (id) => {
+    inMachine: (id) => {
       const { machine } = s.held;
+      // (a die's block is `cpu.fetch`: not an object of its own)
       return (
         machine !== null && (findById(machine.root, id) !== null || (id.includes('.') && !id.startsWith('cable.')))
       );
     },
     hand,
-    (cx, cy) => onPort(s, cx, cy),
-    (id) => anchorsOf(s, id)[0] ?? null,
-  ); // (a die's block is `cpu.fetch`: not an object of its own)
+    onPort: (cx, cy) => onPort(s, cx, cy),
+    boxOf: (id) => anchorsOf(s, id)[0] ?? null,
+  });
   box.lift = lift;
   return { hand, lift };
 }

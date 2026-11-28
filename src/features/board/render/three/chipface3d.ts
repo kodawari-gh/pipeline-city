@@ -81,7 +81,7 @@ export function paintFace(
 ): boolean {
   f.canvas ??= document.createElement('canvas');
   const { canvas } = f;
-  const got = drawLive(view, crop, px, canvas);
+  const got = drawLive(view, { frame: crop, px }, canvas);
   if (!got) {
     return false;
   }

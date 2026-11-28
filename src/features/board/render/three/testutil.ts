@@ -12,16 +12,15 @@ const nothing: unknown = new Proxy(() => {}, {
   get: (_t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing),
   apply: () => nothing,
 });
+const reads = new Map<string | symbol, unknown>([
+  ['measureText', () => ({ width: 1, actualBoundingBoxAscent: 1, actualBoundingBoxDescent: 1 })],
+  ['getImageData', () => ({ data: new Uint8ClampedArray(4) })],
+]);
 const context = () =>
   new Proxy(
     {},
     {
-      get: (_t, k) =>
-        k === 'measureText'
-          ? () => ({ width: 1, actualBoundingBoxAscent: 1, actualBoundingBoxDescent: 1 })
-          : k === 'getImageData'
-            ? () => ({ data: new Uint8ClampedArray(4) })
-            : nothing,
+      get: (_t, k) => reads.get(k) ?? nothing,
       set: () => true,
     },
   );

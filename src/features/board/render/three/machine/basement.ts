@@ -9,7 +9,7 @@ import type { CagePlan, CaseKind, CaseModel, MachineParts, Mesh } from './types'
 
 /** A skirt on the floor a cage stands on (its bottom), the cage's footprint between the tray sheet and its front. */
 const underCage = (c: CagePlan): Mesh => {
-  const m = footShade({ x: c.x0, y: c.z0, w: c.x1 - c.x0, h: c.z1 - c.z0 }, CAGE_SHADE.reach, CAGE_SHADE.peak);
+  const m = footShade({ x: c.x0, y: c.z0, w: c.x1 - c.x0, h: c.z1 - c.z0 }, CAGE_SHADE);
   m.rotation.x = -Math.PI / 2;
   m.position.y = -c.bottom + 2;
   return m;
@@ -20,7 +20,10 @@ export function basement(m: MachineParts, kind: CaseKind, cm: CaseModel): void {
   // the basement's shroud (its panel over the power supply printed with the case maker's lockup, `basement3d.ts`); over it and under it the
   // drive cages with an empty tray in each free bay (a fitted drive's tray is its device's, `drivecage3d.ts`)
   const bays = new Set(m.devs.filter((d) => d.kind === 'storage' && d.slot.startsWith('sata')).map((d) => d.slot));
-  cm.root.add(shroud(m.plan, cm.shroud, cm.rivet, cm.screw), ...m.cages.map((c) => driveCage(c, kind, bays)));
+  cm.root.add(
+    shroud(m.plan, { look: cm.shroud, rivet: cm.rivet, screw: cm.screw }),
+    ...m.cages.map((c) => driveCage(c, kind, bays)),
+  );
   if (lowDetail()) {
     cm.root.add(...m.cages.map(underCage));
   }

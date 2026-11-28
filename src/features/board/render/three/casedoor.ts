@@ -34,7 +34,7 @@ const clamp = (v: number) => Math.max(0, Math.min(1, v));
  * The door's progress after `dt` seconds toward `want` (1 open, 0 shut), over `seconds` for a full opening. Always in [0, 1]: a `t` out of
  * range is clamped first, and a negative or NaN `dt` is no step.
  */
-export function stepDoor(t: number, want: 0 | 1, dt: number, seconds: number): number {
+export function stepDoor(t: number, want: 0 | 1, { dt, seconds }: { dt: number; seconds: number }): number {
   const u = Number.isNaN(t) ? 0 : clamp(t);
   const step = dt > 0 ? dt / seconds : 0;
   return want ? clamp(Math.min(1, u + step)) : clamp(Math.max(0, u - step));

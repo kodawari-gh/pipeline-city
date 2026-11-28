@@ -25,7 +25,7 @@ export function swingDoor(m: MachineParts, d: Door, dt: number): void {
     d.manual = null;
   }
   // (at rest it stays: a step back and forth would jiggle it every frame)
-  d.t = stepDoor(d.t, doorOpen(m) ? 1 : 0, dt, DOOR_SECONDS[d.kind]);
+  d.t = stepDoor(d.t, doorOpen(m) ? 1 : 0, { dt, seconds: DOOR_SECONDS[d.kind] });
   const p = doorPose(d.kind, d.t);
   cm.door.position.set(cm.px - p.slide, 0, FRONT + p.out);
   cm.door.rotation.y = p.swing;

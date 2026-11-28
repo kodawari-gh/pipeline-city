@@ -10,6 +10,13 @@ interface Cue {
   veil: boolean;
 }
 
+/** How a box looks round its part's rectangle. */
+interface Box {
+  kind: string;
+  pad: number;
+  spinner: boolean;
+}
+
 const CSS = `
 @keyframes cue3d-beat { 0%, 100% { opacity: 0.45; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
 @keyframes cue3d-spin { to { transform: rotate(360deg); } }
@@ -88,16 +95,16 @@ export class Cues3D {
     for (const { c, a } of placed) {
       const pad = c.kind === 'key' ? 10 : 6;
       if (c.veil) {
-        this.set(this.boxes[i++]!, 'veil', a, 0, false);
+        this.set(this.boxes[i++]!, a, { kind: 'veil', pad: 0, spinner: false });
       }
-      this.set(this.boxes[i++]!, c.kind, a, pad, c.kind === 'swap');
+      this.set(this.boxes[i++]!, a, { kind: c.kind, pad, spinner: c.kind === 'swap' });
     }
     for (; i < this.boxes.length; i++) {
       this.boxes[i]!.style.display = 'none';
     }
   }
 
-  private set(d: HTMLDivElement, kind: string, a: Anchor, pad: number, spinner: boolean): void {
+  private set(d: HTMLDivElement, a: Anchor, { kind, pad, spinner }: Box): void {
     d.className = `cue3d ${kind}`;
     d.style.display = '';
     d.style.left = `${a.x - pad}px`;

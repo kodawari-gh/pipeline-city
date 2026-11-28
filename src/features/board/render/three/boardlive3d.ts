@@ -36,6 +36,17 @@ const idx = (slot: string) => Number(/\d+$/u.exec(slot)?.[0] ?? 0);
 /** A drive that `Live` draws no art for (the 3D drives have their own look): it still lights its lanes. */
 const NO_BODY = { x: 0, y: 0, w: 0, h: 0 };
 
+/** One frame of the board's layer: `gdt` the world's step (s), `H` the view's height, `on` false while there is no machine. */
+export interface BoardFrame {
+  cam: threeTypes.PerspectiveCamera;
+  H: number;
+  s: Snapshot | null;
+  gdt: number;
+  paused: boolean;
+  dpr: number;
+  on: boolean;
+}
+
 export class BoardLive3D {
   private readonly T = builtinTheme();
   private live: Live | null = null;
@@ -131,15 +142,7 @@ export class BoardLive3D {
    * Per frame (after the camera): advance the board's animation and draw it over the part of the board in view. `gdt` is the world's step (s: the
    * game's pace as the dies replay it, 0 while paused), which the board's clock sums up.
    */
-  frame(
-    cam: threeTypes.PerspectiveCamera,
-    H: number,
-    s: Snapshot | null,
-    gdt: number,
-    paused: boolean,
-    dpr: number,
-    on: boolean,
-  ): void {
+  frame({ cam, H, s, gdt, paused, dpr, on }: BoardFrame): void {
     if (!s || !on) {
       this.mesh.visible = false;
       this.screen = null;
@@ -165,6 +168,21 @@ export class BoardLive3D {
       live.setView(view);
     }
     live.setInterior(Boolean(crop));
+    this.advance(live, s, paused);
+    this.drawScreen(live, s);
+    if (!crop) {
+      this.mesh.visible = false;
+      return;
+    }
+    if (!this.fresh) {
+      this.mesh.visible = true;
+      return;
+    }
+    this.drawTraces(live, crop, v.zoom * dpr);
+  }
+
+  /** Feed `Live` and the replay a new snapshot, and run their frames. */
+  private advance(live: Live, s: Snapshot, paused: boolean): void {
     if (this.lastSnap !== s) {
       live.update(s, this.t);
       live.setPlugged(Boolean(s.plugged));
@@ -181,17 +199,14 @@ export class BoardLive3D {
       this.owed = 0;
       this.fresh = true;
     }
-    this.drawScreen(live, s);
-    if (!crop) {
-      this.mesh.visible = false;
-      return;
-    }
-    if (!this.fresh) {
-      this.mesh.visible = true;
-      return;
-    }
-    const canvas = (this.canvas ??= document.createElement('canvas'));
-    const got = drawLive(live.root, crop, livePx(crop, v.zoom * dpr, { max: this.level.px, side: TRACE_SIDE }), canvas);
+  }
+
+  /** Draw the traces over `crop` of the board, seen at `zoom` device pixels per unit, onto the plane. */
+  private drawTraces(live: Live, crop: NonNullable<ReturnType<typeof liveCrop>>, zoom: number): void {
+    this.canvas ??= document.createElement('canvas');
+    const { canvas } = this;
+    const px = livePx(crop, zoom, { max: this.level.px, side: TRACE_SIDE });
+    const got = drawLive(live.root, { frame: crop, px }, canvas);
     if (!got) {
       this.mesh.visible = false;
       return;
@@ -229,9 +244,13 @@ export class BoardLive3D {
     if (this.screen && now - this.screenAt < 66) {
       return;
     }
-    const canvas = (this.screenCanvas ??= document.createElement('canvas'));
-    const got = drawLive(live.ext, SCREEN, 1280 / SCREEN.w, canvas);
-    this.screen = got ? { canvas, ...got, rev: ++this.screenRev } : null;
+    this.screenCanvas ??= document.createElement('canvas');
+    const { screenCanvas: canvas } = this;
+    const got = drawLive(live.ext, { frame: SCREEN, px: 1280 / SCREEN.w }, canvas);
+    if (got) {
+      this.screenRev += 1;
+    }
+    this.screen = got ? { canvas, ...got, rev: this.screenRev } : null;
     if (got) {
       // the 2D screen is drawn over the panel's dark glass: under a blank screen's faint art the texture would be clear, and its colour alone (no alpha) would show
       const c = canvas.getContext('2d')!;
@@ -257,6 +276,7 @@ export class BoardLive3D {
     }
     this.live = null;
     this.screen = null;
-    this.canvas = this.screenCanvas = null;
+    this.canvas = null;
+    this.screenCanvas = null;
   }
 }

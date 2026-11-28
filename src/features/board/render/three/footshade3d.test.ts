@@ -59,7 +59,7 @@ describe('Low contact shade', () => {
     peak = 0.4;
 
   function assert_is_darkest_under_and_at_the_footprint_gone_at_it(): void {
-    const m = footShade(r, reach, peak, 50),
+    const m = footShade(r, { reach, peak, round: 50 }),
       pos = must(m.geometry.attributes['position']),
       col = must(m.geometry.attributes['color']);
     expect(col.itemSize).toBe(4);
@@ -85,7 +85,7 @@ describe('Low contact shade', () => {
   });
 
   function assert_faces_z_draws_once_with_no_depth_write_and_is_no(): void {
-    const m = footShade(r, reach, peak),
+    const m = footShade(r, { reach, peak }),
       pos = must(m.geometry.attributes['position']),
       ix = must(m.geometry.index);
     let area = 0;

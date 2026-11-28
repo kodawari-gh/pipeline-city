@@ -295,7 +295,7 @@ function coolerPart(k: Kit, spec: SpecOf<'cooler'>): Built {
   }
   if (lowDetail()) {
     const f = coolerFoot(k.visual);
-    fade.add(onBoard(footShade(f.r, COOLER_SHADE.reach, COOLER_SHADE.peak, f.round)));
+    fade.add(onBoard(footShade(f.r, { ...COOLER_SHADE, round: f.round })));
   }
   b.fades.push(fade);
   const pump = spec.loop !== undefined;

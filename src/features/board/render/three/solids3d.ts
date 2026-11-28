@@ -65,116 +65,173 @@ function canTop() {
   });
 }
 
+/** The instances of each kind of small part. */
+type Items = Record<
+  'caps' | 'capTops' | 'bands' | 'bodies' | 'ends' | 'legs' | 'pins' | 'lga' | 'washers' | 'heads',
+  Item[]
+>;
+
+/** A round part the drawing reported: its middle and radius. */
+interface Round {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** A can, its aluminium top and the stripe down its sleeve (`sleeved`: taller). */
+function addCap(it: Items, s: Round, sleeved: boolean): void {
+  const y = -s.y,
+    h = canHeight(s.r) * (sleeved ? 1.3 : 1);
+  it.caps.push({ x: s.x, y, z: BOARD_Z + h / 2, sx: s.r, sy: s.r, sz: h });
+  it.capTops.push({ x: s.x, y, z: BOARD_Z + h + 2, sx: s.r * 0.93, sy: s.r * 0.93, sz: 5 });
+  it.bands.push({ x: s.x, y, z: BOARD_Z + h / 2 + 4, sx: s.r * 1.012, sy: s.r * 1.012, sz: h - 10 });
+}
+
+/** A ceramic body between two tinned ends, as high as it is narrow. */
+function addSmd(it: Items, s: { x: number; y: number; w: number; h: number }): void {
+  const y = -s.y,
+    along = s.w >= s.h,
+    L = along ? s.w : s.h,
+    W = along ? s.h : s.w,
+    t = Math.min(W * 0.75, 16),
+    e = L * 0.24;
+  it.bodies.push({ x: s.x, y, z: BOARD_Z + t / 2, sx: along ? L - 2 * e : W, sy: along ? W : L - 2 * e, sz: t });
+  for (const k of [-1, 1]) {
+    it.ends.push({
+      x: s.x + (along ? (k * (L - e)) / 2 : 0),
+      y: y + (along ? 0 : (k * (L - e)) / 2),
+      z: BOARD_Z + t / 2,
+      sx: along ? e : W,
+      sy: along ? W : e,
+      sz: t + 1,
+    });
+  }
+}
+
+/** The mounting screw over its standoff: a washer and a pan head with its cross slot. */
+function addScrew(it: Items, s: Round): void {
+  const y = -s.y;
+  it.washers.push({ x: s.x, y, z: BOARD_Z + 5, sx: s.r * 0.78, sy: s.r * 0.78, sz: 10 });
+  it.heads.push({ x: s.x, y, z: BOARD_Z + 22, sx: s.r * 0.58, sy: s.r * 0.58, sz: 24 });
+}
+
+/** The instances of one reported part (`buildSolids` tells what `socketEmpty` and `sleeved` mean). */
+function addSolid(it: Items, s: Solid, { socketEmpty, sleeved }: { socketEmpty: boolean; sleeved: boolean }): void {
+  const y = -s.y;
+  switch (s.kind) {
+    case 'cap': {
+      addCap(it, s, sleeved);
+      break;
+    }
+    case 'smd': {
+      addSmd(it, s);
+      break;
+    }
+    case 'leg': {
+      it.legs.push({ x: s.x, y, z: BOARD_Z, sx: 1, sy: 1, sz: 1, rz: LEG_TURN[s.side] });
+      break;
+    }
+    case 'pin': {
+      it.pins.push({ x: s.x, y, z: BOARD_Z + 140, sx: s.s, sy: s.s, sz: 280 });
+      break;
+    }
+    case 'lga': {
+      if (socketEmpty) {
+        it.lga.push({ x: s.x, y, z: BOARD_Z + 76, sx: s.s, sy: s.s, sz: 12 });
+      }
+      break;
+    }
+    case 'screw': {
+      addScrew(it, s);
+      break;
+    }
+    default: {
+      break; // chokes and power stages are raised with their own art (machine3d.ts)
+    }
+  }
+}
+
+/** Adds one kind's instances (none: nothing). */
+type Add = (items: Item[], g: threeTypes.BufferGeometry, m: ReturnType<typeof mat>) => void;
+
+/** The cans: their sleeves or bare sides, their tops and the polarity stripes. */
+function addCans(
+  add: Add,
+  it: Items,
+  { can, capSleeve }: { can: threeTypes.BufferGeometry; capSleeve: string | null },
+) {
+  const sleeve = capSleeve ? Number.parseInt(capSleeve.slice(1), 16) : null;
+  add(
+    it.caps,
+    can,
+    sleeve === null ? mat(0x95_9a_a3, { metalness: 0.6, roughness: 0.45 }) : mat(sleeve, { roughness: 0.32 }),
+  );
+  // (satin, as the coin cell's: a mirror top flares white under the lamp up close)
+  add(it.capTops, can, mat(0xff_ff_ff, { map: canTop(), metalness: 0.65, roughness: 0.46 }));
+  // the polarity stripe printed down the sleeve: a sliver of a slightly larger can
+  add(
+    it.bands,
+    new CylinderGeometry(1, 1, 1, SEG.midRound, 1, true, 2.2, 0.8).rotateX(Math.PI / 2),
+    mat(0xb9_ba_bf, { roughness: 0.4, side: DoubleSide }),
+  );
+}
+
+/** The passives, the legs, the pins and the socket's contacts. */
+function addMetal(add: Add, it: Items): void {
+  const box = new BoxGeometry(1, 1, 1);
+  // (satin: the legs and pins sit right under the lamp, mirror metal flares white there)
+  const tinned = mat(0xb9_ba_bf, { metalness: 0.75, roughness: 0.42 }),
+    gold = mat(0xd4_af_5f, { metalness: 0.9, roughness: 0.34 });
+  add(it.bodies, box, mat(CERAMIC, { roughness: 0.55 }));
+  add(it.ends, box, tinned);
+  add(it.legs, gullWing(8), tinned);
+  add(it.pins, box, gold);
+  add(it.lga, box, gold);
+}
+
+/** The mounting screws: washers and pan heads. */
+function addScrews(add: Add, it: Items, can: threeTypes.BufferGeometry): void {
+  add(it.washers, can, mat(0x4e_53_60, { metalness: 0.8, roughness: 0.4 }));
+  const side = mat(0x95_9a_a3, { metalness: 0.85, roughness: 0.32 });
+  add(it.heads, new CylinderGeometry(1, 1, 1, SEG.drum).rotateX(Math.PI / 2), [
+    side,
+    mat(0xff_ff_ff, { map: screwTop(), metalness: 0.8, roughness: 0.35 }),
+    side,
+  ] as unknown as ReturnType<typeof mat>);
+}
+
 /**
  * Build the parts the board drawing reported. `socketEmpty`: the CPU socket's contacts show (a CPU covers them). `capSleeve`: the cheap boards'
  * electrolytic caps, taller, in a PVC sleeve of this colour; null: the better boards' solid polymer caps, bare aluminium cans (skins.ts).
  */
 export function buildSolids(solids: readonly Solid[], socketEmpty: boolean, capSleeve: string | null = null): Group {
   const out = new Group();
-  const caps: Item[] = [],
-    capTops: Item[] = [],
-    bands: Item[] = [],
-    bodies: Item[] = [],
-    ends: Item[] = [],
-    legs: Item[] = [],
-    pins: Item[] = [],
-    lga: Item[] = [];
-  const washers: Item[] = [],
-    heads: Item[] = [];
+  const it: Items = {
+    caps: [],
+    capTops: [],
+    bands: [],
+    bodies: [],
+    ends: [],
+    legs: [],
+    pins: [],
+    lga: [],
+    washers: [],
+    heads: [],
+  };
   for (const s of solids) {
-    const y = -s.y;
-    switch (s.kind) {
-      case 'cap': {
-        const h = canHeight(s.r) * (capSleeve ? 1.3 : 1);
-        caps.push({ x: s.x, y, z: BOARD_Z + h / 2, sx: s.r, sy: s.r, sz: h });
-        capTops.push({ x: s.x, y, z: BOARD_Z + h + 2, sx: s.r * 0.93, sy: s.r * 0.93, sz: 5 });
-        bands.push({ x: s.x, y, z: BOARD_Z + h / 2 + 4, sx: s.r * 1.012, sy: s.r * 1.012, sz: h - 10 });
-        break;
-      }
-      case 'smd': {
-        // a ceramic body between two tinned ends, as high as it is narrow
-        const along = s.w >= s.h,
-          L = along ? s.w : s.h,
-          W = along ? s.h : s.w,
-          t = Math.min(W * 0.75, 16),
-          e = L * 0.24;
-        bodies.push({ x: s.x, y, z: BOARD_Z + t / 2, sx: along ? L - 2 * e : W, sy: along ? W : L - 2 * e, sz: t });
-        for (const k of [-1, 1]) {
-          ends.push({
-            x: s.x + (along ? (k * (L - e)) / 2 : 0),
-            y: y + (along ? 0 : (k * (L - e)) / 2),
-            z: BOARD_Z + t / 2,
-            sx: along ? e : W,
-            sy: along ? W : e,
-            sz: t + 1,
-          });
-        }
-        break;
-      }
-      case 'leg': {
-        legs.push({ x: s.x, y, z: BOARD_Z, sx: 1, sy: 1, sz: 1, rz: LEG_TURN[s.side] });
-        break;
-      }
-      case 'pin': {
-        pins.push({ x: s.x, y, z: BOARD_Z + 140, sx: s.s, sy: s.s, sz: 280 });
-        break;
-      }
-      case 'lga': {
-        if (socketEmpty) {
-          lga.push({ x: s.x, y, z: BOARD_Z + 76, sx: s.s, sy: s.s, sz: 12 });
-        }
-        break;
-      }
-      case 'screw': {
-        // the mounting screw over its standoff: a washer and a pan head with its cross slot
-        washers.push({ x: s.x, y, z: BOARD_Z + 5, sx: s.r * 0.78, sy: s.r * 0.78, sz: 10 });
-        heads.push({ x: s.x, y, z: BOARD_Z + 22, sx: s.r * 0.58, sy: s.r * 0.58, sz: 24 });
-        break;
-      }
-      default: {
-        break; // chokes and power stages are raised with their own art (machine3d.ts)
-      }
-    }
+    addSolid(it, s, { socketEmpty, sleeved: Boolean(capSleeve) });
   }
   // (a can's lower detail level, LOD-05: half the sides)
   const drumOf = (sides: number) => new CylinderGeometry(1, 1, 1, sides).rotateX(Math.PI / 2);
-  const box = new BoxGeometry(1, 1, 1),
-    can = withLow(drumOf(SEG.drum), () => drumOf(lowSides(SEG.drum)));
-  // (satin: the legs and pins sit right under the lamp, mirror metal flares white there)
-  const tinned = mat(0xb9_ba_bf, { metalness: 0.75, roughness: 0.42 }),
-    gold = mat(0xd4_af_5f, { metalness: 0.9, roughness: 0.34 });
-  const add = (items: Item[], g: threeTypes.BufferGeometry, m: ReturnType<typeof mat>) => {
+  const can = withLow(drumOf(SEG.drum), () => drumOf(lowSides(SEG.drum)));
+  const add: Add = (items, g, m) => {
     if (items.length > 0) {
       out.add(instanced(g, m, items));
     }
   };
-  add(
-    caps,
-    can,
-    capSleeve
-      ? mat(Number.parseInt(capSleeve.slice(1), 16), { roughness: 0.32 })
-      : mat(0x95_9a_a3, { metalness: 0.6, roughness: 0.45 }),
-  );
-  // (satin, as the coin cell's: a mirror top flares white under the lamp up close)
-  add(capTops, can, mat(0xff_ff_ff, { map: canTop(), metalness: 0.65, roughness: 0.46 }));
-  // the polarity stripe printed down the sleeve: a sliver of a slightly larger can
-  add(
-    bands,
-    new CylinderGeometry(1, 1, 1, SEG.midRound, 1, true, 2.2, 0.8).rotateX(Math.PI / 2),
-    mat(0xb9_ba_bf, { roughness: 0.4, side: DoubleSide }),
-  );
-  add(bodies, box, mat(CERAMIC, { roughness: 0.55 }));
-  add(ends, box, tinned);
-  add(legs, gullWing(8), tinned);
-  add(pins, box, gold);
-  add(lga, box, gold);
-  add(washers, can, mat(0x4e_53_60, { metalness: 0.8, roughness: 0.4 }));
-  const side = mat(0x95_9a_a3, { metalness: 0.85, roughness: 0.32 });
-  add(heads, new CylinderGeometry(1, 1, 1, SEG.drum).rotateX(Math.PI / 2), [
-    side,
-    mat(0xff_ff_ff, { map: screwTop(), metalness: 0.8, roughness: 0.35 }),
-    side,
-  ] as unknown as ReturnType<typeof mat>);
+  addCans(add, it, { can, capSleeve });
+  addMetal(add, it);
+  addScrews(add, it, can);
   return out;
 }
 

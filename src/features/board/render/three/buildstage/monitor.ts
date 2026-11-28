@@ -48,7 +48,8 @@ export abstract class StageMonitor extends StageScenery {
   protected screen(s: Snapshot, dt: number): void {
     const on = s.powered,
       pace = on ? this.simSpeed.peek() : 1;
-    this.live.frame(this.ctx.camera, this.H, s, dt * worldPace(pace), !on, this.ctx.renderer.getPixelRatio(), on);
+    const dpr = this.ctx.renderer.getPixelRatio();
+    this.live.frame({ cam: this.ctx.camera, H: this.H, s, gdt: dt * worldPace(pace), paused: !on, dpr, on });
     const m = this.mon;
     if (!m) {
       return;

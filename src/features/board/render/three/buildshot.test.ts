@@ -80,8 +80,7 @@ describe('the framing of a picture of the machine', () => {
         { x: 160, y: 60 },
       ],
       win,
-      800,
-      400,
+      { w: 800, h: 400 },
     );
     // (the machine's middle is at 130, 40: the window would start at 30, -10; the canvas edge keeps y at 0)
     expect(mid).toStrictEqual({ x: 30, y: 0, w: 200, h: 100 });
@@ -91,8 +90,7 @@ describe('the framing of a picture of the machine', () => {
         { x: 800, y: 400 },
       ],
       win,
-      800,
-      400,
+      { w: 800, h: 400 },
     );
     expect(far).toStrictEqual({ x: 600, y: 300, w: 200, h: 100 });
   });

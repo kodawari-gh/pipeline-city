@@ -30,8 +30,9 @@ const layersStep = (w: World, { s, dt, ratio, g }: Step): void => {
   }
   live.chips.frame(camera, H, { dt: dt * pace, paused: speed.peek() <= 0, dpr: ratio });
   live.fx.frame(s, dt * worldPace(speed.peek()));
-  live.lens.frame(camera, H, s, dt * worldPace(speed.peek()), ratio, held.machine);
-  live.boardLive.frame(camera, H, s, dt * pace, speed.peek() <= 0, ratio, held.machine !== null);
+  live.lens.frame({ cam: camera, H, s, dt: dt * worldPace(speed.peek()), dpr: ratio, machine: held.machine });
+  const on = held.machine !== null;
+  live.boardLive.frame({ cam: camera, H, s, gdt: dt * pace, paused: speed.peek() <= 0, dpr: ratio, on });
   held.room?.setScreenImage(live.boardLive.screen);
   w.hands.cues.frame(cam.menu ? null : s);
   stage.bakes.run(6);

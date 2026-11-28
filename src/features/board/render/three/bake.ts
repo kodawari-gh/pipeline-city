@@ -77,8 +77,7 @@ function fit(r: pixiTypes.Renderer, w: number, h: number): void {
  */
 export function drawLive(
   c: Container,
-  frame: Rect,
-  px: number,
+  { frame, px }: { frame: Rect; px: number },
   out: HTMLCanvasElement,
 ): { w: number; h: number } | null {
   if (!renderer) {
@@ -89,7 +88,8 @@ export function drawLive(
   const W = Math.ceil(w / LIVE_STEP) * LIVE_STEP,
     H = Math.ceil(h / LIVE_STEP) * LIVE_STEP;
   fit(renderer, W, H);
-  sharpen(c, Math.min(6, Math.max(1, Math.ceil(px))));
+  const res = Math.max(1, Math.ceil(px));
+  sharpen(c, Math.min(6, res));
   renderer.render({
     container: c,
     transform: LIVE_AT.set(px, 0, 0, px, -frame.x * px, -frame.y * px),

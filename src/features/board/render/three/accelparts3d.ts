@@ -75,21 +75,55 @@ export function accelParts(g: Group, s: AccelSpec, Z: number): AccelOut {
   g.add(top);
   const mainSide = (MAIN_MM[s.visual] ?? FALLBACK_MM) * MM,
     memSide = MEM_MM * MM;
-  const place = (part: AccelPart, side: number, cx: number, cy: number, marks: readonly string[]): AccelDie => {
-    const plan = s.plans[part],
-      dh = (plan.h / plan.w) * side,
-      k = 1 / DIE_FILL;
-    const pkgRect = { x: cx - (side * k) / 2, y: cy - (dh * k) / 2, w: side * k, h: dh * k };
-    const chip = nicChip(top, mirror(pkgRect), false, Z, marks, mirror, plan, s.floor(part), { die: side });
-    return { part, chip, rect: mirror(chip.rect), plan };
-  };
-  const core = place('core', mainSide, s.at.x, s.at.y, MARK[s.visual] ?? ['CARD']);
+  const stage = { top, s, Z };
+  const core = placeDie(stage, 'core', { side: mainSide, cx: s.at.x, marks: MARK[s.visual] ?? ['CARD'] });
   const gap = 7 * MM,
     memX = Math.min(s.at.x + mainSide / DIE_FILL / 2 + gap + memSide / DIE_FILL / 2, s.x1 - 8 * MM - memSide / 2);
-  const mem = place('mem', memSide, memX, s.at.y, ['GDDR', 'MEM']);
+  const mem = placeDie(stage, 'mem', { side: memSide, cx: memX, marks: ['GDDR', 'MEM'] });
   dies.push(core, mem);
   // the power stage: a block of inductors west of the main die, in two rows, and the decoupling rows along the dies' north and south edges
-  const west = core.rect.x - 0.03 * core.rect.w - 6 * MM,
+  const coils = powerStage(stage, core.rect);
+  const caps = [
+    ...decoupling(core.rect, Math.max(4, Math.floor(core.rect.w / (1.6 * MM)) - 2)),
+    ...decoupling(mem.rect, Math.max(3, Math.floor(mem.rect.w / (1.6 * MM)) - 2)),
+  ];
+  passives(top, caps, Z);
+  // the copper under the mask on the PCB's face: the slot's receive pairs, the memory bus, the power runs, a ground pour round them
+  const copper = accelCopper({ tab: s.tab, y0: s.y0, core: core.rect, mem: mem.rect, inductors: coils });
+  top.add(boardMask(stage, copper, dies));
+  return {
+    dies,
+    floors: dies.map((d) => ({ part: d.part, root: d.chip.die })),
+    copper,
+    lanes: accelLanes(copper, s.slot, s.board.x),
+    top,
+  };
+}
+
+/** What the card's helpers build into: the group, the card and the PCB's face depth. */
+interface Stage {
+  top: Group;
+  s: AccelSpec;
+  Z: number;
+}
+
+/** One package: its die `side` wide, centred at layout x `cx` on the card's line. */
+function placeDie(
+  { top, s, Z }: Stage,
+  part: AccelPart,
+  { side, cx, marks }: { side: number; cx: number; marks: readonly string[] },
+): AccelDie {
+  const plan = s.plans[part],
+    dh = (plan.h / plan.w) * side,
+    k = 1 / DIE_FILL;
+  const pkgRect = { x: cx - (side * k) / 2, y: s.at.y - (dh * k) / 2, w: side * k, h: dh * k };
+  const chip = nicChip(top, mirror(pkgRect), false, Z, marks, mirror, plan, s.floor(part), { die: side });
+  return { part, chip, rect: mirror(chip.rect), plan };
+}
+
+/** The inductors west of the main die, in two rows. */
+function powerStage({ top, s, Z }: Stage, core: RectLike): RectLike[] {
+  const west = core.x - 0.03 * core.w - 6 * MM,
     ph = 5 * MM,
     rows = [s.at.y - 4 * MM, s.at.y + 4 * MM],
     coils: RectLike[] = [];
@@ -103,51 +137,46 @@ export function accelParts(g: Group, s: AccelSpec, Z: number): AccelOut {
       }
     }
   }
-  const caps: pcbkit3dTypes.Passive[] = [];
-  const row = (d: AccelDie, n: number) => {
-    const r = d.rect,
-      step = 1.6 * MM;
-    for (const y of [r.y - 2.4 * MM, r.y + r.h + 2.4 * MM]) {
-      caps.push(...passiveRow({ x: r.x + (r.w - (n - 1) * step) / 2, y, n, step, pkg: '0603' }));
-    }
-  };
-  row(core, Math.max(4, Math.floor(core.rect.w / (1.6 * MM)) - 2));
-  row(mem, Math.max(3, Math.floor(mem.rect.w / (1.6 * MM)) - 2));
-  passives(top, caps, Z);
-  // the copper under the mask on the PCB's face: the slot's receive pairs, the memory bus, the power runs, a ground pour round them
-  const copper = accelCopper({ tab: s.tab, y0: s.y0, core: core.rect, mem: mem.rect, inductors: coils });
+  return coils;
+}
+
+/** The two rows of `n` capacitors along a die's north and south edges. */
+function decoupling(r: RectLike, n: number): pcbkit3dTypes.Passive[] {
+  const step = 1.6 * MM;
+  return [r.y - 2.4 * MM, r.y + r.h + 2.4 * MM].flatMap((y) =>
+    passiveRow({ x: r.x + (r.w - (n - 1) * step) / 2, y, n, step, pkg: '0603' }),
+  );
+}
+
+/** The PCB's face: its mask, silk and the copper under it. */
+function boardMask(
+  { s, Z }: Stage,
+  copper: accelcopperTypes.AccelCopper,
+  dies: AccelDie[],
+): ReturnType<typeof maskTop> {
   const b = s.board,
     ref = (MARK[s.visual] ?? ['CARD']).slice(0, 2).join(' ');
-  top.add(
-    maskTop(
-      `accel-top:${s.visual}:${s.slot}`,
-      { r: b, z: Z, px: 24 },
-      {
-        ...s.mask,
-        seed: 0,
-        parts: [],
-        text: [
-          { x: b.x + 3 * MM, y: b.y + 3 * MM, s: `${ref} REV A`, mm: 1.6 },
-          { x: b.x + 3 * MM, y: b.y + 5.6 * MM, s: 'PCIE X16', mm: 1.2 },
-        ],
-        copper: {
-          traces: copper.traces.map((t) => ({ pts: t.pts, w: t.w })),
-          vias: [],
-          via: CU.via,
-          drill: CU.drill,
-          ring: CU.via,
-          hole: CU.drill,
-          keep: dies.map((d) => d.rect),
-          pour: { clear: POUR_CLEAR, edge: CU.edge, round: 0 },
-        },
+  return maskTop(
+    `accel-top:${s.visual}:${s.slot}`,
+    { r: b, z: Z, px: 24 },
+    {
+      ...s.mask,
+      seed: 0,
+      parts: [],
+      text: [
+        { x: b.x + 3 * MM, y: b.y + 3 * MM, s: `${ref} REV A`, mm: 1.6 },
+        { x: b.x + 3 * MM, y: b.y + 5.6 * MM, s: 'PCIE X16', mm: 1.2 },
+      ],
+      copper: {
+        traces: copper.traces.map((t) => ({ pts: t.pts, w: t.w })),
+        vias: [],
+        via: CU.via,
+        drill: CU.drill,
+        ring: CU.via,
+        hole: CU.drill,
+        keep: dies.map((d) => d.rect),
+        pour: { clear: POUR_CLEAR, edge: CU.edge, round: 0 },
       },
-    ),
+    },
   );
-  return {
-    dies,
-    floors: dies.map((d) => ({ part: d.part, root: d.chip.die })),
-    copper,
-    lanes: accelLanes(copper, s.slot, b.x),
-    top,
-  };
 }
