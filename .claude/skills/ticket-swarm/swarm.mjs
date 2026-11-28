@@ -489,8 +489,10 @@ class Swarm {
     const args = this.agentArgs(role, tier, schema);
     const limit = { who: `#${n} ${role}`, why: '', waits: 0 };
     let ask = prompt;
+    let extra = 3; // timeouts that made a commit and so cost no attempt
     for (let attempt = 1; attempt <= 2; attempt++) {
       await this.usageGate();
+      const head = git(cwd, 'rev-parse', 'HEAD');
       const r = await sh(this.claude, args, { cwd, input: ask, timeoutMs: this.sw.agentTimeoutMin * 60e3 });
       const { result: j, limit: usage } = parseStream(r.out);
       this.noteUsage(usage);
@@ -515,7 +517,12 @@ class Swarm {
         continue;
       }
       this.emit(`#${n} ${role} attempt ${attempt} failed: ${why}`);
-      ask += this.retryNote(cwd, r, attempt);
+      const progress = r.timedOut && git(cwd, 'rev-parse', 'HEAD') !== head;
+      ask = prompt + this.retryNote(cwd, r, progress);
+      if (progress && extra > 0) {
+        extra--;
+        attempt--;
+      }
     }
     throw new Critical(`${role} agent failed twice`);
   }
@@ -608,11 +615,11 @@ class Swarm {
   }
 
   /** A timeout leaves the edits on disk: tell the next attempt to keep them instead of starting over. */
-  retryNote(cwd, r, attempt) {
-    if (!r.timedOut || attempt !== 1 || !git(cwd, 'status', '--porcelain')) {
+  retryNote(cwd, r, committed) {
+    if (!r.timedOut || !(committed || git(cwd, 'status', '--porcelain'))) {
       return '';
     }
-    return `\nYour previous attempt timed out after ${this.sw.agentTimeoutMin} min. Its uncommitted edits are still in this worktree (git status). Keep them: check them, commit them first, then go on. Commit after each small step, so a timeout loses little.`;
+    return `\nYour previous attempt timed out after ${this.sw.agentTimeoutMin} min. Its work is still in this worktree: commits (git log) and uncommitted edits (git status). Keep it: check the edits, commit them first, then go on. Commit after each small step, so a timeout loses little.`;
   }
 
   /** Log each refused tool call with its command or path, so a missing allow rule is easy to see. */
