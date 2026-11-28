@@ -36,12 +36,13 @@ import {
   repoRoot,
 } from '../update-gh-board/board.mjs';
 import { parseStream, overLimit, usageLine, parseUsageText, usageText, hhmm, PROBE_ARGS } from './usage.mjs';
+import { reviewParts, partTask, mergeReviews } from './review.mjs';
 
 /**
  * @typedef {{ keys: string[], dirs: string[] }} ShareDeps
  * @typedef {{ slots: number, permissionMode: string, agentTimeoutMin: number, testFile: string, locked: string[],
  *   coAuthor: Record<string, string>, install?: string, shareDeps?: ShareDeps, log?: string, claudeBin?: string,
- *   checks?: string[], rerun?: string[], allow?: string[], gateFailsPerTier: number,
+ *   checks?: string[], rerun?: string[], allow?: string[], gateFailsPerTier: number, reviewMaxLines: number,
  *   roleModels?: Record<string, string>, autoPause?: false | { atPercent: number } }} SwarmConfig
  */
 
@@ -412,6 +413,7 @@ class Swarm {
       agentTimeoutMin: 60,
       testFile: '(^|/)(test_[^/]+|[^/]+_test)\\.\\w+$|\\.(test|spec)\\.\\w+$',
       gateFailsPerTier: 2,
+      reviewMaxLines: 4000,
       locked: [],
       coAuthor: {},
       ...cfg.swarm,
@@ -1032,6 +1034,34 @@ Guidance from the orchestrator: ${note}`
     this.save();
   }
 
+  /** Review the integration branch: a diff over `swarm.reviewMaxLines` gets one reviewer per part, 3 at a time. */
+  async review({ n, issue, cwd, tier }) {
+    const parts = reviewParts(
+      git(cwd, 'diff', '--numstat', '--no-renames', `${this.base}...HEAD`),
+      this.sw.reviewMaxLines,
+    );
+    const total = Math.max(parts.length, 1);
+    if (total > 1) {
+      this.emit(`#${n} review split into ${total} parts`);
+    }
+    const reviews = [];
+    for (let i = 0; i < total; i += 3) {
+      const batch = Array.from({ length: Math.min(3, total - i) }, async (_, k) => {
+        const task = this.reviewTask(n) + partTask(parts, i + k);
+        const prompt = this.facts(n, issue, 'reviewer', tier, task);
+        return this.agent('swarm-reviewer', n, cwd, tier, prompt, REVIEW_SCHEMA);
+      });
+      // Every part ends before a failure stops the ticket: no reviewer outlives its worktree.
+      const settled = await Promise.allSettled(batch);
+      const bad = settled.find((r) => r.status === 'rejected');
+      if (bad) {
+        throw bad.reason;
+      }
+      reviews.push(...settled.map((r) => r.value));
+    }
+    return mergeReviews(reviews);
+  }
+
   reviewTask(n) {
     const gates = this.gatesList();
     const ran = gates
@@ -1296,14 +1326,7 @@ Guidance from the orchestrator: ${note}`
       T.reviewHead = head;
       this.save();
       setStatus(this.cfg, n, 'In review');
-      const rv = await this.agent(
-        'swarm-reviewer',
-        n,
-        merge,
-        tier,
-        this.facts(n, issue, 'reviewer', tier, this.reviewTask(n)),
-        REVIEW_SCHEMA,
-      );
+      const rv = await this.review({ n, issue, cwd: merge, tier });
       delete T.reviewHead;
       if (git(merge, 'rev-parse', 'HEAD') !== head || git(merge, 'status', '--porcelain', '--untracked-files=no')) {
         this.emit(`#${n} reviewer changed the worktree; reset`);
