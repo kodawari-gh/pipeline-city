@@ -330,7 +330,7 @@ export function buildShowcaseModel(specId: string, T: themeTypes.Theme = builtin
       );
     }
     case 'display': {
-      const m = new Monitor(MONITOR, SCREEN, DESK_Y, 0);
+      const m = new Monitor(MONITOR, SCREEN, { deskY: DESK_Y, z0: 0 });
       m.set({ installed: true, powered: true, live: false, text: '' }, 12);
       return centred(m.root);
     }

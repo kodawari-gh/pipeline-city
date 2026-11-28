@@ -281,7 +281,7 @@ describe('the key: lanyard for the workload, a dial for the time', () => {
   it('the dial is eaten as the age runs, ends empty when late, and a key with its result has none', () => {
     const g = new Graphics(),
       draw = (o: Partial<KeySnap>) => {
-        drawKeyTimer(g, DARK, key(o), false);
+        drawKeyTimer(g, DARK, { key: key(o), compact: false });
         return g.context.instructions.length;
       };
     const fresh = draw({ age: 0 }),

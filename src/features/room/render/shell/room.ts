@@ -73,7 +73,11 @@ export const roomBakeRect = (geo: RoomGeo = roomGeo()): layout.Rect => {
 };
 
 /** Whether the baked art fits `view` (a world rect) at zoom `z` on a display with `dpr` pixels per css pixel: the view lies inside the region and is no finer than the texture. */
-export function roomBakeFits(view: layout.Rect, z: number, dpr: number, geo: RoomGeo = roomGeo()): boolean {
+export function roomBakeFits(
+  view: layout.Rect,
+  { z, dpr }: { z: number; dpr: number },
+  geo: RoomGeo = roomGeo(),
+): boolean {
   const r = roomBakeRect(geo);
   return (
     z * dpr <= ROOM_BAKE_RES * 1.2 &&
@@ -152,47 +156,8 @@ export function roomGeo(): RoomGeo {
   };
 }
 
-export interface RoomState {
-  lamp: boolean;
-  blind: boolean;
-}
-const KEY = 'pipeline-city.room';
-export const roomState: RoomState = { lamp: true, blind: false };
-/** Dev and tests: pin the hour of the day (null follows the game clock). */
-export const roomDebug: { hour: number | null } = { hour: null };
-try {
-  const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null;
-  if (raw) {
-    const o = JSON.parse(raw) as Partial<RoomState>;
-    roomState.lamp = o.lamp ?? true;
-    roomState.blind = o.blind ?? false;
-  }
-} catch {
-  /* private window or blocked storage: the defaults stand */
-}
-const save = () => {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(roomState));
-  } catch {
-    /* nothing to keep it in */
-  }
-};
-/** A click on a room prop (`lamp`, `blind`). Returns whether the id was one. */
-export function roomClick(id: string): boolean {
-  if (id === 'lamp') {
-    roomState.lamp = !roomState.lamp;
-  } else if (id === 'blind') {
-    roomState.blind = !roomState.blind;
-  } else if (id === 'clock' || id === 'mail') {
-    return true; // scenery that only answers the pointer: it has a ring and a tip, no state
-  } else {
-    return false;
-  }
-  save();
-  return true;
-}
-const ROOM_IDS = ['lamp', 'blind', 'clock'] as const;
-export const isRoomId = (id: string) => (ROOM_IDS as readonly string[]).includes(id);
+export { isRoomId, roomClick, roomDebug, roomState } from './roomstate';
+export type { RoomState } from './roomstate';
 
 // ---- time of day: one day is `DAY_S` seconds of game time, and the first view is the evening ----
 export const DAY_S = 1800;
@@ -246,7 +211,7 @@ export function bodiesAt(h: number): { sun: number | null; moon: number | null }
 export function lightsAt(h: number): { body: 'sun' | 'moon'; slant: number; strength: number; color: string }[] {
   const out: { body: 'sun' | 'moon'; slant: number; strength: number; color: string }[] = [];
   const b = bodiesAt(h);
-  const one = (body: 'sun' | 'moon', t: number, k: number, color: (el: number) => string) => {
+  const one = (body: 'sun' | 'moon', t: number, { k, color }: { k: number; color: (el: number) => string }) => {
     const el = Math.sin(Math.PI * t),
       u = 0.12 + 0.76 * t,
       edge = sstep(0, 0.05, t) * sstep(0, 0.05, 1 - t);
@@ -258,10 +223,10 @@ export function lightsAt(h: number): { body: 'sun' | 'moon'; slant: number; stre
     });
   };
   if (b.sun !== null) {
-    one('sun', b.sun, 0.17, (el) => mix('#ffa060', '#fff0c8', el ** 0.5));
+    one('sun', b.sun, { k: 0.17, color: (el) => mix('#ffa060', '#fff0c8', el ** 0.5) });
   }
   if (b.moon !== null) {
-    one('moon', b.moon, 0.05, () => '#aebfff');
+    one('moon', b.moon, { k: 0.05, color: () => '#aebfff' });
   }
   return out;
 }

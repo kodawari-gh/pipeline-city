@@ -153,8 +153,8 @@ const POINT_LOOP = 'NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )';
 describe('Low city facade bake', () => {
   let high: OutsideView, low: OutsideView;
   beforeAll(() => {
-    high = new OutsideView(0, 0, 10, 10, 0, 'high');
-    low = new OutsideView(0, 0, 10, 10, 0, 'low');
+    high = new OutsideView([0, 0, 10, 10, 0], { detail: 'high' });
+    low = new OutsideView([0, 0, 10, 10, 0], { detail: 'low' });
   }, 180_000);
 
   it('Low: the 8 PointLights skip the buildings (the point loop is cut from their lights chunk)', () => {

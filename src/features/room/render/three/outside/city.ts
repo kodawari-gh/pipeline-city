@@ -35,40 +35,62 @@ function skyIn(scene: threeTypes.Object3D): SkyUniforms | null {
   return u;
 }
 
-/** The land: a polar heightfield round the view, from the city's edge out to 11 km, coloured by height and patch. */
-export function land(k: Kit): Mesh {
-  const A = 160,
-    R = 56,
-    spread = 1.75;
-  const hash = (i: number, j: number) => {
-    const v = Math.sin(i * 127.1 + j * 311.7) * 43_758.5453;
-    return v - Math.floor(v);
-  };
-  const noise = (x: number, y: number) => {
-    const i = Math.floor(x),
-      j = Math.floor(y),
-      fx = x - i,
-      fy = y - j,
-      u = fx * fx * (3 - 2 * fx),
-      v = fy * fy * (3 - 2 * fy);
-    return (
-      (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v
-    );
-  };
-  const fbm = (x: number, y: number) =>
-    noise(x, y) * 0.55 + noise(x * 2.1, y * 2.1) * 0.28 + noise(x * 4.3, y * 4.3) * 0.17;
+/** The heightfield's steps round the view (`A`) and out from it (`R`), and its half angle. */
+const A = 160,
+  R = 56,
+  SPREAD = 1.75;
+
+const hash = (i: number, j: number): number => {
+  const v = Math.sin(i * 127.1 + j * 311.7) * 43_758.5453;
+  return v - Math.floor(v);
+};
+
+const noise = (x: number, y: number): number => {
+  const i = Math.floor(x),
+    j = Math.floor(y),
+    fx = x - i,
+    fy = y - j,
+    u = fx * fx * (3 - 2 * fx),
+    v = fy * fy * (3 - 2 * fy);
+  return (
+    (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v
+  );
+};
+
+const fbm = (x: number, y: number): number =>
+  noise(x, y) * 0.55 + noise(x * 2.1, y * 2.1) * 0.28 + noise(x * 4.3, y * 4.3) * 0.17;
+
+const CITY = new Color(0x5d_60_64),
+  SUBURB = new Color(0x6f_73_69),
+  FIELD = [new Color(0x66_75_5a), new Color(0x71_7c_64), new Color(0x5a_6f_52)],
+  WOOD = new Color(0x3d_56_36),
+  HIGH = new Color(0x56_66_4f);
+
+/** The land's colour `rad` out, at the noise's (px, py). */
+function landColour(rad: number, px: number, py: number): Color {
+  const patch = FIELD[Math.floor(hash(Math.floor(px * 3), Math.floor(py * 6)) * 3)]!;
+  const c =
+    rad < 4800
+      ? CITY.clone().lerp(SUBURB, smooth(3800, 4800, rad))
+      : patch.clone().lerp(WOOD, smooth(0.45, 0.65, fbm(px * 2, py * 2)) * 0.8 + smooth(5600, 8000, rad) * 0.5);
+  if (rad < 5800) {
+    c.lerp(SUBURB, 1 - smooth(4800, 5800, rad));
+  }
+  if (rad > 8000) {
+    c.lerp(HIGH, smooth(8000, 11_000, rad) * 0.6);
+  }
+  return c;
+}
+
+/** The heightfield's mesh data, with its normals. */
+function heightfield(): BufferGeometry {
   const pos: number[] = [],
     col: number[] = [],
     idx: number[] = [];
-  const city = new Color(0x5d_60_64),
-    sub = new Color(0x6f_73_69),
-    field = [new Color(0x66_75_5a), new Color(0x71_7c_64), new Color(0x5a_6f_52)],
-    wood = new Color(0x3d_56_36),
-    high = new Color(0x56_66_4f);
   for (let j = 0; j <= R; j++) {
     const rad = 3000 * (12_000 / 3000) ** (j / R);
     for (let i = 0; i <= A; i++) {
-      const a = Math.PI - spread + (2 * spread * i) / A,
+      const a = Math.PI - SPREAD + (2 * SPREAD * i) / A,
         x = Math.sin(a) * rad,
         z = Math.cos(a) * rad,
         px = a * 9,
@@ -77,17 +99,7 @@ export function land(k: Kit): Mesh {
         smooth(5600, 8500, rad) * (120 + 380 * fbm(px * 0.7, py * 0.6)) +
         smooth(8500, 11_000, rad) * 200 * fbm(px * 1.3 + 5, py);
       pos.push(x, hill - 0.3, z);
-      const patch = field[Math.floor(hash(Math.floor(px * 3), Math.floor(py * 6)) * 3)]!;
-      const c =
-        rad < 4800
-          ? city.clone().lerp(sub, smooth(3800, 4800, rad))
-          : patch.clone().lerp(wood, smooth(0.45, 0.65, fbm(px * 2, py * 2)) * 0.8 + smooth(5600, 8000, rad) * 0.5);
-      if (rad < 5800) {
-        c.lerp(sub, 1 - smooth(4800, 5800, rad));
-      }
-      if (rad > 8000) {
-        c.lerp(high, smooth(8000, 11_000, rad) * 0.6);
-      }
+      const c = landColour(rad, px, py);
       col.push(c.r, c.g, c.b);
     }
   }
@@ -103,8 +115,13 @@ export function land(k: Kit): Mesh {
   g.setAttribute('color', new Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
+  return g;
+}
+
+/** The land: a polar heightfield round the view, from the city's edge out to 11 km, coloured by height and patch. */
+export function land(k: Kit): Mesh {
   // after the haze (`withHaze` runs this first, then puts its own lines in place of the includes, ahead of these); with no sky, the haze's colour
-  const mesh = new Mesh(g, k.land),
+  const mesh = new Mesh(heightfield(), k.land),
     airTop = { value: new Color() },
     airDusk = { value: 1 };
   let sky: SkyUniforms | null | undefined;

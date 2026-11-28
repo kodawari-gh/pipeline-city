@@ -30,8 +30,8 @@ const LIVE_FBM = `float fbm(vec2 p) {
 const LOW_FBM = `uniform sampler2D tNoise;
 float fbm(vec2 p) { return texture2D(tNoise, p * ${(1 / NOISE_PERIOD).toFixed(6)}).r; }`;
 
-/** The sky's fragment shader. `fbm` is the cloud and moon-sea noise: the live one at High, the baked map's at Low. */
-const frag = (fbm: string): string => /* glsl */ `
+/** The fragment shader's uniforms and noise, ahead of the fbm. */
+const FRAG_HEAD = /* glsl */ `
 uniform vec3 top, hor, ground, sunDir, sunCol, moonDir, glow, mist;
 uniform float night, time, clouds, dusk, duskK;
 varying vec3 vDir;
@@ -44,7 +44,10 @@ float noise(vec2 p) {
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
-${fbm}
+`;
+
+/** The start of `main`: the sky's gradient, the warm hour's bands, the sun's glow and the haze under the horizon. */
+const FRAG_SKY = /* glsl */ `
 
 void main() {
   vec3 d = normalize(vDir);
@@ -66,7 +69,10 @@ void main() {
   // under the horizon: the haze over the land; at night the city's light in the low air, on the sky and on the haze, the mist's light just over the roofs
   c = mix(c, ground, smoothstep(0.0, -0.07, e));
   c += glow * exp(-max(e, 0.0) * 13.0) + mist * exp(-max(e, 0.0) * 34.0);
-  // clouds: a layer high over the town, met where the ray crosses it, so they shrink and crowd toward the horizon; they drift with the wind.
+`;
+
+/** The clouds, which also veil the sun's disc. */
+const FRAG_CLOUDS = /* glsl */ `  // clouds: a layer high over the town, met where the ray crosses it, so they shrink and crowd toward the horizon; they drift with the wind.
   // A cloud is lit on its side toward the sun and grey beneath; with the sun behind it, its edge shines
   float veil = 0.0, cm = max(dot(d, moonDir), 0.0);
   if (e > 0.0) {
@@ -89,7 +95,10 @@ void main() {
     disc *= 1.0 - cover;
     veil = cover;
   }
-  c += sunCol * disc * 24.0 * up;
+`;
+
+/** The sun's disc and the moon. */
+const FRAG_MOON = /* glsl */ `  c += sunCol * disc * 24.0 * up;
   // the moon: a gibbous face low over the town, warm from the air it shines through, its dark seas and pale highlands under a soft halo. A cloud
   // veils it. Its night side is the sky's
   c += MOON_COL * (pow(cm, 2500.0) * 0.05 + pow(cm, 240.0) * 0.012) * night * (1.0 - 0.6 * veil);
@@ -103,7 +112,10 @@ void main() {
     vec3 face = MOON_COL * (0.62 - 0.26 * seas + 0.12 * land * (1.0 - seas)) * (0.65 + 0.35 * mn.z);
     c = mix(c, c * 0.4 + face * 0.85, smoothstep(1.0, 0.92, mr) * lit * night * (1.0 - 0.6 * veil));
   }
-  // the stars
+`;
+
+/** The stars and the aircraft, and the end of `main`. */
+const FRAG_STARS = /* glsl */ `  // the stars
   vec3 sp = d * 380.0, cell = floor(sp);
   float h = hash3(cell);
   // steady: a star does not twinkle with the clock (a still eye sees no change)
@@ -121,6 +133,9 @@ void main() {
   }
   gl_FragColor = vec4(c, 1.0);
 }`;
+
+/** The sky's fragment shader. `fbm` is the cloud and moon-sea noise: the live one at High, the baked map's at Low. */
+const frag = (fbm: string): string => `${FRAG_HEAD}${fbm}${FRAG_SKY}${FRAG_CLOUDS}${FRAG_MOON}${FRAG_STARS}`;
 
 /** The sky's uniforms: its colours (linear), the sun's direction and its light, the moon's direction, the city's glow low down and the mist's over the roofs, the night's share, the clock, the clouds' cover, the warm hour's share and its brightness. */
 export interface SkyUniforms {

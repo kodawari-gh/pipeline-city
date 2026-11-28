@@ -51,9 +51,9 @@ describe("Low keeps what must read as metal (the pump cap, the monitor's merge)"
 
   it("the monitor's housing, bracket and stand are drawn in fewer meshes at Low (one merge per material and parent)", () => {
     setLowDetail(false);
-    const high = meshes(new Monitor(MONITOR, SCREEN, 700, 0).root).length;
+    const high = meshes(new Monitor(MONITOR, SCREEN, { deskY: 700, z0: 0 }).root).length;
     setLowDetail(true);
-    const low = meshes(new Monitor(MONITOR, SCREEN, 700, 0).root).length;
+    const low = meshes(new Monitor(MONITOR, SCREEN, { deskY: 700, z0: 0 }).root).length;
     expect(low).toBeLessThan(high);
   });
 });

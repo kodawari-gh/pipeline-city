@@ -52,46 +52,56 @@ void main() {
   gl_FragColor = vec4(vC * exp(-k * 3.0) * smoothstep(1.0, 0.6, k) * stutter * night * (1.0 - hzFog(vW)), 1.0);
 }`;
 
+/** The cards' vertex data: each attribute's numbers. */
+interface Cards {
+  pos: number[];
+  pl: number[];
+  hs: number[];
+  tone: number[];
+}
+
+/** A sign's card: its four corners into `out`. */
+function card(out: Cards, s: SignWash, c: Color): void {
+  const hw = s.half,
+    hh = (s.y1 - s.y0) / 2,
+    r = REACH + 0.35 * Math.min(Math.max(hw * 2, 1), hh * 2),
+    ym = (s.y0 + s.y1) / 2,
+    a = hw + r,
+    b = hh + r,
+    at = s.at + s.out * OFF;
+  c.setHex(s.colour).multiplyScalar(LIGHT * (s.box ? 1.5 : 1));
+  for (const [u, v] of [
+    [-a, -b],
+    [a, -b],
+    [a, b],
+    [-a, b],
+  ] as const) {
+    if (s.fixed === 'z') {
+      out.pos.push(s.mid + u, ym + v, at);
+    } else {
+      out.pos.push(at, ym + v, s.mid + u);
+    }
+    out.pl.push(u, v);
+    out.hs.push(hw, hh, r, s.seed);
+    out.tone.push(c.r, c.g, c.b);
+  }
+}
+
 /** The cards for these signs, in one mesh. `night`: the facade's own share of the night, so they come on with the signs. */
 export function signWashes(all: readonly SignWash[], haze: hazeTypes.HazeUniforms, night: { value: number }): Mesh {
-  const pos: number[] = [],
-    pl: number[] = [],
-    hs: number[] = [],
-    tone: number[] = [],
+  const out: Cards = { pos: [], pl: [], hs: [], tone: [] },
     index: number[] = [],
     c = new Color();
   all.forEach((s, i) => {
-    const hw = s.half,
-      hh = (s.y1 - s.y0) / 2,
-      r = REACH + 0.35 * Math.min(Math.max(hw * 2, 1), hh * 2),
-      ym = (s.y0 + s.y1) / 2,
-      a = hw + r,
-      b = hh + r,
-      at = s.at + s.out * OFF;
-    c.setHex(s.colour).multiplyScalar(LIGHT * (s.box ? 1.5 : 1));
-    for (const [u, v] of [
-      [-a, -b],
-      [a, -b],
-      [a, b],
-      [-a, b],
-    ] as const) {
-      if (s.fixed === 'z') {
-        pos.push(s.mid + u, ym + v, at);
-      } else {
-        pos.push(at, ym + v, s.mid + u);
-      }
-      pl.push(u, v);
-      hs.push(hw, hh, r, s.seed);
-      tone.push(c.r, c.g, c.b);
-    }
+    card(out, s, c);
     const n = i * 4;
     index.push(n, n + 1, n + 2, n, n + 2, n + 3);
   });
   const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('pl', new BufferAttribute(new Float32Array(pl), 2));
-  g.setAttribute('hs', new BufferAttribute(new Float32Array(hs), 4));
-  g.setAttribute('tone', new BufferAttribute(new Float32Array(tone), 3));
+  g.setAttribute('position', new BufferAttribute(new Float32Array(out.pos), 3));
+  g.setAttribute('pl', new BufferAttribute(new Float32Array(out.pl), 2));
+  g.setAttribute('hs', new BufferAttribute(new Float32Array(out.hs), 4));
+  g.setAttribute('tone', new BufferAttribute(new Float32Array(out.tone), 3));
   g.setIndex(index);
   const mat = new ShaderMaterial({
     vertexShader: VERT,

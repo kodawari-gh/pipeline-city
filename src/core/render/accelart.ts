@@ -137,7 +137,7 @@ export function cardArt(T: Theme, visual: string, i: number, live = false): Cont
       o = { x: x0, y: top };
     box(g, o.x + p.shroud.x, o.y + p.shroud.y, p.shroud.w, p.shroud.h, 10, { fill: '#0d1220', stroke: T.line, lw: 4 });
     for (const f of p.fans) {
-      edgeFan(g, T, gpuLayout.moveRect(f, o), false, '#1d2536', mix(T.alu, T.bg, 0.4)); // the case fans' look, edge-on
+      edgeFan(g, gpuLayout.moveRect(f, o), { T, vertical: false, wall: '#1d2536', edge: mix(T.alu, T.bg, 0.4) }); // the case fans' look, edge-on
     }
     g.rect(o.x + p.shroud.x + 14, o.y + p.shroud.y + p.shroud.h - 10, p.shroud.w - 28, 6);
     g.fill({ color: T.alu, alpha: 0.9 });

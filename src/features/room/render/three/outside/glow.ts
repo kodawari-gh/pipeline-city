@@ -56,6 +56,13 @@ const step = (fragmentShader: string, blending: threeTypes.Blending): ShaderMate
     uniforms: { src: { value: null }, fr: { value: new Vector2(1, 1) }, px: { value: new Vector2(1, 1) } },
   });
 
+/** A target and the size of the picture in it. */
+interface Picture {
+  target: WebGLRenderTarget;
+  w: number;
+  h: number;
+}
+
 export class CityGlow {
   private levels: WebGLRenderTarget[] = [];
   private bright = step(BRIGHT, NoBlending);
@@ -68,35 +75,22 @@ export class CityGlow {
     return this.levels[0]?.texture ?? null;
   }
 
-  /** The glow of `source`, whose first `w` by `h` pixels hold the picture. */
-  run(renderer: threeTypes.WebGLRenderer, source: WebGLRenderTarget, w: number, h: number): void {
-    this.fit(source.width, source.height);
+  /** The glow of `source`'s picture: its target's first `w` by `h` pixels. */
+  run(renderer: threeTypes.WebGLRenderer, source: Picture): void {
+    this.fit(source.target.width, source.target.height);
     const auto = renderer.autoClear,
       sizes: [number, number][] = [];
     renderer.autoClear = false;
-    let from = source,
-      fw = w,
-      fh = h;
-    this.levels.forEach((to, i) => {
-      const tw = Math.max(1, Math.ceil(fw / 2)),
-        th = Math.max(1, Math.ceil(fh / 2));
-      this.pass(renderer, i ? this.down : this.bright, from, fw, fh, to, tw, th);
-      sizes.push([tw, th]);
+    let from = source;
+    this.levels.forEach((target, i) => {
+      const to = { target, w: Math.max(1, Math.ceil(from.w / 2)), h: Math.max(1, Math.ceil(from.h / 2)) };
+      this.pass(renderer, i ? this.down : this.bright, { from, to });
+      sizes.push([to.w, to.h]);
       from = to;
-      fw = tw;
-      fh = th;
     });
+    const level = (i: number): Picture => ({ target: this.levels[i]!, w: sizes[i]![0], h: sizes[i]![1] });
     for (let i = LEVELS - 2; i >= 0; i--) {
-      this.pass(
-        renderer,
-        this.up,
-        this.levels[i + 1]!,
-        sizes[i + 1]![0],
-        sizes[i + 1]![1],
-        this.levels[i]!,
-        sizes[i]![0],
-        sizes[i]![1],
-      );
+      this.pass(renderer, this.up, { from: level(i + 1), to: level(i) });
     }
     renderer.autoClear = auto;
   }
@@ -104,20 +98,16 @@ export class CityGlow {
   private pass(
     renderer: threeTypes.WebGLRenderer,
     mat: ShaderMaterial,
-    from: WebGLRenderTarget,
-    fw: number,
-    fh: number,
-    to: WebGLRenderTarget,
-    tw: number,
-    th: number,
+    { from, to }: { from: Picture; to: Picture },
   ): void {
-    mat.uniforms['src']!.value = from.texture;
-    (mat.uniforms['fr']!.value as Vector2).set(fw / from.width, fh / from.height);
-    (mat.uniforms['px']!.value as Vector2).set(1 / from.width, 1 / from.height);
-    to.viewport.set(0, 0, tw, th);
-    to.scissor.set(0, 0, tw, th);
-    to.scissorTest = true;
-    renderer.setRenderTarget(to);
+    const { width, height, texture } = from.target;
+    mat.uniforms['src']!.value = texture;
+    (mat.uniforms['fr']!.value as Vector2).set(from.w / width, from.h / height);
+    (mat.uniforms['px']!.value as Vector2).set(1 / width, 1 / height);
+    to.target.viewport.set(0, 0, to.w, to.h);
+    to.target.scissor.set(0, 0, to.w, to.h);
+    to.target.scissorTest = true;
+    renderer.setRenderTarget(to.target);
     this.quad.material = mat;
     this.quad.render(renderer);
   }

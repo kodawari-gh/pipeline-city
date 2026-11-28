@@ -241,7 +241,7 @@ describe('sweep', () => {
       const a = line(),
         b = line();
       const [d] = sweptMerge(a.root, [a.mat]),
-        [e] = sweptMerge(b.root, [b.mat], 24);
+        [e] = sweptMerge(b.root, [b.mat], { cell: 24 });
       assert.exists(e);
       assert.exists(d);
       expect(cells(e)).toBe(cells(d));
@@ -252,7 +252,7 @@ describe('sweep', () => {
       const a = line(),
         b = line();
       const [d] = sweptMerge(a.root, [a.mat]),
-        [e] = sweptMerge(b.root, [b.mat], LOW_CELL);
+        [e] = sweptMerge(b.root, [b.mat], { cell: LOW_CELL });
       assert.exists(e);
       assert.exists(d);
       expect(cells(e)).toBeLessThan(cells(d));
@@ -333,8 +333,8 @@ describe('sweptMerge against the plain way', () => {
     const a = street(true),
       b = street(true),
       keep = keptOf(ao);
-    const fast = shape(a.root, sweptMerge(a.root, a.mats, cell, keep)),
-      plain = shape(b.root, sweptMergeReference(b.root, b.mats, cell, keep));
+    const fast = shape(a.root, sweptMerge(a.root, a.mats, { cell, keep })),
+      plain = shape(b.root, sweptMergeReference(b.root, b.mats, { cell, keep }));
     expect(fast).toStrictEqual(plain);
     // it merged: the paint is one mesh now, with a run for each cell
     const merged = a.root.children.filter((o) => isOn(o, 'paint'));
@@ -375,8 +375,8 @@ describe('sweptMerge against the plain way', () => {
       // one mesh with no `_ao`
       drop(a.root);
       drop(b.root);
-      const fast = shape(a.root, sweptMerge(a.root, a.mats, 24, ['_ao'])),
-        plain = shape(b.root, sweptMergeReference(b.root, b.mats, 24, ['_ao']));
+      const fast = shape(a.root, sweptMerge(a.root, a.mats, { cell: 24, keep: ['_ao'] })),
+        plain = shape(b.root, sweptMergeReference(b.root, b.mats, { cell: 24, keep: ['_ao'] }));
       expect(fast).toStrictEqual(plain);
       expect(a.root.children.filter((o) => isOn(o, 'paint')).length).toBeGreaterThan(1);
     } finally {

@@ -1,7 +1,7 @@
 // The air over the city (`view.ts`): a haze thick at the street and thinning with height, so the far blocks fade into it, the towers' tops
 // rise clear of it, and the hills beyond are only shapes. Its colour is the sky's at the horizon, warmer toward the sun; at night it is the
 // city's own glow. Under it at night lies a thin mist in slow banks, lit from below by the streets, so each layer of the city stands clear of the
-// glow behind it. Every material of the outside takes it in place of three's fog (`withHaze`); the lights on the road (`cars.ts`) are dimmed by
+// glow behind it. Every material of the outside takes it in place of three's fog (`withHaze`); the lights on the road (`carGround.ts`) are dimmed by
 // it instead (`hzFog`).
 import type { Color, Material, Vector3 } from 'three';
 

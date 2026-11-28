@@ -110,7 +110,7 @@ describe('High draw and triangle budget', () => {
   }, 120_000);
 
   it('city triangles stay within BUDGET', () => {
-    const view = new OutsideView(0, 0, 10, 10, 0);
+    const view = new OutsideView([0, 0, 10, 10, 0]);
     const tris = countCityTris(view.scene);
     stdout.write(`High budget: city ${tris} tris\n`);
     expect(within(tris, BUDGET.cityTris), `tris ${tris} > ${BUDGET.cityTris} + 5 %`).toBe(true);

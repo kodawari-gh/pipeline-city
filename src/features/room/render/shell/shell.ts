@@ -58,10 +58,10 @@ const BIG = 90_000,
   BANDS = 16;
 
 /** A vertical gradient as flat bands (no canvas: it is also built in tests): from `y0` to `y1`, the colour going from `a` to `b`. */
-function bands(g: Graphics, x: number, w: number, y0: number, y1: number, a: string, b: string) {
+function bands(g: Graphics, { y0, y1 }: { y0: number; y1: number }, { a, b }: { a: string; b: string }) {
   const h = (y1 - y0) / BANDS;
   for (let k = 0; k < BANDS; k++) {
-    g.rect(x, y0 + k * h, w, h + 2).fill({ color: mix(a, b, (k + 0.5) / BANDS) });
+    g.rect(-BIG, y0 + k * h, 2 * BIG, h + 2).fill({ color: mix(a, b, (k + 0.5) / BANDS) });
   }
 }
 
@@ -70,7 +70,7 @@ export function drawCeiling(g: Graphics, T: Theme, B: ShellBox & perspective.Per
   const L = shellLook(T),
     hc = B.yH - B.ceil;
   g.rect(-BIG, B.ceil - BIG, 2 * BIG, BIG - FADE.ceil).fill({ color: L.ceilFar });
-  bands(g, -BIG, 2 * BIG, B.ceil - FADE.ceil, B.ceil, L.ceilFar, L.ceilNear);
+  bands(g, { y0: B.ceil - FADE.ceil, y1: B.ceil }, { a: L.ceilFar, b: L.ceilNear });
   for (let k = 0; k < BOARD.count; k++) {
     const ya = B.ceil - boardTop(k, hc),
       yb = B.ceil - boardTop(k + 1, hc),
@@ -117,7 +117,7 @@ export function drawFloor(g: Graphics, T: Theme, B: ShellBox & perspective.Persp
     h = y0 - B.yH;
   // the floor's colour, from the wall out
   g.rect(-BIG, y0 + depth, 2 * BIG, BIG).fill({ color: L.floorFar });
-  bands(g, -BIG, 2 * BIG, y0, y0 + depth, L.floorNear, L.floorFar);
+  bands(g, { y0, y1: y0 + depth }, { a: L.floorNear, b: L.floorFar });
   // the boards: two tones, a seam between them, and a butt joint here and there
   // (the butt joints run toward the vanishing point, like every other line on the floor that goes away from the viewer)
   for (let k = 0; k < BOARD.count; k++) {

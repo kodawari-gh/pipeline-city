@@ -64,7 +64,7 @@ export function bakeFbm(size = NOISE_SIZE, period = NOISE_PERIOD): Uint8Array {
       }
       const q = Math.round(s * 255),
         k = (j * size + i) * 4;
-      out[k] = out[k + 1] = out[k + 2] = out[k + 3] = q;
+      out.fill(q, k, k + 4);
     }
   }
   return out;
@@ -77,7 +77,8 @@ export function skyNoise(): DataTexture {
   if (!baked) {
     const t = new DataTexture(bakeFbm(), NOISE_SIZE, NOISE_SIZE, RGBAFormat, UnsignedByteType);
     t.colorSpace = NoColorSpace;
-    t.wrapS = t.wrapT = RepeatWrapping;
+    t.wrapS = RepeatWrapping;
+    t.wrapT = RepeatWrapping;
     t.generateMipmaps = true;
     t.minFilter = LinearMipmapLinearFilter;
     t.magFilter = LinearFilter;

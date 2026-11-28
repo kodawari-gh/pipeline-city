@@ -61,6 +61,17 @@ export function kelvin(k: number): number {
   return (enc(c[0]! / m) << 16) | (enc(c[1]! / m) << 8) | enc(c[2]! / m);
 }
 
+/** The chromaticity y of a black body at `k` kelvin, from its x. */
+function planckY(k: number, x: number): number {
+  if (k <= 2222) {
+    return -1.1063814 * x ** 3 - 1.3481102 * x ** 2 + 2.18555832 * x - 0.20219683;
+  }
+  if (k <= 4000) {
+    return -0.9549476 * x ** 3 - 1.37418593 * x ** 2 + 2.09137015 * x - 0.16748867;
+  }
+  return 3.081758 * x ** 3 - 5.8733867 * x ** 2 + 3.75112997 * x - 0.37001483;
+}
+
 /** A black body's colour at `k` kelvin in linear sRGB (Y = 1). */
 function planck(k: number): [number, number, number] {
   const t = 1000 / Math.min(25_000, Math.max(1667, k));
@@ -68,12 +79,7 @@ function planck(k: number): [number, number, number] {
     k <= 4000
       ? -0.2661239 * t ** 3 - 0.2343589 * t ** 2 + 0.8776956 * t + 0.17991
       : -3.0258469 * t ** 3 + 2.1070379 * t ** 2 + 0.2226347 * t + 0.24039;
-  const y =
-    k <= 2222
-      ? -1.1063814 * x ** 3 - 1.3481102 * x ** 2 + 2.18555832 * x - 0.20219683
-      : k <= 4000
-        ? -0.9549476 * x ** 3 - 1.37418593 * x ** 2 + 2.09137015 * x - 0.16748867
-        : 3.081758 * x ** 3 - 5.8733867 * x ** 2 + 3.75112997 * x - 0.37001483;
+  const y = planckY(k, x);
   const X = x / y,
     Z = (1 - x - y) / y;
   return [
@@ -105,10 +111,10 @@ export function shadeOf(tone: string, over: string): string {
   const enc = (v: number) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
   const o = rgbOf(over);
   return `#${rgbOf(tone)
-    .map((v, i) =>
-      enc(Math.min(1, lin(v) / Math.max(1e-4, lin(o[i]!))))
-        .toString(16)
-        .padStart(2, '0'),
-    )
+    .map((v, i) => {
+      const under = Math.max(1e-4, lin(o[i]!)),
+        ratio = Math.min(1, lin(v) / under);
+      return enc(ratio).toString(16).padStart(2, '0');
+    })
     .join('')}`;
 }

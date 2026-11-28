@@ -29,7 +29,7 @@ function liveTexOf(m: Monitor): Texture {
 // a missed upload freezes the monitor
 const setup = () => {
   vi.stubGlobal('document', { createElement: cv });
-  const m = new Monitor({ x: 0, y: 0, w: 1000, h: 600 }, { x: 50, y: 50, w: 900, h: 500 }, 700, 0);
+  const m = new Monitor({ x: 0, y: 0, w: 1000, h: 600 }, { x: 50, y: 50, w: 900, h: 500 }, { deskY: 700, z0: 0 });
   return { m, version: () => liveTexOf(m).version };
 };
 
@@ -38,7 +38,7 @@ describe('Monitor.useLive', () => {
 
   it('uploads the live canvas only when it was drawn again', () => {
     vi.stubGlobal('document', { createElement: cv });
-    const m = new Monitor({ x: 0, y: 0, w: 1000, h: 600 }, { x: 50, y: 50, w: 900, h: 500 }, 700, 0);
+    const m = new Monitor({ x: 0, y: 0, w: 1000, h: 600 }, { x: 50, y: 50, w: 900, h: 500 }, { deskY: 700, z0: 0 });
     const canvas = cv(),
       version = () => liveTexOf(m).version;
     m.useLive({ canvas, w: 900, h: 500, rev: 1 });

@@ -160,7 +160,7 @@ function shelfThing(c: Shelving, s: number, base: number): void {
     { side } = CASE_BOARDS,
     tz = z1 - side - 2200;
   if (s === 1) {
-    c.g.add(succulent(x + w - 2600, base, tz, 1000));
+    c.g.add(succulent([x + w - 2600, base, tz], 1000));
   } else {
     c.g.add(
       softBox(

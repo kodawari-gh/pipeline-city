@@ -1,11 +1,15 @@
 import { getSpec } from '@/features/board/sim/specs';
-import type { GpuSnap } from '@/worker/game/types';
+import type { OsJobSnap, OsSnap } from '@/worker/game/types';
 import type { Snapshot } from '@/worker/protocol';
 import { memoryTable, sizeText } from '@/features/memory/render/ramlayout';
 
 // What the graphics display's dashboard shows, as a pure function of the snapshot (the pixi side is screenview.ts).
 // Only numbers the sim really has: there is no per-process CPU split (one program runs at a time per context and the
 // counters are the engine's, not a program's), so the process table shows state, memory and time, and the CPU rows are the machine's.
+
+// the GPU's frame (the graphics display with its cable on a card)
+export { FRAME_COLS, FRAME_HOLD, frameColor, frameModel, holdFrame, pictureOf } from './framemodel';
+export type { FrameHold, FrameModel } from './framemodel';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'dim';
 
@@ -74,8 +78,15 @@ export function ipcBetween(prev: Record<string, number> | null, cur: Record<stri
 export const clock = (ticks: number): string =>
   `${String(Math.floor(ticks / 60)).padStart(2, '0')}:${String(Math.floor(ticks % 60)).padStart(2, '0')}`;
 
+const levelTone = (bad: boolean, warn: boolean): Tone => {
+  if (bad) {
+    return 'bad';
+  }
+  return warn ? 'warn' : 'ok';
+};
+
 const tempTone = (t: number, thr?: number, bad?: number): Tone =>
-  bad !== undefined && t >= bad ? 'bad' : thr !== undefined && t >= thr ? 'warn' : 'ok';
+  levelTone(bad !== undefined && t >= bad, thr !== undefined && t >= thr);
 
 const PHASE_STATUS: Partial<Record<Snapshot['phase'], string>> = {
   'idle-os': 'READY',
@@ -84,217 +95,195 @@ const PHASE_STATUS: Partial<Record<Snapshot['phase'], string>> = {
   flashing: 'FLASHING',
 };
 
+type Device = Snapshot['devices'][number];
+type MemTable = ReturnType<typeof memoryTable>;
+
+function clockBar(cpu: Device, c: NonNullable<Snapshot['cpuClock']>): DashBar {
+  const span = c.max - c.min || 1;
+  return {
+    label: 'CLOCK',
+    text: cpu.burnt ? 'BURNT' : `${cpu.effectiveClock.toFixed(2)}x`,
+    frac: clamp01((cpu.effectiveClock - c.min) / span),
+    tone: levelTone(cpu.burnt, cpu.throttle < 1),
+  };
+}
+
+function tempBar(cpu: Device): DashBar {
+  const th = getSpec(cpu.spec)?.thermal;
+  return {
+    label: 'TEMP',
+    text: `${cpu.tempC.toFixed(0)} C`,
+    frac: clamp01(cpu.tempC / (th?.damageC ?? 100)),
+    tone: tempTone(cpu.tempC, th?.throttleC, th?.unstableC),
+    mark: th ? th.throttleC / th.damageC : undefined,
+  };
+}
+
+function powerBar(p: Snapshot['power']): DashBar {
+  return {
+    label: 'POWER',
+    text: `${p.totalW.toFixed(0)}/${p.budgetW.toFixed(0)} W`,
+    frac: clamp01(p.totalW / Math.max(1, p.budgetW)),
+    tone: levelTone(p.tripped || p.totalW > p.budgetW, p.totalW > 0.85 * p.budgetW),
+  };
+}
+
+/** The OS's disk, else the one in the OS's slot. */
+function diskBar(s: Snapshot, os: OsSnap): DashBar | null {
+  const disk = s.storage?.find((x) => x.hasOs) ?? s.storage?.find((x) => x.slot === os.slot);
+  if (!disk || disk.capacityBytes <= 0) {
+    return null;
+  }
+  const f = clamp01(disk.usedBytes / disk.capacityBytes);
+  return {
+    label: `DISK ${disk.slot.toUpperCase()}`,
+    text: `${Math.round(disk.usedBytes / 1024)}K/${Math.round(disk.capacityBytes / 1024)}K`,
+    frac: f,
+    tone: levelTone(f > 0.95, f > 0.8),
+  };
+}
+
+function gauges(s: Snapshot, os: OsSnap): DashBar[] {
+  const bars: DashBar[] = [];
+  const cpu = s.devices.find((d) => d.kind === 'cpu');
+  if (cpu && s.cpuClock) {
+    bars.push(clockBar(cpu, s.cpuClock));
+  }
+  if (cpu) {
+    bars.push(tempBar(cpu));
+  }
+  bars.push(powerBar(s.power));
+  const disk = diskBar(s, os);
+  if (disk) {
+    bars.push(disk);
+  }
+  return bars;
+}
+
+function memStack(mt: MemTable | null): DashStack | null {
+  if (!mt || mt.total <= 0) {
+    return null;
+  }
+  return {
+    label: 'MEM',
+    text: `${sizeText(mt.total)}  SYS ${sizeText(mt.sys)}  FREE ${sizeText(mt.free)}`,
+    parts: [
+      { frac: mt.sys / mt.total, tone: 'sys' },
+      { frac: mt.procs.reduce((a, p) => a + p.bytes, 0) / mt.total, tone: 'proc' },
+      { frac: mt.free / mt.total, tone: 'free' },
+    ],
+  };
+}
+
+/** The sparkline's caption: the last IPC sample, then the TLB's counters on an OS that uses the MMU. */
+function ipcLine(s: Snapshot, os: OsSnap, ipc: number[]): string {
+  const last = ipc.at(-1);
+  const head = last === undefined ? 'IPC --' : `IPC ${last.toFixed(2)}`;
+  const vm = s.mmu && (os.tier ?? 1) >= 2 ? s.mmu : null;
+  if (!vm) {
+    return head;
+  }
+  const all = vm.hits + vm.misses;
+  return `${head}   TLB HIT ${all ? Math.round((100 * vm.hits) / all) : 100}%   FAULTS ${vm.faults}`;
+}
+
+function netLine(n: Snapshot['net']): string {
+  if (!n) {
+    return 'NET --';
+  }
+  if (n.state !== 'link-up' && n.state !== 'saturated') {
+    return `NET ${n.state.toUpperCase().replace('-', ' ')}`;
+  }
+  return `NET ${n.state === 'saturated' ? 'SATURATED' : 'UP'}  ${n.bandwidth.downMbps.toFixed(0)}/${n.bandwidth.upMbps.toFixed(0)} Mbps  ${n.transfers.length} XFER`;
+}
+
+/** The process table's order: running programs first, then the queue in order, then the results. */
+const jobOrder = (q: OsJobSnap[]): OsJobSnap[] => [
+  ...q.filter((j) => j.state === 'running'),
+  ...q.filter((j) => j.state === 'queued').toSorted((a, b) => a.ahead - b.ahead),
+  ...q.filter((j) => j.state === 'result'),
+];
+
+function procState(j: OsJobSnap): Pick<DashProc, 'state' | 'tone'> {
+  if (j.state === 'running') {
+    return { state: 'RUN', tone: 'run' };
+  }
+  if (j.state === 'result') {
+    return { state: 'DONE', tone: 'done' };
+  }
+  return { state: j.ahead <= 0 ? 'NEXT' : `+${j.ahead}`, tone: 'wait' };
+}
+
+/** The rows in order; the memory column is the image plus what the program claimed. */
+function procRows(order: OsJobSnap[], mt: MemTable | null, now: { tick: number; ctx: DashCtx }): DashProc[] {
+  const alone = order.filter((j) => j.state === 'running').length === 1; // a single-program OS does not tag its regions with the key
+  return order.map((j) => {
+    const p = mt?.procs.find((x) => x.owner === j.keyId) ?? (alone && j.state === 'running' ? mt?.procs[0] : undefined);
+    const t0 = now.ctx.started.get(j.keyId);
+    const { state, tone } = procState(j);
+    return {
+      pid: String(j.keyId),
+      name: j.label,
+      state,
+      mem: p ? `${sizeText(p.image)}+${sizeText(p.claimed)}` : '',
+      time: j.state === 'running' && t0 !== undefined ? clock(Math.max(0, now.tick - t0)) : '',
+      tone,
+    };
+  });
+}
+
+type Prompt = Pick<DashModel, 'prompt' | 'promptTone'>;
+
+/** What the user should do with the keys now; `jobs` is the whole process table. */
+function promptOf(s: Snapshot, jobs: OsJobSnap[]): Prompt {
+  if (s.phase === 'ingesting') {
+    return { prompt: `INGESTING KEY ${s.plugged?.label ?? ''}`, promptTone: 'dim' };
+  }
+  if (s.phase === 'flashing') {
+    return { prompt: `WRITING RESULT ${s.plugged?.label ?? ''}`, promptTone: 'warn' };
+  }
+  if (s.keyActivity === 'done' && s.plugged) {
+    return { prompt: `REMOVE KEY ${s.plugged.label}`, promptTone: 'ok' };
+  }
+  const ready = jobs.filter((j) => j.state === 'result');
+  if (ready.length > 0) {
+    const others = ready.length > 1 ? ` (+${ready.length - 1})` : '';
+    return { prompt: `PLUG KEY ${ready[0]!.label} TO COLLECT${others}`, promptTone: 'warn' };
+  }
+  return { prompt: jobs.length === 0 ? 'IDLE  insert a key' : '', promptTone: 'dim' };
+}
+
+/** The line under the title: uptime, programs the OS runs at once, and the queue's fill. */
+function subLine(os: OsSnap, up: number | null, queued: number): string {
+  return `UP ${up === null ? '--:--' : clock(up)}   PROG ${os.programSlots ?? 1}   QUEUE ${queued}/${os.queueSlots ?? '?'}`;
+}
+
 export function dashModel(s: Snapshot, ctx: DashCtx): DashModel | null {
   const { os } = s;
   if (!os) {
     return null;
   }
-  const ph = s.phase,
-    q = os.queue ?? [];
-  const status = PHASE_STATUS[ph] ?? 'BOOTING';
+  const q = os.queue ?? [];
   const up = ctx.upTick === null ? null : Math.max(0, s.baseTick - ctx.upTick);
-  const sub = `UP ${up === null ? '--:--' : clock(up)}   PROG ${os.programSlots ?? 1}   QUEUE ${q.length}/${os.queueSlots ?? '?'}`;
-
-  const bars: DashBar[] = [];
-  const cpu = s.devices.find((d) => d.kind === 'cpu');
-  if (cpu && s.cpuClock) {
-    const c = s.cpuClock,
-      span = c.max - c.min || 1;
-    bars.push({
-      label: 'CLOCK',
-      text: cpu.burnt ? 'BURNT' : `${cpu.effectiveClock.toFixed(2)}x`,
-      frac: clamp01((cpu.effectiveClock - c.min) / span),
-      tone: cpu.burnt ? 'bad' : cpu.throttle < 1 ? 'warn' : 'ok',
-    });
-  }
-  if (cpu) {
-    const sp = getSpec(cpu.spec),
-      th = sp?.thermal;
-    bars.push({
-      label: 'TEMP',
-      text: `${cpu.tempC.toFixed(0)} C`,
-      frac: clamp01(cpu.tempC / (th?.damageC ?? 100)),
-      tone: tempTone(cpu.tempC, th?.throttleC, th?.unstableC),
-      mark: th ? th.throttleC / th.damageC : undefined,
-    });
-  }
-  bars.push({
-    label: 'POWER',
-    text: `${s.power.totalW.toFixed(0)}/${s.power.budgetW.toFixed(0)} W`,
-    frac: clamp01(s.power.totalW / Math.max(1, s.power.budgetW)),
-    tone:
-      s.power.tripped || s.power.totalW > s.power.budgetW
-        ? 'bad'
-        : s.power.totalW > 0.85 * s.power.budgetW
-          ? 'warn'
-          : 'ok',
-  });
-  const disk = s.storage?.find((x) => x.hasOs) ?? s.storage?.find((x) => x.slot === os.slot);
-  if (disk && disk.capacityBytes > 0) {
-    const f = clamp01(disk.usedBytes / disk.capacityBytes);
-    bars.push({
-      label: `DISK ${disk.slot.toUpperCase()}`,
-      text: `${Math.round(disk.usedBytes / 1024)}K/${Math.round(disk.capacityBytes / 1024)}K`,
-      frac: f,
-      tone: f > 0.95 ? 'bad' : f > 0.8 ? 'warn' : 'ok',
-    });
-  }
-
   const mt = s.ram ? memoryTable(s.ram.regions, s.ram.bytes) : null;
-  const mem: DashStack | null =
-    mt && mt.total > 0
-      ? {
-          label: 'MEM',
-          text: `${sizeText(mt.total)}  SYS ${sizeText(mt.sys)}  FREE ${sizeText(mt.free)}`,
-          parts: [
-            { frac: mt.sys / mt.total, tone: 'sys' },
-            { frac: mt.procs.reduce((a, p) => a + p.bytes, 0) / mt.total, tone: 'proc' },
-            { frac: mt.free / mt.total, tone: 'free' },
-          ],
-        }
-      : null;
-
-  const last = ctx.ipc.length > 0 ? ctx.ipc.at(-1)! : null;
-  const vm = s.mmu && (os.tier ?? 1) >= 2 ? s.mmu : null;
-  const all = vm ? vm.hits + vm.misses : 0;
-  const ipcText =
-    (last === null ? 'IPC --' : `IPC ${last.toFixed(2)}`) +
-    (vm ? `   TLB HIT ${all ? Math.round((100 * vm.hits) / all) : 100}%   FAULTS ${vm.faults}` : '');
-
-  const n = s.net;
-  const net = n
-    ? n.state === 'link-up' || n.state === 'saturated'
-      ? `NET ${n.state === 'saturated' ? 'SATURATED' : 'UP'}  ${n.bandwidth.downMbps.toFixed(0)}/${n.bandwidth.upMbps.toFixed(0)} Mbps  ${n.transfers.length} XFER`
-      : `NET ${n.state.toUpperCase().replace('-', ' ')}`
-    : 'NET --';
-
-  // the process table: running programs first, then the queue in order; the memory column is the image plus what the program claimed
-  const order = [
-    ...q.filter((j) => j.state === 'running'),
-    ...q.filter((j) => j.state === 'queued').sort((a, b) => a.ahead - b.ahead),
-    ...q.filter((j) => j.state === 'result'),
-  ];
-  const alone = order.filter((j) => j.state === 'running').length === 1; // a single-program OS does not tag its regions with the key
-  const rows: DashProc[] = order.map((j) => {
-    const p = mt?.procs.find((x) => x.owner === j.keyId) ?? (alone && j.state === 'running' ? mt?.procs[0] : undefined);
-    const t0 = ctx.started.get(j.keyId);
-    return {
-      pid: String(j.keyId),
-      name: j.label,
-      state: j.state === 'running' ? 'RUN' : j.state === 'result' ? 'DONE' : j.ahead <= 0 ? 'NEXT' : `+${j.ahead}`,
-      mem: p ? `${sizeText(p.image)}+${sizeText(p.claimed)}` : '',
-      time: j.state === 'running' && t0 !== undefined ? clock(Math.max(0, s.baseTick - t0)) : '',
-      tone: j.state === 'running' ? 'run' : j.state === 'result' ? 'done' : 'wait',
-    };
-  });
-  const SHOWN = ctx.compact ? 3 : 8;
-
-  const ready = q.filter((j) => j.state === 'result');
-  let prompt = '',
-    promptTone: DashModel['promptTone'] = 'dim';
-  if (ph === 'ingesting') {
-    prompt = `INGESTING KEY ${s.plugged?.label ?? ''}`;
-  } else if (ph === 'flashing') {
-    prompt = `WRITING RESULT ${s.plugged?.label ?? ''}`;
-    promptTone = 'warn';
-  } else if (s.keyActivity === 'done' && s.plugged) {
-    prompt = `REMOVE KEY ${s.plugged.label}`;
-    promptTone = 'ok';
-  } else if (ready.length > 0) {
-    prompt = `PLUG KEY ${ready[0]!.label} TO COLLECT${ready.length > 1 ? ` (+${ready.length - 1})` : ''}`;
-    promptTone = 'warn';
-  } else if (order.length === 0) {
-    prompt = 'IDLE  insert a key';
-  }
+  const order = jobOrder(q);
+  const rows = procRows(order, mt, { tick: s.baseTick, ctx });
+  const shown = ctx.compact ? 3 : 8;
 
   return {
     title: `${(os.name ?? 'OS').toUpperCase().slice(0, 28)} T${os.tier ?? 1}`,
-    status,
-    sub,
-    bars,
-    mem,
+    status: PHASE_STATUS[s.phase] ?? 'BOOTING',
+    sub: subLine(os, up, q.length),
+    bars: gauges(s, os),
+    mem: memStack(mt),
     ipc: ctx.ipc,
-    ipcText,
-    net,
-    procs: rows.slice(0, SHOWN),
-    more: Math.max(0, rows.length - SHOWN),
-    prompt,
-    promptTone,
+    ipcText: ipcLine(s, os, ctx.ipc),
+    net: netLine(s.net),
+    procs: rows.slice(0, shown),
+    more: Math.max(0, rows.length - shown),
+    ...promptOf(s, order),
   };
 }
 
 /** A stable text of everything the view draws, so it repaints only when this changes. */
 export const dashSig = (m: DashModel): string => JSON.stringify(m);
-
-// ---------------------------------------------------------------- the GPU's frame (the graphics display with its cable on a card)
-
-/** Width of the picture in cells: the picture kernels' row (`PICTURE_COLS`); the other kernels' arrays read as bars of the same width. */
-export const FRAME_COLS = 64;
-/** How many base ticks the frame stays up after the card's last launch before the normal screen comes back. */
-export const FRAME_HOLD = 8;
-
-export interface FrameModel {
-  cols: number;
-  rows: number;
-  /** One value per cell, the word over 255 (row by row). */
-  cells: number[];
-  /** The strip under the picture. */
-  status: string;
-  /** Launches so far: the frame number. */
-  seq: number;
-}
-
-/** A card's output words as cells: whole rows of `FRAME_COLS` (the 64 x 40 picture), each word as a brightness 0..255 scaled to 0..1 (fixed, so a brightness job visibly dims and brightens). The almanac's job preview uses it too. */
-export function pictureOf(words: readonly number[]): { cols: number; rows: number; cells: number[] } {
-  const rows = Math.max(1, Math.ceil(words.length / FRAME_COLS));
-  const cells = Array.from({ length: rows * FRAME_COLS }, (_, i) => clamp01(((words[i] ?? 0) | 0) / 255));
-  return { cols: FRAME_COLS, rows, cells };
-}
-
-/** The card's output region as a picture (see `pictureOf`). Null before the card's first launch. */
-export function frameModel(g: GpuSnap | undefined): FrameModel | null {
-  if (!g || g.frame.length === 0) {
-    return null;
-  }
-  const slots = g.stats.instructions * g.lanes;
-  const busy = slots > 0 ? Math.round((100 * (slots - g.stats.idleLaneSlots)) / slots) : 0;
-  const state = g.error ? 'FAULT' : g.phase === 'idle' ? 'DONE' : 'DRAWING';
-  return {
-    ...pictureOf(g.frame),
-    seq: g.launches,
-    status: `FRAME ${g.launches}  ${state}  ${g.stats.cycles} CYC  ${g.lanes} LANES ${busy}% BUSY  ${g.stats.conflictCycles} CONFLICTS`,
-  };
-}
-
-const RAMP = [
-  [6, 4, 24],
-  [38, 12, 110],
-  [120, 20, 160],
-  [220, 40, 120],
-  [255, 130, 40],
-  [255, 225, 90],
-  [255, 255, 235],
-] as const;
-/** The picture's colour for a cell value 0..1: deep indigo up through violet and magenta to orange, yellow and white-hot (a heat-map, so low and high read apart). */
-export function frameColor(t: number): string {
-  const x = clamp01(t) * (RAMP.length - 1),
-    i = Math.min(RAMP.length - 2, Math.floor(x)),
-    f = x - i;
-  const c = RAMP[i]!.map((a, k) => Math.round(a + (RAMP[i + 1]![k]! - a) * f));
-  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-}
-
-/** What the screen remembers of a card to decide how long its frame stays up: the launch count it last saw and the tick it last saw the card busy or launched. */
-export interface FrameHold {
-  seq: number;
-  at: number;
-}
-
-/** Advance the hold with this snapshot's card: the frame is up while the card works and `FRAME_HOLD` ticks after its latest launch. */
-export function holdFrame(h: FrameHold, g: GpuSnap | undefined, tick: number): { hold: FrameHold; show: boolean } {
-  if (!g || g.launches === 0) {
-    return { hold: { seq: g?.launches ?? 0, at: -Infinity }, show: false };
-  }
-  const hold = g.launches !== h.seq || g.phase !== 'idle' ? { seq: g.launches, at: tick } : h;
-  return { hold, show: tick - hold.at <= FRAME_HOLD };
-}

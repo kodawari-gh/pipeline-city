@@ -175,7 +175,7 @@ function routeMisses(
 ): { n: number; miss: string[] } {
   const out = [0, 0],
     miss: string[] = [];
-  reach(rt, seen, probe.y, probe.rad, out);
+  reach(rt, seen, { y: probe.y, r: probe.rad, out });
   const lo = must(out[0]),
     hi = must(out[1]);
   let n = 0;
@@ -240,7 +240,7 @@ function avenueShares(tr: Traffic): { shared: number; total: number } {
 
 /** After a draw from the eye (ex, ez): the spots of the full models and of the far box. */
 const drawAt = (f: Fleet, ex: number, ez: number): { full: [number, number][]; box: [number, number][] } => {
-  f.update(0.1, ex, ez);
+  f.update(0.1, { x: ex, z: ez });
   const i = inside(f);
   return { full: spotsOf(i.near), box: spots(i.far) };
 };
@@ -348,7 +348,7 @@ describe('cars', () => {
     expect(miss).toStrictEqual([]);
     // (with no frustum, all of it)
     assert.exists(tr.routes[0]);
-    reach(tr.routes[0], undefined, 0, 3, out);
+    reach(tr.routes[0], undefined, { y: 0, r: 3, out });
     expect(out).toStrictEqual([-Infinity, Infinity]);
   });
 
@@ -374,7 +374,7 @@ describe('cars', () => {
   describe('fleet size', () => {
     const meshes = movingOf;
     const drawnCars = (f: Fleet): number => {
-      f.update(0.1, 0, 0);
+      f.update(0.1, { x: 0, z: 0 });
       return meshes(f).reduce((s, im) => s + im.count, 0);
     };
     /** The moving cars drawn within `FULL_LOW` of the eye (ex, ez): they always drive at Low. */
@@ -384,8 +384,8 @@ describe('cars', () => {
     it('lock: the default fleet is every car, in several meshes', () => {
       const tr = new Traffic(),
         light = { night: { value: 0 } },
-        a = new Fleet(tr, parked(), light, haze()),
-        b = new Fleet(tr, parked(), light, haze(), 1);
+        a = new Fleet(tr, parked(), { light, haze: haze() }),
+        b = new Fleet(tr, parked(), { light, haze: haze(), scale: 1 });
       expect(drawnCars(a)).toBe(tr.cars.length);
       expect(drawnCars(b)).toBe(tr.cars.length);
       expect(meshes(b)).toHaveLength(meshes(a).length);
@@ -396,11 +396,11 @@ describe('cars', () => {
 
     it('Low: one full model and the far box for moving cars, those whose share is under LOW_FLEET', () => {
       const tr = new Traffic(),
-        low = new Fleet(tr, parked(), { night: { value: 0 } }, haze(), LOW_FLEET, 1);
+        low = new Fleet(tr, parked(), { light: { night: { value: 0 } }, haze: haze(), scale: LOW_FLEET, models: 1 });
       expect(meshes(low)).toHaveLength(2);
       expect(inside(low).near).toHaveLength(1);
       // (the share is picked before the clip, so an eye sees at most that many: the clip of Low leaves some of the fleet out of reach of one eye)
-      low.update(0.1, GRID.av0, 0);
+      low.update(0.1, { x: GRID.av0, z: 0 });
       const seenNow = meshes(low).reduce((s, im) => s + im.count, 0);
       expect(seenNow).toBeGreaterThan(0);
       // (the window's own avenue keeps every car: those are over the share)
@@ -413,8 +413,8 @@ describe('cars', () => {
       const light = { night: { value: 0 } },
         trF = new Traffic(),
         trL = new Traffic();
-      const full = new Fleet(trF, parked(), light, haze(), 1, 1),
-        low = new Fleet(trL, parked(), light, haze(), LOW_FLEET, 1);
+      const full = new Fleet(trF, parked(), { light, haze: haze(), scale: 1, models: 1 }),
+        low = new Fleet(trL, parked(), { light, haze: haze(), scale: LOW_FLEET, models: 1 });
       const own = trL.routes.filter((rt) => ownAvenue(rt));
       expect(own.length).toBeGreaterThan(1);
       expect(own.length).toBeLessThan(trL.routes.length / 4);
@@ -426,8 +426,8 @@ describe('cars', () => {
       expect(trL.routes.some((rt) => crossesAvenue(rt))).toBe(true);
       const ex = GRID.av0,
         ez = 0;
-      full.update(0.1, ex, ez);
-      low.update(0.1, ex, ez);
+      full.update(0.1, { x: ex, z: ez });
+      low.update(0.1, { x: ex, z: ez });
       // the avenue's cars past FULL_LOW, to the avenue's clip (900 m, a ring's edge): the stretch the window shows (the near block hides it to about 350 m)
       const lanes = (f: Fleet): string[] =>
         spotsOf(meshes(f))
@@ -450,15 +450,15 @@ describe('cars', () => {
     it('Low: every car within FULL_LOW (300 m) of the eye drives, the share thins only the rest', () => {
       expect(FULL_LOW).toBe(300);
       const light = { night: { value: 0 } },
-        full = new Fleet(new Traffic(), parked(), light, haze(), 1, 1),
-        low = new Fleet(new Traffic(), parked(), light, haze(), LOW_FLEET, 1);
+        full = new Fleet(new Traffic(), parked(), { light, haze: haze(), scale: 1, models: 1 }),
+        low = new Fleet(new Traffic(), parked(), { light, haze: haze(), scale: LOW_FLEET, models: 1 });
       for (const [ex, ez] of [
         [GRID.av0, 0],
         [GRID.av0 + 40, 120],
         [GRID.av0 - 90, -60],
       ] as const) {
-        full.update(0.1, ex, ez);
-        low.update(0.1, ex, ez);
+        full.update(0.1, { x: ex, z: ez });
+        low.update(0.1, { x: ex, z: ez });
         const near = (f: Fleet): string[] =>
           spotsOf(meshes(f))
             .filter(([x, z]) => Math.hypot(x - ex, z - ez) < FULL_LOW)
@@ -493,7 +493,12 @@ describe('cars', () => {
   describe('near range', () => {
     it('Low: a full model only within 100 m of the eye, the far box past it', () => {
       const r = rng(12),
-        low = new Fleet(new Traffic(), parked(), { night: { value: 0 } }, haze(), LOW_FLEET, 1);
+        low = new Fleet(new Traffic(), parked(), {
+          light: { night: { value: 0 } },
+          haze: haze(),
+          scale: LOW_FLEET,
+          models: 1,
+        });
       const bad: string[] = [];
       let full = 0,
         box = 0;
@@ -515,7 +520,7 @@ describe('cars', () => {
 
     it('High: a full model within 260 m of the eye, the far box past it, full models past 100 m', () => {
       const r = rng(13),
-        high = new Fleet(new Traffic(), parked(), { night: { value: 0 } }, haze());
+        high = new Fleet(new Traffic(), parked(), { light: { night: { value: 0 } }, haze: haze() });
       const bad: string[] = [];
       let full = 0,
         box = 0,
@@ -544,13 +549,18 @@ describe('cars', () => {
       h <= CLIP || (Math.abs(x - GRID.av0) <= GRID.avenue / 2 && h <= CLIP_AVENUE);
     it("Low: no car past 350 m of the eye, moving or parked, but on the window's avenue (to 900 m); those within it are drawn", () => {
       const r = rng(14),
-        low = new Fleet(new Traffic(), parked(), { night: { value: 0 } }, haze(), LOW_FLEET, 1);
+        low = new Fleet(new Traffic(), parked(), {
+          light: { night: { value: 0 } },
+          haze: haze(),
+          scale: LOW_FLEET,
+          models: 1,
+        });
       const bad: string[] = [];
       let moving = 0,
         parkedIn = 0;
       for (const [ex, ez] of eyes(r)) {
-        low.update(0.1, ex, ez);
-        low.park(undefined, ex, ez);
+        low.update(0.1, { x: ex, z: ez });
+        low.park(undefined, { x: ex, z: ez });
         const i = inside(low);
         const mv = [...spotsOf(i.near), ...spots(i.far)],
           pk = i.still.flatMap(({ im }) => spots(im));
@@ -573,15 +583,20 @@ describe('cars', () => {
     const boxKept = (x: number, h: number): boolean => h >= 100 && kept(x, h);
     it('Low: from a window eye, moving cars past 100 m (and within the clip) are the far box, not the full model', () => {
       const r = rng(21),
-        low = new Fleet(new Traffic(), parked(), { night: { value: 0 } }, haze(), LOW_FLEET, 1);
+        low = new Fleet(new Traffic(), parked(), {
+          light: { night: { value: 0 } },
+          haze: haze(),
+          scale: LOW_FLEET,
+          models: 1,
+        });
       let box = 0,
         full = 0;
       const bad: string[] = [];
       for (let k = 0; k < 6; k++) {
         const { ex, ez, seen } = windowEye(r);
         for (let q = 0; q < 20; q++) {
-          low.update(0.1, ex, ez, seen);
-          low.park(seen, ex, ez);
+          low.update(0.1, { x: ex, z: ez }, seen);
+          low.park(seen, { x: ex, z: ez });
         }
         const i = inside(low),
           far = dist(spots(i.far), ex, ez),
@@ -605,13 +620,18 @@ describe('cars', () => {
 
     it('Low: from a window eye, the parked cars past 100 m (and within the clip) are instanced in the box mesh', () => {
       const r = rng(22),
-        low = new Fleet(new Traffic(), parked(), { night: { value: 0 } }, haze(), LOW_FLEET, 1);
+        low = new Fleet(new Traffic(), parked(), {
+          light: { night: { value: 0 } },
+          haze: haze(),
+          scale: LOW_FLEET,
+          models: 1,
+        });
       let inRange = 0;
       const bad: string[] = [];
       for (let k = 0; k < 6; k++) {
         const { ex, ez, seen } = windowEye(r);
-        low.update(0.1, ex, ez, seen);
-        low.park(seen, ex, ez);
+        low.update(0.1, { x: ex, z: ez }, seen);
+        low.park(seen, { x: ex, z: ez });
         // (every parked car at Low is a box: its one mesh of them, with the cars it places)
         const { still } = inside(low);
         expect(still).toHaveLength(1);
@@ -632,13 +652,13 @@ describe('cars', () => {
 
     it('High: from a window eye, the full models stay within 260 m and the box is past it', () => {
       const r = rng(23),
-        high = new Fleet(new Traffic(), parked(), { night: { value: 0 } }, haze());
+        high = new Fleet(new Traffic(), parked(), { light: { night: { value: 0 } }, haze: haze() });
       const bad: string[] = [];
       let midFull = 0;
       for (let k = 0; k < 6; k++) {
         const { ex, ez, seen } = windowEye(r);
-        high.update(0.1, ex, ez, seen);
-        high.park(seen, ex, ez);
+        high.update(0.1, { x: ex, z: ez }, seen);
+        high.park(seen, { x: ex, z: ez });
         const i = inside(high),
           fullAt = dist(spotsOf(i.near), ex, ez),
           boxAt = dist(spots(i.far), ex, ez);
@@ -686,8 +706,8 @@ describe('cars', () => {
     const inSight = (f: Fleet, bs: planTypes.Building[]): number => {
       let n = 0;
       for (let q = 0; q < 8; q++) {
-        f.update(2, LIVE.x, LIVE.z);
-        f.park(undefined, LIVE.x, LIVE.z);
+        f.update(2, { x: LIVE.x, z: LIVE.z });
+        f.park(undefined, { x: LIVE.x, z: LIVE.z });
         const i = inside(f);
         for (const [x, z] of [...spotsOf(i.moving), ...i.still.flatMap(({ im }) => spots(im))]) {
           const h = Math.hypot(x - LIVE.x, z - LIVE.z);
@@ -701,8 +721,13 @@ describe('cars', () => {
 
     it("Low: from the live window eye, about half of High's cars show on the avenue past the near block", () => {
       const bs = buildings();
-      const high = new Fleet(new Traffic(), parked(), { night: { value: 0 } }, haze());
-      const low = new Fleet(new Traffic(), parked(), { night: { value: 0 } }, haze(), LOW_FLEET, 1);
+      const high = new Fleet(new Traffic(), parked(), { light: { night: { value: 0 } }, haze: haze() });
+      const low = new Fleet(new Traffic(), parked(), {
+        light: { night: { value: 0 } },
+        haze: haze(),
+        scale: LOW_FLEET,
+        models: 1,
+      });
       const h = inSight(high, bs),
         l = inSight(low, bs);
       expect(h).toBeGreaterThan(20);
@@ -714,11 +739,11 @@ describe('cars', () => {
 
     it('High: no clip, so cars past 350 m of the eye are placed', () => {
       const r = rng(15),
-        high = new Fleet(new Traffic(), parked(), { night: { value: 0 } }, haze());
+        high = new Fleet(new Traffic(), parked(), { light: { night: { value: 0 } }, haze: haze() });
       let past = 0;
       for (const [ex, ez] of eyes(r)) {
-        high.update(0.1, ex, ez);
-        high.park(undefined, ex, ez);
+        high.update(0.1, { x: ex, z: ez });
+        high.park(undefined, { x: ex, z: ez });
         const i = inside(high);
         past += [...spotsOf(i.near), ...spots(i.far), ...i.still.flatMap(({ im }) => spots(im))].filter(
           ([x, z]) => Math.hypot(x - ex, z - ez) > CLIP,
@@ -732,20 +757,30 @@ describe('cars', () => {
   describe('material', () => {
     it('High: the car material keeps its clearcoat of 1', () => {
       expect(carMaterial({ night: { value: 0 } }).clearcoat).toBe(1);
-      const high = new Fleet(new Traffic(), parked(), { night: { value: 0 } }, haze());
+      const high = new Fleet(new Traffic(), parked(), { light: { night: { value: 0 } }, haze: haze() });
       expect(matOf(high).clearcoat).toBe(1);
       high.dispose();
     });
 
     it('Low: the car material has no clearcoat', () => {
       expect(carMaterial({ night: { value: 0 } }, false).clearcoat).toBe(0);
-      const low = new Fleet(new Traffic(), parked(), { night: { value: 0 } }, haze(), LOW_FLEET, 1);
+      const low = new Fleet(new Traffic(), parked(), {
+        light: { night: { value: 0 } },
+        haze: haze(),
+        scale: LOW_FLEET,
+        models: 1,
+      });
       expect(matOf(low).clearcoat).toBe(0);
       low.dispose();
     });
 
     it('Low: the fleet has no light pools or soft shadows in the group', () => {
-      const low = new Fleet(new Traffic(), parked(), { night: { value: 0 } }, haze(), LOW_FLEET, 1);
+      const low = new Fleet(new Traffic(), parked(), {
+        light: { night: { value: 0 } },
+        haze: haze(),
+        scale: LOW_FLEET,
+        models: 1,
+      });
       const i = inside(low);
       expect(i.pools.parent).toBeNull();
       expect(i.shades.parent).toBeNull();
@@ -757,7 +792,7 @@ describe('cars', () => {
     const r = rng(9),
       tr = new Traffic(),
       light = { night: { value: 0 } },
-      fleet = new Fleet(tr, parked(), light, haze());
+      fleet = new Fleet(tr, parked(), { light, haze: haze() });
     const P = parked().length;
     let saw = 0;
     for (let k = 0; k < 10; k++) {
@@ -765,7 +800,7 @@ describe('cars', () => {
         ex = cam.position.x,
         ez = cam.position.z;
       light.night.value = k % 2;
-      fleet.update(0.1 + r() * 0.3, ex, ez, seen);
+      fleet.update(0.1 + r() * 0.3, { x: ex, z: ez }, seen);
       fleet.park(seen);
       const { body, close, shade, pool } = inView(tr, seen, { ex, ez });
       saw += someNotAll(body.length, tr.cars.length);
@@ -787,7 +822,7 @@ describe('cars', () => {
     // (most of the eyes see some of the traffic, not all of it)
     expect(saw).toBeGreaterThan(5);
     // with no frustum, every car
-    fleet.update(0.1, 0, 0);
+    fleet.update(0.1, { x: 0, z: 0 });
     fleet.park();
     const all = inside(fleet);
     expect(all.moving.reduce((s, im) => s + im.count, 0)).toBe(tr.cars.length);
@@ -796,7 +831,7 @@ describe('cars', () => {
     const r2 = rng(4),
       { seen: a } = eye(r2),
       { seen: b } = eye(r2);
-    fleet.park(a, 0, 0, b);
+    fleet.park(a, { x: 0, z: 0 }, b);
     for (const { im, cars } of inside(fleet).still) {
       expect(placed(im).toSorted()).toStrictEqual(
         cars
@@ -806,7 +841,7 @@ describe('cars', () => {
       );
     }
     const union = inside(fleet).still.reduce((s, { im }) => s + im.count, 0);
-    fleet.park(a, 0, 0);
+    fleet.park(a, { x: 0, z: 0 });
     expect(union).toBeGreaterThanOrEqual(inside(fleet).still.reduce((s, { im }) => s + im.count, 0));
     expect(union).toBeLessThan(P);
     fleet.dispose();

@@ -212,7 +212,7 @@ export class Room3D extends RoomParts {
   drawOutside(renderer: WebGLRenderer, scene: Scene, { camera, samples }: OutsideFrame): void {
     followDetail(this);
     mixLight(this, renderer);
-    this.outside.draw(renderer, scene, camera, samples);
+    this.outside.draw(renderer, scene, { camera, samples });
   }
 
   /**
@@ -261,7 +261,7 @@ export class Room3D extends RoomParts {
     setKeys(this, tray);
   }
 
-  /** The monitor's screen as the 2D game's `Live` draws it, or null for the plain picture (props3d.ts `Monitor.useLive`). */
+  /** The monitor's screen as the 2D game's `Live` draws it, or null for the plain picture (propMonitor.ts `Monitor.useLive`). */
   setScreenImage(img: { canvas: HTMLCanvasElement; w: number; h: number; rev?: number } | null): void {
     this.monitor.useLive(img);
   }

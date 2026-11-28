@@ -30,7 +30,7 @@ export abstract class StageMonitor extends StageScenery {
     }
     // (built where the room puts it, then moved so its foot's middle stands on the stage's origin, beside the case and turned to the camera)
     const g = tag(new Group(), 'monitor'),
-      m = new Monitor(MONITOR, SCREEN, DESK_Y, 0);
+      m = new Monitor(MONITOR, SCREEN, { deskY: DESK_Y, z0: 0 });
     m.set({ installed: true, powered: this.snapshot.monitorPowered, live: false, text: '' }, 12);
     m.root.position.set(-(MONITOR.x + MONITOR.w / 2), DESK_Y, MONITOR_AT.rootZ);
     g.add(m.root);

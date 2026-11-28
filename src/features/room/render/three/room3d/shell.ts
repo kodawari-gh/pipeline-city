@@ -57,7 +57,7 @@ function runDepth({ z0, z1, out }: Run): [number, number] {
  */
 export function buildWalls({ R, fl, H, wall }: Build): void {
   const W = WINDOW;
-  for (const r of wallAround(WEST_X, EAST_X, CEIL_Y, fl, W)) {
+  for (const r of wallAround({ x0: WEST_X, x1: EAST_X, y0: CEIL_Y, y1: fl }, W)) {
     R.add(wall(r, -WALL_T, 0));
   }
   R.add(wall({ x: PIER.x0, y: W.y, w: PIER.x1 - PIER.x0, h: W.h }, -WALL_T, 0));

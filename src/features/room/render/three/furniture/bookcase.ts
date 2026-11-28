@@ -28,11 +28,14 @@ export function bookcase(): Group {
   casePlinth(g, oakMat);
   // a pothos on the top, trailing over the front edge
   g.add(
-    pothos(x + w / 2 + 300, top, z1 - 2200, xf + 80, [
-      { dz: 600, len: 9000 },
-      { dz: -900, len: 5200 },
-      { dz: 1500, len: 13_000 },
-    ]),
+    pothos([x + w / 2 + 300, top, z1 - 2200], {
+      edge: xf + 80,
+      vines: [
+        { dz: 600, len: 9000 },
+        { dz: -900, len: 5200 },
+        { dz: 1500, len: 13_000 },
+      ],
+    }),
   );
   g.add(floorShadow([x + w / 2, (z0 + z1) / 2], [w * 1.6, (z1 - z0) * 1.1], { k: 0.7 }));
   return g;

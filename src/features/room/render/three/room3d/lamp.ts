@@ -11,7 +11,8 @@ import type { Build } from './types';
  */
 export function deskLamp({ room, R, g, ys, deskTop }: Build): void {
   const lx = g.lamp.x;
-  room.lamp = lamp({ x: lx, y: ys }, { x: lx - 1300, y: ys - 3900 }, g.lamp.head, g.lamp.mouth, 2600);
+  const { head, mouth } = g.lamp;
+  room.lamp = lamp({ base: { x: lx, y: ys }, elbow: { x: lx - 1300, y: ys - 3900 }, head, mouth, z: 2600 });
   if (lowDetail()) {
     mergeWithin(room.lamp.root, { twin: room.envTwin, pbr: true });
   }

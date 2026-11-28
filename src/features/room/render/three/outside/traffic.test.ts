@@ -12,7 +12,7 @@ function must<T>(value: T): NonNullable<T> {
 
 /** Whether a crossing's light stops the avenue or the street (or both) at `t`. */
 const stopsOne = (i: number, j: number, t: number): boolean =>
-  lightAt(i, j, t, true) === 'stop' || lightAt(i, j, t, false) === 'stop';
+  lightAt([i, j], t, true) === 'stop' || lightAt([i, j], t, false) === 'stop';
 
 /** Whether a place is out of the window's sight: behind our facade, or far off. */
 const outOfSight = (x: number, z: number): boolean => z > 30 || Math.hypot(x - GRID.av0, z) > 900;

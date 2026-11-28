@@ -36,7 +36,7 @@ export function bedPillows(g: Group, { mattress, duvet, mw }: { mattress: Mesh; 
     const o = place(new Mesh(geo, m));
     o.rotation.set(p.tilt, p.turn, 0, p.order);
     o.position.set(...p.at);
-    settlePillow(o, down, back, press);
+    settlePillow(o, { down, back }, press);
     o.name = 'pillow';
     g.add(o);
     return o;

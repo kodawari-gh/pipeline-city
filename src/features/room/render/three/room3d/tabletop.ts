@@ -40,7 +40,7 @@ function feltTex(): Texture | null {
 
 /** The monitor, and the felt mat in front of it, where the keyboard goes. */
 function monitorAndMat({ room, R, ys }: Build): Keys {
-  room.monitor = new Monitor(MONITOR, SCREEN, ys, MONITOR_Z);
+  room.monitor = new Monitor(MONITOR, SCREEN, { deskY: ys, z0: MONITOR_Z });
   R.add(room.monitor.root, room.monitor.bias);
   const kx = MONITOR.x + MONITOR.w / 2,
     kz = MONITOR_Z + 3600;
@@ -61,16 +61,16 @@ function monitorAndMat({ room, R, ys }: Build): Keys {
 /** The mouse, the keyboard, a notebook, and the grommet the keyboard's cable goes down through (a black cap on the top, its sleeve under it). */
 function keyboardAndMouse({ room, R, ys, until }: Build, { kx, kz }: Keys, under: number): { x: number; z: number } {
   room.mouse = mouse(
-    kx + 4100,
-    ys,
-    kz + 200,
-    (o) => {
-      room.envs.adopt(o);
+    { x: kx + 4100, deskY: ys, z: kz + 200 },
+    {
+      loaded: (o) => {
+        room.envs.adopt(o);
+      },
+      until,
     },
-    until,
   );
   const kb = keyboard(kx, ys, kz),
-    pad = notebook(-16_600, ys, 10_000, 0.22);
+    pad = notebook({ x: -16_600, deskY: ys, z: 10_000 }, 0.22);
   kb.name = 'keyboard';
   room.mouse.name = 'mouse';
   pad.name = 'notebook';
@@ -91,15 +91,12 @@ export function setDesk(b: Build, { pedX, under }: DeskBase): void {
   const keys = monitorAndMat(b);
   const grommet = keyboardAndMouse(b, keys, under);
   // the chair, half under the desk west of the keyboard, turned toward the window as left after use
-  const chair = deskChair(
-    keys.kx - 7500,
-    DESK_D + 2600,
-    -0.3,
-    (o) => {
+  const chair = deskChair([keys.kx - 7500, DESK_D + 2600], -0.3, {
+    loaded: (o) => {
       room.envs.adopt(o);
     },
     until,
-  );
+  });
   chair.name = 'desk chair';
   R.add(chair);
   // the things about: a backpack against the drawer unit, the power strip in the tray and its leads, books on the bench

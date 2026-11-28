@@ -177,7 +177,7 @@ function readGolden(): Record<string, Row> | null {
 }
 
 const measure = (): Record<string, Row> => {
-  const view = new OutsideView(0, 0, 10, 10, 0);
+  const view = new OutsideView([0, 0, 10, 10, 0]);
   return fingerprint(view.scene);
 };
 

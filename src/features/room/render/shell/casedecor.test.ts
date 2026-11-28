@@ -3,12 +3,12 @@ import { CASE_CUTS, CASE_KIND, WINDOW_CUTS, caseWindow, cutRect, growCuts, isCut
 
 describe('case decoration shapes', () => {
   it('a square corner list gives the four corners', () => {
-    const p = cutRect(0, 0, 100, 50, [0, 0, 0, 0]);
+    const p = cutRect({ x: 0, y: 0, w: 100, h: 50 }, [0, 0, 0, 0]);
     expect(p).toStrictEqual([0, 0, 100, 0, 100, 0, 100, 50, 100, 50, 0, 50, 0, 50, 0, 0]);
   });
 
   it('a cut corner stays inside the box and trims only its own corner', () => {
-    const p = cutRect(10, 20, 100, 60, [0, 30, 0, 0]);
+    const p = cutRect({ x: 10, y: 20, w: 100, h: 60 }, [0, 30, 0, 0]);
     for (let i = 0; i < p.length; i += 2) {
       expect(p[i]).toBeGreaterThanOrEqual(10);
       expect(p[i]).toBeLessThanOrEqual(110);

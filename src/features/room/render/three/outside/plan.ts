@@ -3,6 +3,8 @@
 // below and the roofs of the blocks across, down an avenue to the downtown towers. A grid of streets and avenues, blocks of buildings on
 // lots, taller toward the downtown core. Pure: the sizes and the places.
 import { FLOOR_Y, WALL_T } from '../roomplan';
+import { GRID, PARKS, blockRect, downtown, rng } from './plangrid';
+import type * as gridTypes from './plangrid';
 
 /** Room units per metre: the room is built at real sizes. */
 export const M = 18_700;
@@ -16,64 +18,10 @@ export const toOutside = (x: number, y: number, z: number): [number, number, num
   (z + WALL_T) / M,
 ];
 
-/** A small seeded random source (mulberry32): the same city every time. */
-export function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d_2b_79_f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
-
-/** The pavements stand this high over the road (m). */
-export const CURB = 0.15;
-
-/**
- * The grid. Streets run along x, one every `pz` metres away from us, the first one under our window (our facade is its north side at z = 0);
- * avenues run along z, away from us, one every `px` metres, one of them (x = `av0`) down the middle of the view. `street` and `avenue` are
- * the full widths between the facades, `walk` each pavement's width.
- */
-export const GRID = { pz: 84, street: 24, px: 150, avenue: 32, av0: -36, walk: 5, rows: 50, cols: 13 } as const;
-
-/** The middle line (z) of street `j` (0: ours) and the middle line (x) of avenue `i` (0: the one the window looks down). */
-export const streetZ = (j: number): number => -GRID.street / 2 - j * GRID.pz;
-export const avenueX = (i: number): number => GRID.av0 + i * GRID.px;
-
-/** The block between streets j and j + 1 and avenues i and i + 1, to its facades' lines. */
-export function blockRect(i: number, j: number): Rect {
-  return {
-    x0: avenueX(i) + GRID.avenue / 2,
-    x1: avenueX(i + 1) - GRID.avenue / 2,
-    z0: streetZ(j + 1) + GRID.street / 2,
-    z1: streetZ(j) - GRID.street / 2,
-  };
-}
-
-/** A rectangle on the ground (x0 < x1, z0 < z1). */
-export interface Rect {
-  x0: number;
-  x1: number;
-  z0: number;
-  z1: number;
-}
-
-/** Where the downtown's towers crowd: their middle and spread (m). Two cores, the main one straight down the avenue. */
-const CORES = [
-  { x: -300, z: -3000, r: 650, k: 1 },
-  { x: 900, z: -3550, r: 500, k: 0.75 },
-] as const;
-
-/** How downtown a point is (0 out in the city, 1 in the core's middle). */
-export function downtown(x: number, z: number): number {
-  let v = 0;
-  for (const c of CORES) {
-    v = Math.max(v, c.k * Math.exp(-((x - c.x) ** 2 + (z - c.z) ** 2) / (c.r * c.r)));
-  }
-  return v;
-}
+export { CURB, GRID, PARKS, avenueX, blockRect, downtown, rng, streetZ } from './plangrid';
+export type { Rect } from './plangrid';
+export { CAR_COLOURS, DETAIL, LANES, heading, lamps, onCrossing, parked, trees } from './planstreet';
+export type { Car, Lamp, Tree, TreeKind } from './planstreet';
 
 /**
  * A building's facade: `glass` a curtain wall of tinted glass on slim mullions; `grid` an office's stone grid with deep windows; `tile` a
@@ -89,7 +37,7 @@ export const STYLES: Record<Style, { bay: number; storey: number; win: readonly 
 };
 
 /** One stage of a building: its footprint, from y0 up to y1. A tower is a podium, its shaft set back, a top set back again. */
-export interface Tier extends Rect {
+export interface Tier extends gridTypes.Rect {
   y0: number;
   y1: number;
 }
@@ -135,80 +83,128 @@ const LANDMARKS = [
 /** A random entry of a list. */
 const pick = <T>(r: () => number, xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
 
-/** One building on a lot, its height drawn from how downtown the lot is. */
-function building(
-  lot: Rect,
-  r: () => number,
-  forced?: { h: number; crown: Building['crown']; light?: number },
-): Building {
-  // the blocks nearest the window are old and low, so the window sees over them into the city
+/** The style of a tower, drawn at random. */
+function towerStyle(r: () => number): Style {
+  if (r() < 0.66) {
+    return 'glass';
+  }
+  return r() < 0.55 ? 'grid' : 'band';
+}
+
+/** The style of a low building, drawn at random. */
+function lowStyle(r: () => number): Style {
+  if (r() < 0.32) {
+    return 'tile';
+  }
+  if (r() < 0.45) {
+    return 'band';
+  }
+  return r() < 0.5 ? 'grid' : 'glass';
+}
+
+/** Where a lot is: its middle, how downtown it is, how far out from the window (0 to 1). */
+interface Site {
+  cx: number;
+  cz: number;
+  d: number;
+  out: number;
+}
+
+// the blocks nearest the window are old and low, so the window sees over them into the city
+function siteOf(lot: gridTypes.Rect): Site {
   const cx = (lot.x0 + lot.x1) / 2,
-    cz = (lot.z0 + lot.z1) / 2,
-    d = downtown(cx, cz),
-    out = Math.min(1, Math.hypot(cx - GRID.av0, cz) / 900);
-  const tower = forced || r() < 0.035 * out + 0.6 * d;
-  let h = forced?.h ?? (tower ? 50 + r() * 60 * out + d * (60 + r() * 170) : 11 + r() * (14 + 22 * out) + d * 30);
+    cz = (lot.z0 + lot.z1) / 2;
+  return { cx, cz, d: downtown(cx, cz), out: Math.min(1, Math.hypot(cx - GRID.av0, cz) / 900) };
+}
+
+/** The height drawn for a building that is not set by hand (m), before it is rounded to storeys. */
+function freeHeight({ cx, cz, d, out }: Site, r: () => number, tower: boolean): number {
+  const h = tower ? 50 + r() * 60 * out + d * (60 + r() * 170) : 11 + r() * (14 + 22 * out) + d * 30;
   // out of the core a tower stays under the line from the window to the sky over the city, so the skyline is the downtown's
-  if (!forced && d < 0.3) {
-    h = Math.min(h, 38 + 0.075 * Math.hypot(cx - GRID.av0, cz));
-  }
-  const style: Style = tower
-    ? r() < 0.66
-      ? 'glass'
-      : r() < 0.55
-        ? 'grid'
-        : 'band'
-    : r() < 0.32
-      ? 'tile'
-      : r() < 0.45
-        ? 'band'
-        : r() < 0.5
-          ? 'grid'
-          : 'glass';
-  const s = STYLES[style];
-  h = Math.max(s.storey * 3, Math.round(h / s.storey) * s.storey);
-  const tiers: Tier[] = [];
-  const w = lot.x1 - lot.x0,
-    dd = lot.z1 - lot.z0,
-    at = (y: number) => Math.round(y / s.storey) * s.storey;
-  if (tower && h > 60 && Math.min(w, dd) > 26) {
-    // a podium on the whole lot, the shaft set back from it (some a slab, thin one way), then its top: set back once, stepped back in
-    // three, or straight up
-    const pod = s.storey * (2 + Math.floor(r() * 3)),
-      inset = 3 + r() * 4,
-      top = h * (0.72 + r() * 0.15),
-      slab = r() < 0.3 && dd > 34 ? dd * 0.18 : 0;
-    tiers.push({ ...lot, y0: 0, y1: pod });
-    const shaft = { x0: lot.x0 + inset, x1: lot.x1 - inset, z0: lot.z0 + inset + slab, z1: lot.z1 - inset - slab };
-    tiers.push({ ...shaft, y0: pod, y1: at(top) });
-    const form = r(),
-      k = 2 + r() * 3;
-    if (form < 0.45) {
-      tiers.push({ x0: shaft.x0 + k, x1: shaft.x1 - k, z0: shaft.z0 + k, z1: shaft.z1 - k, y0: tiers[1]!.y1, y1: h });
-    } else if (form < 0.75 && Math.min(shaft.x1 - shaft.x0, shaft.z1 - shaft.z0) > 6 * k) {
-      for (let n = 1; n <= 3; n++) {
-        const below = tiers.at(-1)!,
-          y1 = n === 3 ? h : at(top + ((h - top) * n) / 3);
-        if (y1 <= below.y1) {
-          continue;
-        }
-        tiers.push({
-          x0: below.x0 + k * 0.7,
-          x1: below.x1 - k * 0.7,
-          z0: below.z0 + k * 0.7,
-          z1: below.z1 - k * 0.7,
-          y0: below.y1,
-          y1,
-        });
-      }
-    } else {
-      tiers[1]!.y1 = h;
+  return d < 0.3 ? Math.min(h, 38 + 0.075 * Math.hypot(cx - GRID.av0, cz)) : h;
+}
+
+/** The floor level nearest to height `y`. */
+const atFloor = (y: number, storey: number): number => Math.round(y / storey) * storey;
+
+/** A rectangle drawn in by `k` on every side. */
+const shrunk = ({ x0, x1, z0, z1 }: gridTypes.Rect, k: number): gridTypes.Rect => ({
+  x0: x0 + k,
+  x1: x1 - k,
+  z0: z0 + k,
+  z1: z1 - k,
+});
+
+/** A tower's shaft and the three steps back above `top`, up to `h`. */
+function stepped(shaft: Tier, { h, top, k, storey }: { h: number; top: number; k: number; storey: number }): Tier[] {
+  const out = [shaft];
+  let below = shaft;
+  for (let n = 1; n <= 3; n++) {
+    const y1 = n === 3 ? h : atFloor(top + ((h - top) * n) / 3, storey);
+    if (y1 > below.y1) {
+      below = { ...shrunk(below, k * 0.7), y0: below.y1, y1 };
+      out.push(below);
     }
-  } else {
-    tiers.push({ ...lot, y0: 0, y1: h });
   }
-  const crown: Building['crown'] =
-    forced?.crown ?? (h > 120 && r() < 0.45 ? 'mast' : h > 150 && r() < 0.3 ? 'lantern' : 'none');
+  return out;
+}
+
+/**
+ * A tall tower's tiers: a podium on the whole lot, the shaft set back from it (some a slab, thin one way), then its top: set back once,
+ * stepped back in three, or straight up.
+ */
+function towerTiers(lot: gridTypes.Rect, r: () => number, { h, storey }: { h: number; storey: number }): Tier[] {
+  const dd = lot.z1 - lot.z0,
+    pod = storey * (2 + Math.floor(r() * 3)),
+    inset = 3 + r() * 4,
+    top = h * (0.72 + r() * 0.15),
+    slab = r() < 0.3 && dd > 34 ? dd * 0.18 : 0,
+    podium: Tier = { ...lot, y0: 0, y1: pod },
+    shaft: Tier = {
+      x0: lot.x0 + inset,
+      x1: lot.x1 - inset,
+      z0: lot.z0 + inset + slab,
+      z1: lot.z1 - inset - slab,
+      y0: pod,
+      y1: atFloor(top, storey),
+    },
+    form = r(),
+    k = 2 + r() * 3;
+  if (form < 0.45) {
+    return [podium, shaft, { ...shrunk(shaft, k), y0: shaft.y1, y1: h }];
+  }
+  if (form < 0.75 && Math.min(shaft.x1 - shaft.x0, shaft.z1 - shaft.z0) > 6 * k) {
+    return [podium, ...stepped(shaft, { h, top, k, storey })];
+  }
+  return [podium, { ...shaft, y1: h }];
+}
+
+/** The crown drawn for a building of height `h`. */
+function crownOf(h: number, r: () => number): Building['crown'] {
+  if (h > 120 && r() < 0.45) {
+    return 'mast';
+  }
+  return h > 150 && r() < 0.3 ? 'lantern' : 'none';
+}
+
+/** What a landmark sets by hand. */
+interface Forced {
+  h: number;
+  crown: Building['crown'];
+  light?: number | undefined;
+}
+
+/** One building on a lot, its height drawn from how downtown the lot is. */
+function building(lot: gridTypes.Rect, r: () => number, forced?: Forced): Building {
+  const site = siteOf(lot),
+    tower = forced !== undefined || r() < 0.035 * site.out + 0.6 * site.d,
+    drawn = forced?.h ?? freeHeight(site, r, tower),
+    style = tower ? towerStyle(r) : lowStyle(r),
+    { storey } = STYLES[style],
+    h = Math.max(storey * 3, atFloor(drawn, storey)),
+    tall = tower && h > 60 && Math.min(lot.x1 - lot.x0, lot.z1 - lot.z0) > 26,
+    tiers = tall ? towerTiers(lot, r, { h, storey }) : [{ ...lot, y0: 0, y1: h }],
+    crown = forced?.crown ?? crownOf(h, r);
   return {
     tiers,
     style,
@@ -216,16 +212,10 @@ function building(
     tint: pick(r, TINTS[style]),
     crown,
     seed: Math.floor(r() * 1e6),
-    ...(forced?.light ? { light: forced.light } : {}),
+    ...(forced?.light === undefined ? {} : { light: forced.light }),
   };
 }
 
-/** The blocks that are a park (trees on a lawn), by their (i, j). */
-export const PARKS = [
-  [0, 2],
-  [-3, 6],
-  [2, 9],
-] as const;
 const isPark = (i: number, j: number): boolean => PARKS.some(([a, b]) => a === i && b === j);
 
 /** Every building of the city, block by block: each block cut into lots across and along, some lots joined for a tower. */
@@ -269,7 +259,7 @@ export function buildings(): Building[] {
 }
 
 /** A plain block's buildings. Lots: two or three rows along z, cut across x in widths of 14 to 40 m; a tower takes a deeper lot. */
-function lots(b: Rect, r: () => number): Building[] {
+function lots(b: gridTypes.Rect, r: () => number): Building[] {
   const out: Building[] = [],
     rows = r() < 0.5 ? 2 : 1,
     depth = (b.z1 - b.z0) / rows;
@@ -283,178 +273,6 @@ function lots(b: Rect, r: () => number): Building[] {
       }
       out.push(building({ x0: x, x1: x + w, z0, z1 }, r));
       x += w;
-    }
-  }
-  return out;
-}
-
-// ---- the street's things ----
-
-export type TreeKind = 'plane' | 'lime' | 'shrub';
-export interface Tree {
-  x: number;
-  z: number;
-  kind: TreeKind;
-  h: number;
-  seed: number;
-}
-/** A lamp's place and turn: its arm reaches along (cos rot, -sin rot) over the road. */
-export interface Lamp {
-  x: number;
-  z: number;
-  rot: number;
-}
-/** A parked car: its middle, its turn about y, its length, its paint (`CAR_COLOURS`). */
-export interface Car {
-  x: number;
-  z: number;
-  rot: number;
-  len: number;
-  colour: number;
-  seed: number;
-}
-
-/** The paint colours of the cars: silvers, charcoals and muted cool tones (art-style v3: no red, no yellow in the view out; LPC11). */
-export const CAR_COLOURS = [
-  0xb9_bd_c3, 0x1c_26_33, 0x4e_53_60, 0xe9_e7_e2, 0x2e_4a_3b, 0x17_19_1c, 0x4c_6c_8e, 0x8c_8f_93, 0x3a_4a_5c,
-] as const;
-
-/** How far from the window the street's detail reaches (m): the trees, the lamps, the cars, the road's paint. */
-export const DETAIL = 520;
-const nearby = (x: number, z: number): boolean => Math.hypot(x - GRID.av0, z * 0.7) < DETAIL;
-
-/** The street trees: rows on the avenues' pavements and the streets', and the parks' trees on their lawns. */
-export function trees(): Tree[] {
-  const r = rng(23),
-    out: Tree[] = [];
-  const add = (x: number, z: number, kind: TreeKind, h: number) =>
-    out.push({ x, z, kind, h, seed: Math.floor(r() * 1e6) });
-  const kerb = GRID.walk - 1.2;
-  for (let i = -3; i <= 3; i++) {
-    for (const side of [-1, 1]) {
-      const x = avenueX(i) + side * (GRID.avenue / 2 - kerb);
-      for (let j = 0; j < GRID.rows; j++) {
-        const z1 = streetZ(j) - GRID.street / 2,
-          z0 = streetZ(j + 1) + GRID.street / 2;
-        for (let z = z1 - 6; z > z0 + 4; z -= 9 + r() * 3) {
-          if (nearby(x, z) && r() < 0.85) {
-            add(x + (r() - 0.5) * 0.4, z, 'plane', 9 + r() * 4);
-          }
-        }
-      }
-    }
-  }
-  for (let j = 1; j < GRID.rows; j++) {
-    for (const side of [-1, 1]) {
-      const z = streetZ(j) + side * (GRID.street / 2 - kerb);
-      for (let i = -4; i < 4; i++) {
-        const x0 = avenueX(i) + GRID.avenue / 2,
-          x1 = avenueX(i + 1) - GRID.avenue / 2;
-        for (let x = x0 + 6; x < x1 - 4; x += 10 + r() * 4) {
-          if (nearby(x, z) && r() < 0.7) {
-            add(x, z + (r() - 0.5) * 0.4, 'lime', 7.5 + r() * 3);
-          }
-        }
-      }
-    }
-  }
-  for (const [i, j] of PARKS) {
-    const b = blockRect(i, j);
-    for (let n = 0; n < 70; n++) {
-      const x = b.x0 + 5 + r() * (b.x1 - b.x0 - 10),
-        z = b.z0 + 5 + r() * (b.z1 - b.z0 - 10);
-      add(x, z, r() < 0.2 ? 'shrub' : r() < 0.6 ? 'plane' : 'lime', r() < 0.2 ? 1.5 + r() : 9 + r() * 7);
-    }
-  }
-  return out;
-}
-
-/** The street lamps: along both kerbs of the near avenues and streets, their arms over the road. */
-export function lamps(): Lamp[] {
-  const out: Lamp[] = [],
-    kerb = GRID.walk - 0.5;
-  for (let i = -2; i <= 2; i++) {
-    for (const side of [-1, 1]) {
-      const x = avenueX(i) + side * (GRID.avenue / 2 - kerb);
-      for (let z = -30; z > -DETAIL * 1.4; z -= 28) {
-        if (nearby(x, z) && !onCrossing(x, z)) {
-          out.push({ x, z, rot: side > 0 ? Math.PI : 0 });
-        }
-      }
-    }
-  }
-  for (let j = 0; j < 6; j++) {
-    for (const side of [-1, 1]) {
-      if (j === 0 && side > 0) {
-        continue;
-      }
-      const z = streetZ(j) + side * (GRID.street / 2 - kerb);
-      for (let x = -460; x < 400; x += 30) {
-        if (nearby(x, z) && !onCrossing(x, z)) {
-          out.push({ x, z, rot: side > 0 ? Math.PI / 2 : -Math.PI / 2 });
-        }
-      }
-    }
-  }
-  return out;
-}
-
-/** Is a point in a crossing: where an avenue and a street meet, out to their pavements? */
-export function onCrossing(x: number, z: number): boolean {
-  const i = Math.round((x - GRID.av0) / GRID.px),
-    j = Math.round((-z - GRID.street / 2) / GRID.pz);
-  return Math.abs(x - avenueX(i)) < GRID.avenue / 2 + 1 && Math.abs(z - streetZ(j)) < GRID.street / 2 + 1;
-}
-
-/**
- * The lanes across a road, as distances from its middle line (m). An avenue: two travel lanes each way, the dashed line between them, the
- * solid line along the parking lane by each kerb. A street: one travel lane each way and a parking lane by each kerb. Traffic keeps right:
- * away from us (-z) on an avenue's east side, east (+x) on a street's side toward us.
- */
-export const LANES = {
-  avenue: { travel: [2, 5.6], dash: 3.8, edge: 7.5, park: 9.7 },
-  street: { travel: [2], park: 5.8 },
-} as const;
-
-/** A car's turn about y (its front at +x in its own frame) as it heads along (dx, dz). */
-export const heading = (dx: number, dz: number): number => Math.atan2(-dz, dx);
-
-/** The parked cars: in the parking lanes by the kerbs of the near avenues and streets, facing the traffic's way, clear of the crossings. */
-export function parked(): Car[] {
-  const r = rng(37),
-    out: Car[] = [];
-  const put = (x: number, z: number, dx: number, dz: number) => {
-    const len = 4.1 + r() * 0.6,
-      hx = dx * (len / 2 + 0.5),
-      hz = dz * (len / 2 + 0.5);
-    if (!nearby(x, z) || onCrossing(x + hx, z + hz) || onCrossing(x - hx, z - hz)) {
-      return;
-    }
-    out.push({
-      x,
-      z,
-      rot: heading(dx, dz),
-      len,
-      colour: Math.floor(r() * CAR_COLOURS.length),
-      seed: Math.floor(r() * 1e6),
-    });
-  };
-  for (let i = -2; i <= 2; i++) {
-    for (const side of [-1, 1]) {
-      for (let z = -6 - r() * 8; z > -DETAIL * 1.4; z -= 5.4 + r() * 5) {
-        if (r() < 0.62) {
-          put(avenueX(i) + side * LANES.avenue.park, z, 0, -side);
-        }
-      }
-    }
-  }
-  for (let j = 0; j < 6; j++) {
-    for (const side of [-1, 1]) {
-      for (let x = -480 + r() * 10; x < 420; x += 5.4 + r() * 6) {
-        if (r() < 0.55) {
-          put(x, streetZ(j) + side * LANES.street.park, side, 0);
-        }
-      }
     }
   }
   return out;

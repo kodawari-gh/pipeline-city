@@ -17,10 +17,13 @@ const matsOf = (o: threeTypes.Object3D) => {
 };
 const plant = () =>
   matsOf(
-    pothos(0, 0, 0, 1000, [
-      { dz: 600, len: 9000 },
-      { dz: -900, len: 5200 },
-    ]),
+    pothos([0, 0, 0], {
+      edge: 1000,
+      vines: [
+        { dz: 600, len: 9000 },
+        { dz: -900, len: 5200 },
+      ],
+    }),
   );
 
 describe('plant materials', () => {

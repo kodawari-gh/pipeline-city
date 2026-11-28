@@ -87,7 +87,7 @@ function chin(art: { g: Graphics; labels: Container; T: Theme }, s: layout.Rect,
   const { g, labels, T } = art,
     m = M;
   const cy = s.y + s.h + 26 + (m.y + m.h - (s.y + s.h + 26)) / 2;
-  brandLockup(labels, 'hikari', CX, cy, 48, T.mute);
+  brandLockup(labels, 'hikari', { x: CX, y: cy, h: 48, ink: T.mute });
   for (let k = 0; k < 4; k++) {
     disc(g, m.x + m.w - 520 + k * 62, cy, 7, { fill: T.mute, fa: 0.35 });
   }

@@ -123,10 +123,12 @@ function listen(on: Map<string, Set<unknown>>, k: string, f: unknown): void {
 }
 
 /** A Low view with these citycuts. */
-const lowView = (cuts: string) => new OutsideView(0, 0, 10, 10, 0, 'low', parseCityCuts(`?citycuts=${cuts}`, 'low'));
+const lowView = (cuts: string) =>
+  new OutsideView([0, 0, 10, 10, 0], { detail: 'low', cuts: parseCityCuts(`?citycuts=${cuts}`, 'low') });
 
 /** A High view with these citycuts. */
-const highView = (cuts: string) => new OutsideView(0, 0, 10, 10, 0, 'high', parseCityCuts(`?citycuts=${cuts}`, 'high'));
+const highView = (cuts: string) =>
+  new OutsideView([0, 0, 10, 10, 0], { detail: 'high', cuts: parseCityCuts(`?citycuts=${cuts}`, 'high') });
 
 /** The cuts that may never draw more than the uncut city (`streets` and `palette` trade triangles for draws). */
 const neverMore = (c: string) => c !== 'streets' && c !== 'palette';
@@ -179,7 +181,7 @@ function turnsFor(events: string[], release: () => void): { turn: () => Promise<
 describe('debugLayer and debugStats (city-layers.ts)', () => {
   let v: OutsideView;
   beforeAll(() => {
-    v = new OutsideView(0, 0, 1, 1, 0);
+    v = new OutsideView([0, 0, 1, 1, 0]);
   }, 180_000);
 
   it('has stats of what it draws, and every layer back on leaves them as they were', () => {
@@ -283,10 +285,10 @@ describe('debugLayer and debugStats (city-layers.ts)', () => {
 describe('OutsideView.draw, flat (City 1x)', () => {
   let v: OutsideView, room: Scene, cam: PerspectiveCamera, renderer: threeTypes.WebGLRenderer;
   const draw = () => {
-    v.draw(renderer, room, cam, 4);
+    v.draw(renderer, room, { camera: cam, samples: 4 });
   };
   beforeEach(() => {
-    v = new OutsideView(0, 0, 2, 2, 0);
+    v = new OutsideView([0, 0, 2, 2, 0]);
     room = new Scene();
     room.add(v.mesh);
     cam = new PerspectiveCamera(50, 1, 0.1, 20_000);
@@ -435,9 +437,9 @@ function viewTriangles(v: OutsideView, fov: number): number {
 describe('OutsideView detail', () => {
   let high: OutsideView, low: OutsideView, plain: OutsideView;
   beforeAll(() => {
-    plain = new OutsideView(0, 0, 10, 10, 0);
-    high = new OutsideView(0, 0, 10, 10, 0, 'high');
-    low = new OutsideView(0, 0, 10, 10, 0, 'low');
+    plain = new OutsideView([0, 0, 10, 10, 0]);
+    high = new OutsideView([0, 0, 10, 10, 0], { detail: 'high' });
+    low = new OutsideView([0, 0, 10, 10, 0], { detail: 'low' });
   }, 180_000);
 
   it('lock: High draws on frame 3, with the detail omitted or "high"', () => {
@@ -514,8 +516,8 @@ describe('OutsideView detail', () => {
 describe('OutsideView ambient motion', () => {
   let high: OutsideView, low: OutsideView;
   beforeAll(() => {
-    high = new OutsideView(0, 0, 10, 10, 0, 'high');
-    low = new OutsideView(0, 0, 10, 10, 0, 'low');
+    high = new OutsideView([0, 0, 10, 10, 0], { detail: 'high' });
+    low = new OutsideView([0, 0, 10, 10, 0], { detail: 'low' });
   }, 180_000);
 
   it('High: the steam and the leaves advance with the clock', () => {
@@ -551,7 +553,7 @@ describe('OutsideView ambient motion', () => {
     assert.instanceOf(traffic, Traffic);
     assert.instanceOf(fleet, Fleet);
     const t0 = traffic.t;
-    fleet.update(1, 0, 0);
+    fleet.update(1, { x: 0, z: 0 });
     expect(traffic.t).toBeGreaterThan(t0);
   });
 });
@@ -559,11 +561,12 @@ describe('OutsideView ambient motion', () => {
 describe('OutsideView.make (the boot builds the city a step at a time)', () => {
   it('names each step in order, and builds the city that `new` builds', async () => {
     const steps: { label: string; share: number }[] = [];
-    const whole = new OutsideView(0, 0, 10, 10, 0, 'high');
-    const stepped = await OutsideView.make(0, 0, 10, 10, 0, 'high', async (label, share) => {
+    const whole = new OutsideView([0, 0, 10, 10, 0], { detail: 'high' });
+    const between = async (label: string, share: number) => {
       steps.push({ label, share });
       await Promise.resolve();
-    });
+    };
+    const stepped = await OutsideView.make([0, 0, 10, 10, 0], { detail: 'high', between });
     expect(steps.map((s) => s.label)).toStrictEqual([
       'Laying the streets',
       'Merging the streets',
@@ -581,7 +584,7 @@ describe('OutsideView.make (the boot builds the city a step at a time)', () => {
   // BOOT-05: the buildings need no texture, so the boot builds them while the baked textures load, and the first step waits for the textures
   it('with `early`: builds the buildings in turns while `until` is pending, waits for it before the first step, and builds the same city', async () => {
     const events: string[] = [],
-      whole = new OutsideView(0, 0, 10, 10, 0, 'high');
+      whole = new OutsideView([0, 0, 10, 10, 0], { detail: 'high' });
     const textures: PromiseWithResolvers<void> = Promise.withResolvers(),
       until = textures.promise;
     const release = () => {
@@ -590,19 +593,11 @@ describe('OutsideView.make (the boot builds the city a step at a time)', () => {
     };
     const timer = setTimeout(release, 20_000);
     const { turn, count } = turnsFor(events, release);
-    const early = await OutsideView.make(
-      0,
-      0,
-      10,
-      10,
-      0,
-      'high',
-      async (label) => {
-        events.push(label);
-        await Promise.resolve();
-      },
-      { until, turn },
-    );
+    const between = async (label: string) => {
+      events.push(label);
+      await Promise.resolve();
+    };
+    const early = await OutsideView.make([0, 0, 10, 10, 0], { detail: 'high', between, early: { until, turn } });
     clearTimeout(timer);
     const turns = count();
     const first = events.indexOf('Laying the streets');
@@ -627,7 +622,7 @@ describe('OutsideView.make (the boot builds the city a step at a time)', () => {
 // the main canvas outlives the view: a handler left on it keeps the whole view (its city and its textures) alive after a preset change
 describe('OutsideView.dispose (the canvas it watched)', () => {
   it('takes its context-loss handlers off the canvas, and frees the query', () => {
-    const v = new OutsideView(0, 0, 2, 2, 0, 'low');
+    const v = new OutsideView([0, 0, 2, 2, 0], { detail: 'low' });
     const room = new Scene();
     room.add(v.mesh);
     const cam = new PerspectiveCamera(50, 1, 0.1, 20_000);
@@ -665,7 +660,7 @@ describe('OutsideView.dispose (the canvas it watched)', () => {
     assert(isRenderer(renderer));
     v.frame(12, 1);
     keepEnv(v);
-    v.draw(renderer, room, cam, 4);
+    v.draw(renderer, room, { camera: cam, samples: 4 });
     // the quad's draw asks the query: its two hooks
     const quad = materialOf(v.mesh),
       group = new Group();
@@ -673,7 +668,7 @@ describe('OutsideView.dispose (the canvas it watched)', () => {
     v.mesh.onAfterRender(renderer, room, cam, v.mesh.geometry, quad, group);
     expect([...on.values()].map((s) => s.size)).toStrictEqual([1, 1]);
     // drawing again on the same canvas adds nothing
-    v.draw(renderer, room, cam, 4);
+    v.draw(renderer, room, { camera: cam, samples: 4 });
     expect([...on.values()].map((s) => s.size)).toStrictEqual([1, 1]);
     v.dispose();
     expect([...on.values()].map((s) => s.size)).toStrictEqual([0, 0]);

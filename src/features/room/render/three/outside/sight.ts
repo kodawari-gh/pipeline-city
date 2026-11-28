@@ -38,7 +38,10 @@ export class Sight {
     this.lost = true;
     this.query = null;
     this.hidden = false;
-    this.armed = this.asking = this.waiting = this.old = false;
+    this.armed = false;
+    this.asking = false;
+    this.waiting = false;
+    this.old = false;
     this.age = 0;
   }
 

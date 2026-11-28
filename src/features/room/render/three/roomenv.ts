@@ -26,7 +26,7 @@ export class RoomEnv {
   adopt(root: Object3D): void {
     root.traverse((o) => {
       const m = (o as Mesh).material;
-      for (const x of Array.isArray(m) ? m : m ? [m] : []) {
+      for (const x of [m].flat().filter(Boolean)) {
         const s = x as MeshStandardMaterial;
         if (!s.isMeshStandardMaterial || this.mats.has(s)) {
           continue;

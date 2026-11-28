@@ -4,7 +4,9 @@ import { Mesh } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { SEG, place } from '@/core/render/three/geometry';
 import { cloth } from '@/core/render/three/materials';
-import { Drape, breaks, slab, smooth } from '../bedding3d';
+import { Drape, smooth } from '../bedding3d';
+import { breaks, slab } from '../clothslab';
+import type * as slabTypes from '../clothslab';
 import { DUVET, RUNNER, SHEET } from '../palette';
 import { BED, FLOOR_Y } from '../roomplan';
 import { woven } from './textures';
@@ -69,20 +71,16 @@ function coverGrid(form: BedForm): CoverGrid {
     (2 - smooth(v0 + band - 220, v0 + band + 220, v));
   const Dr = cover.dropTo(-(fl - 4800)),
     Ar = cover.a + Dr;
-  const us = grid(
-    breaks(-A, A, 500, 260, [
-      [-A, -A + D + 1500],
-      [A - D - 1500, A],
-    ]),
-    [-Ar, Ar],
-  );
-  const vs = grid(
-    breaks(v0, V, 500, 240, [
-      [v0, v0 + band + 800],
-      [V - D - 1500, V],
-    ]),
-    [RUNNER_V0, RUNNER_V1],
-  );
+  const across = breaks([-A, A], { coarse: 500, fine: 260 }, [
+    [-A, -A + D + 1500],
+    [A - D - 1500, A],
+  ]);
+  const along = breaks([v0, V], { coarse: 500, fine: 240 }, [
+    [v0, v0 + band + 800],
+    [V - D - 1500, V],
+  ]);
+  const us = grid(across, [-Ar, Ar]),
+    vs = grid(along, [RUNNER_V0, RUNNER_V1]);
   return { cover, tD, us, vs, ar: Ar };
 }
 
@@ -95,11 +93,7 @@ function grid(xs: number[], add: number[]): number[] {
 
 function duvetOf({ cover, tD, us, vs }: CoverGrid): Mesh {
   return slab(
-    (u, v) => cover.at(u, v),
-    us,
-    vs,
-    tD,
-    6000,
+    { surf: (u, v) => cover.at(u, v), us, vs, thick: tD, tile: 6000 },
     cloth(0xff_ff_ff, { ...woven(DUVET, { repeat: [1, 1] }), roughness: 0.9 }),
   );
 }
@@ -107,18 +101,18 @@ function duvetOf({ cover, tD, us, vs }: CoverGrid): Mesh {
 /** The runner across the duvet's foot: out along the duvet's normals, over its thickness and a little more. */
 function runnerOf({ cover, tD, us, vs, ar: Ar }: CoverGrid): Mesh {
   const lift = (u: number, v: number) => tD(u, v) + 50 + 70 * (1 + Math.sin(u / 1300 + v / 900));
-  return slab(
-    (u, v) => {
+  const shape: slabTypes.ClothSlab = {
+    surf: (u, v) => {
       const { p, n } = cover.at(u, v),
         k = lift(u, v);
       return { p: [p[0] + n[0] * k, p[1] + n[1] * k, p[2] + n[2] * k], n };
     },
-    us.filter((u) => Math.abs(u) <= Ar),
-    vs.filter((v) => v >= RUNNER_V0 && v <= RUNNER_V1),
-    (u, v) => 260 * (0.6 + 0.4 * smooth(0, 700, Math.min(Ar - Math.abs(u), v - RUNNER_V0, RUNNER_V1 - v))),
-    4000,
-    cloth(0xff_ff_ff, { ...woven(RUNNER, { repeat: [1, 1] }), roughness: 0.94 }),
-  );
+    us: us.filter((u) => Math.abs(u) <= Ar),
+    vs: vs.filter((v) => v >= RUNNER_V0 && v <= RUNNER_V1),
+    thick: (u, v) => 260 * (0.6 + 0.4 * smooth(0, 700, Math.min(Ar - Math.abs(u), v - RUNNER_V0, RUNNER_V1 - v))),
+    tile: 4000,
+  };
+  return slab(shape, cloth(0xff_ff_ff, { ...woven(RUNNER, { repeat: [1, 1] }), roughness: 0.94 }));
 }
 
 /** The duvet and the runner over the mattress's form (`form`), on one grid. */

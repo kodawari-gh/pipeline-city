@@ -48,7 +48,7 @@ const points = (v: cameraTypes.OrbitView) => {
 
 describe('3D room plan', () => {
   it('builds a wall that covers everything but the hole', () => {
-    const area = wallAround(0, 4000, 0, 1000, HOLE).reduce((a, r) => a + r.w * r.h, 0);
+    const area = wallAround({ x0: 0, x1: 4000, y0: 0, y1: 1000 }, HOLE).reduce((a, r) => a + r.w * r.h, 0);
     expect(area).toBe(4000 * 1000 - HOLE.w * HOLE.h);
   });
 

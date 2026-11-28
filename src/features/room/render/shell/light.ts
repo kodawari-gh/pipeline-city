@@ -158,7 +158,11 @@ const poolW = (G: LightGeo, r: number) => {
   return 2 * Math.max(500, Math.min(r, room));
 };
 
-const blob = (x: number, y: number, w: number, h: number, alpha: number, color?: string): LightLayer => ({
+const blob = (
+  { x, y, w, h }: { x: number; y: number; w: number; h: number },
+  alpha: number,
+  color?: string,
+): LightLayer => ({
   shape: { k: 'blob', x, y, w, h },
   alpha,
   color,
@@ -173,8 +177,9 @@ function windowLight(i: LightIn, G: LightGeo): Emitter {
   if (wg.k > 0.01) {
     const cx = wr.x + wr.w / 2 + 1500,
       cy = wr.y + wr.h / 2;
-    lit.push(blob(cx, cy, 26_000, 19_000, Math.min(0.7, wg.k * 1.5)));
-    tint.push(blob(cx, cy, 26_000, 19_000, 0.32 * wg.k, wg.color));
+    const pool = { x: cx, y: cy, w: 26_000, h: 19_000 };
+    lit.push(blob(pool, Math.min(0.7, wg.k * 1.5)));
+    tint.push(blob(pool, 0.32 * wg.k, wg.color));
   }
   for (const b of i.beams) {
     for (const q of b.quads) {
@@ -201,14 +206,14 @@ function lampLight(i: LightIn, G: LightGeo): Emitter {
   if (A.lamp > 0.01) {
     const k = A.lamp;
     lit.push({ shape: { k: 'cone', x: mo.x, y: mo.y, len: BEAM.reach, rot: ang }, alpha: Math.min(1, A.lamp * 1.15) });
-    lit.push(blob(mo.x - 400, mo.y - 300, poolW(G, 5500), poolW(G, 5500), Math.min(1, A.lamp)));
+    const hood = (r: number) => ({ x: mo.x - 400, y: mo.y - 300, w: poolW(G, r), h: poolW(G, r) });
+    lit.push(blob(hood(5500), Math.min(1, A.lamp)));
     tint.push({ shape: { k: 'cone', x: mo.x, y: mo.y, len: BEAM.reach, rot: ang }, alpha: 0.34 * k, color: '#ffb35a' });
-    tint.push(blob(mo.x - 400, mo.y - 300, poolW(G, 9200), poolW(G, 9200), 0.3 * k, '#ffb35a'));
-    tint.push(
-      blob(mo.x + 3600, (G.deskTop + G.deskBack) / 2, 11_000, (G.deskTop - G.deskBack) * 1.2, 0.5 * k, '#ffd9a0'),
-    );
-    tint.push(blob(G.monitor.x + 1100, G.monitor.y + 900, 1700, 1000, 0.28 * k, '#ffe0a8'));
-    tint.push(blob(mo.x - 60, mo.y - 60, 1500, 1500, 0.5 * Math.min(1, k * 1.5), '#fff2c8'));
+    tint.push(blob(hood(9200), 0.3 * k, '#ffb35a'));
+    const smear = { x: mo.x + 3600, y: (G.deskTop + G.deskBack) / 2, w: 11_000, h: (G.deskTop - G.deskBack) * 1.2 };
+    tint.push(blob(smear, 0.5 * k, '#ffd9a0'));
+    tint.push(blob({ x: G.monitor.x + 1100, y: G.monitor.y + 900, w: 1700, h: 1000 }, 0.28 * k, '#ffe0a8'));
+    tint.push(blob({ x: mo.x - 60, y: mo.y - 60, w: 1500, h: 1500 }, 0.5 * Math.min(1, k * 1.5), '#fff2c8'));
   }
   return { id: 'lamp', clip: { x: reg.x, y: reg.y, w: reg.w, h: G.deskTop - reg.y }, lit, tint };
 }
@@ -239,13 +244,13 @@ function screenLight(i: LightIn, G: LightGeo): Emitter {
     const spill = { x: mx, y: deskMid, w: sc.w * 1.05, h: deskH * 1.1 };
     const keys = { x: kb.x + kb.w / 2, y: kb.y - kb.h * 0.5, w: kb.w * 0.95, h: kb.h * 1.5 };
     lit.push({ shape: { k: 'rect', r: sc, soft: 45 }, alpha: 0.96 * i.screen });
-    lit.push(blob(halo.x, halo.y, halo.w, halo.h, 0.55 * i.screen));
-    lit.push(blob(spill.x, spill.y, spill.w, spill.h, 0.65 * i.screen));
-    lit.push(blob(keys.x, keys.y, keys.w, keys.h, 0.45 * i.screen));
-    tint.push(blob(halo.x, halo.y, halo.w, halo.h, 0.17 * k, col));
-    tint.push(blob(glass.x, glass.y, glass.w, glass.h, 0.1 * k, col));
-    tint.push(blob(spill.x, spill.y, spill.w, spill.h, 0.36 * k, col));
-    tint.push(blob(keys.x, keys.y, keys.w, keys.h, 0.28 * k, col));
+    lit.push(blob(halo, 0.55 * i.screen));
+    lit.push(blob(spill, 0.65 * i.screen));
+    lit.push(blob(keys, 0.45 * i.screen));
+    tint.push(blob(halo, 0.17 * k, col));
+    tint.push(blob(glass, 0.1 * k, col));
+    tint.push(blob(spill, 0.36 * k, col));
+    tint.push(blob(keys, 0.28 * k, col));
   }
   return { id: 'screen', lit, tint };
 }
@@ -257,8 +262,8 @@ function clockLight(G: LightGeo): Emitter {
     cy = ck.y + ck.h / 2;
   return {
     id: 'clock',
-    lit: [{ shape: { k: 'rect', r: ck, soft: 260 }, alpha: 0.9 }, blob(cx, cy, 6200, 3400, 0.5)],
-    tint: [blob(cx, cy, 5600, 3000, 0.26, '#ff9a3a')],
+    lit: [{ shape: { k: 'rect', r: ck, soft: 260 }, alpha: 0.9 }, blob({ x: cx, y: cy, w: 6200, h: 3400 }, 0.5)],
+    tint: [blob({ x: cx, y: cy, w: 5600, h: 3000 }, 0.26, '#ff9a3a')],
   };
 }
 

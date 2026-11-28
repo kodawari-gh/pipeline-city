@@ -1,20 +1,23 @@
 // The city's big meshes, cut to what the window's camera sees. A mesh holds its pieces (a building, a tree) in the order of their bearing from
 // the window, so the pieces a camera sees through it lie in one run, from the first it sees to the last: the mesh draws only that run. A ring
 // of the city (its pieces at about the same distance) is one mesh, so a run holds few pieces it does not see, and each ring is one draw call.
-// The streets' many small things (their paint, their lamps, the tree pits) are one mesh a material, in bearing order too (`sweptMerge`).
-import {
-  BufferAttribute,
-  BufferGeometry,
-  Float32BufferAttribute,
-  Matrix3,
-  Matrix4,
-  Mesh,
-  Sphere,
-  Vector3,
-} from 'three';
+// The streets' many small things (their paint, their lamps, the tree pits) are one mesh a material, in bearing order too (`sweptMerge`; its
+// steps are in `sweepparts.ts`).
+import { Sphere, Vector3 } from 'three';
 import type * as threeTypes from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GRID } from './plan';
+import {
+  apartArrays,
+  firstOf,
+  gatherPieces,
+  KEEP,
+  meshesOn,
+  plainGeometry,
+  replaceMeshes,
+  startsOf,
+  writePart,
+} from './sweepparts';
 
 /** The bearing of (x, z) from the window (rad): 0 straight out (north, -z), negative to the west. */
 export const bearing = (x: number, z: number): number => Math.atan2(x - GRID.av0, -z);
@@ -35,13 +38,14 @@ export function ballOf(pos: ArrayLike<number>, from: number, to: number): Sphere
 }
 
 /** Where a geometry's draw counts: its index, or its vertices when it has none. */
-export const drawn = (g: BufferGeometry): number => (g.index ? g.index.count : g.attributes['position']!.count);
+export const drawn = (g: threeTypes.BufferGeometry): number =>
+  g.index ? g.index.count : g.attributes['position']!.count;
 
 /** The pieces of one or more meshes in bearing order: each piece's ball, and for each mesh where each piece starts in it (then its end). */
 export class Sweep {
   constructor(
     private balls: readonly Sphere[],
-    private runs: readonly { mesh: Mesh; at: readonly number[] }[],
+    private runs: readonly { mesh: threeTypes.Mesh; at: readonly number[] }[],
   ) {}
 
   /**
@@ -52,7 +56,8 @@ export class Sweep {
     let a = 0,
       b = this.balls.length;
     if (seen) {
-      a = b = -1;
+      a = -1;
+      b = -1;
       for (let k = 0; k < this.balls.length; k++) {
         if (seen.intersectsSphere(this.balls[k]!) || (also && also.intersectsSphere(this.balls[k]!))) {
           if (a < 0) {
@@ -62,7 +67,8 @@ export class Sweep {
         }
       }
       if (a < 0) {
-        a = b = 0;
+        a = 0;
+        b = 0;
       }
     }
     for (const { mesh, at } of this.runs) {
@@ -74,9 +80,67 @@ export class Sweep {
   }
 }
 
-const KEEP = new Set(['position', 'normal', 'uv']);
 /** `sweptMerge` cuts by cells of the ground this size (m), not mesh by mesh: far fewer balls to test a draw. */
 const CELL = 24;
+
+/** How `sweptMerge` cuts: by cells of the ground `cell` m wide; `keep`: the attributes a mesh keeps besides a position, a normal and a uv. */
+export interface MergeOptions {
+  cell?: number | undefined;
+  keep?: readonly string[];
+}
+
+/** The sweep of one merged mesh: a ball round each piece's vertices (`at`: where each starts, then the end). */
+function sweepOf(mesh: threeTypes.Mesh, at: readonly number[]): Sweep {
+  const pos = mesh.geometry.getAttribute('position').array;
+  return new Sweep(
+    at.slice(1).map((to, k) => ballOf(pos, at[k]!, to)),
+    [{ mesh, at }],
+  );
+}
+
+/** `items` by their cell of the ground (`cell` m, at their x and z), the cells in the bearing order of their items' mean place. */
+function cellsOf<T extends { x: number; z: number }>(items: readonly T[], cell: number): T[][] {
+  const cells = new Map<string, { items: T[]; x: number; z: number }>();
+  for (const it of items) {
+    const key = `${Math.floor(it.x / cell)},${Math.floor(it.z / cell)}`,
+      c = cells.get(key) ?? { items: [], x: 0, z: 0 };
+    cells.set(key, c);
+    c.items.push(it);
+    c.x += it.x;
+    c.z += it.z;
+  }
+  return [...cells.values()]
+    .map((c) => ({ items: c.items, b: bearing(c.x / c.items.length, c.z / c.items.length) }))
+    .toSorted((p, q) => p.b - q.b)
+    .map((c) => c.items);
+}
+
+/** One material's meshes as one mesh, a geometry a mesh; null when there are not two to merge. */
+function referenceMerge(
+  root: threeTypes.Object3D,
+  mat: threeTypes.Material,
+  { cell = CELL, keep = [] }: MergeOptions,
+): Sweep | null {
+  const toRoot = root.matrixWorld.clone().invert();
+  // each mesh in the root's frame
+  const items = meshesOn(root, mat).map((mesh) => {
+    const geometry = plainGeometry(mesh, toRoot, keep),
+      { x, z } = geometry.boundingSphere!.center;
+    return { mesh, geometry, x, z };
+  });
+  // the cells in bearing order, each a piece of the one mesh
+  const pieces = cellsOf(items, cell),
+    inOrder = pieces.flat(),
+    gs = inOrder.map((p) => p.geometry),
+    geometry = gs.length > 1 ? mergeGeometries(gs, false) : null;
+  if (!geometry) {
+    return null;
+  }
+  const at = startsOf(pieces.map((p) => p.reduce((n, q) => n + q.geometry.getAttribute('position').count, 0))),
+    // (the shadows are those of the first piece's first mesh)
+    originals = inOrder.map((p) => p.mesh);
+  return sweepOf(replaceMeshes(root, { geometry, material: mat }, originals), at);
+}
 
 /**
  * Merge the meshes under `root` on each of `mats` into one mesh a material on `root` (in its frame, unindexed, with only a position, a normal
@@ -87,84 +151,14 @@ const CELL = 24;
 export function sweptMergeReference(
   root: threeTypes.Object3D,
   mats: readonly threeTypes.Material[],
-  cell = CELL,
-  keep: readonly string[] = [],
+  options: MergeOptions = {},
 ): Sweep[] {
   root.updateMatrixWorld(true);
-  const toRoot = root.matrixWorld.clone().invert(),
-    out: Sweep[] = [];
-  for (const mat of mats) {
-    // each mesh in the root's frame, by its cell
-    const cells = new Map<string, { ms: Mesh[]; gs: BufferGeometry[]; x: number; z: number; b: number }>();
-    root.traverse((o) => {
-      const m = o as Mesh;
-      if (!m.isMesh || m.material !== mat) {
-        return;
-      }
-      let g = m.geometry.clone().applyMatrix4(new Matrix4().multiplyMatrices(toRoot, m.matrixWorld));
-      if (g.index) {
-        g = g.toNonIndexed();
-      }
-      for (const k of Object.keys(g.attributes)) {
-        if (!KEEP.has(k) && !keep.includes(k)) {
-          g.deleteAttribute(k);
-        }
-      }
-      if (!g.attributes['normal']) {
-        g.computeVertexNormals();
-      }
-      if (!g.attributes['uv']) {
-        g.setAttribute('uv', new Float32BufferAttribute(new Float32Array(g.attributes['position']!.count * 2), 2));
-      }
-      g.clearGroups();
-      g.computeBoundingSphere();
-      const c = g.boundingSphere!.center,
-        key = `${Math.floor(c.x / cell)},${Math.floor(c.z / cell)}`;
-      const s = cells.get(key) ?? { ms: [], gs: [], x: 0, z: 0, b: 0 };
-      cells.set(key, s);
-      s.ms.push(m);
-      s.gs.push(g);
-      s.x += c.x;
-      s.z += c.z;
-    });
-    // the cells in bearing order, each a piece of the one mesh
-    const pieces = [...cells.values()];
-    for (const p of pieces) {
-      p.b = bearing(p.x / p.ms.length, p.z / p.ms.length);
-    }
-    pieces.sort((p, q) => p.b - q.b);
-    const gs = pieces.flatMap((p) => p.gs),
-      g = gs.length > 1 ? mergeGeometries(gs, false) : null;
-    if (!g) {
-      continue;
-    }
-    const at = [0],
-      pos = g.attributes['position']!.array,
-      mesh = new Mesh(g, mat),
-      first = pieces[0]!.ms[0]!;
-    for (const p of pieces) {
-      at.push(at.at(-1)! + p.gs.reduce((n, pg) => n + pg.attributes['position']!.count, 0));
-    }
-    for (const p of pieces) {
-      for (const m of p.ms) {
-        m.parent?.remove(m);
-      }
-    }
-    mesh.castShadow = first.castShadow;
-    mesh.receiveShadow = first.receiveShadow;
-    root.add(mesh);
-    out.push(
-      new Sweep(
-        pieces.map((_, k) => ballOf(pos, at[k]!, at[k + 1]!)),
-        [{ mesh, at }],
-      ),
-    );
-  }
-  return out;
+  return mats.flatMap((mat) => referenceMerge(root, mat, options) ?? []);
 }
 
 /** What a mesh holds once merged: its attributes and their item sizes, as the reference leaves them (the kept ones in their order, then a normal and a uv if it had none). Null: plain floats it is not. */
-export function columnsOf(g: BufferGeometry, keep: readonly string[]): Map<string, number> | null {
+export function columnsOf(g: threeTypes.BufferGeometry, keep: readonly string[]): Map<string, number> | null {
   if (Object.keys(g.morphAttributes).length > 0) {
     return null;
   }
@@ -173,7 +167,7 @@ export function columnsOf(g: BufferGeometry, keep: readonly string[]): Map<strin
     if (!KEEP.has(k) && !keep.includes(k)) {
       continue;
     }
-    const a = g.attributes[k] as BufferAttribute & { isInterleavedBufferAttribute?: boolean };
+    const a = g.attributes[k] as threeTypes.BufferAttribute & { isInterleavedBufferAttribute?: boolean };
     if (a.isInterleavedBufferAttribute || !(a.array instanceof Float32Array) || a.normalized) {
       return null;
     }
@@ -191,14 +185,54 @@ export function columnsOf(g: BufferGeometry, keep: readonly string[]): Map<strin
   return cols;
 }
 
-/** One mesh's vertices in the shared arrays (`from` to `to`), the middle of their box in the root's frame, and the attributes it holds. */
-interface Part {
-  mesh: Mesh;
-  from: number;
-  to: number;
-  x: number;
-  z: number;
-  cols: Map<string, number>;
+const sameColumns = (a: Map<string, number>, b: Map<string, number>): boolean =>
+  a.size === b.size && [...a].every(([k, s]) => b.get(k) === s);
+
+/** Each mesh's columns, when every mesh holds the same attributes at the same sizes; else null. */
+function sharedColumns(
+  meshes: readonly threeTypes.Mesh[],
+  keep: readonly string[],
+): { sizes: Map<string, number>; each: Map<string, number>[] } | null {
+  const each: Map<string, number>[] = [];
+  for (const m of meshes) {
+    const cols = columnsOf(m.geometry, keep);
+    if (!cols || !sameColumns(each[0] ?? cols, cols)) {
+      return null;
+    }
+    each.push(cols);
+  }
+  return { sizes: firstOf(each), each };
+}
+
+/** One material's meshes (two or more, of the same attributes) as one mesh, their triangles written into one array an attribute. */
+function fastMerge(
+  root: threeTypes.Object3D,
+  mat: threeTypes.Material,
+  { meshes, sizes, each, cell }: SameColumns,
+): Sweep {
+  const counts = meshes.map((m) => drawn(m.geometry)),
+    total = counts.reduce((a, b) => a + b, 0),
+    apart = apartArrays(sizes, total, root.matrixWorld.clone().invert());
+  let at = 0;
+  const parts = meshes.map((mesh, i) => {
+    const part = writePart(apart, { mesh, from: at, count: counts[i]!, cols: each[i]! });
+    at = part.to;
+    return part;
+  });
+  // the cells in bearing order, each a piece of the one mesh
+  const pieces = cellsOf(parts, cell),
+    geometry = gatherPieces(apart, pieces, total),
+    starts = startsOf(pieces.map((p) => p.reduce((n, q) => n + q.to - q.from, 0))),
+    originals = pieces.flat().map((q) => q.mesh);
+  return sweepOf(replaceMeshes(root, { geometry, material: mat }, originals), starts);
+}
+
+/** A material's meshes and their attributes, all the same, to merge by cells `cell` m wide. */
+interface SameColumns {
+  meshes: readonly threeTypes.Mesh[];
+  sizes: Map<string, number>;
+  each: Map<string, number>[];
+  cell: number;
 }
 
 /**
@@ -211,172 +245,22 @@ interface Part {
 export function sweptMerge(
   root: threeTypes.Object3D,
   mats: readonly threeTypes.Material[],
-  cell = CELL,
-  keep: readonly string[] = [],
+  { cell = CELL, keep = [] }: MergeOptions = {},
 ): Sweep[] {
   root.updateMatrixWorld(true);
-  const toRoot = root.matrixWorld.clone().invert(),
-    out: Sweep[] = [],
-    m4 = new Matrix4(),
-    n3 = new Matrix3(),
-    v = new Vector3();
+  const out: Sweep[] = [];
   for (const mat of mats) {
-    const meshes: Mesh[] = [];
-    root.traverse((o) => {
-      const m = o as Mesh;
-      if (m.isMesh && m.material === mat) {
-        meshes.push(m);
-      }
-    });
+    const meshes = meshesOn(root, mat);
     // (one mesh is not a merge)
     if (meshes.length < 2) {
       continue;
     }
-    const all = meshes.map((m) => columnsOf(m.geometry, keep)),
-      [first] = all;
-    const sizes =
-      first && all.every((c) => c && c.size === first.size && [...first].every(([k, s]) => c.get(k) === s))
-        ? first
-        : null;
-    if (!sizes) {
-      out.push(...sweptMergeReference(root, [mat], cell, keep));
-      continue;
+    const columns = sharedColumns(meshes, keep);
+    if (columns) {
+      out.push(fastMerge(root, mat, { meshes, cell, ...columns }));
+    } else {
+      out.push(...sweptMergeReference(root, [mat], { cell, keep }));
     }
-    const counts = meshes.map((m) =>
-      m.geometry.index ? m.geometry.index.count : m.geometry.attributes['position']!.count,
-    );
-    const total = counts.reduce((a, b) => a + b, 0),
-      apart = new Map<string, Float32Array>([...sizes].map(([k, s]) => [k, new Float32Array(total * s)] as const));
-    const pos = apart.get('position')!,
-      nrm = apart.get('normal')!,
-      parts: Part[] = [];
-    let at = 0;
-    meshes.forEach((m, i) => {
-      const g = m.geometry,
-        idx = g.index?.array,
-        n = counts[i]!,
-        own = g.attributes['normal']?.array as Float32Array | undefined,
-        src = g.attributes['position']!.array as Float32Array;
-      n3.getNormalMatrix(m4.multiplyMatrices(toRoot, m.matrixWorld));
-      for (let j = 0; j < n; j++) {
-        const s = 3 * (idx ? idx[j]! : j),
-          d = 3 * (at + j);
-        v.set(src[s]!, src[s + 1]!, src[s + 2]!).applyMatrix4(m4);
-        pos[d] = v.x;
-        pos[d + 1] = v.y;
-        pos[d + 2] = v.z;
-        if (own) {
-          v.set(own[s]!, own[s + 1]!, own[s + 2]!).applyNormalMatrix(n3);
-          nrm[d] = v.x;
-          nrm[d + 1] = v.y;
-          nrm[d + 2] = v.z;
-        }
-      }
-      if (!own) {
-        // (no normals: flat ones from the triangles, as the reference's `computeVertexNormals` on the unindexed mesh)
-        const flat = new BufferGeometry().setAttribute(
-          'position',
-          new BufferAttribute(pos.subarray(3 * at, 3 * (at + n)), 3),
-        );
-        flat.computeVertexNormals();
-        nrm.set(flat.attributes['normal']!.array as Float32Array, 3 * at);
-      }
-      // (a mesh with no uv leaves its place in the array at 0, as the reference's zeros)
-      for (const [k, size] of sizes) {
-        const a = g.attributes[k],
-          col = apart.get(k)!;
-        if (k === 'position' || k === 'normal' || !a) {
-          continue;
-        }
-        const from = a.array as Float32Array;
-        for (let j = 0; j < n; j++) {
-          const s = size * (idx ? idx[j]! : j),
-            d = size * (at + j);
-          for (let c = 0; c < size; c++) {
-            col[d + c] = from[s + c]!;
-          }
-        }
-      }
-      let x0 = Infinity,
-        x1 = -Infinity,
-        z0 = Infinity,
-        z1 = -Infinity;
-      for (let j = at; j < at + n; j++) {
-        const x = pos[3 * j]!,
-          z = pos[3 * j + 2]!;
-        if (x < x0) {
-          x0 = x;
-        }
-        if (x > x1) {
-          x1 = x;
-        }
-        if (z < z0) {
-          z0 = z;
-        }
-        if (z > z1) {
-          z1 = z;
-        }
-      }
-      parts.push({
-        mesh: m,
-        from: at,
-        to: at + n,
-        x: n ? (x0 + x1) * 0.5 : 0,
-        z: n ? (z0 + z1) * 0.5 : 0,
-        cols: all[i]!,
-      });
-      at += n;
-    });
-    // the cells in bearing order, each a piece of the one mesh
-    const cells = new Map<string, { ps: Part[]; x: number; z: number; b: number }>();
-    for (const p of parts) {
-      const key = `${Math.floor(p.x / cell)},${Math.floor(p.z / cell)}`,
-        c = cells.get(key) ?? { ps: [], x: 0, z: 0, b: 0 };
-      cells.set(key, c);
-      c.ps.push(p);
-      c.x += p.x;
-      c.z += p.z;
-    }
-    const pieces = [...cells.values()];
-    for (const p of pieces) {
-      p.b = bearing(p.x / p.ps.length, p.z / p.ps.length);
-    }
-    pieces.sort((p, q) => p.b - q.b);
-    // the pieces' vertices in their order, the attributes in the order of the first piece's first mesh (as `mergeGeometries`)
-    const g = new BufferGeometry(),
-      at2 = [0],
-      first0 = pieces[0]!.ps[0]!;
-    for (const [k, size] of first0.cols) {
-      const col = new Float32Array(total * size),
-        from = apart.get(k)!;
-      let o = 0;
-      for (const p of pieces) {
-        for (const q of p.ps) {
-          col.set(from.subarray(size * q.from, size * q.to), size * o);
-          o += q.to - q.from;
-        }
-      }
-      g.setAttribute(k, new BufferAttribute(col, size));
-    }
-    for (const p of pieces) {
-      at2.push(at2.at(-1)! + p.ps.reduce((n, q) => n + q.to - q.from, 0));
-    }
-    for (const p of pieces) {
-      for (const q of p.ps) {
-        q.mesh.parent?.remove(q.mesh);
-      }
-    }
-    const mesh = new Mesh(g, mat),
-      merged = g.attributes['position']!.array;
-    mesh.castShadow = first0.mesh.castShadow;
-    mesh.receiveShadow = first0.mesh.receiveShadow;
-    root.add(mesh);
-    out.push(
-      new Sweep(
-        pieces.map((_, k) => ballOf(merged, at2[k]!, at2[k + 1]!)),
-        [{ mesh, at: at2 }],
-      ),
-    );
   }
   return out;
 }

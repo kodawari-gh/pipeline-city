@@ -23,10 +23,13 @@ export function eastWall(): Group {
   shelfBooks(wall);
   shelfSpeaker(wall);
   // a pothos at the east end: built facing +x, turned so its vines trail over the shelf's front edge
-  const vine = pothos(0, 0, 0, SHELF.d - 1500, [
-    { dz: 300, len: 7000 },
-    { dz: -500, len: 4200 },
-  ]);
+  const vine = pothos([0, 0, 0], {
+    edge: SHELF.d - 1500,
+    vines: [
+      { dz: 300, len: 7000 },
+      { dz: -500, len: 4200 },
+    ],
+  });
   vine.rotation.y = -Math.PI / 2;
   vine.position.set(SHELF.z1 - 2400, -SHELF.y, 1500);
   wall.add(vine);

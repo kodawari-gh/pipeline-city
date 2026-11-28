@@ -429,11 +429,11 @@ describe('the baked room', () => {
     setLayoutTier(1, 1);
     const g = roomGeo(),
       box = roomBox(g);
-    expect(roomBakeFits(box, 0.05, 1, g)).toBe(true); // the overview
-    expect(roomBakeFits(box, 0.5, 1, g)).toBe(false); // close in: the shapes, crisp
-    expect(roomBakeFits(box, 0.09, 2, g)).toBe(false); // a 2x display would see the texture's pixels
+    expect(roomBakeFits(box, { z: 0.05, dpr: 1 }, g)).toBe(true); // the overview
+    expect(roomBakeFits(box, { z: 0.5, dpr: 1 }, g)).toBe(false); // close in: the shapes, crisp
+    expect(roomBakeFits(box, { z: 0.09, dpr: 2 }, g)).toBe(false); // a 2x display would see the texture's pixels
     const wide = view(roomBakeRect(g), 1.5);
-    expect(roomBakeFits(wide, 0.05, 1, g)).toBe(false); // a screen taller or wider than the region
+    expect(roomBakeFits(wide, { z: 0.05, dpr: 1 }, g)).toBe(false); // a screen taller or wider than the region
   });
   it('is not drawn at all while the view lies inside the case', () => {
     setLayoutTier(1, 1);

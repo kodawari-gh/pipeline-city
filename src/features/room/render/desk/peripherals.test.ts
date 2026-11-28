@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Graphics } from 'pixi.js';
 import { MONITOR, setLayoutTier } from '@/features/board/render/layout/layout';
-import { KEYBOARD, MOUSE, drawKeyboard, drawMat, drawMouse, keyboardPlacer, mousePlacer, placer } from './peripherals';
+import { KEYBOARD, drawKeyboard, drawMat, drawMouse, keyboardPlacer, mousePlacer, placer } from './peripherals';
+import { MOUSE } from './mouseshape';
 import { deskGeo } from '../shell/persp';
 import { roomGeo } from '../shell/room';
-import type { Theme } from '@/core/render/theme';
 
 // Measuring text needs a canvas, which the tests do not have: labels are texts that never measure themselves here, with
 // empty bounds like the empty containers they stood in for before.
@@ -18,26 +18,6 @@ vi.mock(import('@/core/render/ink'), async (orig) => {
   return { ...(await orig()), label: (str: string) => new BareText({ text: str }) };
 });
 
-const THEME: Theme = {
-  bg: '#04060f',
-  board: '#081628',
-  trace: '#1e4270',
-  sub: '#0d1636',
-  die: '#111b46',
-  pin: '#d4af5f',
-  tile: '#18245c',
-  ink: '#e2eaff',
-  mute: '#8a97c2',
-  line: '#2a366a',
-  dot: '#18214a',
-  on: '#08102a',
-  alu: '#3be3ff',
-  mul: '#a68bff',
-  ld: '#ffc247',
-  st: '#6dffa6',
-  br: '#ff55dc',
-  bad: '#ff5a78',
-};
 const LOOK = { plastic: '#2a3252', plasticLo: '#1b2140', line: '#2a3768', paper: '#aeb8d4' };
 
 describe('what lies on the desk', () => {
@@ -50,13 +30,13 @@ describe('what lies on the desk', () => {
         mcx = MONITOR.x + MONITOR.w / 2;
       for (const draw of [
         (o: Graphics): void => {
-          drawMat(o, THEME, D, mcx);
+          drawMat(o, { D, monitorCx: mcx });
         },
         (o: Graphics): void => {
-          drawKeyboard(o, THEME, LOOK, D, mcx);
+          drawKeyboard(o, LOOK, { D, monitorCx: mcx });
         },
         (o: Graphics): void => {
-          drawMouse(o, THEME, LOOK, D, mcx);
+          drawMouse(o, LOOK, { D, monitorCx: mcx });
         },
       ]) {
         const o = new Graphics();
@@ -82,8 +62,8 @@ describe('what lies on the desk', () => {
     setLayoutTier(0, 0);
     const g = roomGeo(),
       D = deskGeo(g.persp, g.ys, g.floor);
-    const level = placer(D, 0, g.ys, 0),
-      turned = placer(D, 0, g.ys, 5);
+    const level = placer(D, { x: 0, y: g.ys }, 0),
+      turned = placer(D, { x: 0, y: g.ys }, 5);
     expect(level(-2000, 0)[1]).toBe(level(2000, 0)[1]);
     expect(turned(2000, 0)[1]).toBeGreaterThan(turned(-2000, 0)[1]); // a positive yaw brings the right end toward the viewer
   });

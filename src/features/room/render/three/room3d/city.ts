@@ -1,5 +1,6 @@
 // The city in the window, one for every room: built before the room (`prepareCity`), swapped when the graphics cross the Low line.
 import { effective, isLow } from '@/app/graphics';
+import type { WindowRect } from '../outside/quad';
 import { OutsideView } from '../outside/view';
 import { WINDOW } from '../roomplan';
 import { GLASS_Z } from './consts';
@@ -10,7 +11,7 @@ let city: OutsideView | null = null;
 /** The city's detail now: Low graphics (`isLow`) build the cut city, any other settings the full one. */
 export const wantedDetail = (): CityDetail => (isLow(effective.peek()) ? 'low' : 'high');
 /** The window's quad for the city: its middle, its size and the depth of the glass. */
-const cityQuad = () => [WINDOW.x + WINDOW.w / 2, -(WINDOW.y + WINDOW.h / 2), WINDOW.w, WINDOW.h, GLASS_Z] as const;
+const cityQuad = (): WindowRect => [WINDOW.x + WINDOW.w / 2, -(WINDOW.y + WINDOW.h / 2), WINDOW.w, WINDOW.h, GLASS_Z];
 /** A city of another detail than wanted goes (the graphics settings crossed the Low line). */
 const dropOldCity = (detail: CityDetail): void => {
   if (city && city.detail !== detail) {
@@ -22,7 +23,7 @@ const dropOldCity = (detail: CityDetail): void => {
 /** The city of `detail` (the wanted one by default), built now if the room has none of it. */
 export const theCity = (detail: CityDetail = wantedDetail()): OutsideView => {
   dropOldCity(detail);
-  return (city ??= new OutsideView(...cityQuad(), detail));
+  return (city ??= new OutsideView(cityQuad(), { detail }));
 };
 /**
  * How the boot follows the city's build: `between` runs before each step, told its name and how far along the work is (0 to 1); `until`: the
@@ -51,18 +52,14 @@ export async function prepareCity(
   const detail = wantedDetail();
   dropOldCity(detail);
   // `until`: the baked textures, still loading: the buildings, which need none, build while they do (`OutsideView.make`)
-  city ??= await OutsideView.make(
-    ...cityQuad(),
-    detail,
-    between,
-    until && {
-      until,
-      turn: async () =>
-        new Promise<void>((resolve) => {
-          setTimeout(resolve, 0);
-        }),
-    },
-  );
+  const early = until && {
+    until,
+    turn: async () =>
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      }),
+  };
+  city ??= await OutsideView.make(cityQuad(), { detail, between, early });
   const c = city;
   await between('Starting the city shaders', 1);
 

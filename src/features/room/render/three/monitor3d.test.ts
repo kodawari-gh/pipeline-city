@@ -79,7 +79,7 @@ describe('the 3D monitor', () => {
   it('builds a body that stays inside its plan', () => {
     setLayoutTier(0, 0);
     const p = monitorPlan(MONITOR, DESK_Y, 0),
-      b = new Box3().setFromObject(monitorBody(MONITOR, SCREEN, DESK_Y, 0));
+      b = new Box3().setFromObject(monitorBody(MONITOR, SCREEN, { deskY: DESK_Y, z0: 0 }));
     expect(b.min.y).toBeGreaterThanOrEqual(-DESK_Y - 1);
     expect(b.max.y).toBeLessThanOrEqual(-MONITOR.y + 1);
     expect(b.min.z).toBeGreaterThanOrEqual(p.foot.z0 - 1);

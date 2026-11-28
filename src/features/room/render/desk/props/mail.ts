@@ -158,6 +158,60 @@ export interface Letter {
   flapUnder: Graphics;
 }
 
+/** The envelope's colours: its paper, the shade on it, its inside and its edges. */
+const PAPER = '#e8dcc0',
+  SHADE = '#cbbb96',
+  INNER = '#7d6f52',
+  EDGE = '#5f5238';
+
+/** The envelope's pocket: its front, folds, address lines and stamp. */
+function pocket(x0: number, y0: number): Graphics {
+  const W = ENV_W,
+    H = ENV_H,
+    top = y0 + H * 0.28;
+  const gf = new Graphics();
+  box(gf, x0, top, W, y0 + H - top, 22, { fill: PAPER, stroke: EDGE, lw: 8, sa: 0.9 });
+  gf.moveTo(x0 + 14, y0 + H - 14)
+    .lineTo(0, y0 + H * 0.62)
+    .lineTo(x0 + W - 14, y0 + H - 14)
+    .stroke({ width: 6, color: EDGE, alpha: 0.4 });
+  for (const [i, w] of [
+    [0, 560],
+    [1, 640],
+    [2, 420],
+  ] as const) {
+    gf.roundRect(-440, y0 + H * 0.64 + i * 62, w, 16, 8).fill({ color: EDGE, alpha: 0.5 });
+  }
+  gf.roundRect(x0 + W - 330, top + 40, 210, 160, 10)
+    .fill({ color: mix('#c43a3a', PAPER, 0.2), alpha: 0.9 })
+    .stroke({ width: 6, color: EDGE, alpha: 0.7 });
+  gf.circle(x0 + W - 225, top + 120, 38).stroke({ width: 8, color: PAPER, alpha: 0.9 });
+  return gf;
+}
+
+/** The flap's two faces: its outside with the seal, and its inside. */
+function flapFaces(x0: number, y0: number): Pick<Letter, 'flapTop' | 'flapUnder'> {
+  const W = ENV_W,
+    tip = y0 + ENV_H * 0.56;
+  const flapTop = new Graphics(),
+    flapUnder = new Graphics();
+  flapTop
+    .poly([x0 + 6, y0 + 4, x0 + W - 6, y0 + 4, 0, tip])
+    .fill({ color: PAPER })
+    .stroke({ width: 8, color: EDGE, alpha: 0.9, join: 'round' });
+  flapTop.poly([x0 + 70, y0 + 24, x0 + W - 70, y0 + 24, 0, tip - 90]).fill({ color: SHADE, alpha: 0.55 });
+  flapTop
+    .circle(0, tip - 66, 62)
+    .fill({ color: '#c43a3a' })
+    .stroke({ width: 7, color: mix('#c43a3a', '#000000', 0.35) });
+  flapTop.circle(0, tip - 66, 34).stroke({ width: 5, color: mix('#c43a3a', '#ffffff', 0.3), alpha: 0.7 });
+  flapUnder
+    .poly([x0 + 6, y0 + 4, x0 + W - 6, y0 + 4, 0, tip])
+    .fill({ color: SHADE })
+    .stroke({ width: 8, color: EDGE, alpha: 0.9, join: 'round' });
+  return { flapTop, flapUnder };
+}
+
 /**
  * An envelope centred on (0,0), in two layers so the key can come out between them: `back` (its inside) and `front` (the pocket and
  * the flap). The flap hinges on the top edge; open, it moves to the back so the key passes in front of it.
@@ -167,53 +221,15 @@ export function buildLetter(_T: Theme): Letter {
     H = ENV_H,
     x0 = -W / 2,
     y0 = -H / 2;
-  const paper = '#e8dcc0',
-    shade = '#cbbb96',
-    inner = '#7d6f52',
-    edge = '#5f5238';
   const back = new Container(),
     front = new Container(),
     flap = new Container();
   const gb = new Graphics();
   box(gb, x0 + 26, y0 + 36, W, H, 22, { fill: '#000000', fa: 0.32 });
-  box(gb, x0, y0, W, H, 22, { fill: inner, stroke: edge, lw: 8, sa: 0.9 });
+  box(gb, x0, y0, W, H, 22, { fill: INNER, stroke: EDGE, lw: 8, sa: 0.9 });
   back.addChild(gb);
-  const top = y0 + H * 0.28;
-  const gf = new Graphics();
-  box(gf, x0, top, W, y0 + H - top, 22, { fill: paper, stroke: edge, lw: 8, sa: 0.9 });
-  gf.moveTo(x0 + 14, y0 + H - 14)
-    .lineTo(0, y0 + H * 0.62)
-    .lineTo(x0 + W - 14, y0 + H - 14)
-    .stroke({ width: 6, color: edge, alpha: 0.4 });
-  for (const [i, w] of [
-    [0, 560],
-    [1, 640],
-    [2, 420],
-  ] as const) {
-    gf.roundRect(-440, y0 + H * 0.64 + i * 62, w, 16, 8).fill({ color: edge, alpha: 0.5 });
-  }
-  gf.roundRect(x0 + W - 330, top + 40, 210, 160, 10)
-    .fill({ color: mix('#c43a3a', paper, 0.2), alpha: 0.9 })
-    .stroke({ width: 6, color: edge, alpha: 0.7 });
-  gf.circle(x0 + W - 225, top + 120, 38).stroke({ width: 8, color: paper, alpha: 0.9 });
-  front.addChild(gf);
-  const tip = y0 + H * 0.56;
-  const flapTop = new Graphics(),
-    flapUnder = new Graphics();
-  flapTop
-    .poly([x0 + 6, y0 + 4, x0 + W - 6, y0 + 4, 0, tip])
-    .fill({ color: paper })
-    .stroke({ width: 8, color: edge, alpha: 0.9, join: 'round' });
-  flapTop.poly([x0 + 70, y0 + 24, x0 + W - 70, y0 + 24, 0, tip - 90]).fill({ color: shade, alpha: 0.55 });
-  flapTop
-    .circle(0, tip - 66, 62)
-    .fill({ color: '#c43a3a' })
-    .stroke({ width: 7, color: mix('#c43a3a', '#000000', 0.35) });
-  flapTop.circle(0, tip - 66, 34).stroke({ width: 5, color: mix('#c43a3a', '#ffffff', 0.3), alpha: 0.7 });
-  flapUnder
-    .poly([x0 + 6, y0 + 4, x0 + W - 6, y0 + 4, 0, tip])
-    .fill({ color: shade })
-    .stroke({ width: 8, color: edge, alpha: 0.9, join: 'round' });
+  front.addChild(pocket(x0, y0));
+  const { flapTop, flapUnder } = flapFaces(x0, y0);
   flap.pivot.set(0, y0);
   flap.position.set(0, y0);
   flap.addChild(flapUnder, flapTop);

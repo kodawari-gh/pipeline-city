@@ -133,7 +133,8 @@ export function eyeRoom(): Room {
  */
 export function eyeBlocks(geo: { desk: { x0: number; x1: number }; ys: number }): Room[] {
   // a box from 2D: its ends (x), its top and bottom (2D y down), its back and front (z)
-  const box = (x0: number, x1: number, top: number, bottom: number, z0: number, z1: number): Room => ({
+  type Ends = readonly [number, number];
+  const box = ([x0, x1]: Ends, [top, bottom]: Ends, [z0, z1]: Ends): Room => ({
     x0,
     x1,
     y0: -bottom,
@@ -152,21 +153,21 @@ export function eyeBlocks(geo: { desk: { x0: number; x1: number }; ys: number })
     under = geo.ys + DESK_TOP,
     b = BENCH;
   return [
-    box(x - 400, x + w + 400, duvet, fl - 8500, z0 - 100, z1 + 400),
-    box(x - 1400, x + w + 1400, fl - 8500, fl - 6500, z0 - 100, z1 + 700),
-    box(x - 2000, x + w + 2000, fl - 6500, fl, z0 - 100, z1 + 2000),
-    box(x, x + w, BED.headTop, duvet, z0 - 100, z0 + BED.head + 9300),
-    box(ns.x, ns.x + ns.w, ns.top - 650, ns.top + ns.h, ns.z0, ns.z1 + 20),
-    box(lx - lamp.r, lx + lamp.r, ns.top - lamp.h, ns.top, lz - lamp.r, lz + lamp.r),
-    box(WEST_X, BOOKCASE.x + BOOKCASE.w + 1100, BOOKCASE.top - 4000, fl, BOOKCASE.z0, BOOKCASE.z1 + 800),
+    box([x - 400, x + w + 400], [duvet, fl - 8500], [z0 - 100, z1 + 400]),
+    box([x - 1400, x + w + 1400], [fl - 8500, fl - 6500], [z0 - 100, z1 + 700]),
+    box([x - 2000, x + w + 2000], [fl - 6500, fl], [z0 - 100, z1 + 2000]),
+    box([x, x + w], [BED.headTop, duvet], [z0 - 100, z0 + BED.head + 9300]),
+    box([ns.x, ns.x + ns.w], [ns.top - 650, ns.top + ns.h], [ns.z0, ns.z1 + 20]),
+    box([lx - lamp.r, lx + lamp.r], [ns.top - lamp.h, ns.top], [lz - lamp.r, lz + lamp.r]),
+    box([WEST_X, BOOKCASE.x + BOOKCASE.w + 1100], [BOOKCASE.top - 4000, fl], [BOOKCASE.z0, BOOKCASE.z1 + 800]),
     // (the fig's leaves differ a little from build to build: a wider box)
-    box(FIG_AT.x - 5200, FIG_AT.x + 7400, fl - 27_000, fl, FIG_AT.z - 6500, FIG_AT.z + 7000),
-    box(EAST_X - SHELF.d - 1000, EAST_X, SHELF.y - 4000, SHELF.y + 7100, SHELF.z0, SHELF.z1 + 400),
-    box(geo.desk.x0, geo.desk.x1, geo.ys, under, 0, DESK_D),
-    box(ped, ped + PED.w, under, fl, 300, DESK_D - 280),
-    box(ped - 5000, ped, fl - 9200, fl, 5000, 11_000),
+    box([FIG_AT.x - 5200, FIG_AT.x + 7400], [fl - 27_000, fl], [FIG_AT.z - 6500, FIG_AT.z + 7000]),
+    box([EAST_X - SHELF.d - 1000, EAST_X], [SHELF.y - 4000, SHELF.y + 7100], [SHELF.z0, SHELF.z1 + 400]),
+    box([geo.desk.x0, geo.desk.x1], [geo.ys, under], [0, DESK_D]),
+    box([ped, ped + PED.w], [under, fl], [300, DESK_D - 280]),
+    box([ped - 5000, ped], [fl - 9200, fl], [5000, 11_000]),
     // (the aloe stands up to 6,000 over the bench's top)
-    box(b.x0 - 400, b.x1 + 400, b.top - 6000, fl, b.z0 - 100, b.z1 + 400),
+    box([b.x0 - 400, b.x1 + 400], [b.top - 6000, fl], [b.z0 - 100, b.z1 + 400]),
   ];
 }
 
@@ -183,7 +184,7 @@ export function sunDir(hour: number): [number, number, number] {
 }
 
 /** The four pieces of a wall from x0 to x1, y0 to y1, with a hole in it. */
-export function wallAround(x0: number, x1: number, y0: number, y1: number, hole: Rect): Rect[] {
+export function wallAround({ x0, x1, y0, y1 }: { x0: number; x1: number; y0: number; y1: number }, hole: Rect): Rect[] {
   return [
     { x: x0, y: y0, w: hole.x - x0, h: y1 - y0 },
     { x: hole.x + hole.w, y: y0, w: x1 - hole.x - hole.w, h: y1 - y0 },

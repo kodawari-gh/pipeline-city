@@ -13,7 +13,8 @@ type Out = ReturnType<typeof street>;
 /** Whether an object is a mesh. */
 const isMesh = (o: unknown): o is threeTypes.Mesh => o instanceof Mesh;
 /** `street` as the Low cut will call it (the third parameter does not exist yet). */
-const withDetail = street;
+const withDetail = (k: Parameters<typeof street>[0], ts: Parameters<typeof street>[1], detail: 'low' | 'high') =>
+  street(k, ts, { detail });
 
 /** The small things of the kit's iron (drains, grilles): their distance from the window (m). */
 function furniture(o: Out, k: kitTypes.Kit): number[] {
