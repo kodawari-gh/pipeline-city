@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- the view puts together each part of the city and its picture */
 // The view out of the room's window: a real city in 3D (`plan.ts`), drawn from where the room's camera stands, moved out to the
 // fifteenth floor (`toOutside`), into a supersampled target the size of the window on screen: each frame while the eye moves, each few
 // (`EVERY`) while it holds still, and only what the camera sees (`sweep.ts`). The window's quad shows that picture, each
@@ -26,7 +27,8 @@ import { SUPER, windowQuad } from './quad';
 import type * as quadTypes from './quad';
 import { outsideDraws } from './sight';
 import type * as signlightTypes from './signlight';
-import type * as skyTypes from './sky';
+import { skyUniformsOf } from './sky';
+import { disposeGeometries } from './parts';
 import { massSteps } from './towers/rings';
 import { EVERY } from './viewstate';
 import type { Look, MakeOptions, Shot, ViewOptions } from './viewtypes';
@@ -63,7 +65,7 @@ export class OutsideView extends CityDraw {
     this.quad = quad;
     this.mesh = mesh;
     mesh.onBeforeRender = (r, _s, camera) => {
-      const live = camera === this.live && this.target;
+      const live = camera === this.live && Boolean(this.target);
       this.quad.uniforms.live.value = live ? 1 : 0;
       if (live) {
         this.eye.begin(r);
@@ -74,7 +76,7 @@ export class OutsideView extends CityDraw {
     };
     if (!defer) {
       const run = this.build();
-      while (!run.next().done) {
+      while (run.next().done !== true) {
         /* every step in a row */
       }
     }
@@ -127,13 +129,15 @@ export class OutsideView extends CityDraw {
     if (early) {
       // the buildings need no texture: they build in slices while the textures (`until`) load, a turn between for that load to go on
       const mass = view.massing();
-      for (let step = mass.next(); !step.done; step = mass.next()) {
+      for (let step = mass.next(); step.done !== true; step = mass.next()) {
+        // oxlint-disable-next-line no-await-in-loop -- a turn for the page between two slices, in order
         await early.turn();
       }
       await early.until;
     }
     const run = view.build();
-    for (let step = run.next(); !step.done; step = run.next()) {
+    for (let step = run.next(); step.done !== true; step = run.next()) {
+      // oxlint-disable-next-line no-await-in-loop -- each step waits for its turn, in order
       await between(step.value.label, step.value.share);
     }
     return view;
@@ -148,18 +152,16 @@ export class OutsideView extends CityDraw {
   /** The hour's sky and light (a few times a game hour), the clouds' drift and the wind every frame. */
   frame(hour: number, t: number): void {
     this.age++;
-    if (this.off.has('freeze')) {
-      t = this.clock;
-    }
-    const sky = this.sky.uniforms as unknown as skyTypes.SkyUniforms;
-    sky.time.value = t;
+    const clock = this.off.has('freeze') ? this.clock : t;
+    const sky = skyUniformsOf(this.sky.uniforms);
+    sky.time.value = clock;
     // at Low the steam and the leaves hold still (`STILL_T`); the lit windows and the haze keep the real clock
-    const still = this.clockCut ? STILL_T : t;
+    const still = this.clockCut ? STILL_T : clock;
     this.leaf.time.value = still;
     this.steam.time.value = still;
-    this.facade.time.value = t;
-    this.haze.hzTime.value = t;
-    this.clock = t;
+    this.facade.time.value = clock;
+    this.haze.hzTime.value = clock;
+    this.clock = clock;
     const key = Math.round(hour * 30);
     if (key === this.key) {
       return;
@@ -280,13 +282,11 @@ export class OutsideView extends CityDraw {
     this.glow.dispose();
     this.glass.dispose();
     signals.mesh.dispose();
-    (signals.mesh.material as threeTypes.Material).dispose();
+    for (const m of [signals.mesh.material].flat()) {
+      m.dispose();
+    }
     for (const s of [this.scene, this.env.scene]) {
-      s.traverse((o) => {
-        if ((o as threeTypes.Mesh).isMesh) {
-          (o as threeTypes.Mesh).geometry.dispose();
-        }
-      });
+      disposeGeometries(s);
     }
     this.mesh.geometry.dispose();
     sky.dispose();

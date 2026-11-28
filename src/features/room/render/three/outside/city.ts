@@ -1,10 +1,11 @@
 // The land round the city (`view.ts` sees it past the last blocks): flat and grey under the city's edge, suburbs and fields beyond, hills
 // rising from five kilometres to wooded ridges at nine to eleven, hazed by the fog. One mesh in vertex colours. Over the haze the far land takes
 // the air's colour by distance and height (`AIR`): each nearer ridge stands as a shape, its foot pale, and the last fades into the sky.
-import { BufferGeometry, Color, Float32BufferAttribute, Mesh } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, Mesh, ShaderMaterial } from 'three';
 import type * as threeTypes from 'three';
 import type { Kit } from './kit';
-import type { SkyUniforms } from './sky';
+import { isSkyUniforms } from './sky';
+import type * as skyTypes from './sky';
 
 const smooth = (a: number, b: number, v: number): number => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
@@ -24,12 +25,11 @@ const AIR = /* glsl */ `{
 }`;
 
 /** The sky's uniforms, from the dome in the scene (null if it has none). */
-function skyIn(scene: threeTypes.Object3D): SkyUniforms | null {
-  let u: SkyUniforms | null = null;
+function skyIn(scene: threeTypes.Object3D): skyTypes.SkyUniforms | null {
+  let u: skyTypes.SkyUniforms | null = null;
   scene.traverse((o) => {
-    const m = (o as Mesh).material as threeTypes.ShaderMaterial | undefined;
-    if (!u && m?.uniforms?.['top'] && m.uniforms['duskK']) {
-      u = m.uniforms as unknown as SkyUniforms;
+    if (!u && o instanceof Mesh && o.material instanceof ShaderMaterial && isSkyUniforms(o.material.uniforms)) {
+      u = o.material.uniforms;
     }
   });
   return u;
@@ -68,7 +68,7 @@ const CITY = new Color(0x5d_60_64),
 
 /** The land's colour `rad` out, at the noise's (px, py). */
 function landColour(rad: number, px: number, py: number): Color {
-  const patch = FIELD[Math.floor(hash(Math.floor(px * 3), Math.floor(py * 6)) * 3)]!;
+  const patch = FIELD[Math.floor(hash(Math.floor(px * 3), Math.floor(py * 6)) * 3)] ?? WOOD;
   const c =
     rad < 4800
       ? CITY.clone().lerp(SUBURB, smooth(3800, 4800, rad))
@@ -124,7 +124,7 @@ export function land(k: Kit): Mesh {
   const mesh = new Mesh(heightfield(), k.land),
     airTop = { value: new Color() },
     airDusk = { value: 1 };
-  let sky: SkyUniforms | null | undefined;
+  let sky: skyTypes.SkyUniforms | null | undefined;
   k.land.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { airTop, airDusk });
     sh.fragmentShader = sh.fragmentShader

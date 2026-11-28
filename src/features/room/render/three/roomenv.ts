@@ -2,9 +2,13 @@
 // so a material that comes after the room is built (a model that loads late: the mouse, the hoodie) takes the same map, the same strength for the
 // hour and the same box projection as the rest. Before it, the mouse kept the studio's map at full strength and shone at night. A mesh with the
 // baked bounce (`lightmapmix.ts`) takes only the reflections from it: its light map is its indirect diffuse light.
-import type { Material, Mesh, MeshStandardMaterial, Object3D, Texture } from 'three';
+import type { Material, MeshStandardMaterial, Object3D, Texture } from 'three';
 import { boxProjected } from '@/core/render/three/boxenv';
 import type * as boxenvTypes from '@/core/render/three/boxenv';
+
+/** A standard material (or a physical one, which is one too). */
+const isStandard = (m: unknown): m is MeshStandardMaterial =>
+  typeof m === 'object' && m !== null && 'isMeshStandardMaterial' in m && m.isMeshStandardMaterial === true;
 
 export class RoomEnv {
   /** The materials that take the room's environment. */
@@ -25,10 +29,9 @@ export class RoomEnv {
    */
   adopt(root: Object3D): void {
     root.traverse((o) => {
-      const m = (o as Mesh).material;
-      for (const x of [m].flat().filter(Boolean)) {
-        const s = x as MeshStandardMaterial;
-        if (!s.isMeshStandardMaterial || this.mats.has(s)) {
+      const m: unknown = 'material' in o ? o.material : undefined;
+      for (const s of [m].flat()) {
+        if (!isStandard(s) || this.mats.has(s)) {
           continue;
         }
         if (s.envMap && s.envMap !== this.studio && s.envMap !== this.map) {
@@ -47,13 +50,12 @@ export class RoomEnv {
    * already, so it joins as it is and takes the room's map and strength with the rest.
    */
   twin(src: Material, copy: Material): void {
-    if (!this.mats.has(src as MeshStandardMaterial)) {
+    if (!isStandard(src) || !this.mats.has(src) || !isStandard(copy)) {
       return;
     }
-    const c = copy as MeshStandardMaterial;
-    c.envMap = this.map;
-    c.envMapIntensity = this.k;
-    this.mats.add(c);
+    copy.envMap = this.map;
+    copy.envMapIntensity = this.k;
+    this.mats.add(copy);
   }
 
   /** The room's probe in place of the studio's map. */

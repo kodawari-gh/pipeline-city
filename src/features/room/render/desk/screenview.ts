@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import * as PIXI from 'pixi.js';
 import { MONO } from '@/core/render/ink';
 import * as screenModel from './screenmodel';
@@ -5,22 +6,22 @@ import * as screenModel from './screenmodel';
 // The graphics display's screen (docs/render/live.md "Screen modes"): the OS dashboard drawn at the screen's design size
 // (SCREEN_D, 3120x1755) with a Graphics for gauges and pooled Texts for the words. It repaints only when the model changes.
 
-const INK = '#7dffb0',
-  DIM = '#52a981',
+export const INK = '#7dffb0',
   RULE = '#2f5a46',
-  AMBER = '#ffc247',
   CYAN = '#4fe3ff',
   RED = '#ff6b5e',
   TRACK = '#16241e';
+const DIM = '#52a981',
+  AMBER = '#ffc247';
 const TONE: Record<screenModel.Tone, string> = { ok: INK, warn: AMBER, bad: RED, dim: DIM };
 
 const W = 3120,
-  X0 = 90,
-  X1 = W - 90;
+  X0 = 90;
+export const X1 = W - 90;
 /** Left column (machine gauges) and right column (process table). */
 const LX = X0,
-  LR = 1340,
-  RX = 1440;
+  LR = 1340;
+export const RX = 1440;
 const BAR_X = 540,
   BAR_W = 360;
 /** The process table's columns. */
@@ -35,12 +36,12 @@ interface Look {
   size: number;
   color: string;
   right?: boolean;
-  weight?: string;
+  weight?: PIXI.TextStyleFontWeight;
 }
 
 export class ScreenView extends PIXI.Container {
-  private g = new PIXI.Graphics();
-  private pool: PIXI.Text[] = [];
+  private readonly g = new PIXI.Graphics();
+  private readonly pool: PIXI.Text[] = [];
   private used = 0;
   private sig = '';
 
@@ -51,7 +52,7 @@ export class ScreenView extends PIXI.Container {
   }
 
   /** Show the dashboard for `m` (null hides it). */
-  show(m: screenModel.DashModel | null) {
+  show(m: screenModel.DashModel | null): void {
     this.visible = m !== null;
     if (!m) {
       this.sig = '';
@@ -65,12 +66,12 @@ export class ScreenView extends PIXI.Container {
     this.draw(m);
   }
 
-  private put(str: string, [x, y]: At, { size, color, right = false, weight = '600' }: Look) {
+  private put(str: string, [x, y]: At, { size, color, right = false, weight = '600' }: Look): void {
     let t = this.pool[this.used++];
     if (!t) {
       t = new PIXI.Text({
         text: '',
-        style: { fontFamily: MONO, fontSize: size, fontWeight: weight as PIXI.TextStyleFontWeight, fill: color },
+        style: { fontFamily: MONO, fontSize: size, fontWeight: weight, fill: color },
         resolution: 2,
       });
       this.pool.push(t);
@@ -88,7 +89,7 @@ export class ScreenView extends PIXI.Container {
       st.fill = color;
     }
     if (st.fontWeight !== weight) {
-      st.fontWeight = weight as PIXI.TextStyleFontWeight;
+      st.fontWeight = weight;
     }
     t.anchor.set(right ? 1 : 0, 0);
     t.position.set(x, y);
@@ -118,8 +119,8 @@ export class ScreenView extends PIXI.Container {
       this.put(m.prompt, [X0, 1590], { size: 90, color: PROMPT_INK[m.promptTone], weight: '700' });
     }
 
-    for (let i = this.used; i < this.pool.length; i++) {
-      this.pool[i]!.visible = false;
+    for (const t of this.pool.slice(this.used)) {
+      t.visible = false;
     }
   }
 
@@ -170,7 +171,7 @@ export class ScreenView extends PIXI.Container {
     if (m.ipc.length > 1) {
       const top = Math.max(1, ...m.ipc) * 1.15,
         step = gw / Math.max(1, m.ipc.length - 1);
-      m.ipc.forEach((v, i) => {
+      for (const [i, v] of m.ipc.entries()) {
         const px = LX + i * step,
           py = gy + gh - 10 - (gh - 20) * (v / top);
         if (i) {
@@ -178,7 +179,7 @@ export class ScreenView extends PIXI.Container {
         } else {
           g.moveTo(px, py);
         }
-      });
+      }
       g.stroke({ width: 7, color: INK, alpha: 0.95 });
     }
     this.put(m.net, [LX, gy + gh + 50], { size: 64, color: DIM });
@@ -216,68 +217,5 @@ export class ScreenView extends PIXI.Container {
     this.put(p.state, [COLS.state, y], cell);
     this.put(p.mem, [COLS.mem, y], cell);
     this.put(p.time, [COLS.time, y], { ...cell, right: true });
-  }
-}
-
-/** The status strip's colour: red on a fault, cyan while the card draws. */
-function stripInk(status: string): string {
-  if (status.includes('FAULT')) {
-    return RED;
-  }
-  return status.includes('DRAWING') ? CYAN : INK;
-}
-
-/**
- * The GPU's picture, a panel of the dashboard under the process table (the graphics display with its cable on a card): the card's output as a
- * grid of coloured cells (`frameColor`) with a status strip under it. Repainted only when the frame or the strip changes.
- */
-export class FrameView extends PIXI.Container {
-  private g = new PIXI.Graphics();
-  private strip = new PIXI.Text({
-    text: '',
-    style: { fontFamily: MONO, fontSize: 46, fontWeight: '600' as PIXI.TextStyleFontWeight, fill: INK },
-    resolution: 2,
-  });
-  private sig = '';
-
-  constructor() {
-    super();
-    this.addChild(this.g, this.strip);
-    this.visible = false;
-  }
-
-  show(m: screenModel.FrameModel | null) {
-    this.visible = m !== null;
-    if (!m) {
-      this.sig = '';
-      return;
-    }
-    const sig = `${m.status}|${m.cells.map((c) => Math.round(c * 255)).join(',')}`;
-    if (sig === this.sig) {
-      return;
-    }
-    this.sig = sig;
-    const { g } = this,
-      area = { x: RX, y: 940, w: X1 - RX, h: 690 }; // the 64 x 40 picture (16:10) takes the rest of the screen's height
-    const cell = Math.min(area.w / m.cols, area.h / m.rows);
-    const ox = area.x + (area.w - cell * m.cols) / 2,
-      oy = area.y;
-    g.clear();
-    g.rect(RX, 900, X1 - RX, 5).fill({ color: RULE });
-    g.rect(ox - 10, oy - 10, cell * m.cols + 20, cell * m.rows + 20)
-      .fill({ color: TRACK })
-      .stroke({ width: 4, color: RULE });
-    // a seamless picture (no gaps), with a dark line under every row like a scanline
-    m.cells.forEach((v, i) =>
-      g
-        .rect(ox + (i % m.cols) * cell, oy + Math.floor(i / m.cols) * cell, cell + 0.5, cell + 0.5)
-        .fill({ color: screenModel.frameColor(v) }),
-    );
-    for (let r = 0; r < m.rows; r++) {
-      g.rect(ox, oy + r * cell + cell * 0.8, cell * m.cols, cell * 0.2).fill({ color: 0x00_00_00, alpha: 0.18 });
-    }
-    this.strip.position.set(RX, oy + cell * m.rows + 36);
-    this.strip.text = m.status;
-    this.strip.style.fill = stripInk(m.status);
   }
 }

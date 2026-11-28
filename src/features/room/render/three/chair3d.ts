@@ -10,6 +10,7 @@ import { joinModel, loadModel } from '@/core/render/three/gltf';
 import { cloth, mat } from '@/core/render/three/materials';
 import { cushion, floorShadow } from './furniture/shapes';
 import { weave } from './furniture/textures';
+import { isMesh } from './outside/parts';
 import { FLOOR_Y } from './roomplan';
 
 /** Room units per millimetre (the room's metre is 18 700 units). */
@@ -65,28 +66,28 @@ function shade(m: Mesh): void {
  * `c` once the model loads (the chair stands bare until then, and when it fails); not while `alive` is false. The knit and the rib take the
  * bake's materials by name, and its occlusion (dark in the folds and where it lies on the chair).
  */
-function hoodie(c: Group, alive: () => boolean, { loaded, until }: Arrival): void {
-  void loadModel(HOODIE_MODEL, until).then((m) => {
-    if (!m || !alive()) {
+async function hoodie(c: Group, alive: () => boolean, { loaded, until }: Arrival): Promise<void> {
+  const m = await loadModel(HOODIE_MODEL, until);
+  if (!m || !alive()) {
+    return;
+  }
+  const knit = cloth(0xff_ff_ff, { map: weave('#4b5443', { knit: true, repeat: [1, 1] }), side: DoubleSide });
+  const rib = cloth(0xff_ff_ff, { map: ribs('#434b3a'), side: DoubleSide });
+  bakedAo(knit);
+  bakedAo(rib);
+  const o = m.clone(true);
+  o.traverse((x) => {
+    if (!isMesh(x)) {
       return;
     }
-    const knit = cloth(0xff_ff_ff, { map: weave('#4b5443', { knit: true, repeat: [1, 1] }), side: DoubleSide });
-    const rib = cloth(0xff_ff_ff, { map: ribs('#434b3a'), side: DoubleSide });
-    bakedAo(knit);
-    bakedAo(rib);
-    const o = m.clone(true);
-    o.traverse((x) => {
-      if (!(x as Mesh).isMesh) {
-        return;
-      }
-      const mesh = x as Mesh;
-      mesh.material = (mesh.material as threeTypes.Material).name === 'rib' ? rib : knit;
-      shade(mesh);
-    });
-    o.scale.setScalar(MM);
-    // (a model that comes in after the first draw shows once its programs have linked: `joinModel`)
-    joinModel(c, o, { prepare: () => loaded?.(o), alive });
+    // (a baked mesh has one material)
+    const worn = Array.isArray(x.material) ? undefined : x.material;
+    x.material = worn?.name === 'rib' ? rib : knit;
+    shade(x);
   });
+  o.scale.setScalar(MM);
+  // (a model that comes in after the first draw shows once its programs have linked: `joinModel`)
+  joinModel(c, o, { prepare: () => loaded?.(o), alive });
 }
 
 /** A soft box of `size` centred on `at`, in millimetres, y up. */
@@ -272,7 +273,7 @@ export function deskChair([x, z]: readonly [x: number, z: number], turn: number,
   seatPad(c, frame);
   backRest(c, frame);
   armrests(c, frame);
-  hoodie(c, () => !tornDown(root), arrival);
+  void hoodie(c, () => !tornDown(root), arrival);
 
   c.rotation.y = turn;
   c.position.set(x, -FLOOR_Y, z);

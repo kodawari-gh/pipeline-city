@@ -1,9 +1,10 @@
 // Steam over the city's roofs (`view.ts`): here and there a roof's plant breathes out a slow plume that leans with the wind and thins as it
 // rises, pale in the sun by day, at night lit from below by the streets. Each is a quad turned to the eye, its plume drawn by its shader.
 import { Color, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial } from 'three';
+import type * as threeTypes from 'three';
 import { HAZE_FN } from './haze';
 import type * as hazeTypes from './haze';
-import { rng, topOf } from './plan';
+import { rng, topOf, topTier } from './plan';
 import type * as planTypes from './plan';
 
 /** The share of the buildings with a plume, and the heights they stand between (m). */
@@ -67,7 +68,7 @@ export function roofSteam(
     seeds: number[] = [];
   for (const b of all) {
     const r = rng(b.seed ^ 0x57_ea),
-      t = b.tiers.at(-1)!,
+      t = topTier(b),
       h = topOf(b);
     if (r() > SHARE || h < LOW || h > HIGH || b.crown === 'spire' || b.crown === 'lantern') {
       continue;
@@ -81,7 +82,10 @@ export function roofSteam(
     seeds.push(r() * 100);
   }
   const quad = new PlaneGeometry(1, 1).translate(0, 0.5, 0),
-    g = new InstancedBufferGeometry().copy(quad as unknown as InstancedBufferGeometry);
+    g = new InstancedBufferGeometry(),
+    // (copied as a plain geometry: three's types take only an instanced one, its code any)
+    plain: threeTypes.BufferGeometry = g;
+  plain.copy(quad);
   quad.dispose();
   g.setAttribute('plume', new InstancedBufferAttribute(new Float32Array(plumes), 4));
   g.setAttribute('seed', new InstancedBufferAttribute(new Float32Array(seeds), 1));

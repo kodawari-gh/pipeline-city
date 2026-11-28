@@ -28,7 +28,7 @@ const SIDE = 1,
 const LAMP = { head: { x: 1400 * SIDE, y: -7600 }, reach: 1500 };
 
 /** Y of the desk's top surface: the case stands on it, so it follows the case (a taller case sits lower on the desk). */
-export const deskY = () => layout.DESK_Y;
+export const deskY = (): number => layout.DESK_Y;
 
 export interface RoomGeo {
   /** The desk's top surface, the floor, and the desk's west and east ends (the east end follows the case's width). */
@@ -167,11 +167,11 @@ const sstep = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 /** The hour (0 to 24) of the room's clock at game time `gt` (ms). */
-export const hourAt = (gt: number) => (((START_HOUR + (gt / 1000 / DAY_S) * 24) % 24) + 24) % 24;
+export const hourAt = (gt: number): number => (((START_HOUR + (gt / 1000 / DAY_S) * 24) % 24) + 24) % 24;
 /** 0 in full daylight, 1 at night; the dawn and the dusk are the ramps in between. */
-export const nightAt = (h: number) => (h < 12 ? 1 - sstep(5, 7.2, h) : sstep(17.4, 19.6, h));
+export const nightAt = (h: number): number => (h < 12 ? 1 - sstep(5, 7.2, h) : sstep(17.4, 19.6, h));
 /** 1 at sunrise and sunset, 0 away from them: the warm hour. */
-export const duskAt = (h: number) => Math.max(0, 1 - Math.abs(h - 6.1) / 1.5, 1 - Math.abs(h - 18.5) / 1.6);
+export const duskAt = (h: number): number => Math.max(0, 1 - Math.abs(h - 6.1) / 1.5, 1 - Math.abs(h - 18.5) / 1.6);
 
 const SKY: { h: number; top: string; hor: string }[] = [
   { h: 0, top: '#050816', hor: '#0c1232' },
@@ -184,14 +184,21 @@ const SKY: { h: number; top: string; hor: string }[] = [
   { h: 20, top: '#121440', hor: '#3b2a5c' },
   { h: 24, top: '#050816', hor: '#0c1232' },
 ];
+function skyKey(i: number): (typeof SKY)[number] {
+  const key = SKY[i];
+  if (!key) {
+    throw new RangeError(`no sky key ${i}`);
+  }
+  return key;
+}
 /** The sky's top and horizon colours at an hour. */
 export function skyAt(h: number): { top: string; hor: string } {
   let i = 0;
-  while (i < SKY.length - 2 && h >= SKY[i + 1]!.h) {
+  while (i < SKY.length - 2 && h >= skyKey(i + 1).h) {
     i++;
   }
-  const a = SKY[i]!,
-    b = SKY[i + 1]!,
+  const a = skyKey(i),
+    b = skyKey(i + 1),
     t = (h - a.h) / (b.h - a.h);
   return { top: mix(a.top, b.top, t), hor: mix(a.hor, b.hor, t) };
 }
@@ -246,17 +253,17 @@ export function beamsAt(geo: RoomGeo, h: number, blind: number): Beam[] {
       continue;
     }
     const yb = w.y + w.h,
-      ya0 = [w.y, yb, ...Array.from({ length: 12 }, (_, k) => yb + ((ys - yb) * (k + 1)) / 12)],
+      ends = [yb, ...Array.from({ length: 12 }, (_, k) => yb + ((ys - yb) * (k + 1)) / 12)],
       quads: Beam['quads'] = [];
-    for (let k = 0; k + 1 < ya0.length; k++) {
-      const ya = ya0[k]!,
-        ye = ya0[k + 1]!,
-        top = shaftSpan(w, ya, L.slant),
+    let ya = w.y;
+    for (const ye of ends) {
+      const top = shaftSpan(w, ya, L.slant),
         bot = shaftSpan(w, ye - 0.01, L.slant);
       quads.push({
         pts: [top.xl, ya, top.xr, ya, bot.xr, ye + 3, bot.xl, ye + 3],
         fade: (1 - Math.max(0, ya - yb) / (ys - yb)) ** 1.4,
       });
+      ya = ye;
     }
     const hit = shaftSpan(w, ys, L.slant),
       xa = Math.max(hit.xl, geo.desk.x0),

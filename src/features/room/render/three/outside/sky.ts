@@ -154,6 +154,16 @@ export interface SkyUniforms {
   duskK: { value: number };
 }
 
+/** Whether a material's uniforms are the dome's. */
+export const isSkyUniforms = (u: object): u is SkyUniforms => 'top' in u && 'duskK' in u;
+/** A sky dome's uniforms, checked. */
+export function skyUniformsOf(u: object): SkyUniforms {
+  if (!isSkyUniforms(u)) {
+    throw new Error('the sky dome has no sky uniforms');
+  }
+  return u;
+}
+
 /**
  * The moon's night (hours; past midnight they count on from 24): it rises in the east at `MOON_RISE` and sets in the west at `MOON_SET`.
  * Its side to side (radians from north, east positive) and its height at the top of its arc.
@@ -200,11 +210,10 @@ export function skyMaterial(low = false): ShaderMaterial {
     dusk: { value: 0 },
     duskK: { value: 1 },
   };
-  const all = low ? { ...uniforms, tNoise: { value: skyNoise() } } : uniforms;
   return new ShaderMaterial({
     vertexShader: VERT,
     fragmentShader: skyFragment(low),
-    uniforms: all as unknown as ShaderMaterial['uniforms'],
+    uniforms: { ...uniforms, ...(low ? { tNoise: { value: skyNoise() } } : {}) },
     side: BackSide,
     depthWrite: false,
     depthTest: false,

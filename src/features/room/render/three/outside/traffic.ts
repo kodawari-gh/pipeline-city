@@ -112,17 +112,26 @@ function driveCar(c: Mover, ahead: Mover | null, { rt, lightFor }: Road): void {
     room = ahead ? ahead.s - ahead.len - 0.4 : Infinity;
   let s = c.s + ((c.v + v) / 2) * STEP;
   // (never into the car ahead: up to its tail at most, at its speed)
-  if (s > room) {
+  if (ahead && s > room) {
     s = Math.max(c.s, room);
-    c.v = Math.min(v, ahead!.v);
+    c.v = Math.min(v, ahead.v);
   } else {
     c.v = v;
   }
   c.s = s;
   c.brake = a < -0.5 || c.v < 0.3;
-  while (c.next < rt.stops.length && rt.stops[c.next]!.s < c.s) {
+  while ((rt.stops[c.next]?.s ?? Infinity) < c.s) {
     c.next++;
   }
+}
+
+/** The first of a route's stop lines not behind `s`. */
+function nextStop(rt: routesTypes.Route, s: number): number {
+  let n = 0;
+  while ((rt.stops[n]?.s ?? Infinity) < s) {
+    n++;
+  }
+  return n;
 }
 
 export class Traffic {
@@ -160,7 +169,7 @@ export class Traffic {
         s -= len + GAP + v0 * HEADWAY * (1 + r() * 3.5);
       }
       for (const c of lane) {
-        c.next = this.nextStop(rt, c.s);
+        c.next = nextStop(rt, c.s);
       }
       this.cars.push(...lane);
       return lane;
@@ -171,29 +180,29 @@ export class Traffic {
     this.step(60);
   }
 
-  private nextStop(rt: routesTypes.Route, s: number): number {
-    let n = 0;
-    while (n < rt.stops.length && rt.stops[n]!.s < s) {
-      n++;
-    }
-    return n;
-  }
-
   /** Move the clock on by dt (s): each lane steps on (`STEP`) until its own clock has reached it. */
   step(dt: number): void {
     this.t += dt;
     for (let ri = 0; ri < this.lanes.length; ri++) {
-      while (this.ats[ri]! < this.t) {
+      while (this.clockOf(ri) < this.t) {
         this.stepLane(ri);
       }
     }
   }
 
+  /** A lane's clock (s). */
+  private clockOf(ri: number): number {
+    return this.ats[ri] ?? Number.NaN;
+  }
+
   /** Move a lane's cars on by one step, to its clock's next beat (the lights as they are then). */
   private stepLane(ri: number): void {
-    const lane = this.lanes[ri]!,
-      rt = this.routes[ri]!,
-      t = this.ats[ri]! + STEP;
+    const lane = this.lanes[ri],
+      rt = this.routes[ri],
+      t = this.clockOf(ri) + STEP;
+    if (!lane || !rt) {
+      throw new RangeError(`no lane ${ri}`);
+    }
     this.ats[ri] = t;
     // (a stop line's light is the same for every car behind it: the cars come front first, so their next stop lines only fall)
     let lit = -1,
@@ -205,15 +214,17 @@ export class Traffic {
       }
       return light;
     };
-    for (let k = 0; k < lane.length; k++) {
-      driveCar(lane[k]!, k > 0 ? lane[k - 1]! : null, { rt, lightFor });
+    let ahead: Mover | null = null;
+    for (const c of lane) {
+      driveCar(c, ahead, { rt, lightFor });
+      ahead = c;
     }
     reenter(lane, rt);
   }
 
   /** How far through its last step a lane is drawn at the clock (0 to 1). */
   phase(ri: number): number {
-    return Math.min(1, Math.max(0, 1 - (this.ats[ri]! - this.t) / STEP));
+    return Math.min(1, Math.max(0, 1 - (this.clockOf(ri) - this.t) / STEP));
   }
 
   /**
@@ -221,6 +232,7 @@ export class Traffic {
    * to `v`. A car the one ahead stopped short (or one that came in again at the start) goes straight from `was` to `s`: the curve would run
    * past its end and back.
    */
+  // oxlint-disable-next-line class-methods-use-this -- a car's place is asked of its traffic, as its pose is
   front(c: Mover, f: number): number {
     if (Math.abs(c.s - c.was - ((c.vw + c.v) / 2) * STEP) > 1e-6) {
       return c.was + (c.s - c.was) * f;
@@ -231,8 +243,11 @@ export class Traffic {
 
   /** Where a car is drawn at the clock: its middle (x, z) and its turn about y. */
   pose(c: Mover): { x: number; z: number; rot: number } {
-    const rt = this.routes[c.route]!,
-      m = this.front(c, this.phase(c.route)) - c.len / 2;
+    const rt = this.routes[c.route];
+    if (!rt) {
+      throw new RangeError(`no route ${c.route}`);
+    }
+    const m = this.front(c, this.phase(c.route)) - c.len / 2;
     return { x: rt.x + rt.dx * m, z: rt.z + rt.dz * m, rot: heading(rt.dx, rt.dz) };
   }
 }

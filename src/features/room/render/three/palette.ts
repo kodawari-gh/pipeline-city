@@ -49,16 +49,27 @@ export const KEY_ACCENT = 0x8f_7b_d6;
 /** The camera's white balance (K): a lamp's colour is a black body's seen against it (`kelvin`), so a 2700 K bulb reads warm, the noon sky pale blue. */
 export const WHITE_K = 4500;
 
+/** A linear channel (0 to 1) as sRGB (0 to 255). */
+const enc = (v: number): number => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
+
+/** An sRGB channel (0 to 255) as linear (0 to 1). */
+const lin = (v: number): number => {
+  const c = v / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+
 /**
  * The colour of a black body at `k` kelvin (a bulb, the sun) as the camera sees it against `WHITE_K`, its brightest channel full, as `0xrrggbb`
  * (sRGB): Kim et al.'s fit of the Planckian locus (CIE xy, 1667 to 25000 K), to linear sRGB, divided by the white's.
  */
 export function kelvin(k: number): number {
-  const w = planck(WHITE_K),
-    c = planck(k).map((v, i) => Math.max(0, v / w[i]!)),
-    m = Math.max(...c);
-  const enc = (v: number) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
-  return (enc(c[0]! / m) << 16) | (enc(c[1]! / m) << 8) | enc(c[2]! / m);
+  const [wr, wg, wb] = planck(WHITE_K),
+    [pr, pg, pb] = planck(k);
+  const r = Math.max(0, pr / wr),
+    g = Math.max(0, pg / wg),
+    b = Math.max(0, pb / wb),
+    m = Math.max(r, g, b);
+  return (enc(r / m) << 16) | (enc(g / m) << 8) | enc(b / m);
 }
 
 /** The chromaticity y of a black body at `k` kelvin, from its x. */
@@ -95,26 +106,25 @@ export const NEON = 0x3b_e3_ff,
 /** The light the LED strips cast on what is round them: their cyan, paler, so it reads as an accent and not a flood (the strip itself keeps `NEON`). */
 export const NEON_WASH = 0x8f_d9_e6;
 
+/** The channel of a `#rrggbb` tone that starts at character `i` (0 to 255). */
+const channel = (hex: string, i: number): number => Number.parseInt(hex.slice(i, i + 2), 16);
+
 /** A `#rrggbb` tone as [r, g, b] (0 to 255). */
-export const rgbOf = (hex: string): [number, number, number] =>
-  [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+export const rgbOf = (hex: string): [number, number, number] => [channel(hex, 1), channel(hex, 3), channel(hex, 5)];
+
+/** One channel of `shadeOf`, as two hex digits: `v` as a shade of `over` (both 0 to 255). */
+const shadeChannel = (v: number, over: number): string => {
+  const under = Math.max(1e-4, lin(over)),
+    ratio = Math.min(1, lin(v) / under);
+  return enc(ratio).toString(16).padStart(2, '0');
+};
 
 /**
  * `tone` as a shade of `over` (both `#rrggbb`), as `#rrggbb`: what a map holds where a material of colour `over` shows `tone` (the light
  * multiplies in linear, so the ratio is taken there). Each channel at most white.
  */
 export function shadeOf(tone: string, over: string): string {
-  const lin = (v: number) => {
-    const c = v / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  const enc = (v: number) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055));
-  const o = rgbOf(over);
-  return `#${rgbOf(tone)
-    .map((v, i) => {
-      const under = Math.max(1e-4, lin(o[i]!)),
-        ratio = Math.min(1, lin(v) / under);
-      return enc(ratio).toString(16).padStart(2, '0');
-    })
-    .join('')}`;
+  const [r, g, b] = rgbOf(tone),
+    [overR, overG, overB] = rgbOf(over);
+  return `#${shadeChannel(r, overR)}${shadeChannel(g, overG)}${shadeChannel(b, overB)}`;
 }

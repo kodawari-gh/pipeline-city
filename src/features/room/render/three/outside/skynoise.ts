@@ -20,6 +20,7 @@ const OCTAVES = 5;
 
 /** A hash of a lattice point to [0, 1). */
 function hash(x: number, y: number): number {
+  // oxlint-disable-next-line unicorn/prefer-math-trunc -- `| 0` wraps the sum to int32; Math.trunc does not
   let h = (Math.imul(x, 374_761_393) + Math.imul(y, 668_265_263)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1_274_126_177);
   return ((h ^ (h >>> 16)) >>> 0) / 4_294_967_296;

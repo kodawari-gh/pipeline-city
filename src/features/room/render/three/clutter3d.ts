@@ -135,7 +135,7 @@ function pull(q: Vector3, [dy, dz]: readonly [number, number], black: threeTypes
 
 /** The zips: the main one up one side, over the top and down the other, near the front; the pocket's across its top. */
 function zips(pack: Group, [body, pocket]: readonly [BagForm, BagForm], black: threeTypes.Material): void {
-  const over = [...side(0.55, -0.7), ...side(Math.PI - 0.55, -0.7).reverse()];
+  const over = [...side(0.55, -0.7), ...side(Math.PI - 0.55, -0.7).toReversed()];
   pack.add(zip(body, over, { dy: 0, dz: 0, black }));
   const across = Array.from({ length: 12 }, (_, k) => [0.4 + ((Math.PI - 0.8) * k) / 11, 0.85] as [number, number]);
   pack.add(zip(pocket, across, { dy: 55, dz: 70, black }));

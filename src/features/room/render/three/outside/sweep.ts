@@ -28,7 +28,8 @@ export function ballOf(pos: ArrayLike<number>, from: number, to: number): Sphere
     hi = new Vector3(-Infinity, -Infinity, -Infinity),
     p = new Vector3();
   for (let i = from; i < to; i++) {
-    p.set(pos[3 * i]!, pos[3 * i + 1]!, pos[3 * i + 2]!);
+    // (NaN: a position past the array's end, which the range never asks for)
+    p.set(pos[3 * i] ?? Number.NaN, pos[3 * i + 1] ?? Number.NaN, pos[3 * i + 2] ?? Number.NaN);
     lo.min(p);
     hi.max(p);
   }
@@ -39,14 +40,23 @@ export function ballOf(pos: ArrayLike<number>, from: number, to: number): Sphere
 
 /** Where a geometry's draw counts: its index, or its vertices when it has none. */
 export const drawn = (g: threeTypes.BufferGeometry): number =>
-  g.index ? g.index.count : g.attributes['position']!.count;
+  g.index ? g.index.count : g.getAttribute('position').count;
+
+/** A mesh, and where each piece starts in it (then its end). */
+interface Run {
+  mesh: threeTypes.Mesh;
+  at: readonly number[];
+}
 
 /** The pieces of one or more meshes in bearing order: each piece's ball, and for each mesh where each piece starts in it (then its end). */
 export class Sweep {
-  constructor(
-    private balls: readonly Sphere[],
-    private runs: readonly { mesh: threeTypes.Mesh; at: readonly number[] }[],
-  ) {}
+  private readonly balls: readonly Sphere[];
+  private readonly runs: readonly Run[];
+
+  constructor(balls: readonly Sphere[], runs: readonly Run[]) {
+    this.balls = balls;
+    this.runs = runs;
+  }
 
   /**
    * Each mesh draws the run of pieces from the first that `seen` (the camera's frustum) holds to the last; with no `seen`, every piece. `also`: a
@@ -59,7 +69,8 @@ export class Sweep {
       a = -1;
       b = -1;
       for (let k = 0; k < this.balls.length; k++) {
-        if (seen.intersectsSphere(this.balls[k]!) || (also && also.intersectsSphere(this.balls[k]!))) {
+        const ball = this.balls[k];
+        if (ball && (seen.intersectsSphere(ball) || (also && also.intersectsSphere(ball)))) {
           if (a < 0) {
             a = k;
           }
@@ -72,8 +83,9 @@ export class Sweep {
       }
     }
     for (const { mesh, at } of this.runs) {
-      const s = at[a]!,
-        n = at[b]! - s;
+      // (every run holds a start a ball, and its end)
+      const s = at[a] ?? 0,
+        n = (at[b] ?? s) - s;
       mesh.geometry.setDrawRange(s, n);
       mesh.visible = n > 0;
     }
@@ -93,7 +105,7 @@ export interface MergeOptions {
 function sweepOf(mesh: threeTypes.Mesh, at: readonly number[]): Sweep {
   const pos = mesh.geometry.getAttribute('position').array;
   return new Sweep(
-    at.slice(1).map((to, k) => ballOf(pos, at[k]!, to)),
+    at.slice(1).map((to, k) => ballOf(pos, at[k] ?? to, to)),
     [{ mesh, at }],
   );
 }
@@ -125,7 +137,11 @@ function referenceMerge(
   // each mesh in the root's frame
   const items = meshesOn(root, mat).map((mesh) => {
     const geometry = plainGeometry(mesh, toRoot, keep),
-      { x, z } = geometry.boundingSphere!.center;
+      ball = geometry.boundingSphere;
+    if (!ball) {
+      throw new Error('plainGeometry gave no bounding sphere');
+    }
+    const { x, z } = ball.center;
     return { mesh, geometry, x, z };
   });
   // the cells in bearing order, each a piece of the one mesh
@@ -167,8 +183,9 @@ export function columnsOf(g: threeTypes.BufferGeometry, keep: readonly string[])
     if (!KEEP.has(k) && !keep.includes(k)) {
       continue;
     }
-    const a = g.attributes[k] as threeTypes.BufferAttribute & { isInterleavedBufferAttribute?: boolean };
-    if (a.isInterleavedBufferAttribute || !(a.array instanceof Float32Array) || a.normalized) {
+    const a = g.getAttribute(k);
+    // (only an interleaved attribute holds the flag)
+    if ('isInterleavedBufferAttribute' in a || !(a.array instanceof Float32Array) || a.normalized) {
       return null;
     }
     cols.set(k, a.itemSize);
@@ -215,7 +232,12 @@ function fastMerge(
     apart = apartArrays(sizes, total, root.matrixWorld.clone().invert());
   let at = 0;
   const parts = meshes.map((mesh, i) => {
-    const part = writePart(apart, { mesh, from: at, count: counts[i]!, cols: each[i]! });
+    const cols = each[i],
+      count = counts[i];
+    if (!cols || count === undefined) {
+      throw new Error('a mesh to merge without its columns');
+    }
+    const part = writePart(apart, { mesh, from: at, count, cols });
     at = part.to;
     return part;
   });

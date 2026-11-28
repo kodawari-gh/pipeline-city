@@ -187,7 +187,7 @@ function ipcLine(s: Snapshot, os: OsSnap, ipc: number[]): string {
   return `${head}   TLB HIT ${all ? Math.round((100 * vm.hits) / all) : 100}%   FAULTS ${vm.faults}`;
 }
 
-function netLine(n: Snapshot['net']): string {
+function netLine(n: Snapshot['net'] | undefined): string {
   if (!n) {
     return 'NET --';
   }
@@ -246,9 +246,10 @@ function promptOf(s: Snapshot, jobs: OsJobSnap[]): Prompt {
     return { prompt: `REMOVE KEY ${s.plugged.label}`, promptTone: 'ok' };
   }
   const ready = jobs.filter((j) => j.state === 'result');
-  if (ready.length > 0) {
+  const [first] = ready;
+  if (first) {
     const others = ready.length > 1 ? ` (+${ready.length - 1})` : '';
-    return { prompt: `PLUG KEY ${ready[0]!.label} TO COLLECT${others}`, promptTone: 'warn' };
+    return { prompt: `PLUG KEY ${first.label} TO COLLECT${others}`, promptTone: 'warn' };
   }
   return { prompt: jobs.length === 0 ? 'IDLE  insert a key' : '', promptTone: 'dim' };
 }
@@ -268,7 +269,7 @@ export function dashModel(s: Snapshot, ctx: DashCtx): DashModel | null {
   const mt = s.ram ? memoryTable(s.ram.regions, s.ram.bytes) : null;
   const order = jobOrder(q);
   const rows = procRows(order, mt, { tick: s.baseTick, ctx });
-  const shown = ctx.compact ? 3 : 8;
+  const shown = ctx.compact === true ? 3 : 8;
 
   return {
     title: `${(os.name ?? 'OS').toUpperCase().slice(0, 28)} T${os.tier ?? 1}`,

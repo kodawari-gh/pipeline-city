@@ -60,14 +60,14 @@ const patched = new WeakSet<Material>();
 
 /** Give a built-in material the haze in place of three's fog (its own `onBeforeCompile` still runs first). */
 export function withHaze(m: Material, u: HazeUniforms): void {
-  if (patched.has(m) || (m as { isShaderMaterial?: boolean }).isShaderMaterial) {
+  if (patched.has(m) || ('isShaderMaterial' in m && m.isShaderMaterial === true)) {
     return;
   }
   patched.add(m);
-  const prev = m.onBeforeCompile,
+  const prev = m.onBeforeCompile.bind(m),
     key = `${m.customProgramCacheKey()}|haze`;
   m.onBeforeCompile = (sh, r) => {
-    prev.call(m, sh, r);
+    prev(sh, r);
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
       .replace('#include <fog_pars_vertex>', 'varying vec3 vHzW;')

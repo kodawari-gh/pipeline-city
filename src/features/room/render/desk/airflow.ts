@@ -18,8 +18,13 @@ export type { AirIn, AirMount } from './airTypes';
 // board/sim/airflow.ts) for the zone each part sits in.
 
 /** The sim's airflow area of a heat zone: the zone ids are the device kinds (a part after a dot names a group of them), and the two regulators sit in the north area with the processor. */
-const areaOf = (zoneId: string): airSim.AirZoneId | null =>
-  zoneId === 'vrm' || zoneId === 'rvrm' ? 'north' : airSim.zoneOf(zoneId.split('.')[0] as specs.DeviceKind);
+const areaOf = (zoneId: string): airSim.AirZoneId | null => {
+  if (zoneId === 'vrm' || zoneId === 'rvrm') {
+    return 'north';
+  }
+  const [kind = ''] = zoneId.split('.');
+  return airSim.isDeviceKind(kind) ? airSim.zoneOf(kind) : null;
+};
 
 function zoneFrom(h: AirHeat, ctx: AirCtx, running: boolean): AirZone {
   const x0 = Math.min(...h.rects.map((r) => r.x)),

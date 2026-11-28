@@ -2,11 +2,24 @@
 import { BoxGeometry, Mesh } from 'three';
 import type * as threeTypes from 'three';
 
+/** Whether an object is a mesh, of a mesh's usual geometry and material. */
+export const isMesh = (o: threeTypes.Object3D): o is threeTypes.Mesh => o instanceof Mesh;
+
+/** Free the geometries of every mesh under `root`. */
+export function disposeGeometries(root: threeTypes.Object3D): void {
+  root.traverse((o) => {
+    if (isMesh(o)) {
+      o.geometry.dispose();
+    }
+  });
+}
+
 /** Each face's uvs from its own plane, in metres. */
 function metreUV(g: threeTypes.BufferGeometry): threeTypes.BufferGeometry {
-  const p = g.attributes['position']!,
-    n = g.attributes['normal']!,
-    uv = g.attributes['uv']!;
+  const { position: p, normal: n, uv } = g.attributes;
+  if (!p || !n || !uv) {
+    throw new Error('metreUV: the geometry lacks a position, normal or uv');
+  }
   for (let i = 0; i < p.count; i++) {
     const ax = Math.abs(n.getX(i)),
       ay = Math.abs(n.getY(i)),

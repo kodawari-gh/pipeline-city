@@ -70,10 +70,12 @@ export class Sight {
     if (this.waiting) {
       this.age++;
     }
-    if (this.waiting && this.age >= 2 && gl.getQueryParameter(this.query!, gl.QUERY_RESULT_AVAILABLE)) {
+    const { query } = this;
+    if (this.waiting && this.age >= 2 && query && Boolean(gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE))) {
       this.waiting = false;
       if (!this.old) {
-        this.hidden = !gl.getQueryParameter(this.query!, gl.QUERY_RESULT);
+        const seen = Boolean(gl.getQueryParameter(query, gl.QUERY_RESULT));
+        this.hidden = !seen;
       }
       this.old = false;
     }

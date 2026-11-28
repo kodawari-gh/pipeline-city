@@ -84,19 +84,26 @@ export function makeKit(): Kit {
   };
 }
 
+const isMaterial = (o: unknown): o is threeTypes.Material =>
+  typeof o === 'object' && o !== null && 'isMaterial' in o && o.isMaterial === true;
+const isTexture = (o: unknown): o is threeTypes.Texture =>
+  typeof o === 'object' && o !== null && 'isTexture' in o && o.isTexture === true;
+
 /** Free a kit's GPU side: its materials and their textures (the paintings stay, for the next view to upload). */
 export function disposeKit(k: Kit): void {
   const seen = new Set<threeTypes.Material>();
   for (const v of Object.values(k)) {
-    for (const m of (Array.isArray(v) ? v : [v]) as unknown[]) {
-      const mat = (m as { mat?: threeTypes.Material }).mat ?? (m as threeTypes.Material);
-      if (!(mat as threeTypes.Material).isMaterial || seen.has(mat)) {
+    const entries: unknown[] = Array.isArray(v) ? v : [v];
+    for (const m of entries) {
+      const mat = typeof m === 'object' && m !== null && 'mat' in m ? m.mat : m;
+      if (!isMaterial(mat) || seen.has(mat)) {
         continue;
       }
       seen.add(mat);
-      for (const t of Object.values(mat)) {
-        if ((t as threeTypes.Texture | null)?.isTexture) {
-          (t as threeTypes.Texture).dispose();
+      const slots: unknown[] = Object.values(mat);
+      for (const t of slots) {
+        if (isTexture(t)) {
+          t.dispose();
         }
       }
       mat.dispose();

@@ -101,29 +101,35 @@ const LAMP_OF: Record<routesTypes.Light, number> = { stop: 0, amber: 1, go: 2 };
 /** The signal heads' lamps: one instanced mesh, each lamp lit by its crossing's light for the avenue. */
 export class Signals {
   readonly mesh: InstancedMesh;
-  constructor(private lamps: readonly SignalLamp[]) {
+  private readonly lamps: readonly SignalLamp[];
+
+  constructor(heads: readonly SignalLamp[]) {
+    this.lamps = heads;
     this.mesh = new InstancedMesh(
       new BoxGeometry(0.24, 0.24, 0.04),
       new MeshBasicMaterial({ color: 0xff_ff_ff }),
-      lamps.length,
+      heads.length,
     );
     const o = new Object3D();
-    lamps.forEach((l, k) => {
+    for (const [k, l] of heads.entries()) {
       o.position.set(l.x, l.y, l.z);
       o.updateMatrix();
       this.mesh.setMatrixAt(k, o.matrix);
       this.mesh.setColorAt(k, DARK);
-    });
-    this.mesh.instanceColor!.setUsage(DynamicDrawUsage);
+    }
+    this.mesh.instanceColor?.setUsage(DynamicDrawUsage);
   }
 
   /** Light each lamp for the traffic's clock t (s). */
   update(t: number): void {
-    this.lamps.forEach((l, k) => {
+    for (const [k, l] of this.lamps.entries()) {
       const on = LAMP_OF[lightAt([l.i, l.j], t, true)];
-      this.mesh.setColorAt(k, on === l.n ? LIT[l.n]! : DARK);
-    });
-    this.mesh.instanceColor!.needsUpdate = true;
+      this.mesh.setColorAt(k, (on === l.n ? LIT[l.n] : undefined) ?? DARK);
+    }
+    const colours = this.mesh.instanceColor;
+    if (colours) {
+      colours.needsUpdate = true;
+    }
   }
 }
 

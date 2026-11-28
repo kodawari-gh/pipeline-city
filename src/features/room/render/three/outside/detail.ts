@@ -29,8 +29,22 @@ export const CITY_CUTS = [
 type CityCut = (typeof CITY_CUTS)[number];
 export type CityCuts = Readonly<Record<CityCut, boolean>>;
 
-const cuts = (on: boolean | ReadonlySet<string>): CityCuts =>
-  Object.fromEntries(CITY_CUTS.map((c) => [c, on === true || (on !== false && on.has(c))])) as CityCuts;
+const cuts = (on: boolean | ReadonlySet<string>): CityCuts => {
+  const has = (c: CityCut): boolean => on === true || (on !== false && on.has(c));
+  return {
+    cadence: has('cadence'),
+    far: has('far'),
+    streets: has('streets'),
+    furniture: has('furniture'),
+    trees: has('trees'),
+    steam: has('steam'),
+    fleet: has('fleet'),
+    palette: has('palette'),
+    facade: has('facade'),
+    sky: has('sky'),
+    clock: has('clock'),
+  };
+};
 
 /**
  * Which cuts apply. High: none, whatever the query says. Low with no `citycuts`: all, on every browser (Firefox had none until CITY-05:

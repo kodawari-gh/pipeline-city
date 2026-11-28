@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import type { Graphics } from 'pixi.js';
 import { mix } from '@/core/render/ink';
 import * as perspective from './persp';
@@ -66,7 +67,7 @@ function bands(g: Graphics, { y0, y1 }: { y0: number; y1: number }, { a, b }: { 
 }
 
 /** The ceiling: above `ceil`, the colour next to the wall fading to the far colour, then flat; boards run along it toward the vanishing point like the floor's, fading out with it. */
-export function drawCeiling(g: Graphics, T: Theme, B: ShellBox & perspective.Persp) {
+export function drawCeiling(g: Graphics, T: Theme, B: ShellBox & perspective.Persp): void {
   const L = shellLook(T),
     hc = B.yH - B.ceil;
   g.rect(-BIG, B.ceil - BIG, 2 * BIG, BIG - FADE.ceil).fill({ color: L.ceilFar });
@@ -99,7 +100,7 @@ export function drawCeiling(g: Graphics, T: Theme, B: ShellBox & perspective.Per
 }
 
 /** The crown moulding: a lit strip under the ceiling with a shadow line under it, over the top of the slats. */
-export function drawCrown(g: Graphics, T: Theme, B: ShellBox) {
+export function drawCrown(g: Graphics, T: Theme, B: ShellBox): void {
   const L = shellLook(T),
     y = B.ceil,
     h = TRIM.crown;
@@ -110,7 +111,7 @@ export function drawCrown(g: Graphics, T: Theme, B: ShellBox) {
 }
 
 /** The baseboard over the foot of the wall, and the floor: boards that widen away from the wall, each with its seam and some butt joints, darkening to the far colour. */
-export function drawFloor(g: Graphics, T: Theme, B: ShellBox & perspective.Persp) {
+export function drawFloor(g: Graphics, T: Theme, B: ShellBox & perspective.Persp): void {
   const L = shellLook(T),
     y0 = B.floor,
     depth = FADE.floor,

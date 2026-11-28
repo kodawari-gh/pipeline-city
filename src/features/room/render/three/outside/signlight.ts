@@ -92,11 +92,11 @@ export function signWashes(all: readonly SignWash[], haze: hazeTypes.HazeUniform
   const out: Cards = { pos: [], pl: [], hs: [], tone: [] },
     index: number[] = [],
     c = new Color();
-  all.forEach((s, i) => {
+  for (const [i, s] of all.entries()) {
     card(out, s, c);
     const n = i * 4;
     index.push(n, n + 1, n + 2, n, n + 2, n + 3);
-  });
+  }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(out.pos), 3));
   g.setAttribute('pl', new BufferAttribute(new Float32Array(out.pl), 2));

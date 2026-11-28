@@ -107,6 +107,9 @@ const shiftShape = (s: LightShape, dx: number, dy: number): LightShape => {
     case 'poly': {
       return { ...s, pts: s.pts.map((v, j) => v + (j % 2 ? dy : dx)) };
     }
+    default: {
+      return s;
+    }
   }
 };
 /** A light moved by (dx, dy): every piece of it follows. */
@@ -208,12 +211,16 @@ function lampLight(i: LightIn, G: LightGeo): Emitter {
     lit.push({ shape: { k: 'cone', x: mo.x, y: mo.y, len: BEAM.reach, rot: ang }, alpha: Math.min(1, A.lamp * 1.15) });
     const hood = (r: number) => ({ x: mo.x - 400, y: mo.y - 300, w: poolW(G, r), h: poolW(G, r) });
     lit.push(blob(hood(5500), Math.min(1, A.lamp)));
-    tint.push({ shape: { k: 'cone', x: mo.x, y: mo.y, len: BEAM.reach, rot: ang }, alpha: 0.34 * k, color: '#ffb35a' });
-    tint.push(blob(hood(9200), 0.3 * k, '#ffb35a'));
+    tint.push(
+      { shape: { k: 'cone', x: mo.x, y: mo.y, len: BEAM.reach, rot: ang }, alpha: 0.34 * k, color: '#ffb35a' },
+      blob(hood(9200), 0.3 * k, '#ffb35a'),
+    );
     const smear = { x: mo.x + 3600, y: (G.deskTop + G.deskBack) / 2, w: 11_000, h: (G.deskTop - G.deskBack) * 1.2 };
-    tint.push(blob(smear, 0.5 * k, '#ffd9a0'));
-    tint.push(blob({ x: G.monitor.x + 1100, y: G.monitor.y + 900, w: 1700, h: 1000 }, 0.28 * k, '#ffe0a8'));
-    tint.push(blob({ x: mo.x - 60, y: mo.y - 60, w: 1500, h: 1500 }, 0.5 * Math.min(1, k * 1.5), '#fff2c8'));
+    tint.push(
+      blob(smear, 0.5 * k, '#ffd9a0'),
+      blob({ x: G.monitor.x + 1100, y: G.monitor.y + 900, w: 1700, h: 1000 }, 0.28 * k, '#ffe0a8'),
+      blob({ x: mo.x - 60, y: mo.y - 60, w: 1500, h: 1500 }, 0.5 * Math.min(1, k * 1.5), '#fff2c8'),
+    );
   }
   return { id: 'lamp', clip: { x: reg.x, y: reg.y, w: reg.w, h: G.deskTop - reg.y }, lit, tint };
 }
@@ -243,14 +250,18 @@ function screenLight(i: LightIn, G: LightGeo): Emitter {
       glass = { x: sc.x + sc.w / 2, y: sc.y + sc.h / 2, w: sc.w * 1.05, h: sc.h * 1.05 };
     const spill = { x: mx, y: deskMid, w: sc.w * 1.05, h: deskH * 1.1 };
     const keys = { x: kb.x + kb.w / 2, y: kb.y - kb.h * 0.5, w: kb.w * 0.95, h: kb.h * 1.5 };
-    lit.push({ shape: { k: 'rect', r: sc, soft: 45 }, alpha: 0.96 * i.screen });
-    lit.push(blob(halo, 0.55 * i.screen));
-    lit.push(blob(spill, 0.65 * i.screen));
-    lit.push(blob(keys, 0.45 * i.screen));
-    tint.push(blob(halo, 0.17 * k, col));
-    tint.push(blob(glass, 0.1 * k, col));
-    tint.push(blob(spill, 0.36 * k, col));
-    tint.push(blob(keys, 0.28 * k, col));
+    lit.push(
+      { shape: { k: 'rect', r: sc, soft: 45 }, alpha: 0.96 * i.screen },
+      blob(halo, 0.55 * i.screen),
+      blob(spill, 0.65 * i.screen),
+      blob(keys, 0.45 * i.screen),
+    );
+    tint.push(
+      blob(halo, 0.17 * k, col),
+      blob(glass, 0.1 * k, col),
+      blob(spill, 0.36 * k, col),
+      blob(keys, 0.28 * k, col),
+    );
   }
   return { id: 'screen', lit, tint };
 }

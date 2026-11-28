@@ -1,4 +1,5 @@
 // The 3D room's plan (pure): depths, the glass wall and its column, the sun's path. The x and y of everything come from the 2D layout (`roomGeo`, `layout.ts`), z is the distance out of the back wall.
+/* oxlint-disable import/no-mutable-exports -- live bindings: `setCaseDepth` reassigns them on each layout tier */
 import type { Room } from '@/core/render/three/camera';
 import type { Rect } from '@/features/board/render/layout/layout';
 
@@ -9,19 +10,20 @@ export const DESK_D = 12_000,
 export const CASE_Z = 2200,
   BOARD_Z = CASE_Z + 260;
 /** How deep each case tier is (mini, micro, mid, full tower): the rear fan stands beside the I/O plate, so the bigger fans need a deeper case. */
-const CASE_DEPTHS = [4200, 4200, 4500, 4900];
+const SHALLOWEST = 4200;
+const CASE_DEPTHS = [SHALLOWEST, 4200, 4500, 4900];
 /**
  * The current case's depth and its face toward the viewer; the case fans and a radiator sit centred in that depth, a fan is at most `FAN_MAX` wide.
  * The rear fan's centre `REAR_ZC`: toward the glass, just clear of the I/O plate. Live bindings, as in `layout.ts`: `setCaseDepth` moves them.
  */
-export let CASE_D = CASE_DEPTHS[0]!,
+export let CASE_D = SHALLOWEST,
   CASE_FRONT = CASE_Z + CASE_D,
   FAN_ZC = CASE_Z + CASE_D / 2,
   FAN_MAX = CASE_D - 600,
   REAR_ZC = BOARD_Z + 1260 + 1060;
 /** Point the case's depths at this case tier, whose fans are `fanLen` long (`setLayoutTier` calls it). */
 export function setCaseDepth(tier: number, fanLen: number): void {
-  CASE_D = CASE_DEPTHS[tier] ?? CASE_DEPTHS[0]!;
+  CASE_D = CASE_DEPTHS[tier] ?? SHALLOWEST;
   CASE_FRONT = CASE_Z + CASE_D;
   FAN_ZC = CASE_Z + CASE_D / 2;
   FAN_MAX = CASE_D - 600;

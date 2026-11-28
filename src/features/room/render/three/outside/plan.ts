@@ -55,8 +55,17 @@ export interface Building {
   light?: number;
 }
 
+/** A building's highest tier. */
+export const topTier = (b: Building): Tier => {
+  const t = b.tiers.at(-1);
+  if (!t) {
+    throw new Error('a building has no tier');
+  }
+  return t;
+};
+
 /** The height of a building's top. */
-export const topOf = (b: Building): number => b.tiers.at(-1)!.y1;
+export const topOf = (b: Building): number => topTier(b).y1;
 
 const FRAMES: Record<Style, readonly number[]> = {
   glass: [0x2c_31_38, 0x3c_43_4b, 0x8e_96_9e, 0x1e_22_26, 0x23_28_2e],
@@ -81,7 +90,13 @@ const LANDMARKS = [
 ] as const;
 
 /** A random entry of a list. */
-const pick = <T>(r: () => number, xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
+const pick = <T>(r: () => number, xs: readonly T[]): T => {
+  const x = xs[Math.floor(r() * xs.length)];
+  if (x === undefined) {
+    throw new RangeError('pick: no entry to draw');
+  }
+  return x;
+};
 
 /** The style of a tower, drawn at random. */
 function towerStyle(r: () => number): Style {

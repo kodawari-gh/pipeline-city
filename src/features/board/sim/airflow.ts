@@ -47,6 +47,9 @@ const ZONE_OF: Readonly<Record<specsTypes.DeviceKind, AirZoneId | null>> = {
   'vrm-sink': null,
 };
 
+/** Whether a string names a kind of part. */
+export const isDeviceKind = (kind: string): kind is specsTypes.DeviceKind => Object.hasOwn(ZONE_OF, kind);
+
 /** The area a kind of part sits in; null for parts that do not breathe the case air (a cooler, a sink, the PSU, the monitor, a radiator). */
 export function zoneOf(kind: specsTypes.DeviceKind): AirZoneId | null {
   return ZONE_OF[kind];

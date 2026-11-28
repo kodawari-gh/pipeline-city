@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import { Container, Graphics } from 'pixi.js';
 import { box, mix } from '@/core/render/ink';
 import { TRAY } from '@/features/board/render/layout/layout';
@@ -35,7 +36,7 @@ const sm = (a: number, b: number, u: number) => {
 const outCubic = (t: number) => 1 - (1 - clamp01(t)) ** 3;
 
 /** Where the letter comes to rest: on the open wall above the monitor, west of the rack. */
-export const mailStage = () => ({ x: TRAY.x - 1100, y: TRAY.y + 1250 });
+export const mailStage = (): { x: number; y: number } => ({ x: TRAY.x - 1100, y: TRAY.y + 1250 });
 
 export interface LetterPose {
   x: number;
@@ -127,7 +128,7 @@ export interface SwayState {
 export const SWAY = { w0: 2.1, zeta: 0.1, breath: 0.03, ax: 1 / 14_000, max: 0.55 };
 
 /** Step the pendulum: a spring back to straight, a little damping, and the push of the support's acceleration `ax`. */
-export function swayStep(st: SwayState, dt: number, ax = 0) {
+export function swayStep(st: SwayState, dt: number, ax = 0): void {
   const n = Math.max(1, Math.ceil(Math.min(dt, 0.1) / 0.008)),
     h = Math.min(dt, 0.1) / n;
   for (let i = 0; i < n; i++) {
@@ -144,7 +145,7 @@ export function swayStep(st: SwayState, dt: number, ax = 0) {
 }
 
 /** What the stick is drawn at: the pendulum plus a slow, always-there breath (two periods, so it never looks like a metronome). */
-export const swayAngle = (st: SwayState, gtMs: number) =>
+export const swayAngle = (st: SwayState, gtMs: number): number =>
   st.a +
   SWAY.breath * (0.7 * Math.sin((gtMs / 1000) * 1.19 + st.ph) + 0.3 * Math.sin((gtMs / 1000) * 1.9 + 2.3 * st.ph));
 
@@ -238,7 +239,7 @@ export function buildLetter(_T: Theme): Letter {
 }
 
 /** Put the letter at a pose: both layers move together; the flap shows its outside while closed, its inside once it has turned over, and sits behind the key then. */
-export function setLetter(L: Letter, p: LetterPose) {
+export function setLetter(L: Letter, p: LetterPose): void {
   for (const c of [L.back, L.front]) {
     c.position.set(p.x, p.y);
     c.rotation = p.rot;

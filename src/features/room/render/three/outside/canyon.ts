@@ -17,10 +17,10 @@ float canyonSky(vec3 w) {
 
 /** Give a ground material the street's shade (its own `onBeforeCompile` still runs first). */
 export function withCanyon(m: Material): void {
-  const prev = m.onBeforeCompile,
+  const prev = m.onBeforeCompile.bind(m),
     key = `${m.customProgramCacheKey()}|canyon`;
   m.onBeforeCompile = (sh, r) => {
-    prev.call(m, sh, r);
+    prev(sh, r);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCanyonW;')
       .replace(

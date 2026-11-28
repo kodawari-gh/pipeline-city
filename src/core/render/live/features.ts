@@ -75,5 +75,6 @@ export { type GpuCardScene, GpuView } from '../../../features/gpu/render/gpuview
 export { DiskView } from '../../../features/storage/render/diskview';
 export { type TpmScene, TpmView } from '../../../features/tpm/render/tpmview';
 export { NpuCardView, type NpuScene } from '../../../features/npu/render/npuview';
-export { FrameView, ScreenView } from '../../../features/room/render/desk/screenview';
+export { FrameView } from '../../../features/room/render/desk/frameview';
+export { ScreenView } from '../../../features/room/render/desk/screenview';
 export { blades } from '../../../features/board/render/devices';

@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import { Container, FillGradient, Graphics } from 'pixi.js';
 import type * as pixiTypes from 'pixi.js';
 import type { KeySnap } from '@/worker/game/game';
@@ -72,10 +73,10 @@ export const WORKLOAD_COLOURS: Record<string, string> = {
   npu: '#8bd13f',
   hpc: '#b9bccd',
 };
-export const lanyardColour = (k: Pick<KeySnap, 'type'>) => WORKLOAD_COLOURS[k.type] ?? '#8d9bc4';
+export const lanyardColour = (k: Pick<KeySnap, 'type'>): string => WORKLOAD_COLOURS[k.type] ?? '#8d9bc4';
 
 /** Where a stick's timer dial sits (in the stick's own space, centred on it) and how big it is: by the collar, at the plug end of the body. */
-export function keyTimerSpot(compact: boolean) {
+export function keyTimerSpot(compact: boolean): { x: number; y: number; r: number } {
   const half = (compact ? KEY_LEN_PLUGGED : KEY_LEN) / 2,
     plugL = compact ? 200 : 220,
     bw = 2 * half - plugL,
@@ -88,7 +89,7 @@ export function keyTimerSpot(compact: boolean) {
  * filled (green, amber once it is more than two thirds gone, red past the deadline: then the disc is empty and the hand stands at the top).
  * Redrawn as the sim ticks (`PropObj.retime`); a key with its result has none.
  */
-export function drawKeyTimer(g: Graphics, T: Theme, { key: k, compact }: { key: KeySnap; compact: boolean }) {
+export function drawKeyTimer(g: Graphics, T: Theme, { key: k, compact }: { key: KeySnap; compact: boolean }): void {
   g.clear();
   if (k.done) {
     return;
@@ -166,7 +167,7 @@ function stickBody(g: Graphics, T: Theme, { bx, bw }: { bx: number; bw: number }
 }
 
 /** Where the rack's hook for stick `i` is (rows of `TRAY_COLS`: the first row on the upper rail, the next on the lower one, staggered half a pitch). */
-export const trayHook = (i: number) => {
+export const trayHook = (i: number): { x: number; y: number } => {
   const col = i % layout.TRAY_COLS,
     row = Math.floor(i / layout.TRAY_COLS);
   return {
@@ -175,7 +176,7 @@ export const trayHook = (i: number) => {
   };
 };
 /** The centre of the stick hanging from hook `i`: straight under it, a lanyard's length down, upright (the plug at the bottom). */
-export const trayKeyCentre = (i: number) => {
+export const trayKeyCentre = (i: number): { x: number; y: number } => {
   const h = trayHook(i);
   return { x: h.x, y: h.y + layout.LANYARD + KEY_LEN / 2 };
 };

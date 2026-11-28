@@ -10,13 +10,16 @@ import {
   HalfFloatType,
   InstancedBufferAttribute,
   InstancedMesh,
+  Light,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  MeshPhysicalMaterial,
   NormalBlending,
   PerspectiveCamera,
   Plane,
   PlaneGeometry,
+  SkinnedMesh,
   Vector3,
   Vector4,
   WebGLRenderTarget,
@@ -24,6 +27,7 @@ import {
 import type * as threeTypes from 'three';
 import { startPrograms, startShadowPrograms } from '@/core/render/three/compile';
 import type * as compileTypes from '@/core/render/three/compile';
+import { isMesh } from './parts';
 
 /** The picture's size, as a share of the frame's: it is blurred anyway. */
 const SCALE = 0.5;
@@ -42,7 +46,7 @@ const solid = (s: threeTypes.MeshStandardMaterial): boolean =>
   s.colorWrite &&
   s.depthWrite &&
   s.depthTest &&
-  !(s as threeTypes.MeshPhysicalMaterial).transmission;
+  !(s instanceof MeshPhysicalMaterial && s.transmission !== 0);
 
 /** Its shape and its depth are its geometry's: nothing moves, cuts or turns them. */
 const plainShape = (o: Mesh, s: threeTypes.MeshStandardMaterial): boolean =>
@@ -50,19 +54,36 @@ const plainShape = (o: Mesh, s: threeTypes.MeshStandardMaterial): boolean =>
   s.shadowSide === null &&
   !s.polygonOffset &&
   !s.wireframe &&
-  !s.clippingPlanes?.length &&
+  (s.clippingPlanes?.length ?? 0) === 0 &&
   !s.displacementMap &&
-  !(o as threeTypes.SkinnedMesh).isSkinnedMesh &&
+  !(o instanceof SkinnedMesh) &&
   !o.geometry.morphAttributes.position;
 
 /** The kinds of mesh a black must suit, each with a program of its own: plain, instanced, instanced with its colours. */
 const KINDS = 3;
 const kindOf = (o: Mesh): number => {
-  if (!(o as InstancedMesh).isInstancedMesh) {
+  if (!(o instanceof InstancedMesh)) {
     return 0;
   }
-  return (o as InstancedMesh).instanceColor ? 2 : 1;
+  return o.instanceColor ? 2 : 1;
 };
+
+/** The black that stands in for mesh `o` and its material `m`. */
+function blackFor(blacks: readonly threeTypes.Material[], o: Mesh, m: threeTypes.Material): threeTypes.Material {
+  const black = blacks[(m.side === DoubleSide ? KINDS : 0) + kindOf(o)];
+  if (!black) {
+    throw new Error('no black for this kind of mesh');
+  }
+  return black;
+}
+
+/** Any object that draws with materials (a mesh, a line, points, a sprite). */
+const isDrawn = (o: threeTypes.Object3D): o is threeTypes.Object3D & Pick<Mesh, 'material'> =>
+  'material' in o && Boolean(o.material);
+
+/** Lit by the room's environment: a standard material (or a physical one). */
+const isStandard = (m: threeTypes.Material): m is threeTypes.MeshStandardMaterial =>
+  'envMapIntensity' in m && m.envMapIntensity !== undefined;
 
 /**
  * Turns off all that lights the room (its lights, its light maps, its environment), holds each glow to `GLOW_CAP`, and gives back what turns
@@ -76,27 +97,25 @@ export function glowOnly(scene: threeTypes.Scene, blacks: readonly threeTypes.Ma
     seen = new Set<threeTypes.Material>(),
     hid: [Mesh, threeTypes.Material][] = [];
   scene.traverse((o) => {
-    if ((o as threeTypes.Light).isLight) {
-      const l = o as threeTypes.Light;
-      lights.push([l, l.intensity]);
-      l.intensity = 0;
+    if (o instanceof Light) {
+      lights.push([o, o.intensity]);
+      o.intensity = 0;
       return;
     }
-    const m = (o as Mesh).material;
-    if (!m) {
+    if (!isDrawn(o)) {
       return;
     }
-    if (!Array.isArray(m) && hidesOnly(o as Mesh, m as threeTypes.MeshStandardMaterial)) {
-      hid.push([o as Mesh, m]);
-      (o as Mesh).material = blacks[(m.side === DoubleSide ? KINDS : 0) + kindOf(o as Mesh)]!;
+    const m = o.material;
+    if (!Array.isArray(m) && isMesh(o) && isStandard(m) && hidesOnly(o, m)) {
+      hid.push([o, m]);
+      o.material = blackFor(blacks, o, m);
       return;
     }
-    for (const x of Array.isArray(m) ? m : [m]) {
-      const s = x as threeTypes.MeshStandardMaterial;
-      if (seen.has(x) || s.envMapIntensity === undefined) {
+    for (const s of Array.isArray(m) ? m : [m]) {
+      if (seen.has(s) || !isStandard(s)) {
         continue;
       }
-      seen.add(x);
+      seen.add(s);
       mats.push([s, s.envMapIntensity, s.lightMapIntensity, s.emissiveIntensity]);
       s.envMapIntensity = 0;
       s.lightMapIntensity = 0;
@@ -127,8 +146,6 @@ export function glowOnly(scene: threeTypes.Scene, blacks: readonly threeTypes.Ma
  */
 function hidesOnly(o: Mesh, s: threeTypes.MeshStandardMaterial): boolean {
   return (
-    Boolean(o.isMesh) &&
-    s.envMapIntensity !== undefined &&
     (s.emissiveIntensity === 0 || (s.emissive.r === 0 && s.emissive.g === 0 && s.emissive.b === 0)) &&
     solid(s) &&
     plainShape(o, s)
@@ -178,15 +195,15 @@ export class GlassMirror {
   startPrograms(r: threeTypes.WebGLRenderer, scene: threeTypes.Scene): compileTypes.Program[] {
     const root = new Group(),
       g = new PlaneGeometry(1, 1);
-    this.blacks.forEach((m, i) => {
+    for (const [i, m] of this.blacks.entries()) {
       const kind = i % KINDS,
         o = kind ? new InstancedMesh(g, m, 1) : new Mesh(g, m);
-      if (kind === 2) {
-        (o as InstancedMesh).instanceColor = new InstancedBufferAttribute(new Float32Array(3), 3);
+      if (kind === 2 && o instanceof InstancedMesh) {
+        o.instanceColor = new InstancedBufferAttribute(new Float32Array(3), 3);
       }
       o.castShadow = true;
       root.add(o);
-    });
+    }
     const out = [...startPrograms(r, root, this.cam, { scene }), ...startShadowPrograms(r, scene, this.cam, root)];
     g.dispose();
     return out;
