@@ -316,9 +316,16 @@ const WORK_SCHEMA = {
   type: 'object',
   properties: {
     commit: { type: 'string', description: 'hash of your one commit this round, or empty' },
-    summary: { type: 'string', description: 'what changed, at most 3 lines' },
-    unmet: { type: 'array', items: { type: 'string' }, description: 'acceptance items not met, and why' },
-    blocker: { type: 'string', description: 'empty, or why the ticket cannot be done as written' },
+    summary: { type: 'string', description: 'one line: what changed, or what failed' },
+    unmet: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'per item not met: the item, why, the next action',
+    },
+    blocker: {
+      type: 'string',
+      description: 'empty, or what blocks the ticket and the decision or change that unblocks it',
+    },
     permission: PERMISSION_FIELD,
   },
   required: ['commit', 'summary', 'unmet', 'blocker', 'permission'],
@@ -327,7 +334,7 @@ const REVIEW_SCHEMA = {
   type: 'object',
   properties: {
     verdict: { type: 'string', enum: ['PASS', 'FAIL'] },
-    commands: { type: 'array', items: { type: 'string' }, description: 'each check you ran and its result' },
+    commands: { type: 'array', items: { type: 'string' }, description: 'per check: the command and pass or fail' },
     findings: {
       type: 'array',
       items: {
@@ -336,7 +343,7 @@ const REVIEW_SCHEMA = {
           role: { type: 'string', enum: ['coder', 'tester'], description: 'whose branch must fix it' },
           file: { type: 'string' },
           line: { type: 'integer' },
-          problem: { type: 'string' },
+          problem: { type: 'string', description: 'what is wrong and the fix, at most 2 sentences' },
           acceptance: { type: 'string' },
           size: {
             type: 'string',
@@ -354,9 +361,18 @@ const REVIEW_SCHEMA = {
 };
 const MERGE_SCHEMA = {
   type: 'object',
-  properties: { resolved: { type: 'boolean' }, summary: { type: 'string' }, permission: PERMISSION_FIELD },
+  properties: {
+    resolved: { type: 'boolean' },
+    summary: { type: 'string', description: 'one line: what you settled, or the decision still needed' },
+    permission: PERMISSION_FIELD,
+  },
   required: ['resolved', 'summary', 'permission'],
 };
+
+/** Nobody reads an agent's text: the runner takes the structured result, and the tool calls show the work. */
+const SILENT_RULE = `Output: write no text between or after tool calls. No plans, progress notes, explanations or recaps. Your only output is tool calls and the structured result. Keep each result field short and actionable.`;
+/** The tools an agent gets. Every other tool schema, skill and MCP server only fills its context. */
+const AGENT_TOOLS = 'Bash,Read,Edit,Write,Grep,Glob,Monitor,TaskStop';
 
 /** Agent definitions read from the main checkout, so worktrees on older bases still get current rules. */
 function agentsJson(root) {
@@ -366,9 +382,20 @@ function agentsJson(root) {
     const txt = readFileSync(join(dir, f), 'utf8');
     const m = txt.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
     const desc = m?.[1].match(/^description:\s*(.*)$/m)?.[1] ?? f;
-    defs[f.replace(/\.md$/, '')] = { description: desc, prompt: (m?.[2] ?? txt).trim() };
+    const prompt = [(m?.[2] ?? txt).trim(), SILENT_RULE].join('\n\n');
+    defs[f.replace(/\.md$/, '')] = { description: desc, prompt };
   }
   return JSON.stringify(defs);
+}
+
+/** The end of a gate's output, without a test runner's progress-dot lines: they push the failure out. */
+function gateTail(out) {
+  return out
+    .split('\n')
+    .filter((line) => !/^[·.x*-]{20,}\s*$/u.test(line))
+    .join('\n')
+    .trim()
+    .slice(-2500);
 }
 
 // ---------- state ----------
@@ -461,6 +488,7 @@ class Swarm {
   }
 
   agentArgs(role, tier, schema) {
+    const mcp = join(this.root, '.mcp.json'); // the repo's MCP servers only, not the user's
     return [
       '-p',
       '--agents',
@@ -482,6 +510,11 @@ class Swarm {
       'none',
       '--settings',
       this.agentSettings,
+      '--tools',
+      AGENT_TOOLS,
+      '--disable-slash-commands',
+      '--strict-mcp-config',
+      ...(existsSync(mcp) ? ['--mcp-config', mcp] : []),
     ];
   }
 
@@ -1032,7 +1065,7 @@ Guidance from the orchestrator: ${note}`
       const secs = Math.round((Date.now() - t0) / 1000);
       if (r.code !== 0) {
         this.emit(`#${n} check failed (${secs}s): ${cmd}`);
-        return { cmd, tail: `${r.out}${r.err}`.trim().slice(-2500) };
+        return { cmd, tail: gateTail(`${r.out}${r.err}`) };
       }
       this.emit(`#${n} check ok (${secs}s): ${cmd}`);
     }
