@@ -7,7 +7,7 @@ import { shapeOf, slab, turned } from './casekit3d';
 import type * as casekit3dTypes from './casekit3d';
 import { box, m, xy } from './driveshapes3d';
 import type * as driveshapes3dTypes from './driveshapes3d';
-import { gold } from './pcbkit3d';
+import { gold } from './pcbshape3d';
 
 /** A rounded (x, z) rectangle w by l with a pocket cut into its z = 0 end from x0 to x1, d deep (where the receptacles sit). */
 export function pocketed(

@@ -5,7 +5,7 @@
 // wears its maker's label draped over the DRAM and the NAND; a premium one wears a black anodised heat sink on a thermal pad instead (fins,
 // a raised plateau with a brushed silver insert, skirts that clip it to the board's edges). The underside carries its own mask and the serial sticker.
 // The frame is in nvmeframe3d.ts, the board in nvmeboard3d.ts, the packages in nvmechips3d.ts, the passives in nvmepassives3d.ts, the cover in
-// nvmecover3d.ts (nvmesink3d.ts), the prints in nvmelabel3d.ts, nvmeinsert3d.ts and nvmesticker3d.ts.
+// nvmecover3d.ts (nvmesink3d.ts, nvmedrape3d.ts), the prints in nvmelabel3d.ts, nvmeinsert3d.ts and nvmesticker3d.ts.
 import type * as threeTypes from 'three';
 import type * as geometryTypes from '@/core/render/three/geometry';
 import { NVME_FINGERS } from '@/features/storage/render/drives';

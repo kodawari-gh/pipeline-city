@@ -28,7 +28,7 @@ const layersStep = (w: World, { s, dt, ratio, g }: Step): void => {
   if (zoomSlowdown.peek() !== note) {
     zoomSlowdown.value = note;
   }
-  live.chips.frame(camera, H, dt * pace, speed.peek() <= 0, ratio);
+  live.chips.frame(camera, H, { dt: dt * pace, paused: speed.peek() <= 0, dpr: ratio });
   live.fx.frame(s, dt * worldPace(speed.peek()));
   live.lens.frame(camera, H, s, dt * worldPace(speed.peek()), ratio, held.machine);
   live.boardLive.frame(camera, H, s, dt * pace, speed.peek() <= 0, ratio, held.machine !== null);

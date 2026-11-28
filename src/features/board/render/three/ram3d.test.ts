@@ -33,7 +33,7 @@ function assert_keeps_a_real_stick_s_proportions_31_25_mm_tall_t(): void {
   expect(STICK.t / mm).toBeCloseTo(3.27, 1);
   expect((stickTop('dimm-ddr5') - STICK.z0) / STICK_MM).toBeCloseTo(41.25, 0);
   for (const visual of ['dimm-fast', 'dimm-ddr3', 'dimm-ecc', 'dimm-ddr5', 'dimm-ddr5ecc']) {
-    const b = new Box3().setFromObject(ramStick(visual, false, r, 'DDR5 256K').root),
+    const b = new Box3().setFromObject(ramStick(visual, r, { label: 'DDR5 256K' }).root),
       w = (b.max.x - b.min.x) / mm;
     expect(w).toBeGreaterThan(5);
     expect(w).toBeLessThan(8);
@@ -47,7 +47,7 @@ function assert_stands_a_stick_in_its_socket_as_wide_as_the_sock(): void {
   const r = must(GEO.dimm[0]).rect,
     cx = r.x + r.w / 2;
   for (const visual of ['dimm-basic', 'dimm-fast', 'dimm-ddr3', 'dimm-ecc', 'dimm-ddr5', 'dimm-ddr5ecc']) {
-    const s = ramStick(visual, false, r),
+    const s = ramStick(visual, r),
       b = new Box3().setFromObject(s.root);
     expect(b.max.x - b.min.x).toBeLessThan(visual === 'dimm-basic' ? SLOT_W : r.w);
     expect(Math.abs((b.min.x + b.max.x) / 2 - cx)).toBeLessThan(1);
@@ -96,11 +96,12 @@ describe('the 3D memory sticks', () => {
     const r = must(GEO.dimm[0]).rect,
       art = new ArtSet(),
       T = builtinTheme();
-    const plain = ramStick('dimm-ddr5', false, r, '', { art, T, spec: { banks: 32, bankGroups: 8, subChannels: 2 } });
+    const plain = ramStick('dimm-ddr5', r, { dies: { art, T, spec: { banks: 32, bankGroups: 8, subChannels: 2 } } });
     expect(plain.dies).toHaveLength(16);
     expect(plain.mapFaces).toHaveLength(8);
     expect(must(plain.plan).banks).toHaveLength(32);
-    const ecc = ramStick('dimm-ddr5ecc', true, r, '', { art, T, spec: { banks: 32, bankGroups: 8, subChannels: 2 } });
+    const dies = { art, T, spec: { banks: 32, bankGroups: 8, subChannels: 2 } },
+      ecc = ramStick('dimm-ddr5ecc', r, { ecc: true, dies });
     expect(ecc.dies).toHaveLength(18);
     expect(ecc.mapFaces).toHaveLength(8);
     // (the parity chip's die is the same plan, smaller)
@@ -111,7 +112,7 @@ describe('the 3D memory sticks', () => {
 
   it('builds a stick with no dies when the set is not given (the sticks keep only their chips)', () => {
     setLayoutTier(3, 3);
-    const s = ramStick('dimm-ddr5', false, must(GEO.dimm[0]).rect);
+    const s = ramStick('dimm-ddr5', must(GEO.dimm[0]).rect);
     expect(s.dies).toHaveLength(0);
     expect(s.mapFaces).toHaveLength(0);
     expect(s.plan).toBeNull();

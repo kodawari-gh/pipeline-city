@@ -39,7 +39,7 @@ export function buildRouter(m: MachineParts, s: Snapshot | null): void {
   placeBoard(m, board, stand);
   m.chips.setRouter(geo);
   if (board.die) {
-    m.chips.face(board.die.root, 'router', board.die.rect, board.die.z);
+    m.chips.face(board.die.root, 'router', { rect: board.die.rect, z: board.die.z });
   }
   m.routerBits = { tier, board, art, surface: held.surface, ...routerLists(m, board, stand) };
   relist(m);

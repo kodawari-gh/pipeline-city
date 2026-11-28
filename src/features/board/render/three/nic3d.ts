@@ -19,14 +19,16 @@ import { mat } from '@/core/render/three/materials';
 import { tag } from '@/core/render/three/pick';
 import { decal, outlinePts, tex, wallPt, wallX } from './casekit3d';
 import type * as casekit3dTypes from './casekit3d';
-import { prismX } from './gpu3d';
+import { prismX } from './gpukit3d';
 import type * as gpu3dTypes from './gpu3d';
 import { mirror, nicChip } from './nicchip3d';
 import type * as nicchip3dTypes from './nicchip3d';
 import { CAGE, CU, JACK, JACK_X, jackOf, jacksOf } from './niccopper';
 import type * as niccopperTypes from './niccopper';
-import { crystal, decalMat, inductor, maskTop, MM, passives, pkg } from './pcbkit3d';
+import { crystal, inductor, MM, passives, pkg } from './pcbkit3d';
 import type * as pcbkit3dTypes from './pcbkit3d';
+import type * as pcbcopper3dTypes from './pcbcopper3d';
+import { decalMat, maskTop } from './pcbmask3d';
 import { KEY, TAB } from './pcie';
 import { QSFP, qsfpFace, qsfpLamps, qsfpLook } from './qsfp3d';
 import type * as qsfp3dTypes from './qsfp3d';
@@ -141,12 +143,13 @@ function jack(g: Group, y: number, Z: number, M: JackMats, inX: number): void {
   const leds = [y + 0.9 * MM, y + w - 3.3 * MM],
     led = (ly: number, e: number) =>
       spanPts({ y0: ly - e, y1: ly + 2.4 * MM + e, z0: lz0 - e, z1: lz1 + e, r: 0.3 * MM });
-  g.add(prismX(x0, x0 + t, outer, [mouthPts(yc, zt, 0.5 * MM), ...leds.map((l) => led(l, 0.25 * MM))], M.steel));
-  g.add(prismX(x0 + t, x1, outer, [inner], M.steel));
+  const cuts = [mouthPts(yc, zt, 0.5 * MM), ...leds.map((l) => led(l, 0.25 * MM))];
+  g.add(prismX({ x0, x1: x0 + t }, { outline: outer, holes: cuts }, M.steel));
+  g.add(prismX({ x0: x0 + t, x1 }, { outline: outer, holes: [inner] }, M.steel));
   g.add(rectBox({ x: x1 - t, y: y + t, w: t, h: w - 2 * t }, z0 + t, z1 - t, M.steel));
   // (the mouth's inside takes no shadow: deep in it the shadow map would only hide the contacts in its acne, as rj45jack3d's)
   const deep = x0 + 15 * MM;
-  g.add(unshadowed(prismX(x0 + t, deep, inner, [mouthPts(yc, zt, 0)], M.plastic)));
+  g.add(unshadowed(prismX({ x0: x0 + t, x1: deep }, { outline: inner, holes: [mouthPts(yc, zt, 0)] }, M.plastic)));
   g.add(unshadowed(rectBox({ x: deep, y: y + t, w: x1 - t - deep, h: w - 2 * t }, z0 + t, z1 - t, M.back)));
   // the contacts: spring wires from the mouth's outer edge, sloping in toward the PCB side as they run back
   const ax = x0 + 2.5 * MM,
@@ -252,7 +255,7 @@ function macLabel(visual: string): ReturnType<typeof tex> {
  * legs down each of its west and east sides onto their pads.
  */
 function soic8(g: Group, r: geometryTypes.RectLike, z: number, lines: string[], tin: threeTypes.Material): void {
-  pkg(g, r, z + 0.12 * MM, 1.33 * MM, lines);
+  pkg(g, r, { z: z + 0.12 * MM, h: 1.33 * MM, lines });
   const legs: { x: number; y: number; z: number; sx: number; sy: number; sz: number }[] = [];
   for (let k = 0; k < 4; k++) {
     const ly = -(r.y + r.h / 2 + (k - 1.5) * 1.27 * MM);
@@ -270,7 +273,7 @@ function soic8(g: Group, r: geometryTypes.RectLike, z: number, lines: string[], 
 /** The card's mask and the copper under it (the face's own colour, its traces a shade lighter). */
 const MASK = { mask: '#0f3a49', trace: '#185067' };
 /** One face's copper (`nicCopper`) for its mask: the runs on it, every via and hole, the ground pour round the rest. */
-const copperOf = (cu: niccopperTypes.NicCopper, face: niccopperTypes.Face): pcbkit3dTypes.MaskCopper => ({
+const copperOf = (cu: niccopperTypes.NicCopper, face: niccopperTypes.Face): pcbcopper3dTypes.MaskCopper => ({
   traces: cu.traces.filter((t) => t.layer === face).map((t) => ({ pts: t.pts, w: t.w, gnd: t.net === 'GND' })),
   vias: cu.vias.map((v) => ({ x: v.x, y: v.y, gnd: v.net === 'GND' })),
   holes: cu.holes.map((h) => ({ x: h.x, y: h.y, square: h.square, gnd: h.net === 'GND', ring: h.ring, hole: h.drill })),
@@ -297,8 +300,7 @@ function tabMask(
   const r = { x: cu.tab.x, y: f.y0 - TAB, w: cu.tab.w, h: TAB };
   return maskTop(
     `nic-tab-${face}:${cu.key}`,
-    r,
-    z,
+    { r, z, under: face === 'bottom', px: 24 },
     {
       ...MASK,
       seed: 0,
@@ -313,7 +315,6 @@ function tabMask(
         hole: CU.drill,
       },
     },
-    { under: face === 'bottom', px: 24 },
   );
 }
 
@@ -535,10 +536,10 @@ export function nicParts(
   const xtal = tag(new Group(), id('xtal')),
     nvm = tag(new Group(), id('nvm')),
     vreg = tag(new Group(), id('vreg'));
-  crystal(xtal, a.crystal, zu, 0.8 * MM, '25.000');
+  crystal(xtal, a.crystal, { z: zu, h: 0.8 * MM, value: '25.000' });
   soic8(nvm, a.flash, zu, ['25Q32JV', 'SIQ 2240'], tin);
-  pkg(vreg, a.reg, zu, 0.85 * MM, ['PL3A']);
-  a.inductors.forEach((r, k) => inductor(vreg, r, zu, 2 * MM, k ? '1R0' : 'R47'));
+  pkg(vreg, a.reg, { z: zu, h: 0.85 * MM, lines: ['PL3A'] });
+  a.inductors.forEach((r, k) => inductor(vreg, r, { z: zu, h: 2 * MM, value: k ? '1R0' : 'R47' }));
   const capMs = {
     seat: mat(0x13_15_18, { roughness: 0.6 }),
     sleeve: mat(0x16_29_4d, { roughness: 0.45, metalness: 0.2 }),
@@ -591,8 +592,7 @@ export function nicParts(
   top.add(
     maskTop(
       `nic-top:${cu.key}`,
-      board,
-      Z,
+      { r: board, z: Z, px: 24 },
       {
         ...MASK,
         parts,
@@ -601,7 +601,6 @@ export function nicParts(
         copper: { ...copperOf(cu, 'top'), dots },
         pads: cu.pads.filter((p) => p.face === 'top' && !p.edge).map((p) => p.r),
       },
-      { px: 24 },
     ),
   );
   top.add(tabMask(cu, f, 'top', Z - 1));
@@ -677,8 +676,7 @@ export function nicBack(
   g.add(
     maskTop(
       `nic-back:${cu.key}`,
-      board,
-      Zp,
+      { r: board, z: Zp, under: true, px: 24 },
       {
         ...MASK,
         text,
@@ -686,7 +684,6 @@ export function nicBack(
         copper: copperOf(cu, 'bottom'),
         pads: cu.pads.filter((p) => p.face === 'bottom' && !p.edge).map((p) => p.r),
       },
-      { under: true, px: 24 },
     ),
   );
   g.add(tabMask(cu, f, 'bottom', Zp));

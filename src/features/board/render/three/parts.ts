@@ -34,14 +34,15 @@ import { radiatorGrade } from '../cooler';
 import type { ArtSet } from './artset3d';
 import type { Lying } from './routerboard3d';
 import type { JackLamps } from './rj45jack3d';
-import type { Chips3D } from './chips3d';
+import type { ChipKind, FaceAt, TracesAt } from './chips3d';
 import type { PhyChip } from './phychip3d';
 import { CPU_Z, cpuModel } from './cpu3d';
 import { coolerFoot, coolerModel, radiatorModel } from './cooler3d';
 import type { Model, RadiatorAt } from './cooler3d';
 import { caseFan, fanDepth, fanPart } from './fans3d';
 import type { FanFit, Spin } from './fans3d';
-import { HINGE_Z, cardModel, standIn } from './card3d';
+import { HINGE_Z, standIn } from './card3d';
+import { cardModel } from './cardmodel3d';
 import type { Card3D } from './card3d';
 import { rearFanScrews } from './casedetail3d';
 import { sinkBody } from './sink3d';
@@ -55,6 +56,7 @@ import type { basementPlan } from './basement3d';
 import { modelOf } from './models3d';
 import { nvmeLook, nvmeStick } from './nvme3d';
 import { tpmDieFace, tpmDieFade, tpmModel, TPM_Z } from './tpm3d';
+import type * as tpm3dTypes from './tpm3d';
 import { dieShown, ramStick, stickFade } from './ram3d';
 import type { RamMap3D } from './rammap3d';
 
@@ -69,7 +71,9 @@ export interface Reveal {
 /** One stick of the memory bank, as the live memory map paints it. */
 type RamStickEntry = ConstructorParameters<typeof RamMap3D>[0][number];
 /** A live chip face or a card's live copper, for `Machine3D` to give to `Chips3D` (`face`, `traces`). */
-type ChipEntry = { face: Parameters<Chips3D['face']> } | { traces: Parameters<Chips3D['traces']> };
+type ChipEntry =
+  | { face: [parent: Object3D, kind: ChipKind, rect: FaceAt['rect'], z: number, slot?: string] }
+  | { traces: [parent: Object3D, slot: string, lanes: TracesAt['lanes'], z: number, band?: TracesAt['band']] };
 
 /** The machine's shared lists, as one part (or the machine's own pieces) fills them. */
 export interface Lists {
@@ -317,11 +321,8 @@ function ramPart(k: Kit, spec: SpecOf<'ram'>): Built {
   const { b, d } = k,
     i = idx(d.slot),
     r = dimmRect(i);
-  const st = ramStick(spec.visual, Boolean(spec.ecc), r, spec.name, {
-    art: k.ctx.art,
-    T: k.ctx.T,
-    spec,
-  });
+  const dies = { art: k.ctx.art, T: k.ctx.T, spec };
+  const st = ramStick(spec.visual, r, { ecc: Boolean(spec.ecc), label: spec.name, dies });
   k.g.add(st.root);
   b.spins.push(...st.spins);
   b.fades.push(st.spreader);
@@ -345,7 +346,7 @@ function cardPart(k: Kit, spec: SpecOf<'gpu' | 'npu' | 'nic'>): Built {
   const { b, d, visual } = k,
     i = idx(d.slot),
     { kind } = spec;
-  const c = cardModel(k.ctx.art, k.ctx.T, kind, visual, i, d.slot);
+  const c = cardModel(k.ctx, { kind, visual, slot: i, id: d.slot });
   model(k, c);
   c.pose(0);
   b.obstacles.push(c.root);
@@ -373,12 +374,11 @@ function cardPart(k: Kit, spec: SpecOf<'gpu' | 'npu' | 'nic'>): Built {
  */
 function tpmPart(k: Kit): Built {
   const { b, d, ctx } = k;
-  // oxlint-disable-next-line eslint/max-params -- the face callback's signature is `tpmModel`'s
-  const face = (top: Group, r: RectLike, z: number, part: 'die' | 'lens'): void => {
+  const face = (top: Group, { part, ...r }: tpm3dTypes.TpmFace, z: number): void => {
     if (ctx.live) {
       b.chips.push({ face: [top, 'tpm', r, z + 2, d.slot] });
     } else if (part === 'die') {
-      const root = tpmDieFace(ctx.art, ctx.T, k.visual, top, r, z + 2);
+      const root = tpmDieFace({ art: ctx.art, T: ctx.T, visual: k.visual }, top, { r, z: z + 2 });
       b.reveals.push(
         revealOver(r, z + 2, (zoom) => {
           tpmDieFade(root, zoom, r.w);
@@ -465,7 +465,7 @@ function sinkPart(k: Kit, spec: SpecOf<'vrm-sink' | 'ram-sink'>): Built {
   const { b, g } = k;
   g.userData['sink'] = true;
   b.obstacles.push(g);
-  const { spot, foot, skin: mats } = sinkBody(g, k.ctx.T, spec.kind, k.visual);
+  const { spot, foot, skin: mats } = sinkBody(g, k.ctx.T, { kind: spec.kind, visual: k.visual });
   skin(k, thermal(mats));
   const [fit] = fanFits(k);
   if (fit && spot) {

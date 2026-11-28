@@ -249,7 +249,7 @@ export function boardModel(
   // the CPU socket (its pins are solids), the memory sockets, the slots, the M.2 connectors with their standoffs
   sockets.set('cpu0', up(g, grow(PKG, SOCKET_E), BOARD_Z, BOARD_Z + 70, socket));
   GEO.dimm.forEach((d, i) => {
-    const s = dimmSlot(d.rect, !filled.has(`dimm${i}`), hexNum(sk.slot), hexNum(sk.latch));
+    const s = dimmSlot(d.rect, !filled.has(`dimm${i}`), { tone: hexNum(sk.slot), latch: hexNum(sk.latch) });
     s.latches.userData['dimm'] = `dimm${i}`;
     g.add(s.housing, s.latches);
     sockets.set(`dimm${i}`, s.housing);

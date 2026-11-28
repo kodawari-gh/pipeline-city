@@ -9,7 +9,8 @@ import type * as nicchip3dTypes from './nicchip3d';
 import { accelCopper, accelLanes, POUR_CLEAR } from './accelcopper';
 import type * as accelcopperTypes from './accelcopper';
 import type { NicLanes } from './nicflow';
-import { inductor, maskTop, MM, passiveRow, passives } from './pcbkit3d';
+import { inductor, MM, passiveRow, passives } from './pcbkit3d';
+import { maskTop } from './pcbmask3d';
 import type * as pcbkit3dTypes from './pcbkit3d';
 import { CU } from './niccopper';
 
@@ -98,7 +99,7 @@ export function accelParts(g: Group, s: AccelSpec, Z: number): AccelOut {
       if (x - ph > s.x0 + 6 * MM) {
         const r = { x: x - ph / 2, y: y - ph / 2, w: ph, h: ph };
         coils.push(r);
-        inductor(top, r, Z, 2 * MM, k % 2 ? '1R0' : 'R47');
+        inductor(top, r, { z: Z, h: 2 * MM, value: k % 2 ? '1R0' : 'R47' });
       }
     }
   }
@@ -107,7 +108,7 @@ export function accelParts(g: Group, s: AccelSpec, Z: number): AccelOut {
     const r = d.rect,
       step = 1.6 * MM;
     for (const y of [r.y - 2.4 * MM, r.y + r.h + 2.4 * MM]) {
-      caps.push(...passiveRow(r.x + (r.w - (n - 1) * step) / 2, y, n, step, '0603', 'cap'));
+      caps.push(...passiveRow({ x: r.x + (r.w - (n - 1) * step) / 2, y, n, step, pkg: '0603' }));
     }
   };
   row(core, Math.max(4, Math.floor(core.rect.w / (1.6 * MM)) - 2));
@@ -120,8 +121,7 @@ export function accelParts(g: Group, s: AccelSpec, Z: number): AccelOut {
   top.add(
     maskTop(
       `accel-top:${s.visual}:${s.slot}`,
-      b,
-      Z,
+      { r: b, z: Z, px: 24 },
       {
         ...s.mask,
         seed: 0,
@@ -141,7 +141,6 @@ export function accelParts(g: Group, s: AccelSpec, Z: number): AccelOut {
           pour: { clear: POUR_CLEAR, edge: CU.edge, round: 0 },
         },
       },
-      { px: 24 },
     ),
   );
   return {

@@ -28,9 +28,8 @@ function run(s: nvmeframe3dTypes.Stick, r: Run): pcbkit3dTypes.Passive[] {
     x0 = s.X0 + x * MM,
     y0 = s.Y0 + y * MM,
     kind = r.kind ?? 'cap';
-  return r.col === true
-    ? passiveRow(x0, y0, r.n, r.step * MM, r.pkg, kind, true, true)
-    : passiveRow(x0, y0, r.n, r.step * MM, r.pkg, kind);
+  const col = r.col === true;
+  return passiveRow({ x: x0, y: y0, n: r.n, step: r.step * MM, pkg: r.pkg, kind, turn: col, alongY: col });
 }
 
 /** The regulator's, the controller's and the DRAM's. */

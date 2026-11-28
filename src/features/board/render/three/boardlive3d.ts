@@ -157,7 +157,7 @@ export class BoardLive3D {
     this.owed += gdt;
     cam.updateMatrixWorld();
     // (a view corner that looks past the board's plane, a steep side view on a wide screen, has no rect: the plane is still in view at the centre, so all of the face is drawn)
-    const v = viewOn(cam, H, Z),
+    const v = viewOn(cam, H, { z: Z }),
       view = v.zoom > 0 ? (v.rect ?? BD) : null,
       crop = view ? liveCrop(BD, view, 0.05) : null;
     live.setZoom(v.zoom);
@@ -191,7 +191,7 @@ export class BoardLive3D {
       return;
     }
     const canvas = (this.canvas ??= document.createElement('canvas'));
-    const got = drawLive(live.root, crop, livePx(crop, v.zoom * dpr, this.level.px, TRACE_SIDE), canvas);
+    const got = drawLive(live.root, crop, livePx(crop, v.zoom * dpr, { max: this.level.px, side: TRACE_SIDE }), canvas);
     if (!got) {
       this.mesh.visible = false;
       return;

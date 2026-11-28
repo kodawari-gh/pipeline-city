@@ -21,7 +21,7 @@ const isMesh = (o: unknown): o is three.Mesh =>
 const build = (kind: card3d.CardKind, visual: string, slot = 0) => {
   const art = new three.Group();
   return {
-    c: card3d.card3d(kind, visual, slot, (parent) => {
+    c: card3d.card3d({ kind, visual, slot }, (parent) => {
       parent.add(art);
       return art;
     }),
@@ -115,9 +115,7 @@ function assert_keeps_a_NIC_standing_as_its_cooler_fades_its_par(): void {
   for (const visual of ['nic-gbe', 'nic-10g', 'nic-40g']) {
     const floor = new three.Group(),
       c = card3d.card3d(
-        'nic',
-        visual,
-        1,
+        { kind: 'nic', visual, slot: 1 },
         () => {
           throw new Error('no 2D face');
         },

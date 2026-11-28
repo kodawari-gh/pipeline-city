@@ -2,8 +2,10 @@
 import type { Group } from 'three';
 import { mat } from '@/core/render/three/materials';
 import { decal, screws } from './casekit3d';
-import { arc, decalMat, fingers, maskTop, MM, padRing, pcbSlab } from './pcbkit3d';
-import type * as pcbkit3dTypes from './pcbkit3d';
+import { MM } from './pcbkit3d';
+import { decalMat, maskTop } from './pcbmask3d';
+import type * as pcbmask3dTypes from './pcbmask3d';
+import { arc, fingers, padRing, pcbSlab } from './pcbshape3d';
 import { KEY, NVME_Z, stickRect } from './nvmeframe3d';
 import type * as nvmeframe3dTypes from './nvmeframe3d';
 import { stickerTex } from './nvmesticker3d';
@@ -20,16 +22,16 @@ function slabOf({ X0, X1, Y0, Y1 }: nvmeframe3dTypes.Stick): ReturnType<typeof p
   const outline: [number, number][] = [
     [X0, Y0 + 12],
     [X0 + 12, Y0],
-    ...arc(X1 - 10, Y0 + 10, 10, -Math.PI / 2, 0, 4),
-    ...arc(X1, cy, 40, -Math.PI / 2, -Math.PI * 1.5, 14),
-    ...arc(X1 - 10, Y1 - 10, 10, 0, Math.PI / 2, 4),
+    ...arc({ x: X1 - 10, y: Y0 + 10, r: 10 }, [-Math.PI / 2, 0], 4),
+    ...arc({ x: X1, y: cy, r: 40 }, [-Math.PI / 2, -Math.PI * 1.5], 14),
+    ...arc({ x: X1 - 10, y: Y1 - 10, r: 10 }, [0, Math.PI / 2], 4),
     [X0 + 12, Y1],
     [X0, Y1 - 12],
     [X0, ky + kw],
-    ...arc(X0 + kd - kw, ky, kw, Math.PI / 2, -Math.PI / 2, 8),
+    ...arc({ x: X0 + kd - kw, y: ky, r: kw }, [Math.PI / 2, -Math.PI / 2], 8),
     [X0, ky - kw],
   ];
-  return pcbSlab(outline, NVME_Z.pcb, NVME_Z.top, MASK);
+  return pcbSlab(outline, { z0: NVME_Z.pcb, z1: NVME_Z.top }, { mask: MASK });
 }
 
 /** The board and its fingers: 38 pads on top (four left out at the key), 37 under, offset by half the pitch. */
@@ -42,11 +44,12 @@ export function nvmePcb(g: Group, s: nvmeframe3dTypes.Stick): void {
       .filter((i) => i < 29 || i > 32)
       .map((i) => s.Y0 + 38.25 + i * 11.5),
     under = Array.from({ length: 37 }, (_, i) => s.Y0 + 44 + i * 11.5).filter((y) => Math.abs(y - ky) > 24);
-  fingers(g, s.X0 + 3, 63, top, under, 7.5, NVME_Z.pcb, NVME_Z.top);
+  const tab = { x: s.X0 + 3, len: 63, width: 7.5, z0: NVME_Z.pcb, z1: NVME_Z.top };
+  fingers(g, tab, { top, bottom: under });
 }
 
 /** What the mask leaves out: the notch, the key, the two chamfers. */
-function maskCuts({ X0, X1, Y0, Y1 }: nvmeframe3dTypes.Stick): NonNullable<pcbkit3dTypes.MaskArt['cuts']> {
+function maskCuts({ X0, X1, Y0, Y1 }: nvmeframe3dTypes.Stick): NonNullable<pcbmask3dTypes.MaskArt['cuts']> {
   const cy = (Y0 + Y1) / 2,
     ky = Y0 + KEY.y,
     { w: kw, d: kd } = KEY;
@@ -72,7 +75,7 @@ function maskCuts({ X0, X1, Y0, Y1 }: nvmeframe3dTypes.Stick): NonNullable<pcbki
 }
 
 /** The silkscreen round the parts. */
-function maskParts(p: nvmeframe3dTypes.StickParts): NonNullable<pcbkit3dTypes.MaskArt['parts']> {
+function maskParts(p: nvmeframe3dTypes.StickParts): NonNullable<pcbmask3dTypes.MaskArt['parts']> {
   return [
     { r: p.pmic, ref: 'U5' },
     { r: p.ctrl, ref: 'U1' },
@@ -92,7 +95,7 @@ export function nvmeMasks(g: Group, s: nvmeframe3dTypes.Stick, p: nvmeframe3dTyp
   const cuts = maskCuts(s);
   const bare = [{ x: X0, y: Y0, w: 70, h }];
   const rev = { x: X0 + 77.6 * MM, y: Y0 + 15.5 * MM, s: 'REV 1.0', mm: 0.9, rot: true };
-  const topArt: pcbkit3dTypes.MaskArt = {
+  const topArt: pcbmask3dTypes.MaskArt = {
     ...MASK_ART,
     seed: 7,
     bare,
@@ -100,7 +103,7 @@ export function nvmeMasks(g: Group, s: nvmeframe3dTypes.Stick, p: nvmeframe3dTyp
     parts: maskParts(p),
     text: [rev],
   };
-  g.add(maskTop('nvme-top', face, NVME_Z.top, topArt));
+  g.add(maskTop('nvme-top', { r: face, z: NVME_Z.top }, topArt));
   const tp = Array.from({ length: 12 }, (_, i) => ({
     x: X0 + (8 + (i % 6) * 1.6) * MM,
     y: Y0 + (i < 6 ? 6.5 : 14.5) * MM,
@@ -111,8 +114,8 @@ export function nvmeMasks(g: Group, s: nvmeframe3dTypes.Stick, p: nvmeframe3dTyp
     { x: X0 + 70.5 * MM, y: Y0 + 3 * MM, s: 'M.2 2280-S2-M', mm: 1 },
     { x: X0 + 70.5 * MM, y: Y0 + 19.2 * MM, s: 'PCIe 4.0 x4', mm: 1 },
   ];
-  const underArt: pcbkit3dTypes.MaskArt = { ...MASK_ART, seed: 11, bare, cuts, pads: tp, text };
-  g.add(maskTop('nvme-under', face, NVME_Z.pcb, underArt, { under: true }));
+  const underArt: pcbmask3dTypes.MaskArt = { ...MASK_ART, seed: 11, bare, cuts, pads: tp, text };
+  g.add(maskTop('nvme-under', { r: face, z: NVME_Z.pcb, under: true }, underArt));
 }
 
 /** The serial sticker underneath, the notch's gold ring on both faces, and the screw through it into the standoff: an M2 pan head, 4 mm across. */
@@ -124,7 +127,8 @@ export function nvmeFittings(g: Group, s: nvmeframe3dTypes.Stick, look: nvmefram
   const sticker = decal(stickRect(s, [24, 2.4], [44, 17.2]), z0 - 0.6, face);
   sticker.rotation.x = Math.PI;
   g.add(sticker);
-  g.add(padRing(X1, cy, z1, 40, 64, true), padRing(X1, cy, z0, 40, 64, true, true));
+  const ring = { r0: 40, r1: 64, half: true };
+  g.add(padRing({ x: X1, y: cy, z: z1 }, ring), padRing({ x: X1, y: cy, z: z0 }, { ...ring, under: true }));
   const steel = mat(0xb9_ba_bf, { metalness: 0.9, roughness: 0.3 });
   g.add(screws([{ x: X1, y: -cy, z: z1 }], 'z+', 46, steel));
 }

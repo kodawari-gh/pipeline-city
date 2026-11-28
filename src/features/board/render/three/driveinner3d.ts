@@ -2,54 +2,30 @@
 // connector end): the SSD's board with its controller, DRAM and four NAND packages, each package a cap over a die that shows its floorplan once the cover is
 // gone (`chipdie3d.ts`); the hard disk's stack of platters on the spindle's hub, the top one wearing its tracks and servo wedges, and the actuator over it:
 // an arm with its head over the data band, the voice coil at its tail under a steel yoke. The drive fades its cover over `COVER_BAND` (`DriveHost.reveal`).
-import { CylinderGeometry, Group, Mesh, Vector2 } from 'three';
+import { Group, Vector2 } from 'three';
 import type * as threeTypes from 'three';
 import { ramDieArt, ramDiePlan, RAM_DIE } from '@/features/memory/render/ramdie';
 import { CTRL_DIE, NAND_DIE, PLATTER, ctrlDieArt, nandDieArt, platterArt } from '@/features/storage/render/diskdie';
 import type { Theme } from '@/core/render/theme';
 import { FINISH } from '@/core/render/three/artlod';
-import { SEG, extrude, place } from '@/core/render/three/geometry';
+import { SEG } from '@/core/render/three/geometry';
 import type * as geometryTypes from '@/core/render/three/geometry';
 import { mat } from '@/core/render/three/materials';
 import type { V3 } from '@/core/render/three/rope';
 import { LV_DIE } from './artset3d';
 import type * as artset3dTypes from './artset3d';
-import { screws, shapeOf } from './casekit3d';
+import { screws } from './casekit3d';
 import { dieInPackage } from './chipdie3d';
 import type * as chipdie3dTypes from './chipdie3d';
-import { box, m } from './driveshapes3d';
-import { crystal, inductor, passiveRow, passives, pcbSlab, pkg } from './pcbkit3d';
+import { box, disc, m, plate } from './driveshapes3d';
+import { crystal, inductor, passiveRow, passives, pkg } from './pcbkit3d';
+import { pcbSlab } from './pcbshape3d';
 
 /** What a drive needs to show its inside: the set that bakes the art, the palette, and how it asks for a zoom at a place (a point in the drive's own frame). */
 export interface DriveHost {
   art: artset3dTypes.ArtSet;
   T: Theme;
   reveal: (at: V3, apply: (zoom: number) => void) => void;
-}
-
-/** A flat piece with the (x, z) outline `pts` from y0 up to y1. */
-function plate(
-  pts: Vector2[],
-  mt: threeTypes.Material,
-  { y0, y1, holes = [] }: { y0: number; y1: number; holes?: Vector2[][] },
-): Mesh {
-  const g = extrude(shapeOf(pts, holes), {
-    depth: y1 - y0,
-    bevelEnabled: false,
-    curveSegments: SEG.holeCurve,
-  });
-  g.rotateX(Math.PI / 2).translate(0, y1, 0);
-  return place(new Mesh(g, mt));
-}
-
-/** An upright cylinder of radius r at (x, z) from y0 up to y1, of `n` sides. */
-function disc(
-  { x, z, r }: { x: number; z: number; r: number },
-  mt: threeTypes.Material,
-  { y0, y1, n = SEG.drum }: { y0: number; y1: number; n?: number },
-): Mesh {
-  const g = new CylinderGeometry(r, r, y1 - y0, n).translate(x, (y0 + y1) / 2, z);
-  return place(new Mesh(g, mt));
 }
 
 // ------------------------------------------------------------------ the SSD's board
@@ -84,21 +60,22 @@ function ssdChips({ host, g, die, pt }: SsdParts): void {
     nandBake = host.art.baker(() => nandDieArt(host.T, 1, 'ssd-sata'));
   const dramBake = host.art.baker(() => ramDieArt(host.T, dramPlan()));
   const ctrlArt = { ...CTRL_DIE, bake: ctrlBake };
-  dieInPackage(g, die, ctrl, pt, m(1.4), ['KR2258-SA', '2310 TW', 'B12S1.0'], { lid: true }, ctrlArt);
-  crystal(g, xtal, pt, m(0.55));
+  const marks = ['KR2258-SA', '2310 TW', 'B12S1.0'];
+  dieInPackage(g, die, { r: ctrl, z: pt, h: m(1.4), marks, look: { lid: true }, face: ctrlArt });
+  crystal(g, xtal, { z: pt, h: m(0.55) });
   const dramArt = { ...RAM_DIE, bake: dramBake, turn: true };
-  dieInPackage(g, die, dram, pt, m(1), ['KRD3-1G', '2310'], {}, dramArt);
+  dieInPackage(g, die, { r: dram, z: pt, h: m(1), marks: ['KRD3-1G', '2310'], look: {}, face: dramArt });
   for (const [i, r] of nand.entries()) {
-    const art = { ...NAND_DIE, bake: nandBake };
-    dieInPackage(g, die, r, pt, m(1.25), ['KRN3D-128', `T04${i + 1}2 TLC`], {}, art);
+    const face = { ...NAND_DIE, bake: nandBake };
+    dieInPackage(g, die, { r, z: pt, h: m(1.25), marks: ['KRN3D-128', `T04${i + 1}2 TLC`], look: {}, face });
   }
 }
 
 /** The regulator with its inductors, and the decoupling beside each package. */
 function ssdPower({ g, pt }: SsdParts): void {
-  pkg(g, rect(44, 9.5, [3, 3]), pt, m(0.75), ['P9M']);
+  pkg(g, rect(44, 9.5, [3, 3]), { z: pt, h: m(0.75), lines: ['P9M'] });
   for (const y of [9, 12, 15]) {
-    inductor(g, rect(50, y, [1.6, 2]), pt, m(1), 'R47');
+    inductor(g, rect(50, y, [1.6, 2]), { z: pt, h: m(1), value: 'R47' });
   }
   const rows: readonly (readonly [number, number, number, number])[] = [
     [6, 24, 7, 2.2],
@@ -108,7 +85,7 @@ function ssdPower({ g, pt }: SsdParts): void {
     [11, 70.6, 7, 2.4],
     [34, 70.6, 7, 2.4],
   ];
-  const parts = rows.flatMap(([x, y, n, pitch]) => passiveRow(m(x), m(y), n, m(pitch), '0402'));
+  const parts = rows.flatMap(([x, y, n, pitch]) => passiveRow({ x: m(x), y: m(y), n, step: m(pitch), pkg: '0402' }));
   passives(g, parts, pt);
 }
 
@@ -121,7 +98,7 @@ function ssdSlab(pt: number): ReturnType<typeof pcbSlab> {
     [m(w), m(l)],
     [0, m(l)],
   ];
-  return pcbSlab(outline, 0, pt, 0x12_15_19);
+  return pcbSlab(outline, { z0: 0, z1: pt }, { mask: 0x12_15_19 });
 }
 
 /**

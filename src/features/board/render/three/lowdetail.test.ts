@@ -96,7 +96,7 @@ const mats = (g: three.Object3D, keep: (m: three.MeshStandardMaterial) => boolea
 /** The sink's casting and fins (roughness 0.46) for a visual. */
 const sink = (visual: string) => {
   const g = new three.Group();
-  sinkBody(g, builtinTheme(), 'vrm-sink', visual);
+  sinkBody(g, builtinTheme(), { kind: 'vrm-sink', visual });
   return meshes(g)
     .flatMap((m) => asList(m.material))
     .map((m) => asMeshStandardMaterial(m))

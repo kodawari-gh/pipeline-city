@@ -62,6 +62,18 @@ function hash(s: string): number {
   return h >>> 0;
 }
 
+/** A cell of the matrix code of side `n`: its solid L on the left and the bottom, its clock marks on the top and the right, else the bit of `r`. */
+function matrixOn(at: { i: number; j: number; n: number }, r: number): boolean {
+  const { i, j, n } = at;
+  if (i === 0 || j === n - 1) {
+    return true;
+  }
+  if (j === 0) {
+    return i % 2 === 0;
+  }
+  return i === n - 1 ? j % 2 === 1 : (r >>> 16) % 2 === 0;
+}
+
 /**
  * The lid's laser etching for a `w` x `h` face: the maker, the model, its cores and threads, a lot line and a matrix code, and the pin 1 mark at
  * the bottom left corner (where the substrate's gold triangle is). Dark on clear: it lies over the nickel.
@@ -103,8 +115,7 @@ function etching(spec: CpuSpec, w: number, h: number): threeTypes.Texture | null
     for (let i = 0; i < N; i++) {
       for (let j = 0; j < N; j++) {
         r = (Math.imul(r, 1_103_515_245) + 12_345) >>> 0;
-        const on = i === 0 || j === N - 1 || (j === 0 ? i % 2 === 0 : i === N - 1 ? j % 2 === 1 : (r >>> 16) % 2 === 0);
-        if (on) {
+        if (matrixOn({ i, j, n: N }, r)) {
           c.fillRect(x0 + i * s, y0 + j * s, s, s);
         }
       }
@@ -112,16 +123,8 @@ function etching(spec: CpuSpec, w: number, h: number): threeTypes.Texture | null
   });
 }
 
-/** The processor `spec`, its faces from `art`. */
-export function cpuModel(art: artset3dTypes.ArtSet, T: Theme, spec: CpuSpec): Cpu3D {
-  const g = new Group(),
-    lid = new Group(),
-    plan = planOf(spec);
-  // the substrate: the package's rounded rect (as the art's), its top the package art
-  const sub = mat(0x0d_16_36, { roughness: 0.6 });
-  g.add(slab(shapeOf(outlinePts(PKG, 70)), CPU_Z.base, CPU_Z.sub, sub, 3));
-  art.surface(g, art.baker(() => cpuArt(T, spec).root).bake, PKG, CPU_Z.sub, LV_PART);
-  // the capacitors where the art draws them: a ceramic body between two tinned ends
+/** The substrate's capacitors where the art draws them: a ceramic body between two tinned ends. */
+function capacitors(g: Group): void {
   const body: { x: number; y: number; z: number; sx: number; sy: number; sz: number }[] = [],
     ends: typeof body = [];
   for (const c of cpuCaps()) {
@@ -148,7 +151,15 @@ export function cpuModel(art: artset3dTypes.ArtSet, T: Theme, spec: CpuSpec): Cp
     instanced(cube, mat(CERAMIC, { roughness: 0.6 }), body),
     instanced(cube, mat(0xb9_ba_bf, { metalness: 0.8, roughness: 0.35 }), ends),
   );
-  // the die: a block of silicon; its top, in the die's own frame drawn at `CPU_S`, wears the die view's floorplan with every name
+}
+
+/**
+ * The die: a block of silicon; its top, in the die's own frame drawn at `CPU_S`, wears the die view's floorplan with every name. Returns that
+ * face's root.
+ */
+function silicon(g: Group, art: artset3dTypes.ArtSet, look: { T: Theme; spec: CpuSpec }): Object3D {
+  const { T } = look,
+    plan = planOf(look.spec);
   g.add(softBox(DIE, CPU_Z.sub, CPU_Z.die, mat(0x1d_1e_22, { metalness: 0.35, roughness: 0.3 }), 2));
   const dieArt = art.baker(() => {
     const c = new Container(),
@@ -162,17 +173,22 @@ export function cpuModel(art: artset3dTypes.ArtSet, T: Theme, spec: CpuSpec): Cp
   frame.position.z = CPU_Z.die;
   frame.scale.setScalar(CPU_S);
   g.add(frame);
-  const face = art.surface(frame, dieArt.bake, DIE_PLAN, 1 / CPU_S, LV_DIE, FINISH.die);
-  // the lid: satin nickel, a black bead of sealant where it meets the substrate; plain and flat, or a flange under a plateau
+  return art.surface(frame, dieArt.bake, DIE_PLAN, 1 / CPU_S, LV_DIE, FINISH.die).root;
+}
+
+/** The lid: satin nickel, a black bead of sealant where it meets the substrate; plain and flat, or a flange under a plateau. */
+function spreader(lid: Group, spec: CpuSpec): MeshStandardMaterial {
   const nickel = mat(0xb9_ba_bf, { metalness: 0.78, roughness: 0.36, map: tiled(brushed(), 1, 1) }),
     rim = grow(DIE, 26);
-  lid.add(slab(shapeOf(outlinePts(grow(rim, 3), 32)), CPU_Z.sub, CPU_Z.sub + 5, mat(0x05_06_08, { roughness: 0.7 })));
+  const bead = shapeOf(outlinePts(grow(rim, 3), 32));
+  lid.add(slab(bead, CPU_Z.sub, CPU_Z.sub + 5, mat(0x05_06_08, { roughness: 0.7 })));
   const plain = spec.tier <= 1,
     top = plain ? grow(rim, -20) : grow(DIE, -24);
   if (plain) {
     lid.add(softBox(rim, CPU_Z.sub + 2, CPU_Z.top, nickel, 22));
   } else {
-    lid.add(slab(shapeOf(outlinePts(rim, 30)), CPU_Z.sub + 2, CPU_Z.flange, nickel, 5));
+    const flange = shapeOf(outlinePts(rim, 30));
+    lid.add(slab(flange, CPU_Z.sub + 2, CPU_Z.flange, nickel, 5));
     lid.add(softBox(top, CPU_Z.flange - 2, CPU_Z.top, nickel, 18));
   }
   const etch = etching(spec, top.w - 60, top.h - 60);
@@ -192,6 +208,22 @@ export function cpuModel(art: artset3dTypes.ArtSet, T: Theme, spec: CpuSpec): Cp
     e.position.set(top.x + top.w / 2, -(top.y + top.h / 2), CPU_Z.top + 0.5);
     lid.add(e);
   }
+  return nickel;
+}
+
+/** The processor `spec`, its faces from `art`. */
+export function cpuModel(art: artset3dTypes.ArtSet, T: Theme, spec: CpuSpec): Cpu3D {
+  const g = new Group(),
+    lid = new Group();
+  // the substrate: the package's rounded rect (as the art's), its top the package art
+  const sub = mat(0x0d_16_36, { roughness: 0.6 }),
+    outline = shapeOf(outlinePts(PKG, 70));
+  g.add(slab(outline, CPU_Z.base, CPU_Z.sub, sub, 3));
+  const packageArt = art.baker(() => cpuArt(T, spec).root);
+  art.surface(g, packageArt.bake, PKG, CPU_Z.sub, LV_PART);
+  capacitors(g);
+  const face = silicon(g, art, { T, spec });
+  const nickel = spreader(lid, spec);
   g.add(lid);
   const centre = new Object3D();
   centre.position.set(DIE.x + DIE.w / 2, -(DIE.y + DIE.h / 2), CPU_Z.top);
@@ -201,11 +233,11 @@ export function cpuModel(art: artset3dTypes.ArtSet, T: Theme, spec: CpuSpec): Cp
     lid,
     skin: [nickel],
     centre,
-    die: { root: face.root, z: 3 / CPU_S },
+    die: { root: face, z: 3 / CPU_S },
     lod: (zoom) => {
       const a = dieShow(zoom, DIE.w);
       fadeTree(lid, 1 - a);
-      face.root.visible = a > 0.01;
+      face.visible = a > 0.01;
     },
   };
 }

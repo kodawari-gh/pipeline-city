@@ -13,7 +13,7 @@ import type * as driveports3dTypes from './driveports3d';
 import { HDD_MM, box, flat, m, xz } from './driveshapes3d';
 import type * as driveshapes3dTypes from './driveshapes3d';
 import { hddLabel } from './hddlabel3d';
-import { MM, decalMat } from './pcbkit3d';
+import { decalMat } from './pcbmask3d';
 
 const W = m(HDD_MM.w),
   T = m(HDD_MM.t),
@@ -56,8 +56,9 @@ function casting(g: Group, cast: threeTypes.MeshStandardMaterial, open: boolean)
 /** The label on the cover, its hole round the spindle's screw. */
 function label(look: driveshapes3dTypes.DriveLook): Mesh {
   const lab = { x0: m(7.2), x1: W - m(7.2), z0: m(22), z1: L - m(7.5) };
-  const size = { w: (lab.x1 - lab.x0) / MM, h: (lab.z1 - lab.z0) / MM };
-  const hole = { u: (SPIN.x - lab.x0) / MM, v: (SPIN.z - lab.z0) / MM, r: 4.4 };
+  const mm = m(1);
+  const size = { w: (lab.x1 - lab.x0) / mm, h: (lab.z1 - lab.z0) / mm };
+  const hole = { u: (SPIN.x - lab.x0) / mm, v: (SPIN.z - lab.z0) / mm, r: 4.4 };
   const print = hddLabel(look, size, hole);
   return decalTop(-(T + 0.8), lab.x0, lab.x1, lab.z0, lab.z1, decalMat(print, { rough: 0.62, cut: true }));
 }

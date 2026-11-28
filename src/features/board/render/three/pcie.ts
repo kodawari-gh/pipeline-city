@@ -14,7 +14,15 @@ export const KEY = { at: 11.65 * MM, w: 1.9 * MM };
 /** A gold finger: its width (1 mm pitch), its length, and how far in from the tab's edge it starts. */
 export const FINGER = { w: 0.7 * MM, len: 4.2 * MM, from: 0.5 * MM };
 /** The pins on each face of an edge `lanes` wide (the CEM spec: 18, 32, 49, 82). */
-export const edgePins = (lanes: number) => (lanes <= 1 ? 18 : lanes <= 4 ? 32 : lanes <= 8 ? 49 : 82);
+export const edgePins = (lanes: number) => {
+  if (lanes <= 1) {
+    return 18;
+  }
+  if (lanes <= 4) {
+    return 32;
+  }
+  return lanes <= 8 ? 49 : 82;
+};
 /** The tab's length for `lanes`: the 11 pins to the key, the key, the rest, half a pitch past the last. */
 export const tabLen = (lanes: number) => KEY.at + KEY.w + (edgePins(lanes) - 10.5) * MM;
 /**
@@ -28,8 +36,15 @@ export function tabOf(slot: number, x1: number, lanes: number): { x: number; w: 
 /** Pin `p`'s middle along the tab from its bracket end (1 mm apart, the key between 11 and 12). */
 export const pinAt = (p: number) => (p <= 11 ? (p - 0.5) * MM : KEY.at + KEY.w + (p - 11.5) * MM);
 /** Side B's PETp pin of lane `k` (its PETn the next one). */
-export const txPin = (k: number) =>
-  k === 0 ? 14 : k < 4 ? 19 + 4 * (k - 1) : k < 8 ? 33 + 4 * (k - 4) : 50 + 4 * (k - 8);
+export const txPin = (k: number) => {
+  if (k === 0) {
+    return 14;
+  }
+  if (k < 4) {
+    return 19 + 4 * (k - 1);
+  }
+  return k < 8 ? 33 + 4 * (k - 4) : 50 + 4 * (k - 8);
+};
 
 const lane = (side: 'PER' | 'PET', k: number) => [`${side}${k}+`, `${side}${k}-`];
 const G = 'GND';

@@ -4,7 +4,9 @@ import { BD, nicY, setLayoutTier } from '../layout/layout';
 import { cardReach, HINGE_Z, STAND } from './card3d';
 import type { CardFrame } from './gpu3d';
 import { COOLER_FROM } from './niccopper';
-import { npuBackplate, npuCooler, npuPlan } from './npu3d';
+import { npuPlan } from './npu3d';
+import { npuBackplate } from './npuback3d';
+import { npuCooler } from './npucooler3d';
 import type { Spin } from './fans3d';
 
 const MM = 23,
@@ -50,7 +52,7 @@ function assert_keeps_the_shroud_inside_the_card_s_reach_under_t(): void {
       g = new Group(),
       spins: Spin[] = [],
       ct = cardReach('npu', visual).south - PCB_T;
-    expect(npuCooler(g, spins, visual, f, Z - PCB_T, ct).isMeshStandardMaterial).toBe(true);
+    expect(npuCooler(g, spins, { visual, f, Zp: Z - PCB_T, ct }).isMeshStandardMaterial).toBe(true);
     expect(spins).toHaveLength(1);
     const b = new Box3().setFromObject(g);
     expect(Z - b.min.z).toBeLessThanOrEqual(cardReach('npu', visual).south + 1);
@@ -60,7 +62,7 @@ function assert_keeps_the_shroud_inside_the_card_s_reach_under_t(): void {
     // it starts east of the jacks of a NIC in the slot south of it, which stand toward it
     expect(b.min.x - f.x0).toBeGreaterThanOrEqual(COOLER_FROM - 1);
     const back = new Group();
-    npuBackplate(back, visual, f, Z, 18);
+    npuBackplate(back, { visual, f, Z }, 18);
     const bb = new Box3().setFromObject(back);
     expect(bb.min.z).toBeGreaterThanOrEqual(Z - 1);
     expect(bb.max.z - Z).toBeLessThanOrEqual(cardReach('npu', visual).north + 4 * MM);

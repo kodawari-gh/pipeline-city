@@ -11,7 +11,7 @@ import { cableMesh } from './wires3d';
 import { guardRing } from './psu3d';
 import { pipe } from './cooler3d';
 import { pinCoil, solderFillet } from './nic3d';
-import { drape } from './pcbkit3d';
+import { drape } from './pcbshape3d';
 import { gullWing } from './solids3d';
 
 /** Returns `value`, or fails the test with a clear message when it is missing. */
@@ -159,10 +159,8 @@ describe('the lower detail level of the costly part shapes (LOD-05)', () => {
       { r: { x: 60, y: 50, w: 420, h: 380 }, top: 26, fall: 40 },
       { r: { x: 620, y: 50, w: 520, h: 380 }, top: 22, fall: 40 },
     ];
-    expectHalf(drape({ x: 0, y: 0, w: 1256, h: 478 }, 0, bumps, m, 24).geometry, 'drape');
-    expect(
-      lowOf(drape({ x: 0, y: 0, w: 1256, h: 478 }, 0, bumps, m, 24, true).geometry),
-      'the flat label',
-    ).toBeUndefined();
+    const sticker = { r: { x: 0, y: 0, w: 1256, h: 478 }, base: 0, bumps, step: 24 };
+    expectHalf(drape(sticker, m).geometry, 'drape');
+    expect(lowOf(drape({ ...sticker, flat: true }, m).geometry), 'the flat label').toBeUndefined();
   });
 });

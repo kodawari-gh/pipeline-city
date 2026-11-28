@@ -16,7 +16,9 @@ import { tag } from '@/core/render/three/pick';
 import { routerMac } from '@/features/network/render/plan/netaddr';
 import { ROUTER_DIE, fmtSize, routerInput } from '@/features/network/render/router/routerplan';
 import { decal, tex } from './casekit3d';
-import { crystal, decalMat, inductor, lidBase, maskTop, MM, passives, pcbSlab, pkg } from './pcbkit3d';
+import { crystal, inductor, lidBase, MM, passives, pkg } from './pcbkit3d';
+import { decalMat, maskTop } from './pcbmask3d';
+import { pcbSlab } from './pcbshape3d';
 import type * as pcbkit3dTypes from './pcbkit3d';
 import type { DieFloor } from './nicchip3d';
 import { RJ, ROUTER_FLOOR, ROUTER_SIZE, routerJack } from './router3d';
@@ -364,7 +366,7 @@ function mains(g: Group, inlet: geometryTypes.RectLike, psu: geometryTypes.RectL
       ),
     );
   }
-  pkg(g, psu, 0, mm(11), ['RL-PSU 60W', '100-240V', 'A0 2250'], { mould: 0x2a_2d_32, bevel: 12 });
+  pkg(g, psu, { z: 0, h: mm(11), lines: ['RL-PSU 60W', '100-240V', 'A0 2250'], mould: 0x2a_2d_32, bevel: 12 });
 }
 
 /**
@@ -406,9 +408,8 @@ export function routerBoard(tier: number, stand: router3dTypes.RouterStand, floo
         [W, H],
         [0, H],
       ],
-      -THICK,
-      0,
-      0x0f_3a_49,
+      { z0: -THICK, z1: 0 },
+      { mask: 0x0f_3a_49 },
     ),
   );
   const parts = [
@@ -428,10 +429,8 @@ export function routerBoard(tier: number, stand: router3dTypes.RouterStand, floo
   plate.add(
     maskTop(
       `router-board:${t}:${Math.round(W)}x${Math.round(H)}`,
-      fit.board,
-      0,
+      { r: fit.board, z: 0, px: 16 },
       { ...MASK, parts, text: [{ x: W - mm(26), y: mm(11.2), s: `RELAY ${i.soc} REV A1`, mm: 1.6 }], seed: t * 31 + 7 },
-      { px: 16 },
     ),
   );
   const post = mat(0xd4_af_5f, { metalness: 0.7, roughness: 0.4 });
@@ -459,7 +458,7 @@ export function routerBoard(tier: number, stand: router3dTypes.RouterStand, floo
     softBox(fit.soc, 0, base, mat(0x17_3d_29, { roughness: 0.55 }), 2),
     softBox(fit.die, base, base + mm(0.8), silicon, 2),
   );
-  pkg(lid, fit.soc, 0, h, DIE_NAMES[t]!, { lid: true, lidOnly: true });
+  pkg(lid, fit.soc, { z: 0, h, lines: DIE_NAMES[t]!, lid: true, lidOnly: true });
   soc.add(lid);
   const dieTop = base + mm(0.8),
     scale = fit.die.w / ROUTER_DIE.w,
@@ -487,38 +486,35 @@ export function routerBoard(tier: number, stand: router3dTypes.RouterStand, floo
   const dram = part('router.dram'),
     size = i.dram.mb / i.dram.chips;
   fit.dram.forEach((r, k) =>
-    pkg(
-      dram,
-      r,
-      0,
-      mm(1.2),
-      [`H5${i.dram.kind.slice(0, 4)}${k + 1}`, `${fmtSize(size)} ${i.dram.kind}`, 'RELAY 2243'],
-      { pin1: 'nw' },
-    ),
+    pkg(dram, r, {
+      z: 0,
+      h: mm(1.2),
+      lines: [`H5${i.dram.kind.slice(0, 4)}${k + 1}`, `${fmtSize(size)} ${i.dram.kind}`, 'RELAY 2243'],
+      pin1: 'nw',
+    }),
   );
   own('router.dram', hull(fit.dram), mm(1.2));
 
   // the flash: a SOIC-8 on its gull wings (NOR), or a TSOP-48 (NAND)
   const flash = part('router.flash');
-  pkg(
-    flash,
-    fit.flash,
-    0,
-    mm(S.tsop ? 1.1 : 1.75),
-    S.tsop
+  pkg(flash, fit.flash, {
+    z: 0,
+    h: mm(S.tsop ? 1.1 : 1.75),
+    lines: S.tsop
       ? [`MX30${i.flash.mb}`, `${fmtSize(i.flash.mb)} NAND`, 'RELAY 2245']
       : [`25Q${i.flash.mb * 8}`, `${fmtSize(i.flash.mb)} NOR`],
-    { pin1: 'nw' },
-  );
+    pin1: 'nw',
+  });
   legs(flash, fit.flash, S.tsop ? 24 : 4, S.tsop ? mm(0.5) * 1.6 : mm(1.27), tin);
   own('router.flash', fit.flash, mm(S.tsop ? 1.1 : 1.75));
 
   // the PHYs over the jacks they serve: the WAN's alone, the LAN's four ports in one switch chip; a QFN each (the 10G and core switch a BGA)
   const wan = part('router.wanphy'),
     lan = part('router.lanphy');
-  pkg(wan, fit.wanphy, 0, mm(0.9), ['RL-P1', i.std], { pin1: 'nw' });
+  pkg(wan, fit.wanphy, { z: 0, h: mm(0.9), lines: ['RL-P1', i.std], pin1: 'nw' });
   qfnLeads(wan, fit.wanphy, mm(0.5), tin);
-  pkg(lan, fit.lanphy, 0, mm(t >= 3 ? 1.6 : 0.9), [t >= 3 ? 'RL-S4X' : 'RL-S4', `${i.lan} PORT`], { pin1: 'nw' });
+  const lanLines = [t >= 3 ? 'RL-S4X' : 'RL-S4', `${i.lan} PORT`];
+  pkg(lan, fit.lanphy, { z: 0, h: mm(t >= 3 ? 1.6 : 0.9), lines: lanLines, pin1: 'nw' });
   if (t < 3) {
     qfnLeads(lan, fit.lanphy, mm(0.5), tin);
   }
@@ -530,7 +526,8 @@ export function routerBoard(tier: number, stand: router3dTypes.RouterStand, floo
     const radio = part('router.radio'),
       can = mat(0xb9_ba_bf, { metalness: 0.85, roughness: 0.3 }),
       hole = mat(0x05_06_08, { roughness: 0.8 });
-    pkg(radio, fit.radio, 0, mm(2), [`RL-W${t}10`, i.radio.bands], { mould: 0x4e_53_60, bevel: 6, dot: false });
+    const lines = [`RL-W${t}10`, i.radio.bands];
+    pkg(radio, fit.radio, { z: 0, h: mm(2), lines, mould: 0x4e_53_60, bevel: 6, dot: false });
     for (const r of fit.ufl) {
       radio.add(
         drum({ x: r.x + r.w / 2, y: r.y + r.h / 2, z0: 0, z1: mm(1.2), r: mm(1.15), sides: SEG.part }, can),
@@ -547,14 +544,14 @@ export function routerBoard(tier: number, stand: router3dTypes.RouterStand, floo
   } else {
     dcJack(power, fit.power, mm(11));
   }
-  pkg(power, fit.reg, 0, mm(0.85), ['PL3A'], { pin1: 'nw' });
-  fit.coils.forEach((r, k) => inductor(power, r, 0, mm(2), k ? '1R0' : 'R47'));
+  pkg(power, fit.reg, { z: 0, h: mm(0.85), lines: ['PL3A'], pin1: 'nw' });
+  fit.coils.forEach((r, k) => inductor(power, r, { z: 0, h: mm(2), value: k ? '1R0' : 'R47' }));
   own(
     'router.power',
     fit.psu ? hull([fit.power, fit.psu]) : hull([fit.power, fit.reg, ...fit.coils]),
     mm(fit.psu ? 19.5 : 12.4),
   );
-  crystal(plate, fit.xtal, 0, mm(0.8), '25.000');
+  crystal(plate, fit.xtal, { z: 0, h: mm(0.8), value: '25.000' });
 
   // the label
   const label = part('router.label'),

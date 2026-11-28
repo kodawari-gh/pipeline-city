@@ -75,7 +75,7 @@ function over(c: Chips3D, { tier, look, k }: { tier: number; look: string; k: nu
   });
   root.add(chip.root);
   root.updateMatrixWorld(true);
-  c.face(must(chip.die).root, 'nic', chip.plan, must(chip.die).z, BOARD_NIC);
+  c.face(must(chip.die).root, 'nic', { rect: chip.plan, z: must(chip.die).z, slot: BOARD_NIC });
   // (the live layer draws on a canvas, which Node has none of: its plane is shown as the layer leaves it once it has drawn)
   const plane = asMesh(must(chip.die).root.children[0]),
     m = asMeshBasicMaterial(plane.material);
@@ -92,7 +92,7 @@ function over(c: Chips3D, { tier, look, k }: { tier: number; look: string; k: nu
 
 describe('viewOn', () => {
   it('finds the layout rect the view covers on a plane, and the zoom at its centre', () => {
-    const v = viewOn(camera(), 900, 0),
+    const v = viewOn(camera(), 900, { z: 0 }),
       h = 2 * 5000 * Math.tan((15 * Math.PI) / 180);
     expect(v.zoom).toBeCloseTo(screenPx(5000, 30, 900), 6);
     expect(must(v.rect).h).toBeCloseTo(h, 0);
@@ -105,12 +105,12 @@ describe('viewOn', () => {
     const part = new three.Group();
     part.position.set(0, 0, 1000);
     part.updateMatrixWorld();
-    const v = viewOn(camera(), 900, 0, part.matrixWorld.clone().invert());
+    const v = viewOn(camera(), 900, { z: 0, inv: part.matrixWorld.clone().invert() });
     expect(v.zoom).toBeCloseTo(screenPx(4000, 30, 900), 6);
   });
 
   it('has no rect for a plane behind the camera', () => {
-    const v = viewOn(camera(), 900, 9000);
+    const v = viewOn(camera(), 900, { z: 9000 });
     expect(v.rect).toBeNull();
     expect(v.zoom).toBe(0);
   });
@@ -142,7 +142,7 @@ describe("a network card's lit copper", () => {
       parent = new three.Group(),
       lanes = lanesOf('nic-gbe', 0);
     c.setScene(null);
-    c.traces(parent, 'pcie0', lanes, 5);
+    c.traces(parent, 'pcie0', { lanes, z: 5 });
     expect(parent.children).toHaveLength(1);
     const mesh = asMesh(parent.children[0]),
       m = asMeshBasicMaterial(mesh.material);
@@ -153,10 +153,10 @@ describe("a network card's lit copper", () => {
     expect(mesh.visible).toBe(false);
     const cam = new three.PerspectiveCamera(30, 1.6, 1, 1e6);
     cam.position.set(lanes.rect.x + lanes.rect.w / 2, -(lanes.rect.y + lanes.rect.h / 2), 600);
-    c.frame(cam, 900, 0.016, false, 1);
+    c.frame(cam, 900, { dt: 0.016, paused: false, dpr: 1 });
     expect(mesh.visible).toBe(false);
     // the card has nothing to point at on it: a hit there is no part
-    expect(c.hitAt(cam, 900, 0, 0)).toBeNull();
+    expect(c.hitAt(cam, 900, { x: 0, y: 0 })).toBeNull();
   });
 
   it('has no plane for a card with no such copper, and goes with the scene', () => {
@@ -165,9 +165,9 @@ describe("a network card's lit copper", () => {
       parent = new three.Group(),
       lanes = lanesOf('nic-gbe', 0);
     c.setScene(null);
-    c.traces(parent, 'pcie1', { ...lanes, media: [], host: [] }, 5);
+    c.traces(parent, 'pcie1', { lanes: { ...lanes, media: [], host: [] }, z: 5 });
     expect(parent.children).toHaveLength(0);
-    c.traces(parent, 'pcie0', lanes, 5);
+    c.traces(parent, 'pcie0', { lanes, z: 5 });
     expect(parent.children).toHaveLength(1);
     c.setScene(null);
     expect(parent.children).toHaveLength(0);
@@ -185,7 +185,7 @@ describe("the Ethernet chip on the motherboard's live layer", () => {
       const c = new Chips3D();
       c.setScene(scene(tier));
       const { cam, H } = over(c, { tier, look, k: 4 });
-      const id = c.hitAt(cam, H, 0, 0);
+      const id = c.hitAt(cam, H, { x: 0, y: 0 });
       expect(id).not.toBeNull();
       expect(boardNicIds(look)).toContain(id);
       expect(must(id).startsWith('board.nic-')).toBe(true);
@@ -206,7 +206,7 @@ describe("the Ethernet chip on the motherboard's live layer", () => {
         const at = face
           .localToWorld(new three.Vector3(p.rect.x + p.rect.w / 2, -(p.rect.y + p.rect.h / 2), must(chip.die).z))
           .project(cam);
-        expect(c.hitAt(cam, H, at.x, at.y), `${look} ${p.id}`).toBe(`${BOARD_NIC}.${p.id}`);
+        expect(c.hitAt(cam, H, at), `${look} ${p.id}`).toBe(`${BOARD_NIC}.${p.id}`);
       }
     }
   });
@@ -215,19 +215,19 @@ describe("the Ethernet chip on the motherboard's live layer", () => {
     const c = new Chips3D();
     c.setScene(scene(3));
     const { cam, H } = over(c, { tier: 3, look: 'board-ge', k: 0.02 });
-    expect(c.hitAt(cam, H, 0, 0)).toBeNull();
+    expect(c.hitAt(cam, H, { x: 0, y: 0 })).toBeNull();
   });
 
   it('has no board part on a board with no jack: a face of the board answers nothing', () => {
     const c = new Chips3D();
     c.setScene(scene(0));
     const { cam, H } = over(c, { tier: 3, look: 'board-ge', k: 4 });
-    expect(c.hitAt(cam, H, 0, 0)).toBeNull();
+    expect(c.hitAt(cam, H, { x: 0, y: 0 })).toBeNull();
     // (with the board's jack the same view hits a block)
     const d = new Chips3D();
     d.setScene(scene(3));
     const v = over(d, { tier: 3, look: 'board-ge', k: 4 });
-    expect(d.hitAt(v.cam, v.H, 0, 0)).not.toBeNull();
+    expect(d.hitAt(v.cam, v.H, { x: 0, y: 0 })).not.toBeNull();
   });
 
   it("goes with the scene: a new scene takes the board chip's face away", () => {
@@ -235,9 +235,9 @@ describe("the Ethernet chip on the motherboard's live layer", () => {
     c.setScene(scene(3));
     const { cam, H, chip } = over(c, { tier: 3, look: 'board-ge', k: 4 });
     expect(must(chip.die).root.children).toHaveLength(1);
-    expect(c.hitAt(cam, H, 0, 0)).not.toBeNull();
+    expect(c.hitAt(cam, H, { x: 0, y: 0 })).not.toBeNull();
     c.setScene(null);
     expect(must(chip.die).root.children).toHaveLength(0);
-    expect(c.hitAt(cam, H, 0, 0)).toBeNull();
+    expect(c.hitAt(cam, H, { x: 0, y: 0 })).toBeNull();
   });
 });

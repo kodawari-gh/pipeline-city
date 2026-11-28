@@ -76,7 +76,7 @@ export function nicChip(
     dieTop = 0.4 * MM;
     zTop = zu + dieTop;
     top = o.height ?? 0.9 * MM;
-    pkg(lid, U(chip), zu, top, mark);
+    pkg(lid, U(chip), { z: zu, h: top, lines: mark });
   } else {
     // the substrate, the die on it (flip-chip), the lid over them
     const h = 2.4 * MM,
@@ -86,7 +86,7 @@ export function nicChip(
     dieTop = t + 0.8 * MM;
     zTop = zu + dieTop;
     top = h;
-    pkg(lid, U(chip), zu, h, mark, { lid: true, lidOnly: true });
+    pkg(lid, U(chip), { z: zu, h, lines: mark, lid: true, lidOnly: true });
   }
   u.add(lid);
   // the floorplan, in a frame on the die's top (in the die's own units, the CPU's way, cpu3d.ts): a plan's y runs down toward -y of the frame, so the plan's middle goes to (cx, cy)

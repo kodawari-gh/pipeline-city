@@ -46,9 +46,11 @@ function liveChips(m: MachineParts, list: PartBuild['chips']): void {
   }
   for (const c of list) {
     if ('face' in c) {
-      m.chips.face(...c.face);
+      const [parent, kind, rect, z, slot] = c.face;
+      m.chips.face(parent, kind, { rect, z, slot });
     } else {
-      m.chips.traces(...c.traces);
+      const [parent, slot, lanes, z, band] = c.traces;
+      m.chips.traces(parent, slot, { lanes, z, band });
     }
   }
 }

@@ -80,7 +80,9 @@ const looseNear = (s: Scope, at: { x: number; y: number }, maxPx = GRAB_PX): str
 export const idAt = (s: Scope, e: At, how: { raw?: boolean; grab?: boolean } = {}): string | null => {
   const { raw = false, grab = false } = how,
     { nx, ny } = ndc(s, e),
-    hit = s.live.chips.hitAt(s.stage.camera, s.stage.H, nx, ny) ?? idOf(pick(roots(s), s.stage.camera, { nx, ny })),
+    hit =
+      s.live.chips.hitAt(s.stage.camera, s.stage.H, { x: nx, y: ny }) ??
+      idOf(pick(roots(s), s.stage.camera, { nx, ny })),
     id = s.held.machine ? s.held.machine.pickId(hit) : hit;
   // a loose plug is small and lies among parts: one within a thumb's reach of the pointer is the one meant (not for a drop's raw id)
   // on a cable hit the nearest seat still wins: fan headers lie 11 px apart, the ray may hit the neighbour

@@ -3,6 +3,7 @@ import { Box3, Group } from 'three';
 import { NIC_BRACKET_X, nicY, setLayoutTier } from '../layout/layout';
 import { cardReach, gpuVideoAt, HINGE_Z, STAND } from './card3d';
 import * as gpu3d from './gpu3d';
+import { gpuCooler } from './gpucooler3d';
 import { COOLER_FROM } from './niccopper';
 
 /** Returns `value`, or fails the test with a clear message when it is missing. */
@@ -59,13 +60,15 @@ function assert_keeps_the_cooler_inside_the_card_s_reach_under_t(): void {
   ] as const) {
     const g = new Group(),
       f = frame(260 * MM);
-    expect(gpu3d.gpuCooler(g, [], visual, f, Z - PCB_T, Z, 18, ct * MM, false)).toHaveLength(2);
+    const spec = { visual, f, Zp: Z - PCB_T, Z, backT: 18, ct: ct * MM, flow: false };
+    expect(gpuCooler(g, [], spec)).toHaveLength(2);
     const b = new Box3().setFromObject(g);
     expect(Z - b.min.z).toBeLessThanOrEqual(cardReach('gpu', visual).south + 1);
     expect(-b.min.y).toBeLessThanOrEqual(f.end + 1);
     // it starts east of the jacks of a NIC in the slot south of it, which stand toward it
     expect(b.min.x - f.x0).toBeGreaterThanOrEqual(COOLER_FROM - 1);
-    const s = gpu3d.gpuSockets(new Group(), visual, f, Z - PCB_T, HINGE_Z, STAND.gpu, PCB_T);
+    const at = { Zp: Z - PCB_T, hinge: HINGE_Z, stand: STAND.gpu, pcbT: PCB_T };
+    const s = gpu3d.gpuSockets(new Group(), { visual, f }, at);
     expect(s).toHaveLength(plugs);
     for (const p of s) {
       expect(p.x + 10.6 * MM).toBeLessThan(f.x1);

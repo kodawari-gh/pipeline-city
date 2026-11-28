@@ -64,19 +64,18 @@ function paintOpenRows(
 export type MapStick = ramlayoutTypes.Stick & { faces: Mesh[]; plan: ramdieTypes.RamDiePlan | null };
 
 /**
- * Where each of `pages` pages of a window lies on a die of `banks` banks, the controller's `channels` and `ctlBanks` giving the bank (`pageSlot`); and the most cells a bank holds.
+ * Where each of `pages` pages of a window lies on a die of `banks` banks, the controller's channels and banks (`ctl`) giving the bank (`pageSlot`); and the most cells a bank holds.
  * The controller may drive fewer banks than the die has (the weakest stick's): the rest stay clear.
  */
 export function pagesOnDie(
   pages: number,
-  channels: number,
-  ctlBanks: number,
+  ctl: { channels: number; banks: number },
   banks: number,
 ): { at: PageAt[]; rows: number } {
   const at: PageAt[] = [];
   let rows = 1;
   for (let q = 0; q < pages; q++) {
-    const s = pageSlot(q, channels, ctlBanks);
+    const s = pageSlot(q, ctl.channels, ctl.banks);
     at.push({ bank: s.bank % Math.max(1, banks), k: s.k });
     rows = Math.max(rows, s.k + 1);
   }
@@ -174,7 +173,8 @@ export class RamMap3D {
       }
       const pages = Math.ceil((f.slot.hi - f.slot.lo) / PAGE),
         d = m.dram,
-        on = pagesOnDie(pages, d?.channels ?? 1, d?.banks ?? f.plan.banks.length, f.plan.banks.length);
+        ctl = { channels: d?.channels ?? 1, banks: d?.banks ?? f.plan.banks.length },
+        on = pagesOnDie(pages, ctl, f.plan.banks.length);
       f.at = on.at;
       f.rows = on.rows;
       const w = Math.ceil(f.plan.w * PX),

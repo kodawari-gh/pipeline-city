@@ -15,7 +15,7 @@ import { DESK_Y, GEO, LAYOUT_CASE, LAYOUT_TIER, MONITOR, SCREEN, fanLen, setLayo
 import { kitFit, radiatorGrade } from '../cooler';
 import { ArtSet } from './artset3d';
 import { boardModel } from './boardmodel3d';
-import { cardModel } from './card3d';
+import { cardModel } from './cardmodel3d';
 import type { Lying } from './routerboard3d';
 import { basementPlan, shroud } from './basement3d';
 import { baseCagePlan, cagePlan, driveCage } from './drivecage3d';
@@ -167,11 +167,8 @@ export function buildShowcaseModel(specId: string, T: themeTypes.Theme = builtin
       return upright(
         withLayout(() =>
           withArt((art) => {
-            const st = ramStick(rs.visual, Boolean(rs.ecc), GEO.dimm[0]!.rect, rs.name, {
-                art,
-                T,
-                spec: rs,
-              }),
+            const options = { ecc: Boolean(rs.ecc), label: rs.name, dies: { art, T, spec: rs } };
+            const st = ramStick(rs.visual, GEO.dimm[0]!.rect, options),
               seen = st.dies.map(() => 0);
             st.dies.forEach((at, i) =>
               art.reveal(at, (zoom) => {
@@ -193,7 +190,8 @@ export function buildShowcaseModel(specId: string, T: themeTypes.Theme = builtin
       const card = upright(
         withLayout(() =>
           withArt((art) => {
-            const card = cardModel(art, T, spec.kind as 'gpu' | 'npu' | 'nic', cs.visual, 0);
+            const kind = spec.kind as 'gpu' | 'npu' | 'nic';
+            const card = cardModel({ art, T }, { kind, visual: cs.visual, slot: 0 });
             card.pose(0);
             art.reveal(markerOn(card.root, card.face), card.pose);
             // (a NIC's controller: its lid fades over the die's own band, as in the case)
@@ -312,11 +310,11 @@ export function buildShowcaseModel(specId: string, T: themeTypes.Theme = builtin
         withLayout(() =>
           withArt((art) => {
             const g = new Group();
-            tpmModel(g, visual, (top, r, z, part) => {
-              if (part !== 'die') {
+            tpmModel(g, visual, (top, r, z) => {
+              if (r.part !== 'die') {
                 return;
               }
-              const face = tpmDieFace(art, T, visual, top, r, z + 2);
+              const face = tpmDieFace({ art, T, visual }, top, { r, z: z + 2 });
               art.reveal(marker(top, r, z + 2), (zoom) => tpmDieFade(face, zoom, r.w));
             });
             return g;
@@ -331,7 +329,7 @@ export function buildShowcaseModel(specId: string, T: themeTypes.Theme = builtin
       return upright(
         withLayout(() => {
           const g = new Group();
-          sinkBody(g, T, spec.kind as 'vrm-sink' | 'ram-sink', visual);
+          sinkBody(g, T, { kind: spec.kind as 'vrm-sink' | 'ram-sink', visual });
           return g;
         }),
       );

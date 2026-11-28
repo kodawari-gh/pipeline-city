@@ -19,21 +19,24 @@ function withDies(
   const ctrlBake = dies.art.baker(() => ctrlDieArt(dies.T, 'ssd-nvme')),
     nandBake = dies.art.baker(() => nandDieArt(dies.T, 4, 'ssd-nvme')),
     dramBake = dies.art.baker(() => ramDieArt(dies.T, ramDiePlan({ banks: 8, bankGroups: 2 })));
-  dieInPackage(g, dies, p.ctrl, z1, 1.4 * MM, marks, { lid: true }, { ...CTRL_DIE, bake: ctrlBake });
-  crystal(g, p.xtal, z1, 0.55 * MM);
-  dieInPackage(g, dies, p.dram, z1, MM, [], {}, { ...RAM_DIE, bake: dramBake, turn: true });
+  const ctrlFace = { ...CTRL_DIE, bake: ctrlBake },
+    dramFace = { ...RAM_DIE, bake: dramBake, turn: true };
+  dieInPackage(g, dies, { r: p.ctrl, z: z1, h: 1.4 * MM, marks, look: { lid: true }, face: ctrlFace });
+  crystal(g, p.xtal, { z: z1, h: 0.55 * MM });
+  dieInPackage(g, dies, { r: p.dram, z: z1, h: MM, marks: [], look: {}, face: dramFace });
   for (const r of p.nand) {
-    dieInPackage(g, dies, r, z1, 1.25 * MM, [], {}, { ...NAND_DIE, bake: nandBake });
+    const face = { ...NAND_DIE, bake: nandBake };
+    dieInPackage(g, dies, { r, z: z1, h: 1.25 * MM, marks: [], look: {}, face });
   }
 }
 
 /** The packages sealed. */
 function sealed(g: Group, p: nvmeframe3dTypes.StickParts, marks: string[]): void {
-  pkg(g, p.ctrl, z1, 1.4 * MM, marks, { lid: true });
-  crystal(g, p.xtal, z1, 0.55 * MM);
-  pkg(g, p.dram, z1, MM, []);
+  pkg(g, p.ctrl, { z: z1, h: 1.4 * MM, lines: marks, lid: true });
+  crystal(g, p.xtal, { z: z1, h: 0.55 * MM });
+  pkg(g, p.dram, { z: z1, h: MM, lines: [] });
   for (const r of p.nand) {
-    pkg(g, r, z1, 1.25 * MM, []);
+    pkg(g, r, { z: z1, h: 1.25 * MM, lines: [] });
   }
 }
 
@@ -43,10 +46,10 @@ export function nvmeChips(
   p: nvmeframe3dTypes.StickParts,
   { heatsink, dies }: { heatsink: boolean; dies: chipdie3dTypes.DieHost | undefined },
 ): void {
-  pkg(g, p.pmic, z1, 0.75 * MM, ['P9M', '21A']);
+  pkg(g, p.pmic, { z: z1, h: 0.75 * MM, lines: ['P9M', '21A'] });
   const values = ['1R0', 'R47', 'R68', '1R0'];
   for (const [i, r] of p.ind.entries()) {
-    inductor(g, r, z1, MM, values[i]);
+    inductor(g, r, { z: z1, h: MM, value: values[i] });
   }
   const marks = heatsink ? [] : ['PC5016-E4', '2304 TW', 'B47Q2.1'];
   if (dies) {

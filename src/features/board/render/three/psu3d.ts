@@ -17,8 +17,8 @@ import type * as basement3dTypes from './basement3d';
 import { drawLockup } from '@/core/render/brands';
 import { decal, decalTop, decalX, grain, outlinePts, perfMat, plateY, screws, tex, tiled, wallX } from './casekit3d';
 import type * as casekit3dTypes from './casekit3d';
-import { prismX, word } from './gpu3d';
-import { decalMat } from './pcbkit3d';
+import { prismX, word } from './gpukit3d';
+import { decalMat } from './pcbmask3d';
 
 const MM = 23;
 /** Each supply's form: the big ones are ATX units, the two small ones SFX. */
@@ -308,7 +308,7 @@ function modularPanel(
       const z0 = z + gap,
         ty = y + rowH + 3.2 * MM,
         tw = z1 - z0,
-        t = word(`psu-${label}`, label, 512, 64, '#d9dcdf', 600);
+        t = word(`psu-${label}`, label, { w: 512, h: 64, ink: '#d9dcdf', weight: 600 });
       g.add(
         decalX(
           x0 + 1,
@@ -468,7 +468,7 @@ function rear(
     sw = switchOf(b),
     e = 32,
     end: casekit3dTypes.Span = { y0: b.y + e, y1: b.y + b.h - e, z0: b.z0 + e, z1: b.z1 - e, r: 0.8 * MM };
-  g.add(prismX(rx, b.x, spanPts(end), [mouth(i, 0.8 * MM)], M.body));
+  g.add(prismX({ x0: rx, x1: b.x }, { outline: spanPts(end), holes: [mouth(i, 0.8 * MM)] }, M.body));
   // the honeycomb: from the tray side to the switch
   const vent: casekit3dTypes.Span = {
     y0: b.y + 6 * MM,
@@ -493,10 +493,11 @@ function rear(
     z1: i.z + 15.5 * MM,
     r: 2 * MM,
   };
-  g.add(prismX(rx - FLANGE, rx, spanPts(flange), [mouth(i, 0)], M.plastic, 0.4 * MM));
+  const lip = { x0: rx - FLANGE, x1: rx, bevel: 0.4 * MM };
+  g.add(prismX(lip, { outline: spanPts(flange), holes: [mouth(i, 0)] }, M.plastic));
   const floor = rx + 7 * MM;
-  g.add(prismX(rx, floor, mouth(i, 0.8 * MM), [mouth(i, 0)], M.plastic));
-  g.add(prismX(floor, floor + 0.6 * MM, mouth(i, 0.4 * MM), [], M.black));
+  g.add(prismX({ x0: rx, x1: floor }, { outline: mouth(i, 0.8 * MM), holes: [mouth(i, 0)] }, M.plastic));
+  g.add(prismX({ x0: floor, x1: floor + 0.6 * MM }, { outline: mouth(i, 0.4 * MM), holes: [] }, M.black));
   const pin = mat(0xb9_ba_bf, { metalness: 0.9, roughness: 0.28 }),
     pins = [
       [i.y + 2.6 * MM, i.z - 7 * MM, 1.2],
@@ -528,7 +529,8 @@ function rear(
     z1: sw.z + 5.5 * MM,
     r: 0.5 * MM,
   };
-  g.add(prismX(rx - 1.6 * MM, rx, spanPts(bezel), [spanPts(inner)], M.plastic, 0.3 * MM));
+  const frame = { x0: rx - 1.6 * MM, x1: rx, bevel: 0.3 * MM };
+  g.add(prismX(frame, { outline: spanPts(bezel), holes: [spanPts(inner)] }, M.plastic));
   const rock = mat(0x13_15_18, { roughness: 0.42 }),
     white = mat(NYLON, { roughness: 0.5 });
   g.add(
@@ -648,7 +650,7 @@ export function mainsPlug(p: basement3dTypes.BasementPlan, visual: string): Grou
     rx = CASE.x,
     face = rx - FLANGE,
     m = mat(0x13_15_18, { roughness: 0.55 });
-  g.add(prismX(face - 0.4 * MM, rx + 6 * MM, mouth(i, -0.25 * MM), [], m));
+  g.add(prismX({ x0: face - 0.4 * MM, x1: rx + 6 * MM }, { outline: mouth(i, -0.25 * MM), holes: [] }, m));
   const grip: casekit3dTypes.Span = {
       y0: i.y - 11 * MM,
       y1: i.y + 11 * MM,
@@ -657,7 +659,7 @@ export function mainsPlug(p: basement3dTypes.BasementPlan, visual: string): Grou
       r: 3.5 * MM,
     },
     gx = face - 0.4 * MM - 30 * MM;
-  g.add(prismX(gx, face - 0.4 * MM, spanPts(grip), [], m, 1.2 * MM));
+  g.add(prismX({ x0: gx, x1: face - 0.4 * MM, bevel: 1.2 * MM }, { outline: spanPts(grip), holes: [] }, m));
   for (let k = 0; k < 5; k++) {
     const x = gx + 2.5 * MM + k * 3 * MM,
       rib: casekit3dTypes.Span = {
@@ -667,7 +669,7 @@ export function mainsPlug(p: basement3dTypes.BasementPlan, visual: string): Grou
         z1: grip.z1 + 0.5 * MM,
         r: 3.8 * MM,
       };
-    g.add(prismX(x, x + 1.2 * MM, spanPts(rib), [], m));
+    g.add(prismX({ x0: x, x1: x + 1.2 * MM }, { outline: spanPts(rib), holes: [] }, m));
   }
   const relief = new Mesh(new CylinderGeometry(5.8 * MM, 3.7 * MM, 16 * MM, SEG.drum).rotateZ(-Math.PI / 2), m);
   relief.position.set(gx - 8 * MM, -i.y, i.z);

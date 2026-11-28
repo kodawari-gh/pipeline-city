@@ -9,7 +9,7 @@ import type * as driveinner3dTypes from './driveinner3d';
 import { bores, pocketed, receptacle, socketMats, socketW } from './driveports3d';
 import { SSD_MM, box, flat, m, xz } from './driveshapes3d';
 import type * as driveshapes3dTypes from './driveshapes3d';
-import { decalMat } from './pcbkit3d';
+import { decalMat } from './pcbmask3d';
 import { ssdLabel } from './ssdlabel3d';
 
 const W = m(SSD_MM.w),

@@ -89,16 +89,14 @@ describe('a chip package that shows its die', () => {
   it("has its cap, its substrate, its die and the die's frame; the die's art is hidden while the cap is whole", () => {
     const d = host(),
       g = new three.Group();
-    chipdie3d.dieInPackage(
-      g,
-      d,
+    chipdie3d.dieInPackage(g, d, {
       r,
-      BOARD_Z,
-      1.25 * MM,
-      [],
-      {},
-      { ...NAND_DIE, bake: d.art.baker(() => nandDieArt(d.T, 1, 'ssd-sata')) },
-    );
+      z: BOARD_Z,
+      h: 1.25 * MM,
+      marks: [],
+      look: {},
+      face: { ...NAND_DIE, bake: d.art.baker(() => nandDieArt(d.T, 1, 'ssd-sata')) },
+    });
     // cap, substrate, silicon, frame
     expect(g.children).toHaveLength(4);
     const cap = must(g.children[0]),
@@ -124,8 +122,9 @@ describe('a chip package that shows its die', () => {
       a = new three.Group(),
       b = new three.Group(),
       face = { ...NAND_DIE, bake: d.art.baker(() => nandDieArt(d.T, 1, 'ssd-sata')) };
-    chipdie3d.dieInPackage(a, d, r, BOARD_Z, 1.25 * MM, [], {}, face);
-    chipdie3d.dieInPackage(b, d, { ...r, x: 400 }, BOARD_Z, 1.25 * MM, [], {}, face);
+    const chip = { r, z: BOARD_Z, h: 1.25 * MM, marks: [], look: {}, face };
+    chipdie3d.dieInPackage(a, d, chip);
+    chipdie3d.dieInPackage(b, d, { ...chip, r: { ...r, x: 400 } });
     const mats = (g: three.Group) => {
       const out = new Set<unknown>();
       must(g.children[0]).traverse((x) => {
@@ -157,16 +156,14 @@ describe('a chip package that shows its die', () => {
   it('turns a die a quarter round to lie along a tall package', () => {
     const d = host(),
       g = new three.Group();
-    chipdie3d.dieInPackage(
-      g,
-      d,
-      { x: 0, y: 0, w: 8 * MM, h: 13 * MM },
-      BOARD_Z,
-      MM,
-      [],
-      {},
-      { ...NAND_DIE, bake: d.art.baker(() => nandDieArt(d.T, 1)), turn: true },
-    );
+    chipdie3d.dieInPackage(g, d, {
+      r: { x: 0, y: 0, w: 8 * MM, h: 13 * MM },
+      z: BOARD_Z,
+      h: MM,
+      marks: [],
+      look: {},
+      face: { ...NAND_DIE, bake: d.art.baker(() => nandDieArt(d.T, 1)), turn: true },
+    });
     const frame = must(g.children[3]),
       silicon = new three.Box3().setFromObject(must(g.children[2])),
       size = silicon.getSize(new three.Box3().min.clone());

@@ -1,5 +1,5 @@
 // The SATA drives' sizes, looks and shapes in the drive's own frame (y up): see drive3d.ts.
-import { Mesh } from 'three';
+import { CylinderGeometry, Mesh } from 'three';
 import type * as threeTypes from 'three';
 import { SEG, extrude, place, rectBox } from '@/core/render/three/geometry';
 import type { V3 } from '@/core/render/three/rope';
@@ -65,5 +65,30 @@ export function flat(
   g.translate(0, 0, b)
     .rotateX(Math.PI / 2)
     .translate(0, y1, 0);
+  return place(new Mesh(g, mt));
+}
+
+/** A flat piece with the (x, z) outline `pts` from y0 up to y1, its edges sharp. */
+export function plate(
+  pts: threeTypes.Vector2[],
+  mt: threeTypes.Material,
+  { y0, y1, holes = [] }: { y0: number; y1: number; holes?: threeTypes.Vector2[][] },
+): Mesh {
+  const g = extrude(shapeOf(pts, holes), {
+    depth: y1 - y0,
+    bevelEnabled: false,
+    curveSegments: SEG.holeCurve,
+  });
+  g.rotateX(Math.PI / 2).translate(0, y1, 0);
+  return place(new Mesh(g, mt));
+}
+
+/** An upright cylinder of radius r at (x, z) from y0 up to y1, of `n` sides. */
+export function disc(
+  { x, z, r }: { x: number; z: number; r: number },
+  mt: threeTypes.Material,
+  { y0, y1, n = SEG.drum }: { y0: number; y1: number; n?: number },
+): Mesh {
+  const g = new CylinderGeometry(r, r, y1 - y0, n).translate(x, (y0 + y1) / 2, z);
   return place(new Mesh(g, mt));
 }
