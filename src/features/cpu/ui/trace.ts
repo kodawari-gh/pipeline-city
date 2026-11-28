@@ -51,12 +51,12 @@ function tlbText({ a, b, c, d }: { a: number; b: number; c: number; d: number })
 export type EventWords = readonly [cycle: number, kind: number, a: number, b: number, c: number, d: number];
 
 const wordsAt = (flat: readonly number[], k: number): EventWords => [
-  flat[k]!,
-  flat[k + 1]!,
-  flat[k + 2]!,
-  flat[k + 3]!,
-  flat[k + 4]!,
-  flat[k + 5]!,
+  flat[k] ?? 0,
+  flat[k + 1] ?? 0,
+  flat[k + 2] ?? 0,
+  flat[k + 3] ?? 0,
+  flat[k + 4] ?? 0,
+  flat[k + 5] ?? 0,
 ];
 
 /** One event as a line, or null for a kind this panel does not know. */
@@ -104,8 +104,10 @@ export function decodeEvent([cycle, kind, a, b, c, d]: EventWords): TraceLine | 
     case Ev.Pred: {
       return { cycle, group: 'pred', text: `predictor ${a}: counter ${c} -> ${b}` };
     }
+    default: {
+      return null;
+    }
   }
-  return null;
 }
 
 /** Decode a snapshot's flat event list. */
@@ -126,14 +128,14 @@ export function decodeEvents(flat: readonly number[]): TraceLine[] {
  */
 export class TraceBuffer {
   lines: TraceLine[] = [];
-  private seen = new Set<string>();
+  private readonly seen = new Set<string>();
   private keys: string[] = [];
   private last = -1;
   constructor(private readonly cap = 400) {}
 
   add(flat: readonly number[]): boolean {
     let added = false;
-    const first = flat.length >= 6 ? flat[0]! : -1;
+    const first = flat.length >= 6 ? (flat[0] ?? -1) : -1;
     if (first >= 0 && this.last >= 0 && first + 1000 < this.last) {
       this.clear();
     }
@@ -198,24 +200,27 @@ const lanesOn = (m: number) => {
   return n;
 };
 
-/** The window's instructions as lines: one per instruction, plus a scheduling line when the warp or SM changes or the instruction stalls. */
+/** An instruction's active lanes: the mask change it made, else how many lanes ran it. */
+const maskText = (s: GpuStep): string =>
+  s.maskAfter !== undefined && s.maskAfter !== s.mask
+    ? `, mask ${hex(s.mask, 2)} -> ${hex(s.maskAfter, 2)}`
+    : `, ${lanesOn(s.mask)} lanes`;
+
+/** The window's instructions as lines:one per instruction, plus a scheduling line when the warp or SM changes or the instruction stalls. */
 export function gpuLines(trace: readonly GpuStep[], launches = 0): GpuLine[] {
   const out: GpuLine[] = [];
-  if (trace.length === 0) {
+  const [first] = trace;
+  if (!first) {
     return out;
   }
   const timed = trace.every((s) => s.startCycle !== undefined),
-    base = timed ? trace[0]!.startCycle! : 0;
+    base = timed ? (first.startCycle ?? 0) : 0;
   let at = 0,
     prev: GpuStep | null = null;
-  out.push({ cycle: 0, group: 'launch', text: `launch ${launches}: kernel at ${hex(trace[0]!.pc)}` });
+  out.push({ cycle: 0, group: 'launch', text: `launch ${launches}: kernel at ${hex(first.pc)}` });
   for (const s of trace) {
-    const cycle = timed ? Math.max(0, s.startCycle! - base) : at;
+    const cycle = timed ? Math.max(0, (s.startCycle ?? 0) - base) : at;
     const where = s.sm !== undefined || s.warp !== undefined ? `SM ${s.sm ?? 0} warp ${s.warp ?? 0}: ` : '';
-    const mask =
-      s.maskAfter !== undefined && s.maskAfter !== s.mask
-        ? `, mask ${hex(s.mask, 2)} -> ${hex(s.maskAfter, 2)}`
-        : `, ${lanesOn(s.mask)} lanes`;
     if (prev && (prev.sm !== s.sm || prev.warp !== s.warp)) {
       out.push({ cycle, group: 'sched', text: `scheduler issues ${where.slice(0, -2)}` });
     }
@@ -223,7 +228,7 @@ export function gpuLines(trace: readonly GpuStep[], launches = 0): GpuLine[] {
     out.push({
       cycle,
       group: GROUP_OF[s.kind],
-      text: `${where}${hex(s.pc)} ${s.name}${s.dest !== null ? ` -> v${s.dest}` : ''}${mask}${addr}${s.cost > 1 ? `, ${s.cost} cycles` : ''}`,
+      text: `${where}${hex(s.pc)} ${s.name}${s.dest === null ? '' : ` -> v${s.dest}`}${maskText(s)}${addr}${s.cost > 1 ? `, ${s.cost} cycles` : ''}`,
     });
     if (s.stall) {
       out.push({ cycle, group: 'sched', text: `${where}stalled: ${STALL_TEXT[s.stall]} (${s.cost} cycles)` });

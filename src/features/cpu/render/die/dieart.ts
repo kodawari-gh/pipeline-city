@@ -125,6 +125,7 @@ export function dieFar(g: Graphics, T: Theme, plan: cpuplan.CpuPlan): void {
       const [x, y] = padAt(plan.die, r, { side, k });
       g.rect(x, y, 6, 6);
     }
+    // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill
     g.fill({ color: T[KIND_COLOR[b.kind]], alpha: 0.8 });
   }
   planpaint.planFar(g, T, { blocks: plan.blocks, style: CPU_STYLE });
@@ -138,6 +139,6 @@ export const planOf = (spec: CpuSpec): cpuplan.CpuPlan =>
   cpuPlan(
     cpuplan.planInput(spec.engine, {
       ...(spec.mmu ? { tlbEntries: spec.mmu.tlb } : {}),
-      ...(spec.cores && spec.cores > 1 ? { cores: spec.cores } : {}),
+      ...(spec.cores !== undefined && spec.cores > 1 ? { cores: spec.cores } : {}),
     }),
   );

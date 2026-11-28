@@ -27,32 +27,37 @@ export interface SplitPlan {
 const coreOf = (id: string) => /^c(?<core>\d+)\./u.exec(id)?.groups?.['core'];
 const isShared = (id: string) => coreOf(id) === undefined;
 const sharedName = (id: string) => (id === 'l2s' ? 'l2' : id);
+/** A wire inside one core tile. */
+const isInner = (l: Link) => coreOf(l.from) !== undefined && coreOf(l.from) === coreOf(l.to);
+
+/** A tile's block under its single-core id (the `prefix` cut off). */
+function localBlock(b: Block, prefix: string): Block {
+  const { core: _core, ...rest } = b;
+  const parent = b.parent !== undefined && b.parent !== '' ? { parent: b.parent.slice(prefix.length) } : {};
+  return { ...rest, id: b.id.slice(prefix.length), ...parent };
+}
+
+/** A wire under new ids. */
+const renamedLink = (l: Link, id: string, ends: Pick<Link, 'from' | 'to'>): Link => ({ ...l, id, ...ends });
+const renamedBlock = (b: Block, id: string): Block => ({ ...b, id });
 
 /** Tile `k` of the plan: its own single-core plan, and the plan its replay moves on (with the `shared` blocks). */
 function coreTile(plan: CpuPlan, shared: Block[], { rect, k }: { rect: Rect; k: number }): CoreTile {
   const p = `c${k}.`;
   const own = (id: string) => id.startsWith(p);
   const strip = (id: string) => (own(id) ? id.slice(p.length) : sharedName(id));
-  const blocks = plan.blocks
-    .filter((b) => b.core === k)
-    .map((b): Block => {
-      const { core: _core, ...rest } = b;
-      return { ...rest, id: b.id.slice(p.length), ...(b.parent ? { parent: b.parent.slice(p.length) } : {}) };
-    });
+  const blocks = plan.blocks.filter((b) => b.core === k).map((b) => localBlock(b, p));
   const links = plan.links
     .filter((l) => own(l.from) && own(l.to))
-    .map((l): Link => ({ ...l, id: l.id.slice(p.length), from: l.from.slice(p.length), to: l.to.slice(p.length) }));
+    .map((l) => renamedLink(l, l.id.slice(p.length), { from: l.from.slice(p.length), to: l.to.slice(p.length) }));
   // the wires of this tile to the shared part, and the shared part's own
   const out = plan.links
     .filter(
       (l) => (own(l.from) && isShared(l.to)) || (isShared(l.from) && own(l.to)) || (isShared(l.from) && isShared(l.to)),
     )
-    .map((l): Link => ({
-      ...l,
-      id: own(l.from) || own(l.to) ? strip(l.id) : l.id,
-      from: strip(l.from),
-      to: strip(l.to),
-    }));
+    .map((l) =>
+      renamedLink(l, own(l.from) || own(l.to) ? strip(l.id) : l.id, { from: strip(l.from), to: strip(l.to) }),
+    );
   const die = rect;
   return {
     plan: { arch: plan.arch, cores: 1, die, blocks, links },
@@ -61,7 +66,7 @@ function coreTile(plan: CpuPlan, shared: Block[], { rect, k }: { rect: Rect; k: 
       arch: plan.arch,
       cores: 1,
       die,
-      blocks: [...blocks, ...shared.map((b) => ({ ...b, id: sharedName(b.id) }))],
+      blocks: [...blocks, ...shared.map((b) => renamedBlock(b, sharedName(b.id)))],
       links: [...links, ...out],
     },
     scale: rect.w / CORE_TILE_W,
@@ -76,14 +81,13 @@ export function splitPlan(plan: CpuPlan): SplitPlan | null {
   }
   const shared = plan.blocks.filter((b) => b.core === undefined);
   const tiles = rects.map((rect, k) => coreTile(plan, shared, { rect, k }));
-  const inner = (l: Link) => coreOf(l.from) !== undefined && coreOf(l.from) === coreOf(l.to);
   return {
     shared: {
       arch: plan.arch,
       cores: plan.cores,
       die: plan.die,
       blocks: shared,
-      links: plan.links.filter((l) => !inner(l)),
+      links: plan.links.filter((l) => !isInner(l)),
       tiles: rects,
     },
     tiles,

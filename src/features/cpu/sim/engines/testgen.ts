@@ -2,6 +2,7 @@
 // region, forward branches and a call/ret. Always terminates with ecall. Output is assembly text.
 
 import { Prng } from '@/core/sim/prng';
+import { must } from '../must';
 
 export const DATA_BASE = 0x10_00;
 export const DATA_SIZE = 256;
@@ -16,14 +17,14 @@ const BR_OPS = ['beq', 'bne', 'blt', 'bge', 'bltu', 'bgeu'];
 class Gen {
   readonly lines: string[] = [];
   private labels = 0;
-  private recent: string[] = ['a0'];
+  private readonly recent: string[] = ['a0'];
   constructor(
     private readonly r: Prng,
     private readonly atomics = false,
   ) {}
 
   private pick<T>(a: readonly T[]): T {
-    return a[this.r.nextInt(a.length)]!;
+    return must(a[this.r.nextInt(a.length)], 'choice');
   }
   private chance(p: number): boolean {
     return this.r.next() < p;

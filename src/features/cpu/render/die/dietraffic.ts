@@ -68,14 +68,14 @@ export class DieTraffic {
 
   /** A new snapshot: each core's newest cycles join its replay (a machine with no trace stops them). */
   update(s: Snapshot | null): void {
-    this.lanes.forEach((player, k) => {
+    for (const [k, player] of this.lanes.entries()) {
       const pipe = this.split ? s?.cores?.tiles[k] : s?.pipe;
       if (pipe?.trace) {
         player.push(pipe.trace, pipe.stored);
       } else {
         player.reset();
       }
-    });
+    }
     this.logical = [];
     for (const c of s?.cores?.live ?? []) {
       if (this.logical[c.hw] === undefined || (c.job !== 0 && !c.parked)) {
@@ -86,10 +86,10 @@ export class DieTraffic {
 
   /** Play to game time `now` (ms): the cycles crossed since the last call tell their reaches. `paused`: a step shows its last cycle at once (`Player.update`). */
   frame(now: number, paused = false): void {
-    this.lanes.forEach((player, k) => {
+    for (const [k, player] of this.lanes.entries()) {
       const fr = player.update(now, paused);
       if (fr.applied.length === 0 && fr.beats.length === 0) {
-        return;
+        continue;
       }
       // (a multicore die puts each reach down to its logical core, a single core has none: `DieMulti` and `DieView`)
       const tell = (t: MemoryTouch) => this.onMemory?.(this.split ? { ...t, core: this.logical[k] ?? k } : t);
@@ -105,6 +105,6 @@ export class DieTraffic {
           tell(fetchTouch(ev.pc, diemotion.opClass(ev.op), now));
         }
       }
-    });
+    }
   }
 }

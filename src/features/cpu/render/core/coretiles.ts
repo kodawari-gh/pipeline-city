@@ -36,17 +36,19 @@ export interface TileModel {
   sub: string;
 }
 
+/** A colour channel 0..1 as two hex digits. */
+const hexByte = (v: number): string =>
+  Math.round(v * 255)
+    .toString(16)
+    .padStart(2, '0');
+
 const hsl = (h: number, s: number, l: number): string => {
   const f = (n: number) => {
     const k = (n + h * 12) % 12;
     const a = s * Math.min(l, 1 - l);
     return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
   };
-  const c = (v: number) =>
-    Math.round(v * 255)
-      .toString(16)
-      .padStart(2, '0');
-  return `#${c(f(0))}${c(f(8))}${c(f(4))}`;
+  return `#${hexByte(f(0))}${hexByte(f(8))}${hexByte(f(4))}`;
 };
 
 /**
@@ -176,7 +178,8 @@ export function tileModels(c: CoresSnap, rates: readonly CoreRate[] = []): TileM
     const { cells, fill } = pipeCells(c.tiles[l.hw]);
     const running = l.job !== 0,
       asleep = l.parked && !running,
-      r = rates[l.hw];
+      r = rates[l.hw],
+      ooo = c.tiles[l.hw]?.ooo;
     return {
       core: l.core,
       hw: l.hw,
@@ -190,7 +193,7 @@ export function tileModels(c: CoresSnap, rates: readonly CoreRate[] = []): TileM
       stall: asleep ? 0 : (r?.stall ?? 0),
       cells: asleep ? cells.map(() => null) : cells,
       fill,
-      ooo: c.tiles[l.hw]?.ooo && !asleep ? oooStages(c.tiles[l.hw]!.ooo!) : null,
+      ooo: ooo && !asleep ? oooStages(ooo) : null,
       label: `C${l.core}`,
       sub: running ? `T${l.thread}` : idleSub(l.parked),
     };
@@ -229,5 +232,5 @@ export function washModels(c: CoresSnap, rates: readonly CoreRate[] = []): WashM
       w.selected = true;
     }
   }
-  return out.sort((a, b) => a.hw - b.hw);
+  return out.toSorted((a, b) => a.hw - b.hw);
 }

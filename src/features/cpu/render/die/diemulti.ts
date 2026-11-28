@@ -3,49 +3,40 @@
 // opens up the insides of each (a tile's zoom is the die's times its scale). Zoomed out, each tile wears a wash in the tint of the job thread it runs
 // with its pipeline as a row of cells, so the whole chip reads at a glance; the wash fades as the tile's insides become readable.
 
-import { Container, Graphics } from 'pixi.js';
-import type { CoresSnap } from '../../sim/pipesnap';
-import * as coretiles from '../core/coretiles';
+import { Container } from 'pixi.js';
 import type { Snapshot } from '@/worker/protocol';
 import type { Theme } from '@/core/render/theme';
 import type { CpuPlan } from '../core/cpuplan';
 import * as coreplan from '../core/coreplan';
-import * as corestats from '../core/corestats';
 import * as dieview from './dieview';
-import * as diewash from './diewash';
-import type { Wash } from './diewashtypes';
 import * as uncore from './uncore';
-import { traceOpen } from '@/app/scrub';
-import { effect } from '@preact/signals';
 import * as lod from '@/core/render/lod/lod';
+import { TileWashes } from './diewashset';
 
 /** The tile's insides take over from the wash between these zooms of the tile (the die's zoom times the tile's scale). */
 const WASH_FROM = 0.55,
   WASH_TO = 0.85;
 
+/** How far the view centre is from the rectangle (0 inside it), in half-diagonals of the view. */
+function centreDist(r: lod.LodRect, view: lod.LodRect): number {
+  const cx = view.x + view.w / 2,
+    cy = view.y + view.h / 2;
+  const dx = Math.max(r.x - cx, 0, cx - (r.x + r.w)),
+    dy = Math.max(r.y - cy, 0, cy - (r.y + r.h));
+  return Math.hypot(dx, dy) / (Math.hypot(view.w, view.h) / 2 || 1);
+}
+
 export class DieView {
   readonly root = new Container();
   T!: Theme;
   private mem: ((e: dieview.MemoryTouch) => void) | null = null;
-  private shared = new dieview.PlanView();
+  private readonly shared = new dieview.PlanView();
   private cores: { view: dieview.PlanView; tile: coreplan.CoreTile }[] = [];
-  private tilesAt = new Container();
-  /** The wash of each tile (its own container, so a tile far from the centre of the view fades by its own distance). */
-  private washLayer = new Container();
-  /** The core badges and borders of the tiles: they stay when the wash has faded, so a core you zoomed into still says which it is. */
-  private tagLayer = new Container();
-  private washes: Wash[] = [];
-  /** How much of itself each tile keeps in the core view (1: all; a tile away from the centre of the view fades out when only the core in focus should show). */
-  private keep: number[] = [];
-  private ringOn = false;
-  /** How much of its wash each tile still wears (1: all). */
-  private washA: number[] = [];
+  private readonly tilesAt = new Container();
+  private readonly washes = new TileWashes();
   private view: lod.LodRect | null = null;
-  private rateOf = new corestats.CoreRateTracker();
-  private rate: corestats.CoreRate[] = [];
   /** For each hardware core (tile), the logical core its reaches for RAM are put down to. */
   private logical: number[] = [];
-  private sig = '';
   private z = 1;
   private zSeen = 1;
   private plan: CpuPlan | null = null;
@@ -54,27 +45,19 @@ export class DieView {
   constructor(private readonly bare = false) {
     this.shared.still = !bare;
     this.shared.legendOn = !bare;
-    this.root.addChild(this.shared.root, this.tilesAt, this.washLayer, this.tagLayer);
-    // the ring marks the core the Trace panel follows: it shows only while the panel is open
-    effect(() => {
-      const on = traceOpen.value;
-      for (const w of this.washes) {
-        w.ring.visible = on;
-      }
-      this.ringOn = on;
-    });
+    this.root.addChild(this.shared.root, this.tilesAt, this.washes.washLayer, this.washes.tagLayer);
   }
 
   /** Told every time a core reaches out to RAM, for the memory sticks (set by board.ts). */
-  get onMemory() {
+  get onMemory(): ((e: dieview.MemoryTouch) => void) | null {
     return this.mem;
   }
   set onMemory(f: ((e: dieview.MemoryTouch) => void) | null) {
     this.mem = f;
     this.shared.onMemory = f;
-    this.cores.forEach((c, k) => {
+    for (const [k, c] of this.cores.entries()) {
       c.view.onMemory = this.tileMem(k);
-    });
+    }
   }
 
   /** A tile's reaches for RAM, told with the logical core they came from (a hardware core with threads reports the first one: the thread is not in the replay). */
@@ -87,7 +70,7 @@ export class DieView {
 
   /** Told when a core takes an interrupt (set by board.ts). */
   private irq: ((line: number) => void) | null = null;
-  get onInterrupt() {
+  get onInterrupt(): ((line: number) => void) | null {
     return this.irq;
   }
   set onInterrupt(f: ((line: number) => void) | null) {
@@ -99,16 +82,16 @@ export class DieView {
   }
 
   /** A load or store reached a register of a unit on the die (the interrupt controller, timer, MPU, MMU): its block and wire light (the units are shared by the cores). */
-  poke(unit: 'intc' | 'timer' | 'mpu' | 'mmu', write: boolean, now: number) {
+  poke(unit: 'intc' | 'timer' | 'mpu' | 'mmu', write: boolean, now: number): void {
     this.shared.poke(unit, write, now);
   }
 
   /** A core's access reached an outer unit of the die (the memory controller, the shared L2, PCIe, USB, the display): its block shows it. */
-  touchUnit(unit: uncore.UncoreUnit, now: number, access: { write: boolean; addr?: number }) {
+  touchUnit(unit: uncore.UncoreUnit, now: number, access: { write: boolean; addr?: number }): void {
     this.shared.touchUnit(unit, now, access);
   }
 
-  setPlan(T: Theme, plan: CpuPlan) {
+  setPlan(T: Theme, plan: CpuPlan): void {
     this.T = T;
     this.plan = plan;
     this.dropCores();
@@ -135,28 +118,19 @@ export class DieView {
     this.setZoom(this.z, this.zSeen, this.view);
   }
 
-  clear() {
+  clear(): void {
     this.plan = null;
     this.dropCores();
     this.shared.clear();
   }
 
-  private dropCores() {
+  private dropCores(): void {
     for (const c of this.cores) {
       c.view.clear();
       c.view.root.destroy({ children: true });
     }
     this.cores = [];
-    for (const w of this.washes) {
-      w.box.destroy({ children: true });
-      w.tag.destroy({ children: true });
-    }
-    this.washes = [];
-    this.washA = [];
-    this.keep = [];
-    this.rateOf = new corestats.CoreRateTracker();
-    this.rate = [];
-    this.sig = '';
+    this.washes.clear();
   }
 
   /**
@@ -165,7 +139,7 @@ export class DieView {
    * them), so the two never overlap. Deeper than `DEVICE_LOD.die.core` the core view takes over: the shared part and every tile but the one under
    * the view centre fade out, so what is left is the one core.
    */
-  setZoom(z: number, seen = z, view: lod.LodRect | null = this.view) {
+  setZoom(z: number, seen = z, view: lod.LodRect | null = this.view): void {
     this.z = z;
     this.zSeen = seen;
     this.view = view;
@@ -176,68 +150,20 @@ export class DieView {
     this.shared.setZoom(z, seen);
     this.shared.root.alpha = 1 - coreView;
     this.shared.root.visible = coreView < 0.99;
-    this.cores.forEach((c, k) => {
-      const s = seenOf[k]!;
+    for (const [k, c] of this.cores.entries()) {
+      const s = seenOf[k] ?? seen;
       c.view.setZoom(z * c.tile.scale, s * c.tile.scale);
       const a = 1 - lod.smooth(WASH_FROM, WASH_TO, s * c.tile.scale);
-      this.washA[k] = a;
       // the tile the view centre is over keeps itself; the others fade as the core view comes in
-      this.keep[k] = view ? 1 - coreView * lod.smooth(0, 0.08, this.centreDist(c.tile.rect, view)) : 1;
-      c.view.root.alpha = (1 - a) * this.keep[k]!;
+      const keep = view ? 1 - coreView * lod.smooth(0, 0.08, centreDist(c.tile.rect, view)) : 1;
+      c.view.root.alpha = (1 - a) * keep;
       c.view.root.visible = c.view.root.alpha > 0.01;
-      this.wearWash(k);
-    });
-  }
-
-  /** How far the view centre is from the rectangle (0 inside it), in half-diagonals of the view. */
-  private centreDist(r: lod.LodRect, view: lod.LodRect): number {
-    const cx = view.x + view.w / 2,
-      cy = view.y + view.h / 2;
-    const dx = Math.max(r.x - cx, 0, cx - (r.x + r.w)),
-      dy = Math.max(r.y - cy, 0, cy - (r.y + r.h));
-    return Math.hypot(dx, dy) / (Math.hypot(view.w, view.h) / 2 || 1);
-  }
-
-  /** The wash and the tags (border, badges, selection ring) of tile `k`, made when first drawn. */
-  private washAt(k: number) {
-    let w = this.washes[k];
-    if (!w) {
-      const box = new Container(),
-        g = new Graphics(),
-        texts = new Container();
-      box.addChild(g, texts);
-      this.washLayer.addChild(box);
-      const tag = new Container(),
-        badge = new Graphics(),
-        tagTexts = new Container(),
-        ring = new Graphics();
-      tag.addChild(badge, tagTexts, ring);
-      this.tagLayer.addChild(tag);
-      ring.visible = this.ringOn;
-      w = { box, g, texts, tag, badge, tagTexts, ring };
-      this.washes[k] = w;
+      this.washes.wear(k, a, keep);
     }
-    return w;
-  }
-
-  /** Apply how much wash tile `k` wears (the tint fades with it, the big labels and cells faster, so they are gone before the insides read) and how much of the tile the core view keeps. */
-  private wearWash(k: number): void {
-    const w = this.washes[k],
-      a = this.washA[k] ?? 1,
-      keep = this.keep[k] ?? 1;
-    if (!w) {
-      return;
-    }
-    w.g.alpha = a;
-    w.texts.alpha = a * a;
-    w.box.alpha = keep;
-    w.box.visible = a * keep > 0.01;
-    w.tag.alpha = keep;
-    w.tag.visible = keep > 0.01;
   }
 
   /** A new snapshot: each core tile's replay gets its hardware core's cycles (a single-core die gets `pipe`). */
-  update(s: Snapshot | null, _simple: boolean, now: number) {
+  update(s: Snapshot | null, _simple: boolean, now: number): void {
     this.shared.setUncore(uncore.uncoreInput(s), now);
     if (this.cores.length === 0) {
       this.shared.update(s?.pipe ?? null);
@@ -245,21 +171,20 @@ export class DieView {
     }
     const cs = s?.cores;
     const sel = cs ? (cs.live[cs.selected]?.hw ?? 0) : 0;
-    this.cores.forEach((c, k) => {
+    for (const [k, c] of this.cores.entries()) {
       c.view.scrubLead = k === sel;
       c.view.update(cs?.tiles[k] ?? null);
-    });
-    this.rate = this.rateOf.update(cs?.stats);
+    }
     this.logical = [];
     for (const l of cs?.live ?? []) {
       if (this.logical[l.hw] === undefined || (l.job !== 0 && !l.parked)) {
         this.logical[l.hw] = l.core;
       }
     }
-    this.drawWash(cs);
+    this.washes.update(cs, { T: this.T, tiles: this.cores.map((c) => c.tile), inorder: this.plan?.arch === 'inorder' });
   }
 
-  frame(now: number, paused = false, draw = true) {
+  frame(now: number, paused = false, draw = true): void {
     if (this.cores.length === 0) {
       this.shared.frame(now, paused, draw);
       return;
@@ -268,33 +193,5 @@ export class DieView {
     for (const c of this.cores) {
       c.view.frame(now, paused, draw && c.view.root.visible);
     }
-  }
-
-  /** The tint, the logical cores and the pipeline cells over each tile (redrawn when one of them changes). */
-  private drawWash(cs: CoresSnap | undefined) {
-    const ws = cs ? coretiles.washModels(cs, this.rate) : [];
-    const sig = diewash.washSignature(ws);
-    if (sig === this.sig) {
-      return;
-    }
-    this.sig = sig;
-    for (const w of this.washes) {
-      diewash.clearWash(w);
-    }
-    for (const { hw, selected, models } of ws) {
-      const tile = this.cores[hw]?.tile;
-      if (!tile) {
-        continue;
-      }
-      diewash.drawTileWash(this.washAt(hw), {
-        T: this.T,
-        q: tile.rect,
-        models,
-        selected,
-        inorder: this.plan?.arch === 'inorder',
-        lanes: Math.max(1, cs?.tiles[hw]?.width ?? 1),
-      });
-    }
-    this.washes.forEach((_, k) => this.wearWash(k));
   }
 }

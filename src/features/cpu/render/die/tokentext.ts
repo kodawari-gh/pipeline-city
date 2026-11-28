@@ -13,6 +13,11 @@ export interface Field {
 const hex = (v: number, w = 1) => `0x${(v >>> 0).toString(16).padStart(w, '0')}`;
 export const regName = (n: number): string => REG_NAMES[n] ?? `x${n}`;
 const reg = regName;
+/** A colour channel 0..1 as two hex digits. */
+const hexByte = (v: number): string =>
+  Math.round(v * 255)
+    .toString(16)
+    .padStart(2, '0');
 /** An address as the token's reference: `@c5a0`. */
 export const pcText = (pc: number): string => `@${(pc >>> 0).toString(16).padStart(4, '0')}`;
 /** A short number that tells apart two runs of the same instruction (a loop body): the instruction's sequence number. */
@@ -28,11 +33,7 @@ export function idColor(id: number): string {
     const a = s * Math.min(l, 1 - l);
     return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
   };
-  const c = (v: number) =>
-    Math.round(v * 255)
-      .toString(16)
-      .padStart(2, '0');
-  return `#${c(f(0))}${c(f(8))}${c(f(4))}`;
+  return `#${hexByte(f(0))}${hexByte(f(8))}${hexByte(f(4))}`;
 }
 
 /** The registers an instruction reads, in order. */
@@ -49,6 +50,12 @@ export function readsOf(word: number): number[] {
     }
     case 'I': {
       return [i.rs1];
+    }
+    case 'U':
+    case 'J':
+    case 'N':
+    case undefined: {
+      return [];
     }
     default: {
       return [];
@@ -102,6 +109,10 @@ export function fieldsOf(word: number): Field[] {
     case 'U':
     case 'J': {
       return [op, { name: 'rd', value: reg(i.rd), bits: 4 }, { name: 'imm', value: String(i.imm), bits: 13 }];
+    }
+    case 'N':
+    case undefined: {
+      return [op];
     }
     default: {
       return [op];

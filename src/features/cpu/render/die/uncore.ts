@@ -2,9 +2,11 @@
 // USB, display, power phases, thermal sensor, clock) show what they are doing, from the accesses the cores make and the machine's own readings. Pure state plus
 // one painter per block; `dieview.ts` owns an `UncoreFx` and paints it over the art each frame.
 
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import type { Graphics } from 'pixi.js';
 import { box, mix } from '@/core/render/ink';
 import type { Theme } from '@/core/render/theme';
+import { must } from '../../sim/must';
 import * as dieart from './dieart';
 import * as uncorestate from './uncorestate';
 
@@ -21,6 +23,74 @@ interface Paint {
 const { fresh } = uncorestate;
 type UncoreInput = uncorestate.UncoreInput;
 
+/** The VRM phases: each stub is lit by the load, all alike and steady (no shimmer, no blink), red over the budget or on a trip, dark when the machine is off. */
+function power({ g, b, T }: Paint, inp: UncoreInput | null): void {
+  if (!inp || inp.off) {
+    return;
+  }
+  const load = Math.min(1.2, inp.loadW / inp.budgetW);
+  for (const c of dieart.cellRects(b)) {
+    if (inp.tripped) {
+      box(g, c.x, c.y, c.w, c.h, 2, { fill: T.bad, fa: 0.55 });
+    } else {
+      box(g, c.x, c.y, c.w, c.h, 2, { fill: load > 1 ? T.bad : T.ld, fa: Math.min(0.85, load * 0.55) });
+    }
+  }
+}
+
+/** The thermal sensor: a bar that fills and shifts from cool to hot with the CPU's temperature, a red pulse on the frame while it throttles. */
+function thermal({ g, b, T, now }: Paint, inp: UncoreInput | null): void {
+  if (!inp || inp.off) {
+    return;
+  }
+  const r = b.rect,
+    w = r.w - 20,
+    h = Math.max(4, Math.min(8, r.h * 0.12)),
+    x = r.x + 10,
+    y = r.y + r.h - h - 8;
+  const f = Math.max(0, Math.min(1, (inp.tempC - 25) / 70));
+  box(g, x, y, w, h, h / 2, { fill: T.line, fa: 0.4 });
+  const hot = f < 0.5 ? mix(T.alu, T.ld, f * 2) : mix(T.ld, T.bad, (f - 0.5) * 2);
+  box(g, x, y, Math.max(h, w * f), h, h / 2, { fill: hot, fa: 0.95 });
+  if (inp.throttle) {
+    box(g, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 4, {
+      stroke: T.bad,
+      lw: 2,
+      sa: 0.3 + 0.4 * (0.5 + 0.5 * Math.sin(now * 0.012)),
+    });
+  }
+}
+
+/** The PLL: a ring with a dot that runs round at a pace that follows the clock. */
+function clock({ g, b, T, now }: Paint, inp: UncoreInput | null): void {
+  if (!inp || inp.off) {
+    return;
+  }
+  const r = b.rect,
+    rad = Math.min(r.h * 0.22, r.w * 0.18),
+    cx = r.x + r.w - rad - 14,
+    cy = r.y + r.h - rad - 12;
+  g.circle(cx, cy, rad).stroke({ width: 2, color: T.line, alpha: 0.7 });
+  const turns = 0.0006 * (inp.clockMax > 0 ? inp.clock / inp.clockMax : 1),
+    a = now * turns * Math.PI * 2;
+  g.circle(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad, Math.max(2.5, rad * 0.22)).fill({
+    color: T.alu,
+    alpha: 0.95,
+  });
+  g.circle(cx, cy, 2).fill({ color: T.alu, alpha: 0.6 });
+}
+
+/** The timer: a sweep bar that fills and restarts, the counter running. */
+function timer({ g, b, T, now }: Paint, off: boolean): void {
+  if (off) {
+    return;
+  }
+  const r = b.rect,
+    f = (now % 2400) / 2400;
+  box(g, r.x + 8, r.y + r.h - 12, r.w - 16, 4, 2, { fill: T.line, fa: 0.4 });
+  box(g, r.x + 8, r.y + r.h - 12, Math.max(4, (r.w - 16) * f), 4, 2, { fill: T.alu, fa: 0.85 });
+}
+
 export class UncoreFx extends uncorestate.UncoreState {
   /** Paint every outer block of the plan that is in `blocks`. Returns whether anything is still moving (the caller may skip frames when not). */
   draw(g: Graphics, blocks: readonly dieart.PlanBlock[], { T, now }: { T: Theme; now: number }): void {
@@ -32,15 +102,15 @@ export class UncoreFx extends uncorestate.UncoreState {
   private paint(p: Paint, inp: UncoreInput | null): void {
     switch (p.b.kind) {
       case 'power': {
-        this.power(p, inp);
+        power(p, inp);
         break;
       }
       case 'thermal': {
-        this.thermal(p, inp);
+        thermal(p, inp);
         break;
       }
       case 'clock': {
-        this.clock(p, inp);
+        clock(p, inp);
         break;
       }
       case 'mc': {
@@ -68,70 +138,13 @@ export class UncoreFx extends uncorestate.UncoreState {
         break;
       }
       case 'timer': {
-        this.timer(p, inp?.off ?? false);
+        timer(p, inp?.off ?? false);
         break;
       }
       default: {
         break;
       }
     }
-  }
-
-  /** The VRM phases: each stub is lit by the load, all alike and steady (no shimmer, no blink), red over the budget or on a trip, dark when the machine is off. */
-  private power({ g, b, T }: Paint, inp: UncoreInput | null): void {
-    if (!inp || inp.off) {
-      return;
-    }
-    const load = Math.min(1.2, inp.loadW / inp.budgetW);
-    for (const c of dieart.cellRects(b)) {
-      if (inp.tripped) {
-        box(g, c.x, c.y, c.w, c.h, 2, { fill: T.bad, fa: 0.55 });
-      } else {
-        box(g, c.x, c.y, c.w, c.h, 2, { fill: load > 1 ? T.bad : T.ld, fa: Math.min(0.85, load * 0.55) });
-      }
-    }
-  }
-
-  /** The thermal sensor: a bar that fills and shifts from cool to hot with the CPU's temperature, a red pulse on the frame while it throttles. */
-  private thermal({ g, b, T, now }: Paint, inp: UncoreInput | null): void {
-    if (!inp || inp.off) {
-      return;
-    }
-    const r = b.rect,
-      w = r.w - 20,
-      h = Math.max(4, Math.min(8, r.h * 0.12)),
-      x = r.x + 10,
-      y = r.y + r.h - h - 8;
-    const f = Math.max(0, Math.min(1, (inp.tempC - 25) / 70));
-    box(g, x, y, w, h, h / 2, { fill: T.line, fa: 0.4 });
-    const hot = f < 0.5 ? mix(T.alu, T.ld, f * 2) : mix(T.ld, T.bad, (f - 0.5) * 2);
-    box(g, x, y, Math.max(h, w * f), h, h / 2, { fill: hot, fa: 0.95 });
-    if (inp.throttle) {
-      box(g, r.x + 1, r.y + 1, r.w - 2, r.h - 2, 4, {
-        stroke: T.bad,
-        lw: 2,
-        sa: 0.3 + 0.4 * (0.5 + 0.5 * Math.sin(now * 0.012)),
-      });
-    }
-  }
-
-  /** The PLL: a ring with a dot that runs round at a pace that follows the clock. */
-  private clock({ g, b, T, now }: Paint, inp: UncoreInput | null): void {
-    if (!inp || inp.off) {
-      return;
-    }
-    const r = b.rect,
-      rad = Math.min(r.h * 0.22, r.w * 0.18),
-      cx = r.x + r.w - rad - 14,
-      cy = r.y + r.h - rad - 12;
-    g.circle(cx, cy, rad).stroke({ width: 2, color: T.line, alpha: 0.7 });
-    const turns = 0.0006 * (inp.clockMax > 0 ? inp.clock / inp.clockMax : 1),
-      a = now * turns * Math.PI * 2;
-    g.circle(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad, Math.max(2.5, rad * 0.22)).fill({
-      color: T.alu,
-      alpha: 0.95,
-    });
-    g.circle(cx, cy, 2).fill({ color: T.alu, alpha: 0.6 });
   }
 
   /** The memory controller: a lane (of the six) takes each access, a bright head runs along it out to the DIMM bus, cyan for a read, pink for a write. */
@@ -142,7 +155,7 @@ export class UncoreFx extends uncorestate.UncoreState {
     }
     const busy = this.activity('mc', now);
     for (const h of this.live('mc', now)) {
-      const c = cells[(h.seed >>> 4) % cells.length]!,
+      const c = must(cells[(h.seed >>> 4) % cells.length], 'a memory lane cell'),
         f = fresh(h, 'mc', now),
         run = 1 - f;
       const col = h.write ? T.br : T.alu,
@@ -161,7 +174,7 @@ export class UncoreFx extends uncorestate.UncoreState {
     const cells = dieart.cellRects(b);
     if (cells.length > 0) {
       for (const h of this.live('l2', now)) {
-        const c = cells[(h.seed >>> 5) % cells.length]!,
+        const c = must(cells[(h.seed >>> 5) % cells.length], 'an L2 line cell'),
           f = fresh(h, 'l2', now);
         box(g, c.x, c.y, c.w, c.h, 1.5, { fill: h.write ? T.br : T.ld, fa: 0.85 * f });
       }
@@ -200,7 +213,7 @@ export class UncoreFx extends uncorestate.UncoreState {
         const f = fresh(h, unit, now),
           n = Math.min(span, 2 + (h.seed % 2));
         for (let k = 0; k < n; k++) {
-          const c = cells[lo + (((h.seed >>> 3) + k * 5) % span)]!,
+          const c = must(cells[lo + (((h.seed >>> 3) + k * 5) % span)], 'a lane cell'),
             run = 1 - f,
             hgt = c.h * 0.45;
           const col = h.write ? T.br : T.alu;
@@ -233,11 +246,11 @@ export class UncoreFx extends uncorestate.UncoreState {
     }
     const cells = dieart.cellRects(b),
       r = b.rect;
-    cells.forEach((c, i) => {
+    for (const [i, c] of cells.entries()) {
       if (Math.floor(now / 140) % Math.max(1, cells.length) === i) {
         box(g, c.x, c.y, c.w, c.h, 2, { fill: T.mul, fa: 0.55 * a });
       }
-    });
+    }
     const y = r.y + 20 + ((now * 0.12) % Math.max(1, r.h - 26));
     box(g, r.x + 4, y, r.w - 8, 2, 1, { fill: T.ink, fa: 0.6 * a });
   }
@@ -262,16 +275,5 @@ export class UncoreFx extends uncorestate.UncoreState {
     for (let x = r.x + 6 + ((now * 0.08) % step); x < r.x + r.w - 6; x += step) {
       g.rect(x, y, 5, 2).fill({ color: T.ld, alpha: 0.8 * a });
     }
-  }
-
-  /** The timer: a sweep bar that fills and restarts, the counter running. */
-  private timer({ g, b, T, now }: Paint, off: boolean): void {
-    if (off) {
-      return;
-    }
-    const r = b.rect,
-      f = (now % 2400) / 2400;
-    box(g, r.x + 8, r.y + r.h - 12, r.w - 16, 4, 2, { fill: T.line, fa: 0.4 });
-    box(g, r.x + 8, r.y + r.h - 12, Math.max(4, (r.w - 16) * f), 4, 2, { fill: T.alu, fa: 0.85 });
   }
 }

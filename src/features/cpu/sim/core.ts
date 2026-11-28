@@ -3,13 +3,13 @@
 // unless it is built with more; the fields of core 0 are also on the Machine itself (`machine.regs`, `machine.intc`, ...).
 
 import { REG_COUNT } from './isa/isa';
-import type { Bus } from '@/core/sim/hw/bus';
-import type { Device } from '@/core/sim/hw/device';
 import type { Engine } from '@/core/sim/engine';
 import * as intcHw from '@/core/sim/hw/intc';
 import { Mmu } from '../../memory/sim/mmu';
 import { Mpu } from '../../memory/sim/mpu';
 import { Timer } from '@/core/sim/hw/timer';
+
+export { BankedDevice } from './bankedDevice';
 
 export class Core {
   readonly regs = new Int32Array(REG_COUNT);
@@ -34,7 +34,7 @@ export class Core {
     this.intc = new intcHw.Intc(index, hub);
     this.timer = new Timer(this.intc);
     this.mmu = new Mmu(ram);
-    this.stackTop = ram.length | 0;
+    this.stackTop = ram.length;
   }
 
   /** Power-on of this core's own devices. */
@@ -46,25 +46,4 @@ export class Core {
     this.irqWait = 0;
     this.cpuStall = 0;
   }
-}
-
-/** A device with one bank per core at the same address: an access goes to the bank of the core the bus is serving (`bus.core`). */
-export class BankedDevice implements Device {
-  readonly base: number;
-  readonly size: number;
-  constructor(
-    readonly name: string,
-    private readonly banks: Device[],
-    private readonly bus: Bus,
-  ) {
-    this.base = banks[0]!.base;
-    this.size = banks[0]!.size;
-  }
-  read(addr: number): number {
-    return this.banks[this.bus.core]!.read(addr);
-  }
-  write(addr: number, val: number): void {
-    this.banks[this.bus.core]!.write(addr, val);
-  }
-  tick(): void {}
 }

@@ -197,10 +197,10 @@ export class ViewState implements EngineView {
   }
 
   moveStage(dst: number, src: number): void {
-    this.stageKind[dst] = this.stageKind[src]!;
-    this.stageId[dst] = this.stageId[src]!;
-    this.stagePc[dst] = this.stagePc[src]!;
-    this.stageCause[dst] = this.stageCause[src]!;
+    this.stageKind[dst] = this.stageKind[src] ?? 0;
+    this.stageId[dst] = this.stageId[src] ?? -1;
+    this.stagePc[dst] = this.stagePc[src] ?? 0;
+    this.stageCause[dst] = this.stageCause[src] ?? 0;
   }
 
   clearStage(s: number): void {

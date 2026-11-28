@@ -1,15 +1,16 @@
+import * as sim from '@/core/sim';
+import type { EngineSettings } from './contract';
+import * as inorder from './inorder';
+import * as ooo from './ooo';
+import { UnpipelinedEngine } from './unpipelined';
+import { unreachable } from '../must';
+
 export * from './view';
 export * from './viewooo';
 export { type PipelineEngine } from './contract';
 export { UnpipelinedEngine } from './unpipelined';
 export { InOrderEngine, type InOrderSettings } from './inorder';
 export { OooEngine } from './ooo';
-
-import * as sim from '@/core/sim';
-import type { EngineSettings } from './contract';
-import * as inorder from './inorder';
-import * as ooo from './ooo';
-import { UnpipelinedEngine } from './unpipelined';
 
 /** Which engine a machine's CPU uses. Plain data, so it can live in a save / device spec. */
 export type EngineConfig =
@@ -37,6 +38,9 @@ export function createEngine(cfg: EngineConfig): sim.Engine {
     }
     case 'ooo': {
       return new ooo.OooEngine(cfg);
+    }
+    default: {
+      return unreachable(cfg, 'engine');
     }
   }
 }

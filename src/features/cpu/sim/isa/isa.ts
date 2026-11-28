@@ -9,6 +9,8 @@
 //   J: rd[10:7] imm[31:11]              (21-bit signed byte offset, multiple of 4)
 //   N: no operands (ecall, iret)
 
+import { unreachable } from '../must';
+
 type Format = 'R' | 'I' | 'S' | 'B' | 'U' | 'J' | 'N';
 
 export interface OpSpec {
@@ -152,7 +154,7 @@ function encodeI(w: number, spec: OpSpec, i: Instr): number {
   if (!fitsImm17(imm)) {
     throw new RangeError(`${name}: immediate ${imm} out of 17-bit signed range`);
   }
-  if (spec.shift && (imm < 0 || imm > 31)) {
+  if (spec.shift === true && (imm < 0 || imm > 31)) {
     throw new RangeError(`${name}: shift amount ${imm} not in 0..31`);
   }
   return w | (rd << 7) | (rs1 << 11) | ((imm & 0x1_ff_ff) << 15);
@@ -225,12 +227,16 @@ export function encode(i: Instr): number {
       w = encodeJ(w, i);
       break;
     }
+    default: {
+      return unreachable(spec.fmt, 'format');
+    }
   }
   return w >>> 0;
 }
 
 /** Decode a word; null if the opcode is illegal. U-format imm is returned unsigned (0..0x1f_ff_ff). */
 export function decode(word: number): Instr | null {
+  // oxlint-disable-next-line unicorn/prefer-math-trunc -- `| 0` wraps a Uint32 word to signed; Math.trunc does not
   const w = word | 0;
   const spec = SPEC_BY_OP.get(w & 0x7f);
   if (!spec) {
@@ -258,6 +264,9 @@ export function decode(word: number): Instr | null {
     }
     case 'J': {
       return instr(spec.name, { rd, imm: w >> 11 });
+    }
+    default: {
+      return unreachable(spec.fmt, 'format');
     }
   }
 }

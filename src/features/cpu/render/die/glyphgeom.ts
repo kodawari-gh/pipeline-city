@@ -69,8 +69,36 @@ export function latchSlots(a: Rect): Rect[] {
   return Array.from({ length: n }, (_, k) => ({ x: a.x, y: a.y + k * (a.h / n) + 1.5, w: a.w, h: a.h / n - 3 }));
 }
 
+export interface HazardGeom {
+  bx: number;
+  rd: Rect;
+  rs: Rect;
+  r: number;
+  cx: number;
+  cy: number;
+  lamp: Rect;
+}
+export interface ForwardGeom {
+  busx: number;
+  muxes: { mx: number; my: number; mw: number; mh: number }[];
+  xo: number;
+}
+export interface BundleGeom {
+  box: Rect;
+  lanes: Rect[];
+  xo: number;
+}
+export interface DeviceGeom {
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  upY: number;
+  downY: number;
+}
+
 /** The geometry of the small control symbols (shared by the drawing, the pins and the live lamps). */
-export function hazardGeom(a: Rect) {
+export function hazardGeom(a: Rect): HazardGeom {
   const bx = a.x + 2,
     rd = { x: bx + 6, y: a.y + a.h * 0.12, w: Math.min(30, a.w * 0.2), h: a.h * 0.3 },
     rs = { x: bx + 6, y: a.y + a.h * 0.58, w: rd.w, h: a.h * 0.3 };
@@ -85,7 +113,7 @@ export function hazardGeom(a: Rect) {
   };
   return { bx, rd, rs, r, cx, cy, lamp };
 }
-export function forwardGeom(a: Rect) {
+export function forwardGeom(a: Rect): ForwardGeom {
   const busx = a.x + a.w * 0.1,
     mx = a.x + a.w * 0.36,
     mw = Math.min(34, a.w * 0.2),
@@ -93,7 +121,7 @@ export function forwardGeom(a: Rect) {
   const muxes = [0, 1].map((k) => ({ mx, my: a.y + a.h * (k ? 0.54 : 0.04), mw, mh }));
   return { busx, muxes, xo: mx + mw + 16 };
 }
-export function bundleGeom(a: Rect) {
+export function bundleGeom(a: Rect): BundleGeom {
   const box = { x: a.x, y: a.y + a.h * 0.2, w: a.w * 0.34, h: a.h * 0.6 };
   const lanes = [0, 1].map((k) => ({
     x: a.x + a.w * 0.52,
@@ -103,7 +131,7 @@ export function bundleGeom(a: Rect) {
   }));
   return { box, lanes, xo: a.x + a.w - 6 };
 }
-export function deviceGeom(a: Rect) {
+export function deviceGeom(a: Rect): DeviceGeom {
   const cx = a.x + a.w * 0.36,
     cy = a.y + a.h / 2,
     rx = Math.min(a.w * 0.2, 34),
@@ -242,13 +270,15 @@ export function inPinFor(b: Block, linkId: string, pins: Pins): Pt | undefined {
  * blocks have a symbol). The routed part between the two edges is unchanged.
  */
 export function dockLink({ from, to, id }: { from: Block; to: Block; id: string }, pts: Pt[]): Pt[] {
-  if (pts.length < 2) {
+  const [first] = pts,
+    last = pts.at(-1);
+  if (pts.length < 2 || !first || !last) {
     return pts;
   }
   const pf = glyphPins(from),
     pt = glyphPins(to);
-  const head = pf?.out ? outOfPin(from, pf.out, pts[0]!) : [pts[0]!];
+  const head = pf?.out ? outOfPin(from, pf.out, first) : [first];
   const pin = pt ? inPinFor(to, id, pt) : undefined;
-  const tail = pin ? intoPin(to, pts.at(-1)!, pin) : [pts.at(-1)!];
+  const tail = pin ? intoPin(to, last, pin) : [last];
   return clean([...head, ...pts.slice(1, -1), ...tail]);
 }

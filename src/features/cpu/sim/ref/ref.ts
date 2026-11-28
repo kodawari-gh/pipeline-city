@@ -3,167 +3,12 @@
 
 import { decode, REG_COUNT, REG_SP } from '../isa/isa';
 import { BRANCHES, IMM_OPS, memOp, REG_OPS } from './refops';
-import {
-  DISPLAY_BASE,
-  DISPLAY_COLS,
-  DISPLAY_ROWS,
-  DISPLAY_SIZE,
-  RAM_BASE,
-  RAM_DEFAULT_SIZE,
-  STATUS_BASE,
-  STATUS_SIZE,
-} from '@/core/sim/memmap';
+import { RefFault } from './fault';
+import { RefMemory } from './memory';
+import { RAM_BASE } from '@/core/sim/memmap';
 
-import type { Device } from '@/core/sim/hw/device';
-import { Prng } from '@/core/sim/prng';
-import { TpmPort } from '@/features/tpm/sim/tpm';
-
-export class RefFault extends Error {
-  constructor(
-    public pc: number,
-    msg: string,
-  ) {
-    super(`pc=0x${pc.toString(16)}: ${msg}`);
-    this.name = 'RefFault';
-  }
-}
-
-interface Region {
-  base: number;
-  bytes: Uint8Array;
-  view: DataView;
-}
-
-function region(base: number, size: number): Region {
-  const bytes = new Uint8Array(size);
-  return { base, bytes, view: new DataView(bytes.buffer) };
-}
-
-/** Byte-addressable little-endian memory made of RAM, display and device-status regions (all plain storage for now). */
-export class RefMemory {
-  readonly ram: Region;
-  readonly display: Region;
-  readonly status: Region;
-  private readonly regions: Region[];
-  /** Devices with behaviour (byte access through `read` / `write`). The reference has one: an instant TPM, so a job that talks to the TPM runs here. */
-  private readonly devices: Device[] = [];
-
-  constructor(ramSize = RAM_DEFAULT_SIZE) {
-    this.ram = region(RAM_BASE, ramSize);
-    this.display = region(DISPLAY_BASE, DISPLAY_SIZE);
-    this.status = region(STATUS_BASE, STATUS_SIZE);
-    this.regions = [this.ram, this.display, this.status];
-    const tpm = new TpmPort(null, this.ram.bytes, new Prng(1), true);
-    tpm.configure({ measureTicks: 0, attestTicks: 0, surcharge: 0 });
-    this.devices.push(tpm);
-  }
-
-  private device(addr: number, n: number): Device | null {
-    for (const d of this.devices) {
-      if (addr >= d.base && addr + n <= d.base + d.size) {
-        return d;
-      }
-    }
-    return null;
-  }
-
-  private find(addr: number, n: number): Region | null {
-    for (const r of this.regions) {
-      const o = addr - r.base;
-      if (o >= 0 && o + n <= r.bytes.length) {
-        return r;
-      }
-    }
-    return null;
-  }
-
-  /** Whether `addr` is a word-aligned RAM word (the only place an atomic may touch). */
-  isRamWord(addr: number): boolean {
-    return addr % 4 === 0 && addr >= this.ram.base && addr + 4 <= this.ram.base + this.ram.bytes.length;
-  }
-
-  /** Throws RangeError for unmapped or (word) misaligned addresses; callers wrap it into a fault. */
-  load8(addr: number): number {
-    const r = this.find(addr, 1);
-    if (!r) {
-      const d = this.device(addr, 1);
-      if (d) {
-        return d.read(addr - d.base);
-      }
-      throw new RangeError(`load8 from unmapped address 0x${addr.toString(16)}`);
-    }
-    return r.bytes[addr - r.base]!;
-  }
-  load32(addr: number): number {
-    if (addr % 4 !== 0) {
-      throw new RangeError(`misaligned word access at 0x${addr.toString(16)}`);
-    }
-    const r = this.find(addr, 4);
-    if (!r) {
-      const d = this.device(addr, 4);
-      if (d) {
-        return (
-          (d.read(addr - d.base) |
-            (d.read(addr - d.base + 1) << 8) |
-            (d.read(addr - d.base + 2) << 16) |
-            (d.read(addr - d.base + 3) << 24)) >>>
-          0
-        );
-      }
-      throw new RangeError(`load32 from unmapped address 0x${addr.toString(16)}`);
-    }
-    return r.view.getUint32(addr - r.base, true);
-  }
-  store8(addr: number, v: number): void {
-    const r = this.find(addr, 1);
-    if (!r) {
-      const d = this.device(addr, 1);
-      if (d) {
-        return d.write(addr - d.base, v & 0xff);
-      }
-      throw new RangeError(`store8 to unmapped address 0x${addr.toString(16)}`);
-    }
-    r.bytes[addr - r.base] = v & 0xff;
-  }
-  store32(addr: number, v: number): void {
-    if (addr % 4 !== 0) {
-      throw new RangeError(`misaligned word access at 0x${addr.toString(16)}`);
-    }
-    const r = this.find(addr, 4);
-    if (!r) {
-      const d = this.device(addr, 4);
-      if (d) {
-        for (let k = 0; k < 4; k++) {
-          d.write(addr - d.base + k, (v >>> (8 * k)) & 0xff);
-        }
-        return;
-      }
-      throw new RangeError(`store32 to unmapped address 0x${addr.toString(16)}`);
-    }
-    r.view.setUint32(addr - r.base, v >>> 0, true);
-  }
-
-  loadWords(addr: number, words: Uint32Array): void {
-    words.forEach((w, k) => this.store32(addr + 4 * k, w));
-  }
-
-  /** Display contents as rows of text (trailing NULs/spaces trimmed, trailing empty rows dropped). */
-  displayText(): string {
-    const rows: string[] = [];
-    for (let y = 0; y < DISPLAY_ROWS; y++) {
-      let s = '';
-      for (let x = 0; x < DISPLAY_COLS; x++) {
-        const b = this.display.bytes[y * DISPLAY_COLS + x]!;
-        s += b === 0 ? ' ' : String.fromCharCode(b);
-      }
-      rows.push(s.trimEnd());
-    }
-    while (rows.length > 0 && rows.at(-1) === '') {
-      rows.pop();
-    }
-    return rows.join('\n');
-  }
-}
+export { RefFault } from './fault';
+export { RefMemory } from './memory';
 
 type Instr = NonNullable<ReturnType<typeof decode>>;
 
@@ -181,12 +26,12 @@ export class RefCpu {
   steps = 0;
   readonly mem: RefMemory;
   /** Interrupt controller hook for `iret` (set by the machine's RefEngine; a bare RefCpu has none). */
-  intc: { epc: number; leave(): void } | null = null;
+  intc: { epc: number; leave: () => void } | null = null;
 
   constructor(mem: RefMemory = new RefMemory()) {
     this.mem = mem;
     // Stack starts at the top of RAM and grows down.
-    this.regs[REG_SP] = (mem.ram.base + mem.ram.bytes.length) | 0;
+    this.regs[REG_SP] = mem.ram.base + mem.ram.bytes.length; // Int32Array wraps to 32 bits
   }
 
   /** Load a program at `addr` (default RAM_BASE) and point the PC at it. */
@@ -203,11 +48,11 @@ export class RefCpu {
     const { pc } = this;
     try {
       this.exec(pc);
-    } catch (e) {
-      if (e instanceof RangeError) {
-        throw new RefFault(pc, e.message);
+    } catch (error) {
+      if (error instanceof RangeError) {
+        throw new RefFault(pc, error.message);
       }
-      throw e;
+      throw error;
     }
     this.steps++;
   }
@@ -230,8 +75,8 @@ export class RefCpu {
       throw new RefFault(pc, `illegal instruction 0x${this.mem.load32(pc).toString(16)}`);
     }
     const R = this.regs;
-    const a = R[i.rs1]!;
-    const b = R[i.rs2]!;
+    const a = R[i.rs1] ?? 0;
+    const b = R[i.rs2] ?? 0;
     const regOp = REG_OPS[i.name];
     const immOp = IMM_OPS[i.name];
     const taken = BRANCHES[i.name];

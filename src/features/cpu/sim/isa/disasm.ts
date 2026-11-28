@@ -1,4 +1,5 @@
 import { decode, REG_NAMES, SPEC_BY_NAME } from './isa';
+import { must, unreachable } from '../must';
 
 const r = (n: number): string => REG_NAMES[n] ?? `x${n}`;
 
@@ -8,18 +9,20 @@ export function disassemble(word: number): string {
   if (!i) {
     return `.word 0x${(word >>> 0).toString(16).padStart(8, '0')}`;
   }
-  const spec = SPEC_BY_NAME.get(i.name)!;
+  const spec = must(SPEC_BY_NAME.get(i.name), `spec of ${i.name}`);
   switch (spec.fmt) {
     case 'N': {
       return i.name;
     }
     case 'R': {
-      return spec.amo
+      return spec.amo === true
         ? `${i.name} ${r(i.rd)}, ${r(i.rs2)}, (${r(i.rs1)})`
         : `${i.name} ${r(i.rd)}, ${r(i.rs1)}, ${r(i.rs2)}`;
     }
     case 'I': {
-      return spec.mem ? `${i.name} ${r(i.rd)}, ${i.imm}(${r(i.rs1)})` : `${i.name} ${r(i.rd)}, ${r(i.rs1)}, ${i.imm}`;
+      return spec.mem === true
+        ? `${i.name} ${r(i.rd)}, ${i.imm}(${r(i.rs1)})`
+        : `${i.name} ${r(i.rd)}, ${r(i.rs1)}, ${i.imm}`;
     }
     case 'S': {
       return `${i.name} ${r(i.rs2)}, ${i.imm}(${r(i.rs1)})`;
@@ -32,6 +35,9 @@ export function disassemble(word: number): string {
     }
     case 'J': {
       return `${i.name} ${r(i.rd)}, ${i.imm}`;
+    }
+    default: {
+      return unreachable(spec.fmt, 'format');
     }
   }
 }

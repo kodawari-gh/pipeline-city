@@ -7,6 +7,7 @@
 // USB and the display west, power and SVID north); the core fills the middle.
 
 import type { EngineConfig } from '../../sim/engines';
+import { unreachable } from '../../sim/must';
 
 export interface Rect {
   x: number;
@@ -141,6 +142,9 @@ export interface CpuPlan {
   tiles?: Rect[];
 }
 
+/** Engine settings the plan copies when they are set (not 0). */
+const OPTIONAL_KNOBS = ['ways', 'icacheLines', 'l2Lines', 'predEntries', 'predBits'] as const;
+
 /** The plan input of a spec's engine config (+ the feature knobs the sim will gain). */
 export function planInput(e: EngineConfig, extra: Partial<PlanInput> = {}): PlanInput {
   const base: PlanInput = { arch: 'unpipelined' };
@@ -169,23 +173,17 @@ export function planInput(e: EngineConfig, extra: Partial<PlanInput> = {}): Plan
       base.commitWidth = e.commitWidth ?? base.width;
       break;
     }
+    default: {
+      return unreachable(e, 'engine kind');
+    }
   }
   if (e.kind !== 'ref') {
     base.cacheLines = e.cacheLines;
-    if (e.ways) {
-      base.ways = e.ways;
-    }
-    if (e.icacheLines) {
-      base.icacheLines = e.icacheLines;
-    }
-    if (e.l2Lines) {
-      base.l2Lines = e.l2Lines;
-    }
-    if (e.predEntries) {
-      base.predEntries = e.predEntries;
-    }
-    if (e.predBits) {
-      base.predBits = e.predBits;
+    for (const knob of OPTIONAL_KNOBS) {
+      const v = e[knob];
+      if (v !== undefined && v !== 0) {
+        base[knob] = v;
+      }
     }
   }
   return { ...base, ...extra };

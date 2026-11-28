@@ -4,28 +4,35 @@ import { assemble } from '../asm';
 import { disassemble } from '../isa';
 import { Machine } from '@/core/sim';
 import { RefCpu } from '../ref';
-import { InOrderEngine } from './inorder';
-import type * as inorder from './inorder';
-import { STAGE_CODE_CHARS } from './view';
-import type * as views from './view';
-import { UnpipelinedEngine } from './unpipelined';
+import * as engines from '.';
 import type { EngineSettings, PipelineEngine } from './contract';
 import { DATA_BASE, DATA_SIZE } from './testgen';
 import { Prng } from '@/core/sim/prng';
-import { OooEngine } from './ooo';
 import type * as ooo from './ooo';
 
 export interface Config {
   name: string;
-  make: (extra?: inorder.InOrderSettings) => PipelineEngine;
+  make: (extra?: engines.InOrderSettings) => PipelineEngine;
 }
 
 export const CONFIGS: Config[] = [
-  { name: 'unpipelined', make: (x) => new UnpipelinedEngine(x) },
-  { name: 'inorder fwd shared=off', make: (x) => new InOrderEngine({ forwarding: true, sharedPort: false, ...x }) },
-  { name: 'inorder fwd shared=on', make: (x) => new InOrderEngine({ forwarding: true, sharedPort: true, ...x }) },
-  { name: 'inorder nofwd shared=off', make: (x) => new InOrderEngine({ forwarding: false, sharedPort: false, ...x }) },
-  { name: 'inorder nofwd shared=on', make: (x) => new InOrderEngine({ forwarding: false, sharedPort: true, ...x }) },
+  { name: 'unpipelined', make: (x) => new engines.UnpipelinedEngine(x) },
+  {
+    name: 'inorder fwd shared=off',
+    make: (x) => new engines.InOrderEngine({ forwarding: true, sharedPort: false, ...x }),
+  },
+  {
+    name: 'inorder fwd shared=on',
+    make: (x) => new engines.InOrderEngine({ forwarding: true, sharedPort: true, ...x }),
+  },
+  {
+    name: 'inorder nofwd shared=off',
+    make: (x) => new engines.InOrderEngine({ forwarding: false, sharedPort: false, ...x }),
+  },
+  {
+    name: 'inorder nofwd shared=on',
+    make: (x) => new engines.InOrderEngine({ forwarding: false, sharedPort: true, ...x }),
+  },
 ];
 
 const COMPARE_BYTES = DATA_BASE + DATA_SIZE;
@@ -41,15 +48,12 @@ export function runRef(src: string, data?: Uint8Array): Outcome {
   const cpu = new RefCpu();
   cpu.load(assemble(src).program);
   if (data) {
-    data.forEach((b, i) => cpu.mem.store8(DATA_BASE + i, b));
+    for (const [i, b] of data.entries()) {
+      cpu.mem.store8(DATA_BASE + i, b);
+    }
   }
   cpu.run(1_000_000);
-  return {
-    regs: Array.from(cpu.regs),
-    mem: cpu.mem.ram.bytes.slice(0, COMPARE_BYTES),
-    cycles: cpu.steps,
-    counters: [],
-  };
+  return { regs: [...cpu.regs], mem: cpu.mem.ram.bytes.slice(0, COMPARE_BYTES), cycles: cpu.steps, counters: [] };
 }
 
 interface Chaos {
@@ -69,7 +73,9 @@ export function runEngine(engine: PipelineEngine, src: string, opts: RunOptions 
   const machine = new Machine();
   machine.attach(engine, assemble(src).program);
   if (data) {
-    data.forEach((b, i) => (machine.ram[DATA_BASE + i] = b));
+    for (const [i, b] of data.entries()) {
+      machine.ram[DATA_BASE + i] = b;
+    }
   }
   const r = chaos ? new Prng(chaos.seed) : null;
   while (!engine.halted) {
@@ -88,10 +94,10 @@ export function runEngine(engine: PipelineEngine, src: string, opts: RunOptions 
   }
   return {
     machine,
-    regs: Array.from(machine.regs),
+    regs: [...machine.regs],
     mem: machine.ram.slice(0, COMPARE_BYTES),
     cycles: engine.cycle,
-    counters: Array.from(engine.view.counters),
+    counters: [...engine.view.counters],
   };
 }
 
@@ -104,40 +110,50 @@ export function firstMemDiff(a: Uint8Array, b: Uint8Array): number {
   return -1;
 }
 
+/** One instruction's line of the chart: its text and the stage letter of every cycle it was in. */
+interface ChartRow {
+  info: string;
+  cells: string[];
+}
+
+/** Add what the timeline holds for the current cycle to the chart. */
+function sample(view: engines.EngineView, cycle: number, rows: Map<number, ChartRow>): void {
+  const t = view.timeline;
+  for (let r = 0; r < t.rows; r++) {
+    const id = t.id[r] ?? -1;
+    if (id < 0) {
+      continue;
+    }
+    let row = rows.get(id);
+    if (!row) {
+      const pc = (t.pc[r] ?? 0).toString(16).padStart(2, '0');
+      row = { info: `${pc} ${disassemble(t.word[r] ?? 0)}`, cells: [] };
+      rows.set(id, row);
+    }
+    const code = t.codes[r * t.cols + (cycle % t.cols)] ?? 0;
+    row.cells[cycle - 1] = code === 0 ? '.' : (engines.STAGE_CODE_CHARS[code] ?? '.');
+  }
+}
+
 /** Run to halt and render the per-cycle stage chart read back from the timeline ring buffer. */
 export function chart(engine: PipelineEngine, src: string, summary?: (counters: Float64Array) => string): string {
   const machine = new Machine();
   machine.attach(engine, assemble(src).program);
-  const v: views.EngineView = engine.view;
-  const t = v.timeline;
-  const cells = new Map<number, string[]>();
-  const info = new Map<number, string>();
+  const v: engines.EngineView = engine.view;
+  const rows = new Map<number, ChartRow>();
   while (!engine.halted && engine.cycle < 2000) {
     engine.step();
-    const c = engine.cycle;
-    for (let r = 0; r < t.rows; r++) {
-      const id = t.id[r]!;
-      if (id < 0) {
-        continue;
-      }
-      if (!cells.has(id)) {
-        cells.set(id, []);
-        info.set(id, `${t.pc[r]!.toString(16).padStart(2, '0')} ${disassemble(t.word[r]!)}`);
-      }
-      const code = t.codes[r * t.cols + (c % t.cols)]!;
-      cells.get(id)![c - 1] = code ? STAGE_CODE_CHARS[code]! : '.';
-    }
+    sample(v, engine.cycle, rows);
   }
   const n = engine.cycle;
-  const w = Math.max(...[...info.values()].map((s) => s.length));
+  const w = Math.max(...[...rows.values()].map((r) => r.info.length));
   const lines: string[] = [];
-  for (const id of [...cells.keys()].sort((a, b) => a - b)) {
-    const row = cells.get(id)!;
+  for (const [, row] of [...rows].toSorted(([a], [b]) => a - b)) {
     let s = '';
     for (let i = 0; i < n; i++) {
-      s += row[i] ?? '.';
+      s += row.cells[i] ?? '.';
     }
-    lines.push(`${info.get(id)!.padEnd(w)} |${s}`);
+    lines.push(`${row.info.padEnd(w)} |${s}`);
   }
   const c = v.counters;
   if (summary) {
@@ -171,24 +187,24 @@ const OOO_SIZES: Record<string, ooo.OooSettings> = {
 export const WIDE_CONFIGS: WideConfig[] = [
   {
     name: 'inorder2 fwd shared=off',
-    make: (x) => new InOrderEngine({ width: 2, forwarding: true, sharedPort: false, ...x }),
+    make: (x) => new engines.InOrderEngine({ width: 2, forwarding: true, sharedPort: false, ...x }),
   },
   {
     name: 'inorder2 fwd shared=on',
-    make: (x) => new InOrderEngine({ width: 2, forwarding: true, sharedPort: true, ...x }),
+    make: (x) => new engines.InOrderEngine({ width: 2, forwarding: true, sharedPort: true, ...x }),
   },
   {
     name: 'inorder2 nofwd shared=off',
-    make: (x) => new InOrderEngine({ width: 2, forwarding: false, sharedPort: false, ...x }),
+    make: (x) => new engines.InOrderEngine({ width: 2, forwarding: false, sharedPort: false, ...x }),
   },
   {
     name: 'inorder2 nofwd shared=on',
-    make: (x) => new InOrderEngine({ width: 2, forwarding: false, sharedPort: true, ...x }),
+    make: (x) => new engines.InOrderEngine({ width: 2, forwarding: false, sharedPort: true, ...x }),
   },
-  { name: 'inorder4', make: (x) => new InOrderEngine({ width: 4, ...x }) },
+  { name: 'inorder4', make: (x) => new engines.InOrderEngine({ width: 4, ...x }) },
   ...Object.entries(OOO_SIZES).map(([name, o]) => ({
     name: `ooo ${name}`,
-    make: (x?: EngineSettings) => new OooEngine({ ...o, ...x }),
+    make: (x?: EngineSettings) => new engines.OooEngine({ ...o, ...x }),
   })),
 ];
 

@@ -209,6 +209,7 @@ diemulti
 diepulse
 dietraffic
 dieview
+diewashset
 diewash
 diewashkit
 diewashpipe
@@ -1060,9 +1061,11 @@ viewlayers
 viewlegend
 viewlights
 viewmarks
+viewnear
 viewooo
 viewpulses
 viewscrub
+viewstage
 viewstorage
 viewtexts
 viewvalues

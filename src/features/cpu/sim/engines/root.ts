@@ -14,12 +14,7 @@ import type { CacheState, EngineSettings, EngineState, PipelineEngine } from './
 
 /** What the die view shows of one cache. */
 function cacheState(x: DataCache): CacheState {
-  return {
-    lines: x.lines,
-    ways: x.ways,
-    lineBytes: 1 << x.lineShift,
-    tags: x.dump(),
-  };
+  return { lines: x.lines, ways: x.ways, lineBytes: 1 << x.lineShift, tags: x.dump() };
 }
 
 /** State and helpers shared by both engines. */

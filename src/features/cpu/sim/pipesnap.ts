@@ -120,7 +120,9 @@ export interface PipeSnap {
 }
 
 const wordAt = (ram: Uint8Array, a: number): number =>
-  a + 4 <= ram.length ? ram[a]! | (ram[a + 1]! << 8) | (ram[a + 2]! << 16) | (ram[a + 3]! << 24) : 0;
+  a + 4 <= ram.length
+    ? (ram[a] ?? 0) | ((ram[a + 1] ?? 0) << 8) | ((ram[a + 2] ?? 0) << 16) | ((ram[a + 3] ?? 0) << 24)
+    : 0;
 
 function cacheSnap(c: { lines: number; ways: number; lineBytes: number; tags: number[] }, ram: Uint8Array): CacheSnap {
   const per = c.lineBytes / 4;
@@ -174,6 +176,8 @@ export interface VmSnap {
 }
 export const RAM_BUCKETS = 256;
 
+const LEGAL = new Set<number>(OPS.map((o) => o.op));
+
 export function ramMapOf(ram: Uint8Array, regions: RamRegion[] = []): RamMap {
   const per = Math.max(16, Math.ceil(ram.length / RAM_BUCKETS / 16) * 16);
   const filled: number[] = [],
@@ -199,13 +203,12 @@ export function ramMapOf(ram: Uint8Array, regions: RamRegion[] = []): RamMap {
     filled.push(lines ? Math.round((255 * nz) / lines) : 0);
     code.push(lines ? Math.round((255 * cd) / lines) : 0);
   }
-  return { bytes: ram.length, filled, code, regions, image: ram.slice() };
+  return { bytes: ram.length, filled, code, regions, image: new Uint8Array(ram) };
 }
-const LEGAL = new Set<number>(OPS.map((o) => o.op));
 
 function textOf(t: TimelineView, id: number): string {
   const row = id % t.rows;
-  return id >= 0 && t.id[row] === id ? disassemble(t.word[row]!) : '';
+  return id >= 0 && t.id[row] === id ? disassemble(t.word[row] ?? 0) : '';
 }
 
 function opOf(t: TimelineView, id: number): string {
@@ -215,25 +218,27 @@ function opOf(t: TimelineView, id: number): string {
 function oooOf(v: OooView): OooSnap {
   const t = v.timeline;
   const { occ } = v;
-  const fetchQ = Array.from({ length: occ[0]! }, (_, k) => opOf(t, v.fetchId[k]!));
-  const decode = Array.from({ length: v.decodeId.length }, (_, k) => opOf(t, v.decodeId[k]!));
-  const rob = Array.from({ length: v.robSize }, (_, k) => ({ op: opOf(t, v.robId[k]!), state: v.robState[k]! }));
-  const sched = Array.from({ length: v.schedSize }, (_, k) => ({ op: opOf(t, v.schedId[k]!), state: v.schedWhy[k]! }));
+  /** The mnemonic of the instruction in slot `k` of `ids` (-1: no slot). */
+  const at = (ids: ArrayLike<number>, k: number): string => opOf(t, ids[k] ?? -1);
+  const fetchQ = Array.from({ length: occ[0] ?? 0 }, (_, k) => at(v.fetchId, k));
+  const decode = Array.from({ length: v.decodeId.length }, (_, k) => at(v.decodeId, k));
+  const rob = Array.from({ length: v.robSize }, (_, k) => ({ op: at(v.robId, k), state: v.robState[k] ?? 0 }));
+  const sched = Array.from({ length: v.schedSize }, (_, k) => ({ op: at(v.schedId, k), state: v.schedWhy[k] ?? 0 }));
   const units = Array.from({ length: v.unitId.length }, (_, k) => ({
-    op: opOf(t, v.unitId[k]!),
-    left: v.unitLeft[k]!,
-    total: v.unitTotal[k]!,
+    op: at(v.unitId, k),
+    left: v.unitLeft[k] ?? 0,
+    total: v.unitTotal[k] ?? 0,
   }));
   return {
     fetchQ,
     decode,
     rob,
-    robHead: occ[5]!,
-    robCount: occ[2]!,
+    robHead: occ[5] ?? 0,
+    robCount: occ[2] ?? 0,
     sched,
     units,
     fetchCap: v.fetchCap,
-    stall: [v.stall[0]!, v.stall[1]!, v.stall[2]!],
+    stall: [v.stall[0] ?? 0, v.stall[1] ?? 0, v.stall[2] ?? 0],
   };
 }
 
@@ -244,18 +249,19 @@ export function traceOf(v: EngineView, end: number, want = TRACE_CYCLES): TraceS
   const rows: TraceSnap['rows'] = [];
   const CH = ' FDXMWxSRC';
   for (let r = 0; r < t.rows; r++) {
-    const id = t.id[r]!;
+    const id = t.id[r] ?? -1;
     if (id >= 0) {
       let codes = '',
         any = false;
       for (let k = 0; k < n; k++) {
         const c = end - n + 1 + k;
-        const code = c > 0 ? t.codes[r * t.cols + (c % t.cols)]! : 0;
+        const code = c > 0 ? (t.codes[r * t.cols + (c % t.cols)] ?? 0) : 0;
         any ||= code !== 0;
         codes += CH[code] ?? ' ';
       }
       if (any) {
-        rows.push({ id, pc: t.pc[r]!, text: disassemble(t.word[r]!), codes, word: t.word[r]! });
+        const word = t.word[r] ?? 0;
+        rows.push({ id, pc: t.pc[r] ?? 0, text: disassemble(word), codes, word });
       }
     }
   }
@@ -263,30 +269,32 @@ export function traceOf(v: EngineView, end: number, want = TRACE_CYCLES): TraceS
   return { end, n, rows };
 }
 
+const isOooView = (v: EngineView): v is OooView => 'robId' in v;
+
 export function pipeSnapOf(eng: PipelineEngine, ram?: Uint8Array, cycles = TRACE_CYCLES): PipeSnap {
   const v: EngineView = eng.view;
   const t = v.timeline;
   const stages: StageSnap[] = [];
   const n = 5 * v.width;
   for (let i = 0; i < n; i++) {
-    const kind = v.stageKind[i]!;
-    const id = v.stageId[i]!;
+    const kind = v.stageKind[i] ?? 0;
+    const id = v.stageId[i] ?? -1;
     const text = kind === 1 ? textOf(t, id) : '';
     stages.push({
       kind,
       id,
       op: text.split(' ')[0] ?? '',
       text,
-      cause: v.stageCause[i]!,
-      stalled: v.stageStalled[i]! !== 0,
+      cause: v.stageCause[i] ?? 0,
+      stalled: (v.stageStalled[i] ?? 0) !== 0,
     });
   }
-  const isOoo = 'robId' in v;
+  const ooo = isOooView(v) ? oooOf(v) : undefined;
   const trace = eng.cycle > 0 ? traceOf(v, eng.cycle, cycles) : undefined;
   return {
     width: v.width,
-    stages: isOoo ? [] : stages,
-    ...(isOoo ? { ooo: oooOf(v as OooView) } : {}),
+    stages: ooo ? [] : stages,
+    ...(ooo ? { ooo } : {}),
     ...(trace ? { trace, ...(ram ? { stored: storedOf(eng, ram, eng.cycle - trace.n + 1) } : {}) } : {}),
   };
 }

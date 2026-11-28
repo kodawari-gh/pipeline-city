@@ -48,7 +48,10 @@ export type Node<K extends string = cpuplan.BlockKind> = Leaf<K> | Split<K>;
 
 const isSplit = <K extends string>(n: Node<K>): n is Split<K> => 'dir' in n;
 
-type Sized = { f?: number | undefined; px?: number | undefined };
+interface Sized {
+  f?: number | undefined;
+  px?: number | undefined;
+}
 
 export const leaf = <K extends string = cpuplan.BlockKind>(
   id: string,
@@ -86,24 +89,28 @@ export function spans(total: number, kids: Sized[], gap: number): [number, numbe
   return out;
 }
 
+const filled = (v: string | undefined): v is string => v !== undefined && v !== '';
+
 /** The optional fields a block takes from its spec when they are set. */
 function details(s: Spec, parent: string | undefined): Partial<cpuplan.Block> {
   return {
-    ...(s.sub ? { sub: s.sub } : {}),
-    ...(parent ? { parent } : {}),
+    ...(filled(s.sub) ? { sub: s.sub } : {}),
+    ...(filled(parent) ? { parent } : {}),
     ...(s.stage === undefined ? {} : { stage: s.stage }),
     ...(s.lane === undefined ? {} : { lane: s.lane }),
-    ...(s.unit ? { unit: s.unit } : {}),
+    ...(filled(s.unit) ? { unit: s.unit } : {}),
   };
 }
 
 /** The cell grid of a block: the forced shape, else the best exact grid for its cell count. */
 function gridOf(s: Spec, r: cpuplan.Rect): cpuplan.Block['grid'] {
-  const ring = s.ring ? { ring: true } : {};
+  const ring = s.ring === true ? { ring: true } : {};
   if (s.shape) {
     return { cols: s.shape[0], rows: s.shape[1], count: s.shape[0] * s.shape[1], ...ring };
   }
-  return s.cells ? { ...cpuplan.gridExact(s.cells, r.w - 16, Math.max(8, r.h - 44)), ...ring } : undefined;
+  return s.cells !== undefined && s.cells !== 0
+    ? { ...cpuplan.gridExact(s.cells, r.w - 16, Math.max(8, r.h - 44)), ...ring }
+    : undefined;
 }
 
 /** Where a block is made: the frame it sits in, the zone it inherits, and whether it is itself the frame behind a split's children. */
