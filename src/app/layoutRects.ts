@@ -61,16 +61,12 @@ function shown(c: Control): Box | null {
 /** Pairs of controls that overlap, without the pairs where one contains the other. Only the part each one shows counts. */
 export function overlappingControls(controls: readonly Control[]): [string, string][] {
   const out: [string, string][] = [];
-  const seen = controls.map(shown);
-  for (let i = 0; i < controls.length; i++) {
-    for (let j = i + 1; j < controls.length; j++) {
-      const a = controls[i]!,
-        c = controls[j]!;
+  const seen = controls.map((c) => ({ control: c, box: shown(c) }));
+  for (const [i, { control: a, box: sa }] of seen.entries()) {
+    for (const { control: c, box: sc } of seen.slice(i + 1)) {
       if (a.ancestors.includes(c.id) || c.ancestors.includes(a.id)) {
         continue;
       }
-      const sa = seen[i],
-        sc = seen[j];
       if (sa && sc && overlaps(sa, sc)) {
         out.push([a.label, c.label]);
       }
@@ -100,7 +96,7 @@ export function freeWidth(vw: number, boxes: readonly Box[]): number {
   const spans = boxes
     .map((b) => [Math.max(0, b.x), Math.min(vw, b.r)] as const)
     .filter(([a, z]) => z > a)
-    .sort((p, q) => p[0] - q[0]);
+    .toSorted((p, q) => p[0] - q[0]);
   let covered = 0;
   let end = 0;
   for (const [a, z] of spans) {

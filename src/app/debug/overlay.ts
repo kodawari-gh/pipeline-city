@@ -144,9 +144,9 @@ function paintButtons(b: Buttons, hides: Hides, s: stats.StatsSnapshot): void {
   const g = effective.peek();
   b.post.textContent = `Post ${s.post ? 'on' : 'off'}`;
   light(b.post, s.post);
-  SCALES.forEach((v, i) => {
-    light(b.scales[i]!, Math.abs(g.scale - v) < 1e-3);
-  });
+  for (const [i, button] of b.scales.entries()) {
+    light(button, Math.abs(g.scale - (SCALES[i] ?? 0)) < 1e-3);
+  }
   const shadowOn = shadowsOn(g);
   b.shadows.textContent = `Shadows ${shadowOn ? 'on' : 'off'}`;
   light(b.shadows, shadowOn);
@@ -154,9 +154,9 @@ function paintButtons(b: Buttons, hides: Hides, s: stats.StatsSnapshot): void {
   b.lights.textContent = `Lights ${CHOICES.lights.find(([v]) => v === s.lights)?.[1] ?? s.lights}`;
   light(b.city, hides.roots.hidden.city);
   light(b.machine, hides.roots.hidden.machine);
-  CITY_LAYERS.forEach(([k], i) => {
-    light(b.layers[i]!, hides.layers.off.has(k));
-  });
+  for (const [i, button] of b.layers.entries()) {
+    light(button, hides.layers.off.has(CITY_LAYERS[i]?.[0] ?? ''));
+  }
   light(b.auto, tierRecord.peek().mode === 'auto' && !overridden());
 }
 
@@ -196,6 +196,7 @@ function copyByTextarea(text: string): boolean {
   ta.select();
   let done = false;
   try {
+    // oxlint-disable-next-line typescript/no-deprecated -- the only copy way where there is no clipboard API (plain http, old browsers)
     done = document.execCommand('copy');
   } catch {
     /* not copied */
@@ -232,15 +233,19 @@ export function mountDebug({ renderer, canvas, roots }: Scene): void {
   let drawCalls = 0;
   const { panel, readout } = createPanel();
   const snap = () => snapshotOf({ renderer, canvas, roots }, drawn, drawCalls);
-  const show = () => {
+  const show = (b: Buttons) => {
     const s = snap();
     readout.textContent = stats.statsText(s);
-    paintButtons(buttons, hides, s);
+    paintButtons(b, hides, s);
   };
-  const copy = () => {
-    void copyAndTell(stats.statsText(snap()), buttons.copy);
-  };
-  const buttons = createButtons(hides, { show, copy });
+  const buttons: Buttons = createButtons(hides, {
+    show: () => {
+      show(buttons);
+    },
+    copy: () => {
+      void copyAndTell(stats.statsText(snap()), buttons.copy);
+    },
+  });
   panel.append(controlsOf(buttons));
   document.body.append(panel);
 
@@ -257,7 +262,7 @@ export function mountDebug({ renderer, canvas, roots }: Scene): void {
     hides.roots.sync();
     if (now - lastShow >= SHOW_MS) {
       lastShow = now;
-      show();
+      show(buttons);
     }
     requestAnimationFrame(frame);
   };

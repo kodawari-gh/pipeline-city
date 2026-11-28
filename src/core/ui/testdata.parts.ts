@@ -2,6 +2,55 @@
 
 import type { Snapshot } from '../../worker/game/game';
 
+type CounterKey =
+  | 'money'
+  | 'cycle'
+  | 'baseTick'
+  | 'queueLength'
+  | 'queueCap'
+  | 'request'
+  | 'boardTier'
+  | 'caseTier'
+  | 'pipe'
+  | 'display'
+  | 'counters'
+  | 'completed'
+  | 'errors'
+  | 'dropped'
+  | 'lastCompleted'
+  | 'avgTurnaround'
+  | 'reputation'
+  | 'demandRate'
+  | 'expired'
+  | 'declined'
+  | 'postTicks';
+type PowerKey =
+  | 'power'
+  | 'cpuClock'
+  | 'phase'
+  | 'phaseReason'
+  | 'powered'
+  | 'bootProgress'
+  | 'monitorLive'
+  | 'monitorPowered'
+  | 'energy'
+  | 'bill'
+  | 'noPowerReason'
+  | 'postBlocker'
+  | 'postFailed';
+type DeskKey =
+  | 'tray'
+  | 'plugged'
+  | 'log'
+  | 'storage'
+  | 'os'
+  | 'keyActivity'
+  | 'haltReason'
+  | 'keyIgnored'
+  | 'pendingSwaps'
+  | 'sandbox'
+  | 'patience';
+
 /** The cables of a bare board: nothing connected, the power and video cables wait for their parts. */
 export const freshCables = (): Snapshot['cables'] =>
   [
@@ -57,7 +106,7 @@ export const freshNet = (): Snapshot['net'] => ({
 });
 
 /** The counters, queue and job totals of a fresh game. */
-export const freshCounters = (): Partial<Snapshot> => ({
+export const freshCounters = (): Pick<Snapshot, CounterKey> => ({
   money: 0,
   cycle: 0,
   baseTick: 0,
@@ -82,7 +131,7 @@ export const freshCounters = (): Partial<Snapshot> => ({
 });
 
 /** The power, boot and phase state of a fresh game: off, nothing to power. */
-export const freshPower = (): Partial<Snapshot> => ({
+export const freshPower = (): Pick<Snapshot, PowerKey> => ({
   power: { vrmLossW: 0, totalW: 0, budgetW: 40, psuFactor: 1, off: true, tripped: false },
   cpuClock: null,
   phase: 'off',
@@ -99,7 +148,7 @@ export const freshPower = (): Partial<Snapshot> => ({
 });
 
 /** The keys, tray, log and OS state of a fresh game. */
-export const freshDesk = (): Partial<Snapshot> => ({
+export const freshDesk = (): Pick<Snapshot, DeskKey> => ({
   tray: [],
   plugged: null,
   log: [],

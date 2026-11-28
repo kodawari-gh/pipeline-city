@@ -16,8 +16,8 @@ export interface Volumes {
 
 /** The part of Storage that is used here. */
 export interface KeyValueStore {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
 }
 
 export const dB = (d: number): number => 10 ** (d / 20);
@@ -59,15 +59,21 @@ export function busGains(v: Volumes): Record<BusName, number> {
   };
 }
 
+const isStored = (o: unknown): o is Partial<Record<keyof Volumes, unknown>> => typeof o === 'object' && o !== null;
+
 /** Read the stored volumes. Missing, blocked (null store) or broken storage gives the defaults. */
 export function readVolumes(store: KeyValueStore | null): Volumes {
   const d = defaultVolumes();
   try {
     const raw = store?.getItem(MIX.sliders.storageKey) ?? null;
-    if (!raw) {
+    if (raw === null || raw === '') {
       return d;
     }
-    const o = JSON.parse(raw) as Partial<Record<keyof Volumes, unknown>>;
+    const o: unknown = JSON.parse(raw);
+    // JSON `null` is broken storage; any other non-object has no field, so each one takes its default.
+    if (!isStored(o)) {
+      return d;
+    }
     return {
       master: snapPercent(o.master, d.master),
       music: snapPercent(o.music, d.music),

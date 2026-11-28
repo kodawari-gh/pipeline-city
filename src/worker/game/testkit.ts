@@ -1,4 +1,5 @@
 // Shared test rigs (not a test file).
+import { must as present } from '../../core/sim/must';
 import type { EconomyConfig } from '../../features/economy/sim/economy';
 import { Game } from './game';
 import type { Result } from './types';
@@ -6,7 +7,10 @@ import type { Result } from './types';
 export type Keys = { template: string; scale?: number }[];
 
 /** No random arrivals; the tray starts with `keys` (default: the one starter key). */
-export const econ = (keys: Keys = [{ template: 'cli.log' }]) => ({ baseDemandPerTick: 0, startQueue: keys });
+export const econ = (keys: Keys = [{ template: 'cli.log' }]): { baseDemandPerTick: number; startQueue: Keys } => ({
+  baseDemandPerTick: 0,
+  startQueue: keys,
+});
 
 /**
  * A machine ready for an OS: CPU `cpu`, 32K RAM, a PSU big enough, one storage drive and (unless `os: false`) the OS
@@ -47,7 +51,8 @@ export function rig(
   put('board2');
   put('psu1');
   put(opts.cpu ?? 'cpu1');
-  g.uninstall(g.board.devices.find((d) => d.spec === 'ram0')!.id);
+  const starter = g.board.devices.find((d) => d.spec === 'ram0');
+  g.uninstall(present(starter, 'starter RAM').id);
   put(opts.ram ?? 'ram1');
   put(storage);
   if (opts.os !== false) {
@@ -90,13 +95,13 @@ export function netRig(
   const router = must(g.purchase(opts.router ?? 'router1'), 'router');
   must(g.install(router.invId), 'place router');
   must(g.purchase(opts.isp ?? 'isp1'), 'isp');
-  if (opts.port !== undefined) {
+  if (opts.port === undefined) {
+    must(g.connectCable('lan'), 'lan');
+  } else {
     const nic = must(g.purchase(opts.port), 'nic');
     must(g.install(nic.invId), 'install nic');
-    const dev = g.board.devices.find((d) => d.spec === opts.port)!;
-    must(g.connectCable('lan', dev.id), 'lan');
-  } else {
-    must(g.connectCable('lan'), 'lan');
+    const dev = g.board.devices.find((d) => d.spec === opts.port);
+    must(g.connectCable('lan', present(dev, 'installed nic').id), 'lan');
   }
   g.powerButton();
   if (opts.wait !== false) {

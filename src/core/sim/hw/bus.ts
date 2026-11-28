@@ -1,5 +1,10 @@
+import { must } from '../must';
 import type { Device } from './device';
 import type { Mpu } from '@/features/memory/sim/mpu';
+
+function unmapped(kind: string, addr: number): never {
+  throw new RangeError(`${kind} unmapped address 0x${addr.toString(16)}`);
+}
 
 /** Routes addresses to RAM (default, at base 0) or to a device range. Unmapped/misaligned access throws RangeError. */
 export class Bus {
@@ -48,7 +53,7 @@ export class Bus {
     this.devices.push(d);
   }
 
-  private find(addr: number, n: number): Device | null {
+  private deviceAt(addr: number, n: number): Device | null {
     for (const d of this.devices) {
       const o = addr - d.base;
       if (o >= 0 && o + n <= d.size) {
@@ -56,10 +61,6 @@ export class Bus {
       }
     }
     return null;
-  }
-
-  private unmapped(kind: string, addr: number): never {
-    throw new RangeError(`${kind} unmapped address 0x${addr.toString(16)}`);
   }
 
   /** The address space of the core being served (see `spaceOf`). */
@@ -72,7 +73,7 @@ export class Bus {
     if (this.space() !== this.guardSpace) {
       return true;
     }
-    const c = this.guard!(addr, write);
+    const c = must(this.guard, 'guard')(addr, write);
     if (c < 0) {
       return false;
     }
@@ -82,15 +83,15 @@ export class Bus {
 
   load8(addr: number): number {
     if (addr < this.ram.length) {
-      return this.guardOn && this.guard && !this.allowed(addr, false) ? 0 : this.ram[addr]!;
+      return this.guardOn && this.guard && !this.allowed(addr, false) ? 0 : (this.ram[addr] ?? 0);
     }
-    const d = this.find(addr, 1);
-    return d ? d.read(addr - d.base) : this.unmapped('load8 from', addr);
+    const d = this.deviceAt(addr, 1);
+    return d ? d.read(addr - d.base) : unmapped('load8 from', addr);
   }
 
   store8(addr: number, v: number): void {
     if (addr < this.ram.length) {
-      if (this.mpu?.denies(addr)) {
+      if (this.mpu?.denies(addr) === true) {
         this.mpu.trip(addr);
         return;
       }
@@ -101,9 +102,9 @@ export class Bus {
       this.dirty[addr >> 8] = 1;
       return;
     }
-    const d = this.find(addr, 1);
+    const d = this.deviceAt(addr, 1);
     if (!d) {
-      this.unmapped('store8 to', addr);
+      unmapped('store8 to', addr);
     }
     d.write(addr - d.base, v & 0xff);
   }
@@ -115,9 +116,9 @@ export class Bus {
     if (addr + 4 <= this.ram.length) {
       return this.guardOn && this.guard && !this.allowed(addr, false) ? 0 : this.ramView.getUint32(addr, true);
     }
-    const d = this.find(addr, 4);
+    const d = this.deviceAt(addr, 4);
     if (!d) {
-      this.unmapped('load32 from', addr);
+      unmapped('load32 from', addr);
     }
     const o = addr - d.base;
     return (d.read(o) | (d.read(o + 1) << 8) | (d.read(o + 2) << 16) | (d.read(o + 3) << 24)) >>> 0;
@@ -128,7 +129,7 @@ export class Bus {
       throw new RangeError(`misaligned word access at 0x${addr.toString(16)}`);
     }
     if (addr + 4 <= this.ram.length) {
-      if (this.mpu?.denies(addr)) {
+      if (this.mpu?.denies(addr) === true) {
         this.mpu.trip(addr);
         return;
       }
@@ -139,9 +140,9 @@ export class Bus {
       this.dirty[addr >> 8] = 1;
       return;
     }
-    const d = this.find(addr, 4);
+    const d = this.deviceAt(addr, 4);
     if (!d) {
-      this.unmapped('store32 to', addr);
+      unmapped('store32 to', addr);
     }
     const o = addr - d.base;
     for (let k = 0; k < 4; k++) {

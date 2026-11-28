@@ -2,7 +2,7 @@ import { autosaveAt, startSim } from '@/app/store';
 import { savedBuilds } from '@/features/board/ui/savedbuilds';
 import { galleryGroups } from '@/features/economy/ui/shop/shopdata';
 import { saveSummary } from '../logic';
-import { openNewGame } from './NewGame';
+import { openNewGame } from './newGameState';
 import { buildOpen, galleryOpen } from '../state';
 
 // The rows of the Main menu's spine (MainMenu.tsx draws them).

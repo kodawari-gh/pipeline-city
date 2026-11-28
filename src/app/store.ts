@@ -1,6 +1,7 @@
 import { signal } from '@preact/signals';
-import type { CrashReport, FromSim, SaveV1, Snapshot, Speed, ToSim } from '../worker/protocol';
+import type { CrashReport, FromSim, SaveV1, Snapshot, Speed } from '../worker/protocol';
 import { booted } from './boot';
+import { link, send } from './simLink';
 import { autosave, autosaveOffer, keepAutosaveAsPrevious, loadAutosaveOffer } from './savedGames';
 import { download, readSaveFile } from './saveFiles';
 import { lastError, SAY } from './say';
@@ -17,6 +18,42 @@ export {
 export { exportCrash, exportCrashSave, readSaveFile } from './saveFiles';
 export { lastError } from './say';
 export { toggleZoomSlow, zoomSlowdown, zoomSlowOn } from './zoomSlow';
+export {
+  acceptContract,
+  cancelSwap,
+  clearQueue,
+  connectCable,
+  declineJob,
+  declineKey,
+  disconnectCable,
+  ejectKey,
+  formatDrive,
+  ignoreContract,
+  install,
+  plugKey,
+  powerButton,
+  powerCycle,
+  purchase,
+  repairAll,
+  sell,
+  setCpuClock,
+  setDataReserve,
+  setJobClasses,
+  setJobKinds,
+  setLevel,
+  setRamClock,
+  setReputation,
+  setSpoolAlloc,
+  setSpoolDrive,
+  setSpoolSlots,
+  spawnKey,
+  stepCycles,
+  stepGpu,
+  stepTick,
+  uninstall,
+  uninstallOs,
+  viewCore,
+} from './commands';
 
 /** Latest sim snapshot (null until the sim has started). */
 export const snapshot = signal<Snapshot | null>(null);
@@ -33,7 +70,12 @@ export const starting = signal(false);
 export const leaving = signal(false);
 
 /** After the page's next paint: what was just set shows before the work that holds the page. */
-const nextPaint = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
+const nextPaint = async (): Promise<void> =>
+  new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      setTimeout(resolve, 0);
+    });
+  });
 
 const AUTOSAVE_EVERY_MS = 10_000;
 /** A sim that does not answer a save request in this long (ms) does not keep the player in the game (`leaveSim`). */
@@ -42,19 +84,18 @@ const LEAVE_WAIT_MS = 1500;
 /** UI hooks, set by `ui/state.ts`: add per-viewer state (the tutorial's) to every save, and take it back from a loaded one. */
 export const saveHooks = {
   attach: (s: SaveV1): SaveV1 => s,
-  restore: (_s: SaveV1): void => {},
+  restore: (_s: SaveV1): void => {
+    // Nothing until the UI sets it.
+  },
 };
 
-let worker: Worker | null = null;
 let autosaveTimer: ReturnType<typeof setInterval> | undefined;
 let saveWaiters: ((s: SaveV1) => void)[] = [];
 
-const send = (m: ToSim) => worker?.postMessage(m);
-
 /** Stops the worker and its autosave: no game runs (the snapshot is null, as before the first game). */
 function stopWorker() {
-  worker?.terminate();
-  worker = null;
+  link.worker?.terminate();
+  link.worker = null;
   clearInterval(autosaveTimer);
   saveWaiters = [];
   snapshot.value = null;
@@ -83,15 +124,37 @@ function takeSimMessage(m: FromSim) {
     const waiters = saveWaiters;
     saveWaiters = [];
     const save = saveHooks.attach(m.save);
-    waiters.forEach((f) => f(save));
+    for (const f of waiters) {
+      f(save);
+    }
   }
+}
+
+/** A new sim worker, wired to the store. A worker that has been replaced is not heard. */
+function newSimWorker(): Worker {
+  const w = new Worker(new URL('../worker/worker.ts', import.meta.url), { type: 'module' });
+  // oxlint-disable-next-line unicorn/prefer-add-event-listener -- one handler per worker; the tests' fake worker is driven through `onerror`
+  w.onerror = () => {
+    if (w !== link.worker) {
+      return;
+    }
+    lastError.value = `${SAY}The game could not start. Reload the page and try again.`;
+    starting.value = false;
+  };
+  // oxlint-disable-next-line unicorn/prefer-add-event-listener -- one handler per worker; the tests' fake worker is driven through `onmessage`
+  w.onmessage = (e: MessageEvent<FromSim>) => {
+    if (w === link.worker) {
+      takeSimMessage(e.data);
+    }
+  };
+  return w;
 }
 
 /** (Re)start the worker with a save, or a new random game. */
 export function startSim(
   save: SaveV1 | null,
   opts: { sandbox?: boolean; preassembled?: boolean; maxed?: boolean } = {},
-) {
+): void {
   // The menu shows over the boot screen while the world loads. A game chosen now waits for the screen to go: it starts at once after, and the
   // menu says so (`starting`). Started now, its first machine would be built twice, and the page is busy building the room.
   if (!booted.peek()) {
@@ -113,20 +176,7 @@ export function startSim(
   lastError.value = null;
   autosaveOffer.value = null;
   starting.value = true;
-  const w = new Worker(new URL('../worker/worker.ts', import.meta.url), { type: 'module' });
-  worker = w;
-  w.onerror = () => {
-    if (w !== worker) {
-      return;
-    }
-    lastError.value = `${SAY}The game could not start. Reload the page and try again.`;
-    starting.value = false;
-  };
-  w.onmessage = (e: MessageEvent<FromSim>) => {
-    if (w === worker) {
-      takeSimMessage(e.data);
-    }
-  };
+  link.worker = newSimWorker();
   send({
     type: 'init',
     save,
@@ -136,7 +186,9 @@ export function startSim(
     maxed: Boolean(opts.maxed),
   });
   send({ type: 'setSpeed', speed: DEFAULT_SPEED });
-  autosaveTimer = setInterval(() => requestSave(autosave), AUTOSAVE_EVERY_MS);
+  autosaveTimer = setInterval(() => {
+    requestSave(autosave);
+  }, AUTOSAVE_EVERY_MS);
 }
 
 function requestSave(then: (s: SaveV1) => void) {
@@ -160,7 +212,7 @@ export function saveNow(done?: () => void): void {
  * first, so Continue brings it back. A sim that does not answer within `LEAVE_WAIT_MS` is left with the autosave it had.
  */
 export function leaveSim(): void {
-  if (!worker || !snapshot.peek()) {
+  if (!link.worker || !snapshot.peek()) {
     stopWorker();
     loadAutosaveOffer();
     return;
@@ -176,6 +228,7 @@ export function leaveSim(): void {
       autosave(save);
     }
     // (the room's rebuild for the title holds the page: let "Saving…" paint first)
+    // oxlint-disable-next-line promise/prefer-await-to-then, promise/always-return -- fire and forget: nothing waits for the way out
     void nextPaint().then(() => {
       stopWorker();
       loadAutosaveOffer();
@@ -183,7 +236,9 @@ export function leaveSim(): void {
     });
   };
   requestSave(leave);
-  setTimeout(() => leave(), LEAVE_WAIT_MS);
+  setTimeout(() => {
+    leave();
+  }, LEAVE_WAIT_MS);
 }
 
 /** New game: the autosave is kept as the previous save first, then a new game starts (`startSim`). */
@@ -192,57 +247,7 @@ export function startNewGame(opts: { sandbox?: boolean; preassembled?: boolean; 
   startSim(null, opts);
 }
 
-export const purchase = (id: string) => send({ type: 'purchase', id });
-/** Sell a spare part from the inventory back for most of its price. */
-export const sell = (invId: string) => send({ type: 'sell', invId });
-/** Drop a part from the queue of installs waiting for the running job (all of them without an id). */
-export const cancelSwap = (invId?: string) => send({ type: 'cancelSwap', invId });
-export const setCpuClock = (clock: number) => send({ type: 'setCpuClock', clock });
-export const setRamClock = (deviceId: string, clock: number) => send({ type: 'setRamClock', deviceId, clock });
-export const powerCycle = () => send({ type: 'powerCycle' });
-// Assembly and keys (docs/ASSEMBLY.md): each refused action sets `lastError` and always refreshes the snapshot.
-export const install = (invId: string, slotId?: string) => send({ type: 'install', invId, slotId });
-export const uninstall = (deviceId: string) => send({ type: 'uninstall', deviceId });
-export const connectCable = (cable: string, port?: string) => send({ type: 'connectCable', cable, port });
-export const disconnectCable = (cable: string) => send({ type: 'disconnectCable', cable });
-export const powerButton = () => send({ type: 'powerButton' });
-export const plugKey = (keyId: number) => send({ type: 'plugKey', keyId });
-export const ejectKey = () => send({ type: 'ejectKey' });
-/** Decline a waiting job (small reputation cost, free in the sandbox); refusals set `lastError`. */
-export const declineKey = (keyId: number) => send({ type: 'declineKey', keyId });
-export const declineJob = (id: number) => send({ type: 'declineJob', id });
-/** Take the OS off its drive (back to the inventory). Only while the machine is off. */
-export const uninstallOs = () => send({ type: 'uninstallOs' });
-/** Format a data drive (off only, OS tier 2+); `confirm` accepts losing its datasets. */
-export const formatDrive = (deviceId: string, confirm = false) => send({ type: 'formatDrive', deviceId, confirm });
-/** OS menu: the most queue slots wanted (null: as many as the OS allows). Applies at the next power-on. */
-export const setSpoolSlots = (slots: number | null) => send({ type: 'setSpoolSlots', slots });
-/** OS menu: let a drive hold spool slots or not. Applies at the next power-on. */
-export const setDataReserve = (deviceId: string, blocks: number | null) =>
-  send({ type: 'setDataReserve', deviceId, blocks });
-export const setSpoolAlloc = (deviceId: string, slots: number | null) =>
-  send({ type: 'setSpoolAlloc', deviceId, slots });
-export const setSpoolDrive = (deviceId: string, on: boolean) => send({ type: 'setSpoolDrive', deviceId, on });
-/** Accept a cloud-storage contract offer from the job log (optionally on a chosen drive), or turn it down (it just goes away). */
-export const acceptContract = (offerId: number, deviceId?: string) =>
-  send({ type: 'acceptContract', offerId, deviceId });
-export const ignoreContract = (offerId: number) => send({ type: 'ignoreContract', offerId });
-// Sandbox tools (docs/SANDBOX.md): the sim refuses them outside a sandbox game.
-export const spawnKey = (template: string, scale?: number) => send({ type: 'spawnKey', template, scale });
-export const clearQueue = () => send({ type: 'clearQueue' });
-export const repairAll = () => send({ type: 'repairAll' });
-export const setReputation = (value: number) => send({ type: 'setReputation', value });
-export const setLevel = (level: number) => send({ type: 'setLevel', level });
-/** Follow a logical core of a multicore CPU in the die's detail and the Trace panel. */
-export const viewCore = (core: number) => send({ type: 'viewCore', core });
-export const setJobClasses = (off: string[]) => send({ type: 'setJobClasses', off });
-export const setJobKinds = (off: string[]) => send({ type: 'setJobKinds', off });
-/** While paused: run the machine a number of CPU cycles, or one whole base tick (the Trace panel's step buttons). */
-export const stepCycles = (cycles: number) => send({ type: 'step', cycles });
-export const stepTick = () => send({ type: 'stepTick' });
-/** While paused: tick the card in a PCIe slot for a number of its cycles. */
-export const stepGpu = (slot: string, cycles: number) => send({ type: 'stepGpu', slot, cycles });
-export function setSpeed(s: Speed) {
+export function setSpeed(s: Speed): void {
   speed.value = s;
   if (s !== 0) {
     lastRunSpeed.value = s;
@@ -251,7 +256,7 @@ export function setSpeed(s: Speed) {
 }
 
 /** Space: pause, and resume at the speed the game was running at (the default for a new game). */
-export function togglePause() {
+export function togglePause(): void {
   if (speed.value === 0) {
     setSpeed(lastRunSpeed.value);
   } else {
@@ -260,8 +265,8 @@ export function togglePause() {
 }
 
 /** Download the current game as pipeline-city-<tick>.json. */
-export function exportSave() {
-  if (!worker) {
+export function exportSave(): void {
+  if (!link.worker) {
     lastError.value = `${
       SAY
     }The game is not running, so it cannot be saved to a file. Your save is unchanged. Start a game, then try again.`;
@@ -279,7 +284,7 @@ export function exportSave() {
 }
 
 /** Read a save file, validate it, and restart the sim from it. Errors go to `lastError`. */
-export async function importSave(file: File) {
+export async function importSave(file: File): Promise<void> {
   const save = await readSaveFile(file);
   if (save) {
     startSim(save);

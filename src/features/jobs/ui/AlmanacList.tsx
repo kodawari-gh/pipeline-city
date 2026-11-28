@@ -5,7 +5,7 @@ import type { JSX } from 'preact';
 import { dexEntry, needChips, dexNumber, taskLevel } from '../sim/jobdex';
 import type * as jobdexTypes from '../sim/jobdex';
 import { Icon } from '@/core/ui/kit/Icons';
-import { needIcon } from '@/core/ui/kit/Sprite';
+import { needIcon } from '@/core/ui/kit/spriteIcons';
 import { isMet, pick, shut } from './almanacState';
 import type * as stateTypes from './almanacState';
 

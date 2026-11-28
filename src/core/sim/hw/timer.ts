@@ -36,7 +36,7 @@ export class Timer implements Device {
     }
   }
 
-  private bytes = new Map<number, number>();
+  private readonly bytes = new Map<number, number>();
 
   read(off: number): number {
     return (this.register(off & ~3) >>> (8 * (off & 3))) & 0xff;
@@ -68,5 +68,6 @@ export class Timer implements Device {
     }
   }
 
+  // oxlint-disable-next-line class-methods-use-this, no-empty-function -- the Device interface: this device does nothing on a tick
   tick(): void {}
 }

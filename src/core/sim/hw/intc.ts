@@ -2,7 +2,9 @@
 // address. The Machine owns one. The CPU takes an interrupt only between instructions (the engine is drained), so the
 // state a handler sees is precise. Nothing here is saved: a loaded game starts powered off.
 
+/* oxlint-disable max-classes-per-file -- the hub and its banks are one device and know each other */
 import { INTC_BASE, INTC_REG, INTC_ROUTES, INTC_SIZE, IRQ } from '../memmap';
+import { must } from '../must';
 import type { Device } from './device';
 
 /** What the cores' controller banks share: who they are (for IPIs) and which core takes each device line. */
@@ -18,14 +20,14 @@ export class IntcHub {
 
   /** A device raises `line`: the core its route names takes it. Per-core lines (the timer, IPIs) are raised on a bank directly. */
   raise(line: number): void {
-    this.banks[this.routeOf(line)]!.raise(line);
+    must(this.banks[this.routeOf(line)], 'interrupt bank').raise(line);
   }
 
   /** Raise `IRQ.IPI` on every core whose bit is set in `mask`. */
   ipi(mask: number): void {
     for (let k = 0; k < this.banks.length && k < 32; k++) {
       if ((mask >>> k) & 1) {
-        this.banks[k]!.raise(IRQ.IPI);
+        must(this.banks[k], 'interrupt bank').raise(IRQ.IPI);
       }
     }
   }
@@ -161,7 +163,7 @@ export class Intc implements Device {
       }
       default: {
         const line = (reg - INTC_REG.ROUTE) >> 2;
-        return reg >= INTC_REG.ROUTE && line < INTC_ROUTES ? this.hub.routes[line]! : 0;
+        return reg >= INTC_REG.ROUTE && line < INTC_ROUTES ? (this.hub.routes[line] ?? 0) : 0;
       }
     }
   }
@@ -200,6 +202,7 @@ export class Intc implements Device {
         break;
       }
       case INTC_REG.ROW_BASE: {
+        // oxlint-disable-next-line unicorn/prefer-math-trunc -- the register is signed: `| 0` wraps the unsigned word to int32
         this.rowBase = merge(this.rowBase) | 0;
         break;
       }
@@ -214,13 +217,19 @@ export class Intc implements Device {
         break;
       }
       default: {
-        const line = (reg - INTC_REG.ROUTE) >> 2;
-        if (reg >= INTC_REG.ROUTE && line < INTC_ROUTES) {
-          this.hub.routes[line] = merge(this.hub.routes[line]!);
-        }
+        this.writeRoute(reg, merge);
       }
     }
   }
 
+  /** A byte of a ROUTE register; any other address ignores the write. */
+  private writeRoute(reg: number, merge: (old: number) => number): void {
+    const line = (reg - INTC_REG.ROUTE) >> 2;
+    if (reg >= INTC_REG.ROUTE && line < INTC_ROUTES) {
+      this.hub.routes[line] = merge(this.hub.routes[line] ?? 0);
+    }
+  }
+
+  // oxlint-disable-next-line class-methods-use-this, no-empty-function -- the Device interface: this device does nothing on a tick
   tick(): void {}
 }

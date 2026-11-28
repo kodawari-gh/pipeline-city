@@ -9,7 +9,7 @@ export const NEXT_ATTR = 'data-cue-next';
 export const NEXT_DELAY_S = 0.07;
 
 const IDS: ReadonlySet<string> = new Set(tokens.MIX.cues.map((c) => c.id));
-export const isCueId = (s: string | null | undefined): s is tokens.CueId => s != null && IDS.has(s);
+export const isCueId = (s: string | null | undefined): s is tokens.CueId => typeof s === 'string' && IDS.has(s);
 
 export type UiEvent = 'hover' | 'focus' | 'click' | 'toggle' | 'value' | 'back';
 
@@ -44,6 +44,9 @@ export function uiCueFor(ev: UiEvent, attr: string | null, on = false): tokens.C
     }
     case 'value': {
       return attr === 'ui_value_change' ? 'ui_value_change' : null;
+    }
+    default: {
+      return null;
     }
   }
 }

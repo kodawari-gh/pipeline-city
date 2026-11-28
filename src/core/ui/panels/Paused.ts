@@ -1,10 +1,12 @@
-import { Fragment, h } from 'preact';
+/* oxlint-disable import/max-dependencies -- the Paused screen puts its rows, items, view, keys and the save loading together, each in its own module */
+import * as preact from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { lastRunSpeed, snapshot } from '@/app/store';
 import type { Snapshot } from '@/worker/game/game';
 import { billChip, fmtTicks } from '../logic';
 import { mouseMayMoveFocus } from '../menuNav';
-import { DisplayTitle, PHONE_QUERY, TraceLayer } from '../kit/Pipeline';
+import { DisplayTitle, TraceLayer } from '../kit/Pipeline';
+import { PHONE_QUERY } from '../kit/pipelineMarks';
 import { gameMenuOpen, tutorial } from '../state';
 import { loadFromFile } from './loadgame';
 import { itemsOf } from './pausedItems';
@@ -38,13 +40,15 @@ export const PAUSED_ANNOUNCE = 'Paused. Clock stopped.';
  * The labels of the three utility lists. `phone`: the HUD segments that the phone bar does not show are rows of Tools (power bill, machine
  * state, net, OS) with the slow motion switch. `tutorial`: Skip tutorial is listed while the tutorial runs.
  */
-export function utilityLists(phone: boolean, tutorial = false): { files: string[]; tools: string[]; help: string[] } {
+export function utilityLists(phone: boolean, inTutorial = false): { files: string[]; tools: string[]; help: string[] } {
   return {
     files: ['Export game', 'Import game', 'New game'],
     tools: phone
       ? ['Stats', 'Trace', 'Levels', 'Power bill', 'Machine', 'Network', 'OS', 'Zoom slow']
       : ['Stats', 'Trace', 'Levels'],
-    help: tutorial ? ['Replay tutorial', 'Skip tutorial', 'Show hints again'] : ['Replay tutorial', 'Show hints again'],
+    help: inTutorial
+      ? ['Replay tutorial', 'Skip tutorial', 'Show hints again']
+      : ['Replay tutorial', 'Show hints again'],
   };
 }
 
@@ -73,6 +77,7 @@ interface PausedState {
 
 /** The open utility list. Its ref is read by the Esc handler, which closes the list before the screen. */
 function useBranch() {
+  // oxlint-disable-next-line react/hook-use-state -- `setBranch` below also writes the ref
   const [branch, setBranchState] = useState<Branch>(null);
   const branchRef = useRef<Branch>(null);
   const setBranch = (b: Branch) => {
@@ -114,9 +119,8 @@ function usePaused(s: Snapshot | null, open: boolean, features: PausedFeatures):
   useEffect(() => {
     if (!open) {
       setBranch(null);
-      return;
     }
-    return onPausedOpen({ root, setAt, branchRef, setBranch, close });
+    return open ? onPausedOpen({ root, setAt, branchRef, setBranch, close }) : undefined;
     // (re-run only when the screen opens or closes)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -127,7 +131,9 @@ function usePaused(s: Snapshot | null, open: boolean, features: PausedFeatures):
     }
   }, [branch]);
   const view: ViewCtx = { at, branch, hold, setBranch, items: (b) => itemsOf(lists[b], items) };
-  const onKey = (e: KeyboardEvent) => onPausedKey(e, { root, lastKey, setAt });
+  const onKey = (e: KeyboardEvent) => {
+    onPausedKey(e, { root, lastKey, setAt });
+  };
   return { root, fileInput, saved, phone, close, rows: pauseRows({ saved, setSaved, close }), view, onKey };
 }
 
@@ -135,16 +141,16 @@ function usePaused(s: Snapshot | null, open: boolean, features: PausedFeatures):
 function stack(p: PausedState, state: Snapshot) {
   const stopped = `Clock stopped at ${fmtTicks(state.baseTick)}`;
   const meta = p.phone ? stopped : `${stopped} · resumes at ${lastRunSpeed.value / 4}x`;
-  const title = h(DisplayTitle, { lines: ['Paused'], meta });
-  const hints = !p.phone && h('p', { class: 'pl-hints' }, '↑ ↓ move   Enter open   Esc resume');
-  const trace = h(TraceLayer, { root: p.root, at: p.view.at, tp: !p.phone });
-  return h('div', { class: 'pl-stack' }, title, spine(p.rows, p.view, p.phone), hints, trace);
+  const title = preact.h(DisplayTitle, { lines: ['Paused'], meta });
+  const hints = !p.phone && preact.h('p', { class: 'pl-hints' }, '↑ ↓ move   Enter open   Esc resume');
+  const trace = preact.h(TraceLayer, { root: p.root, at: p.view.at, tp: !p.phone });
+  return preact.h('div', { class: 'pl-stack' }, title, spine(p.rows, p.view, p.phone), hints, trace);
 }
 
 /** The open screen: the hidden file input of Import game, the "saved" toast and the stack. */
 function layer(p: PausedState, state: Snapshot) {
-  const onFile = (e: Event) => {
-    const input = e.currentTarget as HTMLInputElement;
+  const onFile = (e: preact.TargetedEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
     const f = input.files?.[0];
     if (f) {
       void loadFromFile(f);
@@ -152,7 +158,7 @@ function layer(p: PausedState, state: Snapshot) {
     input.value = '';
     p.close();
   };
-  const input = h('input', {
+  const input = preact.h('input', {
     ref: p.fileInput,
     type: 'file',
     accept: 'application/json,.json',
@@ -162,19 +168,19 @@ function layer(p: PausedState, state: Snapshot) {
   });
   const toast = p.saved && savedToast();
   const props = { class: 'pl-menu paused', 'data-cue': 'ui_panel_open', ref: p.root, onKeyDown: p.onKey };
-  return h('div', props, input, toast, stack(p, state));
+  return preact.h('div', props, input, toast, stack(p, state));
 }
 
 /** The Paused screen. Shows only while the menu is open (`gameMenuOpen`); its live region is always mounted, so the status is announced. */
-export function Paused({ features = NO_FEATURES }: { features?: PausedFeatures } = {}) {
+export function Paused({ features = NO_FEATURES }: { features?: PausedFeatures } = {}): preact.VNode {
   const s = snapshot.value;
   const open = gameMenuOpen.value;
   const p = usePaused(s, open, features);
-  return h(
-    Fragment,
+  return preact.h(
+    preact.Fragment,
     null,
     // the live region is always mounted, so the status is announced when the screen opens
-    h('div', { class: 'sr-only', role: 'status', 'aria-live': 'polite' }, open ? PAUSED_ANNOUNCE : ''),
+    preact.h('div', { class: 'sr-only', role: 'status', 'aria-live': 'polite' }, open ? PAUSED_ANNOUNCE : ''),
     open && s ? layer(p, s) : null,
   );
 }

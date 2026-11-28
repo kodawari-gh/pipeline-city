@@ -1,4 +1,6 @@
+/* oxlint-disable import/max-dependencies -- the machine wires every part of the simulated hardware together */
 import { REG_SP } from '../../features/cpu/sim/isa/isa';
+import { must } from './must';
 import { IRQ, RAM_DEFAULT_SIZE, SMT_LOAD_SHARE, STATUS_BASE, STATUS_SIZE } from './memmap';
 import { CoreStepper, isPrimary } from './machineStep';
 import type { MemSystem } from '../../features/memory/sim/memsys';
@@ -60,10 +62,15 @@ export class Machine {
   readonly mmu: Core['mmu'];
 
   get engine(): Engine | null {
-    return this.cores[0]!.engine;
+    return this.coreAt(0).engine;
   }
   set engine(e: Engine | null) {
-    this.cores[0]!.engine = e;
+    this.coreAt(0).engine = e;
+  }
+
+  /** Core `k`, which the machine has. */
+  private coreAt(k: number): Core {
+    return must(this.cores[k], `core ${k}`);
   }
 
   constructor(cfg: MachineConfig = {}) {
@@ -81,7 +88,7 @@ export class Machine {
     }
     this.hub = new IntcHub();
     this.cores = Array.from({ length: n }, (_, k) => new Core(k, this.ram, this.hub));
-    const c0 = this.cores[0]!;
+    const c0 = this.coreAt(0);
     this.regs = c0.regs;
     this.intc = c0.intc;
     this.mpu = c0.mpu;
@@ -89,7 +96,7 @@ export class Machine {
     this.mmu = c0.mmu;
     this.display = new Display(cfg.displayRate, cfg.displayLatency ?? 0);
     // A display access lands `rowBase` rows lower for the core making it (0 unless the OS sets it, so one core is unchanged).
-    this.display.rowShift = () => this.cores[this.bus.core]!.intc.rowBase;
+    this.display.rowShift = () => this.coreAt(this.bus.core).intc.rowBase;
     this.status = new hwDevice.RamDevice('status', STATUS_BASE, STATUS_SIZE);
     this.addDevice(this.display);
     this.addDevice(this.status);
@@ -106,12 +113,14 @@ export class Machine {
     this.bus.mpu = this.mpu;
     // Protected mode (the TPM) guards the address space that asked for it: its page table while translation is on, else physical (-1).
     this.bus.spaceOf = (k) => {
-      const m = this.cores[k]!.mmu;
+      const m = this.coreAt(k).mmu;
       return m.enabled ? m.table : -1;
     };
-    this.bus.translate = (k, va) => this.cores[k]!.mmu.peek(va);
+    this.bus.translate = (k, va) => this.coreAt(k).mmu.peek(va);
     // Registered after devices, so devices tick before the CPU within the same sub-tick.
-    this.clock.addDomain('cpu', cfg.cpuRate ?? { mul: 1, div: 1 }, () => this.stepCpu());
+    this.clock.addDomain('cpu', cfg.cpuRate ?? { mul: 1, div: 1 }, () => {
+      this.stepCpu();
+    });
   }
 
   private readonly perCore: { pick: (c: Core) => hwDevice.Device; dev: hwDevice.Device }[];
@@ -120,7 +129,14 @@ export class Machine {
   /** The bus device for one per-core unit: the unit itself on a single core, else a banked device that answers for the core being served. */
   private deviceFor(pick: (c: Core) => hwDevice.Device): hwDevice.Device {
     const n = this.cores.length;
-    return n === 1 ? pick(this.cores[0]!) : new BankedDevice(pick(this.cores[0]!).name, this.cores.map(pick), this.bus);
+    const first = pick(this.coreAt(0));
+    return n === 1
+      ? first
+      : new BankedDevice(
+          first.name,
+          this.cores.map((c) => pick(c)),
+          this.bus,
+        );
   }
 
   /**
@@ -154,13 +170,7 @@ export class Machine {
 
   /** Hardware cores: the engines (a core that runs several threads is one). */
   hardwareCores(): number {
-    let n = 0;
-    for (const c of this.cores) {
-      if (isPrimary(c)) {
-        n++;
-      }
-    }
-    return n;
+    return this.cores.filter((c) => isPrimary(c)).length;
   }
 
   /**
@@ -188,7 +198,7 @@ export class Machine {
    * sends it to `vector` (as a reset vector would); the kernel's secondary entry sets the core up from there. Call after `attachCore`.
    */
   parkCore(k: number, vector: number): void {
-    const { intc } = this.cores[k]!;
+    const { intc } = this.coreAt(k);
     intc.vector = vector >>> 0;
     intc.mask = (1 << IRQ.IPI) >>> 0;
     intc.ie = true;
@@ -209,15 +219,19 @@ export class Machine {
   addDevice(d: hwDevice.Device): void {
     this.bus.attach(d);
     if (d.clock) {
-      this.clock.addDomain(d.name, d.clock, () => d.tick());
+      this.clock.addDomain(d.name, d.clock, () => {
+        d.tick();
+      });
     }
   }
 
   /** Zero a core's registers (sp = its stack top, the top of RAM for core 0) and copy the program into RAM at the core's entry. Does not touch devices. */
-  loadProgram(program: Uint32Array, core: Core = this.cores[0]!): void {
+  loadProgram(program: Uint32Array, core: Core = this.coreAt(0)): void {
     core.regs.fill(0);
-    core.regs[REG_SP] = core.stackTop | 0;
-    program.forEach((w, k) => this.bus.store32(core.entry + 4 * k, w));
+    core.regs[REG_SP] = core.stackTop; // an Int32Array: the write wraps to int32
+    for (const [k, w] of program.entries()) {
+      this.bus.store32(core.entry + 4 * k, w);
+    }
   }
 
   /** Install an engine on core 0 and reset it with a program. A new engine is a power-on: every core's interrupt controller starts blank too. */
@@ -227,7 +241,7 @@ export class Machine {
     }
     this.bus.stallCycles = 0;
     this.mem?.reset();
-    this.install(this.cores[0]!, engine, program);
+    this.install(this.coreAt(0), engine, program);
   }
 
   /**
@@ -272,7 +286,6 @@ export class Machine {
       this.loadProgram(image.program, c);
     }
   }
-
   private install(c: Core, engine: Engine, program: Uint32Array): void {
     c.engine = engine;
     if (this.mem && this.cores.length > 1) {

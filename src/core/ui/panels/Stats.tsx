@@ -1,3 +1,6 @@
+/* oxlint-disable import/max-dependencies -- the stats panel puts its blocks together, each in its own module */
+import type { VNode } from 'preact';
+import { must } from '@/core/sim/must';
 import { snapshot } from '@/app/store';
 import type { Snapshot } from '@/worker/game/game';
 import { cacheHitRate, cpiIpc, fmtNum, powerLevel, stallsByCause, totalStalls } from '../logic';
@@ -165,8 +168,8 @@ function Clients({ s }: { s: Snapshot }) {
   );
 }
 
-export function Stats() {
-  const s = snapshot.value!;
+export function Stats(): VNode {
+  const s = must(snapshot.value, 'snapshot');
   return (
     <div class="stats">
       <h2>Stats</h2>

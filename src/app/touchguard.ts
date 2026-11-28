@@ -21,5 +21,5 @@ export function guardPage(doc: Hook = document): void {
   for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
     doc.addEventListener(type, stop, { passive: false });
   }
-  doc.addEventListener('touchmove', manyFingers as EventListener, { passive: false });
+  doc.addEventListener('touchmove', manyFingers, { passive: false });
 }

@@ -2,6 +2,8 @@
 // game.ts re-exports all of it, so `import { Snapshot } from "./game"` keeps working. The pieces sit in the sibling
 // files by area (typesBoard, typesJobs, typesOs, typesNet) and are re-exported here.
 
+/* oxlint-disable import/max-dependencies -- the snapshot's shapes gather one type from each feature */
+
 import type { GpuView } from '../../features/gpu/sim/port';
 import type { NpuView } from '../../features/npu/sim/port';
 import type { TpmView } from '../../features/tpm/sim/tpm';

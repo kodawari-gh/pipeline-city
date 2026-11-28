@@ -18,7 +18,7 @@ type QueuePart = Pick<
   'money' | 'sandbox' | 'cycle' | 'baseTick' | 'queueLength' | 'queueCap' | 'request' | 'boardTier' | 'caseTier'
 >;
 
-export function queuePart(game: Game, eng: Engine): QueuePart {
+export function queuePart(game: Game, eng: Pick<cpuEngines.PipelineEngine, 'cycle'> | null): QueuePart {
   const { plugged } = game;
   return {
     money: game.money,

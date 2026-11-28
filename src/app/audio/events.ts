@@ -22,13 +22,13 @@ export function cueForNote(e: Pick<GameEvent, 'kind' | 'text'>): tokens.CueId | 
  * Finds the notes that are new since the last snapshot. `log` holds the last notes, oldest first, and several notes can share a tick.
  * The first call marks the log and returns nothing; so does a log whose last tick went back (a save was loaded).
  */
-export function createNoteTracker() {
+export function createNoteTracker(): { reset: () => void; fresh: (log: GameEvent[]) => GameEvent[] } {
   let seenTick = -1;
   let seenAt = 0;
   let first = true;
 
   const mark = (log: GameEvent[]) => {
-    seenTick = log.length > 0 ? log.at(-1)!.tick : -1;
+    seenTick = log.at(-1)?.tick ?? -1;
     seenAt = log.filter((e) => e.tick === seenTick).length;
   };
 
@@ -40,7 +40,7 @@ export function createNoteTracker() {
       seenAt = 0;
     },
     fresh(log: GameEvent[]): GameEvent[] {
-      if (first || (log.length > 0 && log.at(-1)!.tick < seenTick)) {
+      if (first || (log.at(-1)?.tick ?? seenTick) < seenTick) {
         first = false;
         mark(log);
         return [];

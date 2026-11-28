@@ -11,11 +11,16 @@ let share = 0;
 /** The boot's stage label and how far along it is (0 to 1), for the loading screen (menu 03, `MainMenu`). */
 export const bootProgress = signal({ label: 'Loading', share: 0 });
 
+/** The boot screen, or null (no page, or the screen has gone). */
+const bootScreen = (): HTMLElement | null =>
+  // oxlint-disable-next-line unicorn/prefer-query-selector -- an id lookup is what this means, and the tests' page stubs only `getElementById`
+  typeof document === 'undefined' ? null : document.getElementById('boot');
+
 /** The stage the boot is at (said under the bar) and how far along it is, 0 to 1: the bar only grows. */
 export function bootStage(label: string, at: number): void {
   share = Math.max(share, Math.min(1, at));
   bootProgress.value = { label, share };
-  const el = typeof document === 'undefined' ? null : document.getElementById('boot');
+  const el = bootScreen();
   if (!el) {
     return;
   }
@@ -78,7 +83,7 @@ export function saveStill(src: HTMLCanvasElement): void {
  * went on its way and the game started on a black view with a HUD and no board.
  */
 export function bootFail(error: unknown): void {
-  const el = typeof document === 'undefined' ? null : document.getElementById('boot');
+  const el = bootScreen();
   if (!el) {
     return;
   }
@@ -104,9 +109,7 @@ export function bootFail(error: unknown): void {
  * screen keeps its picture and a thin line of progress at its foot. A game chosen now starts when the screen goes (`startSim`).
  */
 export function bootMenu(): void {
-  if (typeof document !== 'undefined') {
-    document.getElementById('boot')?.classList.add('menu');
-  }
+  bootScreen()?.classList.add('menu');
 }
 
 /** The board can be seen: the boot screen fades out and goes. */
@@ -115,7 +118,7 @@ export function bootDone(): void {
     return;
   }
   booted.value = true;
-  const el = typeof document === 'undefined' ? null : document.getElementById('boot');
+  const el = bootScreen();
   if (!el) {
     return;
   }
@@ -138,5 +141,7 @@ export function bootDone(): void {
       el.remove();
     }
   });
-  setTimeout(() => el.remove(), 2000);
+  setTimeout(() => {
+    el.remove();
+  }, 2000);
 }

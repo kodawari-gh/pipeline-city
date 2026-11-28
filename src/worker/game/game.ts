@@ -27,8 +27,11 @@
 //   snapshot   the snapshot the worker posts every tick
 //   persist    the save and its restore
 
+/* oxlint-disable import/max-dependencies, eslint/max-lines -- the one place that wires every feature into `Game`; the mix-in list is most of its length */
 import * as boardSim from '../../features/board/sim';
-import { Disk, GpuPort, Machine, NpuPort, StoragePort, TpmPort } from '../../core/sim';
+import type { Disk } from '../../features/storage/sim/storage';
+import { GpuPort, Machine, NpuPort, StoragePort, TpmPort } from '../../core/sim';
+import { must } from '../../core/sim/must';
 import { Prng } from '../../core/sim/prng';
 import { GPU_PORTS, NPU_PORTS, STORAGE_PORTS } from '../../core/sim/memmap';
 import { NetworkSource } from '../../features/network/sim';
@@ -65,8 +68,8 @@ import * as snapshot from './snapshot';
 import type { CompletedInfo, GameEvent, GameOptions } from './types';
 import { UsbTray } from '../../features/jobs/sim/work';
 
+// oxlint-disable-next-line oxc/no-barrel-file -- game.ts is the public face of the game's types
 export type * from './types';
-export type { GameOptions };
 
 /** The feature files' exports, which `Game` has as methods. */
 type Features = typeof parts &
@@ -90,6 +93,7 @@ type Features = typeof parts &
   typeof snapshot &
   typeof persist &
   typeof cloud;
+// oxlint-disable-next-line typescript/no-empty-interface, typescript/no-empty-object-type, typescript/no-unsafe-declaration-merging -- the merge types the methods that Object.assign puts on the prototype
 export interface Game extends Features {}
 
 // The fields below are the state the feature files share, so none is private.
@@ -170,7 +174,7 @@ export class Game extends GameState {
     this.looseFit = this.sandbox && Boolean(opts.looseFit);
     const start = Math.min(levelTable.MAX_LEVEL, Math.max(1, Math.round(opts.startLevel ?? 1)));
     this.lvl = this.sandbox ? 1 : start;
-    this.clientBase = this.sandbox ? 0 : levelTable.LEVELS[start - 1]!.threshold;
+    this.clientBase = this.sandbox ? 0 : must(levelTable.LEVELS[start - 1], 'start level').threshold;
     this.levelTicks = this.sandbox || start > 1 ? {} : { 1: 0 };
     this.avgTurnaround = this.cfg.targetTurnaround * this.patience(); // the clients start out content: reputation 1
     this.money = this.sandbox ? economyRules.SANDBOX_MONEY : this.cfg.startMoney;
@@ -185,7 +189,9 @@ export class Game extends GameState {
       ramSize: gameInternal.MACHINE_RAM_BYTES,
     });
     this.pch = new pchChip.Pch(this.machine.display);
-    this.pch.onPhase = () => this.applyBoost();
+    this.pch.onPhase = () => {
+      this.applyBoost();
+    };
     this.machine.addDevice(this.pch);
     for (const p of this.ports) {
       this.machine.addDevice(p);
@@ -198,9 +204,13 @@ export class Game extends GameState {
     }
     this.tpm = new TpmPort(this.machine.bus, this.machine.ram, this.machine.prng);
     this.machine.addDevice(this.tpm);
-    this.nic = new Nic(this.machine.ram, (line) => this.machine.raise(line));
+    this.nic = new Nic(this.machine.ram, (line) => {
+      this.machine.raise(line);
+    });
     this.nic.pull = () => this.wirePull();
-    this.nic.onTransmit = (p) => this.wireSend(p);
+    this.nic.onTransmit = (p) => {
+      this.wireSend(p);
+    };
     this.machine.addDevice(this.nic);
     this.thermal = new boardSim.ThermalModel(this.machine.prng);
     this.furnish(opts);
@@ -219,8 +229,10 @@ export class Game extends GameState {
     for (const q of this.cfg.startQueue) {
       this.enqueue({ template: q.template, scale: q.scale });
     }
-    if (opts.preassembled) {
-      for (const it of [...this.inventory]) {
+    if (opts.preassembled === true) {
+      // A copy: installing takes the item out of the inventory.
+      const crate = [...this.inventory];
+      for (const it of crate) {
         this.mustInstall(it.spec, { invId: it.id });
       }
       this.cables = boardSim.allCables(this.board);
@@ -235,11 +247,13 @@ export class Game extends GameState {
     }
     // No tutorial in the sandbox: every milestone is reached from the start.
     if (this.sandbox) {
-      this.progress = Object.fromEntries(
-        saveFormat.PROGRESS_KEYS.map((k) => [k, true]),
-      ) as unknown as saveFormat.Progress;
+      const all = saveFormat.newProgress();
+      for (const k of saveFormat.PROGRESS_KEYS) {
+        all[k] = true;
+      }
+      this.progress = all;
     }
-    if (this.sandbox && opts.preassembled && opts.maxed) {
+    if (this.sandbox && opts.preassembled === true && opts.maxed === true) {
       this.buildMaxRig();
     }
   }

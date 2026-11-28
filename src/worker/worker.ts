@@ -2,7 +2,9 @@
 import { advance, handleMessage, newHost, recordCrash, takeCrash } from './host';
 import type { FromSim, ToSim } from './protocol';
 
-const post = (m: FromSim) => postMessage(m);
+const post = (m: FromSim) => {
+  postMessage(m);
+};
 const host = newHost();
 let last = performance.now();
 
@@ -25,9 +27,9 @@ setInterval(() => {
     if (n > 0 && host.game) {
       post({ type: 'snapshot', snapshot: host.game.snapshot() });
     }
-  } catch (e) {
+  } catch (error) {
     last = now;
-    recordCrash(host, e);
+    recordCrash(host, error);
   }
   for (const m of takeCrash(host)) {
     post(m);

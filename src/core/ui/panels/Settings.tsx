@@ -4,15 +4,20 @@
 // keyboard or touch). Every change applies at once. Back and Esc return to the opener (`openSettings`, `closeSettings` in state.ts).
 // The settings live in `app/graphics.ts`, the words in `graphicsui.ts`, the rows in `settingsRows.ts`, the keys in `settingsKeys.ts`.
 // Styles: ui.css (the Settings section).
+/* oxlint-disable import/max-dependencies -- the screen joins the settings stores, the cues and its own row, key and rail modules */
 import { useState } from 'preact/hooks';
-import * as appGraphics from '@/app/graphics';
 import { playCue } from '@/app/audio/engine';
 import { sliderStep } from '@/app/audio/uiCues';
+import * as appGraphics from '@/app/graphics';
+import { must } from '@/core/sim/must';
+import type { VNode } from 'preact';
+
 import { closeSettings, settingsOpen } from '../state';
-import { cycleValue } from '../menuNav';
+
 import { DisplayTitle } from '../kit/Pipeline';
 import { settingsKeyDown, useOpening, usePeekRelease, useScreenFocus } from './settingsKeys';
 import * as settingsRows from './settingsRows';
+import { change, seekValue } from './settingsChange';
 import * as settingsnav from './settingsnav';
 
 /** Sets a slider and ticks when it crosses a 5 % step, as a range input does (`uiCues.ts`). */
@@ -22,30 +27,6 @@ function slideTo(r: settingsRows.SlideRow, v: number): void {
   if (moved) {
     playCue('ui_slider_tick');
   }
-}
-
-/** The value a slider takes for a step, rounded to 0.01 and kept in its range. */
-const stepped = (r: settingsRows.SlideRow, dir: 1 | -1): number =>
-  Math.min(r.max, Math.max(r.min, Math.round((r.value + dir * r.step) * 100) / 100));
-
-/** Moves the row's value for ← (-1) or → (1). Action rows take no value. */
-function change(r: settingsRows.Row, dir: 1 | -1): void {
-  if (r.kind === 'pick') {
-    const at = r.options.findIndex(([id]) => id === r.value);
-    r.set(r.options[cycleValue(r.options.length, at, dir > 0 ? 'ArrowRight' : 'ArrowLeft')]![0]);
-    playCue('ui_value_change');
-  } else if (r.kind === 'slide') {
-    slideTo(r, stepped(r, dir));
-  }
-}
-
-/** Sets a slider from the pointer's place on its track. */
-function seek(r: settingsRows.SlideRow, track: HTMLElement, x: number): void {
-  const rect = track.getBoundingClientRect();
-  const f = rect.width > 0 ? Math.min(1, Math.max(0, (x - rect.left) / rect.width)) : 0;
-  const raw = r.min + f * (r.max - r.min);
-  const snapped = Math.round(raw / r.step) * r.step;
-  slideTo(r, Math.min(r.max, Math.max(r.min, snapped)));
 }
 
 /** Where a row sits in the open tab. */
@@ -65,14 +46,18 @@ const rowName = (r: settingsRows.Row) => (
 function pickRow(r: settingsRows.PickRow, { i, on, setRow }: Place) {
   const tabIndex = on ? 0 : -1;
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the row takes the focus and tells the screen
     <div
       key={r.key}
       class={`st-row ${on ? 'on' : ''}`}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset brings its own box styles
       role="group"
       aria-label={r.label}
       data-row={i}
       tabIndex={tabIndex}
-      onFocus={() => setRow(i)}
+      onFocus={() => {
+        setRow(i);
+      }}
     >
       {rowName(r)}
       <span class="st-vals" role="radiogroup" aria-label={r.label}>
@@ -80,6 +65,7 @@ function pickRow(r: settingsRows.PickRow, { i, on, setRow }: Place) {
           <button
             key={id}
             type="button"
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a styled button in a radio group: an input has no text content
             role="radio"
             tabIndex={-1}
             aria-checked={id === r.value}
@@ -105,6 +91,7 @@ function slideRow(r: settingsRows.SlideRow, { i, on, setRow }: Place) {
     <div
       key={r.key}
       class={`st-row ${on ? 'on' : ''}`}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a drawn slider with a name, help and value: a range input holds none
       role="slider"
       aria-label={r.label}
       aria-valuemin={r.min}
@@ -113,7 +100,9 @@ function slideRow(r: settingsRows.SlideRow, { i, on, setRow }: Place) {
       aria-valuetext={text}
       data-row={i}
       tabIndex={on ? 0 : -1}
-      onFocus={() => setRow(i)}
+      onFocus={() => {
+        setRow(i);
+      }}
     >
       {rowName(r)}
       <span
@@ -124,11 +113,11 @@ function slideRow(r: settingsRows.SlideRow, { i, on, setRow }: Place) {
           }
           setRow(i);
           e.currentTarget.setPointerCapture(e.pointerId);
-          seek(r, e.currentTarget, e.clientX);
+          slideTo(r, seekValue(r, e.currentTarget, e.clientX));
         }}
         onPointerMove={(e) => {
           if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-            seek(r, e.currentTarget, e.clientX);
+            slideTo(r, seekValue(r, e.currentTarget, e.clientX));
           }
         }}
       >
@@ -148,7 +137,9 @@ const actRow = (r: settingsRows.ActRow, { i, on, setRow }: Place) => (
     data-cue="ui_click"
     data-row={i}
     tabIndex={on ? 0 : -1}
-    onFocus={() => setRow(i)}
+    onFocus={() => {
+      setRow(i);
+    }}
     onClick={r.run}
   >
     {rowName(r)}
@@ -175,7 +166,9 @@ const rail = (tab: number, selectTab: (i: number) => void) => (
         tabIndex={i === tab ? 0 : -1}
         class="st-tab"
         data-cue="ui_tab_switch"
-        onClick={() => selectTab(i)}
+        onClick={() => {
+          selectTab(i);
+        }}
       >
         <span class="pl-tag st-tag" data-tag={t.tag} aria-hidden="true" />
         <span class="st-label">{t.name}</span>
@@ -221,14 +214,18 @@ function footer(setPeek: (next: (held: boolean) => boolean) => void) {
             peekOn({ type: e.type, pointerType: e.pointerType });
           }
         }}
-        onPointerLeave={(e) => peekOn({ type: e.type, pointerType: e.pointerType })}
+        onPointerLeave={(e) => {
+          peekOn({ type: e.type, pointerType: e.pointerType });
+        }}
         onKeyDown={(e) => {
           if (e.key === ' ' || e.key === 'Enter') {
             e.preventDefault();
             peekOn({ type: e.type, key: e.key });
           }
         }}
-        onContextMenu={(e) => e.preventDefault()}
+        onContextMenu={(e) => {
+          e.preventDefault();
+        }}
       >
         Hold to peek
       </button>
@@ -240,16 +237,16 @@ function footer(setPeek: (next: (held: boolean) => boolean) => void) {
 }
 
 /** The screen while it is open: the screen mounts on each opening, so its tab and row start fresh. */
-export function SettingsScreen() {
+export function SettingsScreen(): VNode | null {
   return settingsOpen.value ? <Settings /> : null;
 }
 
-export function Settings() {
+export function Settings(): VNode {
   const { root, focusTab, focusRow } = useScreenFocus();
   const [tab, setTab] = useState(0);
   const [row, setRow] = useState(0);
   const [peek, setPeek] = useState(false);
-  const { id } = settingsnav.SETTINGS_TABS[tab]!;
+  const { id } = must(settingsnav.SETTINGS_TABS[tab], `settings tab ${tab}`);
   const rows = settingsRows.rowsOf(id, appGraphics.graphics.value);
   const selectTab = (i: number): void => {
     setTab(i);
@@ -262,7 +259,7 @@ export function Settings() {
   usePeekRelease(peek, setPeek);
 
   const changeRow = (i: number, dir: 1 | -1): void => {
-    change(rows[i]!, dir);
+    change(must(rows[i], `settings row ${i}`), dir, slideTo);
   };
   const onKey = (e: KeyboardEvent): void => {
     const at = { tab, row, rowCount: rows.length, focusTab, focusRow, selectTab, setRow, changeRow };
@@ -271,10 +268,12 @@ export function Settings() {
 
   const f = appGraphics.frameStats.value;
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- a full screen layer that takes the keys
     <div
       class={`pl-menu settings ${peek ? 'peek' : ''}`}
       ref={root}
       onKeyDown={onKey}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a dialog element brings its own box and open state
       role="dialog"
       aria-modal="true"
       aria-label="Settings"

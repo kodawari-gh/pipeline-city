@@ -18,8 +18,8 @@ export { NOTE_GAP_S } from './directorSnapshot';
 
 export interface CueSink {
   /** `perBeat`: a note cue; at most that many start in one beat of the music grid (the speed's event density), the rest merge. */
-  playCue(id: tokens.CueId, opts?: { delayS?: number; quantise?: 'beat'; perBeat?: number }): void;
-  setKeyPc(pc: number): void;
+  playCue: (id: tokens.CueId, opts?: { delayS?: number; quantise?: 'beat'; perBeat?: number }) => void;
+  setKeyPc: (pc: number) => void;
 }
 
 /** The screens the room loop cares about: the room scene is the main menu and the game (not the studios). `boot`: the boot screen covers the page (no room loop). */
@@ -51,7 +51,7 @@ export interface DirectorSnap {
   power?: { tripped: boolean; totalW?: number; budgetW?: number };
   /** The last power-on ended in a POST error (phase 'error', a soft failure: no stinger). */
   postFailed?: boolean | undefined;
-  plugged?: unknown | null | undefined;
+  plugged?: unknown;
   keyActivity?: KeyActivity | undefined;
   /** The machine's power and devices: the hum (a fixture may omit them: then no hum plays). */
   powered?: boolean | undefined;
@@ -64,39 +64,48 @@ export interface DirectorSnap {
 }
 
 export interface Director {
-  onSnapshot(s: DirectorSnap): void;
+  onSnapshot: (s: DirectorSnap) => void;
   /** The clock, the hold and the crash, each time one of them may have changed. */
-  onUi(u: UiInput): void;
+  onUi: (u: UiInput) => void;
   /**
    * The tab hid (true) or came back (false). The music ignores state while hidden and sets it at once on return (ticket #63).
    * `droppedMusic` (on hide): the engine dropped queued music calls, so the music sends its calls again on return.
    */
-  onHidden(hidden: boolean, droppedMusic?: boolean): void;
+  onHidden: (hidden: boolean, droppedMusic?: boolean) => void;
   /** No game (snapshot null), load or new game: the next snapshot starts fresh and plays nothing. */
-  reset(): void;
+  reset: () => void;
 }
 
 /** The room loop's two inputs: the screen, and the first gesture (nothing plays before it). */
 export interface RoomInput {
-  onScene(scene: Scene): void;
-  onUnlock(): void;
+  onScene: (scene: Scene) => void;
+  onUnlock: () => void;
   /** The studio's machine (ticket #66): null when no studio machine shows. Only Build my PC has one. */
-  onStudio(m: StudioMachine | null): void;
+  onStudio: (m: StudioMachine | null) => void;
 }
 
+const ignore = (): void => {
+  // A silent sink does nothing.
+};
+
 /** A sink without the ambience calls (a cue-only fixture) is never asked for them: the ambience stays silent. */
-const silentAmbience: ambienceLoops.AmbienceSink = { startLoop() {}, stopLoop() {}, setHum() {}, duckHum() {} };
+const silentAmbience: ambienceLoops.AmbienceSink = {
+  startLoop: ignore,
+  stopLoop: ignore,
+  setHum: ignore,
+  duckHum: ignore,
+};
 const hasAmbience = (s: object): s is ambienceLoops.AmbienceSink =>
   ['startLoop', 'stopLoop', 'setHum', 'duckHum'].every((k) => k in s);
 
 /** A sink without the music calls (a cue-only fixture) is never asked for them: the music stays silent. */
 const silentMusic: musicTrack.MusicSink = {
-  startMusic() {},
-  stopMusic() {},
-  setMusicGain() {},
-  preloadMusic() {},
-  decodeKey() {},
-  releaseKey() {},
+  startMusic: ignore,
+  stopMusic: ignore,
+  setMusicGain: ignore,
+  preloadMusic: ignore,
+  decodeKey: ignore,
+  releaseKey: ignore,
 };
 const hasMusic = (s: object): s is musicTrack.MusicSink =>
   ['startMusic', 'stopMusic', 'setMusicGain', 'preloadMusic', 'decodeKey', 'releaseKey'].every((k) => k in s);
@@ -116,6 +125,7 @@ const notePlayer =
       const id = musicNotes.noteId(step.family, musicNotes.noteMidi(pc, step.reg, step.degree));
       // A cue-only sink plays the note as its cue (the engine's VoicePool caps the music bus).
       if (noteSink === null) {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a note id is no cue token: only a fixture's cue-only sink takes it, the engine plays notes
         sink.playCue(id as tokens.CueId, { delayS });
         continue;
       }

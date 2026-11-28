@@ -14,19 +14,25 @@ export interface VoiceRec {
 
 export type Admit = { ok: false } | { ok: true; evict: VoiceRec[] };
 
+/** The voice of a list that `beats` every other one (undefined for an empty list). */
+function pick(vs: VoiceRec[], beats: (v: VoiceRec, best: VoiceRec) => boolean): VoiceRec | undefined {
+  let [best] = vs;
+  for (const v of vs) {
+    if (best && beats(v, best)) {
+      best = v;
+    }
+  }
+  return best;
+}
 /** The oldest voice of a list. */
-const oldest = (vs: VoiceRec[]): VoiceRec | undefined =>
-  vs.reduce<VoiceRec | undefined>((a, v) => (!a || v.t < a.t ? v : a), undefined);
+const oldest = (vs: VoiceRec[]): VoiceRec | undefined => pick(vs, (v, a) => v.t < a.t);
 /** The lowest priority, then the oldest (the stealing order). */
 const weakest = (vs: VoiceRec[]): VoiceRec | undefined =>
-  vs.reduce<VoiceRec | undefined>(
-    (a, v) => (!a || v.prio < a.prio || (v.prio === a.prio && v.t < a.t) ? v : a),
-    undefined,
-  );
+  pick(vs, (v, a) => v.prio < a.prio || (v.prio === a.prio && v.t < a.t));
 
 export class VoicePool {
   readonly list: VoiceRec[] = [];
-  private last = new Map<string, number>();
+  private readonly last = new Map<string, number>();
 
   /**
    * Decide whether `c` may start at `now` (ms). A refused cue changes nothing. An admitted one returns the voices it steals or ends

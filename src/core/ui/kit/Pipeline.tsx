@@ -1,16 +1,10 @@
-import type { RefObject } from 'preact';
+import type { RefObject, VNode } from 'preact';
 import { useLayoutEffect } from 'preact/hooks';
 import { stripInk } from '../bootLine';
 
 // The "Pipeline" look (docs/pipeline-city-menu-ui/SPEC.md §4): the shared pieces of the menu screens. A display title with its stage strip,
 // the stage tags, and the trace layer that lights the path from the strip to the focused row. Styles: ui.css (the Pipeline section).
-
-/** The stage names on a spine, top to bottom. A row with no stage of its own (the utilities) takes the next one. */
-export const STAGES = ['IF', 'ID', 'EX', 'MEM', 'WB'] as const;
-
-/** The phone layout (SPEC §6.1). The same query is written in ui.css. */
-export const PHONE_QUERY =
-  '(max-width: 48em), (max-aspect-ratio: 3/4), (max-height: 37.5em) and (orientation: landscape)';
+// The stage names and the phone query: `pipelineMarks.ts`.
 
 /** The wordmark or a display title, its five-cell strip after the last word, and a Mono meta line under it. `share`: loading (0 to 1), the cells
  *  of boot stages reached turn ink (SPEC §5.3, `stripInk`). `lit`: the strip cell of the stage the screen came from (cyan, SPEC §4.3). */
@@ -24,7 +18,7 @@ export function DisplayTitle({
   meta?: string;
   share?: number;
   lit?: number;
-}) {
+}): VNode {
   const ink = share === undefined ? [] : stripInk(share);
   const stripClass = (i: number): string => {
     if (i === 0) {
@@ -33,7 +27,7 @@ export function DisplayTitle({
     if (i === lit) {
       return 'lit';
     }
-    return ink[i - 1] ? 'ink' : '';
+    return ink[i - 1] === true ? 'ink' : '';
   };
   return (
     <header class="pl-head">
@@ -52,13 +46,13 @@ export function DisplayTitle({
           </span>
         </span>
       </h1>
-      {meta && <p class="pl-meta">{meta}</p>}
+      {meta !== undefined && meta !== '' && <p class="pl-meta">{meta}</p>}
     </header>
   );
 }
 
 /** Test point K5 at the end of a spine (desktop only, SPEC §4.12): the trace draws it; the label is its K2 silkscreen. */
-export function TestPoint() {
+export function TestPoint(): VNode {
   return (
     <span class="pl-tp" aria-hidden="true">
       TP1
@@ -81,18 +75,14 @@ export function TraceLayer({
   at: number;
   source?: number;
   tp: boolean;
-}) {
+}): VNode {
   useLayoutEffect(() => {
     const el = root.current;
-    if (!el) {
-      return;
-    }
-    const draw = () => traceScreen(el, { at, source: source ?? 0, tp });
-    draw();
-    const { fonts } = document as Document & { fonts?: { ready: Promise<unknown> } };
-    void fonts?.ready.then(draw);
-    window.addEventListener('resize', draw);
-    return () => window.removeEventListener('resize', draw);
+    return el
+      ? keepDrawn(() => {
+          traceScreen(el, { at, source: source ?? 0, tp });
+        })
+      : undefined;
   });
   return (
     <svg class="pl-trace" aria-hidden="true">
@@ -100,6 +90,26 @@ export function TraceLayer({
       <path class="lit" data-l />
     </svg>
   );
+}
+
+/** Draws now, once the fonts are loaded, and on each resize. Returns the clean-up. */
+function keepDrawn(draw: () => void): () => void {
+  draw();
+  void drawWithFonts(draw);
+  window.addEventListener('resize', draw);
+  return () => {
+    window.removeEventListener('resize', draw);
+  };
+}
+
+/** Draws once the fonts are loaded (a DOM with no font set: nothing). */
+async function drawWithFonts(draw: () => void): Promise<void> {
+  // (a test DOM has no `fonts`)
+  const { fonts }: { fonts?: { ready: Promise<unknown> } } = document;
+  if (fonts !== undefined) {
+    await fonts.ready;
+    draw();
+  }
 }
 
 interface Box {
@@ -132,30 +142,33 @@ function traceScreen(root: HTMLElement, { at, source, tp }: { at: number; source
     return { x: b.left - frame.left, y: b.top - frame.top, w: b.width, h: b.height };
   };
   const style = getComputedStyle(root);
+  // oxlint-disable-next-line unicorn/prefer-number-coercion -- a CSS length with its unit: Number() gives NaN
   const rem = Number.parseFloat(style.fontSize) || 16;
+  // oxlint-disable-next-line unicorn/prefer-number-coercion -- a CSS length with its unit: Number() gives NaN
   const token = (name: string) => (Number.parseFloat(style.getPropertyValue(name)) || 0) * rem;
   const gap = token('--trace-gap');
   const leg = token('--trace-leg');
-  const tags = [...root.querySelectorAll<HTMLElement>('.pl-spine .pl-tag')].map(rel);
-  const cells = [...root.querySelectorAll<HTMLElement>('.pl-strip i')].map(rel);
+  const tags = [...root.querySelectorAll<HTMLElement>('.pl-spine .pl-tag')].map((e) => rel(e));
+  const cells = [...root.querySelectorAll<HTMLElement>('.pl-strip i')].map((e) => rel(e));
   const meta = root.querySelector<HTMLElement>('.pl-meta');
   const n = tags.length;
   svg.setAttribute('width', String(frame.width));
   svg.setAttribute('height', String(frame.height));
   svg.setAttribute('viewBox', `0 0 ${frame.width} ${frame.height}`);
   svg.style.strokeWidth = `${Math.max(2, Math.round(0.125 * rem))}px`;
-  if (!n) {
+  const [first] = tags;
+  if (!first) {
     unlit.setAttribute('d', '');
     lit.setAttribute('d', '');
     return;
   }
-  const sx = tags[0]!.x + tags[0]!.w / 2;
+  const sx = first.x + first.w / 2;
   const screen: Frame = { root, rel, rem, gap, sx };
   unlit.setAttribute('d', spinePath(screen, tags, tp));
 
   // The lit path: down from the strip cell, 16 px under the meta, a 45 degree chamfer to the spine, down to the focused tag.
   const cell = cells[Math.min(Math.max(source, 0), cells.length - 1)] ?? cells[0];
-  const focus = tags[Math.min(Math.max(at, 0), n - 1)]!;
+  const focus = tags[Math.min(Math.max(at, 0), n - 1)] ?? first;
   if (!cell) {
     lit.setAttribute('d', '');
     return;
@@ -174,8 +187,8 @@ function spinePath({ root, rel, rem, gap, sx }: Frame, tags: Box[], tp: boolean)
       d += `M${sx} ${tag.y + tag.h + gap}L${sx} ${next.y - gap}`;
     }
   }
-  const last = tags.at(-1)!;
-  if (tp) {
+  const last = tags.at(-1);
+  if (tp && last) {
     const stubEnd = last.y + last.h + (20 / 16.2) * rem;
     const r = (4 / 16.2) * rem;
     d += `M${sx} ${last.y + last.h + gap}L${sx} ${stubEnd}`;

@@ -2,11 +2,8 @@
 // Every export is a `Game` method (see game.ts).
 
 import { boardToJson, cablesOf, deviceSpec } from '../../features/board/sim';
-import type * as contractBook from '../../features/economy/sim/contracts';
 import type { Game } from './game';
 import type { Key } from './internal';
-import type * as dexTable from '../../features/jobs/sim/jobdex';
-import type * as jobHistory from '../../features/jobs/sim/joblog';
 import * as saveFormat from './save';
 
 export { restoreContracts, restoreDisks } from './persistDisks';
@@ -76,7 +73,10 @@ const savedMachine = (g: Game): Pick<Save, MachineFields> => ({
     ...g.cables,
     ...Object.fromEntries(cablesOf(g.board).map((c) => [c.id, Boolean(g.cables[c.id])])),
   }, // every cable of this case said outright (a missing fan cable reads as plugged: the saves from before them)
-  tray: [...g.tray.waiting()].sort((a, b) => a.id - b.id).map(savedKey),
+  tray: g.tray
+    .waiting()
+    .toSorted((a, b) => a.id - b.id)
+    .map((k) => savedKey(k)),
   plugged: g.plugged && savedPlugged(g.plugged),
   tripped: g.thermal.power.tripped,
   progress: { ...g.progress },
@@ -96,16 +96,18 @@ const savedSandbox = (g: Game): Partial<Pick<Save, 'sandbox' | 'sandboxLevel' | 
 
 type ClientFields = 'clientBase' | 'level' | 'levelTicks' | 'declined' | 'expired' | 'jobDex' | 'jobLog';
 
+/** A deep copy as the save file holds it: JSON drops `undefined` fields, which `structuredClone` would keep. */
+// oxlint-disable-next-line unicorn/prefer-structured-clone, typescript/no-unsafe-return -- a JSON round trip of a `T` is a `T` for these plain records
+const asSaved = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+
 const savedClients = (g: Game): Pick<Save, ClientFields> => ({
   clientBase: g.clientBase,
   level: g.lvl,
   levelTicks: Object.fromEntries(Object.entries(g.levelTicks).map(([k, v]) => [k, v])),
   declined: g.declined,
   expired: g.expired,
-  ...(Object.keys(g.dex).length > 0
-    ? { jobDex: JSON.parse(JSON.stringify(g.dex)) as Record<string, dexTable.DexRecord> }
-    : {}),
-  ...(g.jobLog.length > 0 ? { jobLog: JSON.parse(JSON.stringify(g.jobLog)) as jobHistory.JobLogEntry[] } : {}),
+  ...(Object.keys(g.dex).length > 0 ? { jobDex: asSaved(g.dex) } : {}),
+  ...(g.jobLog.length > 0 ? { jobLog: asSaved(g.jobLog) } : {}),
 });
 
 const savedContracts = (g: Game): Pick<Save, 'contracts'> =>
@@ -114,8 +116,8 @@ const savedContracts = (g: Game): Pick<Save, 'contracts'> =>
         contracts: {
           nextId: g.nextContractId,
           rng: g.contractRng.getState(),
-          offers: JSON.parse(JSON.stringify(g.contractOffers)) as contractBook.ContractOffer[],
-          active: JSON.parse(JSON.stringify(g.contracts)) as contractBook.Contract[],
+          offers: asSaved(g.contractOffers),
+          active: asSaved(g.contracts),
         },
       }
     : {};
@@ -123,7 +125,7 @@ const savedContracts = (g: Game): Pick<Save, 'contracts'> =>
 /** The OS menu's settings, only the ones that differ from the default (none: no block). */
 function savedOsConfig({ osCfg }: Game): Pick<Save, 'osConfig'> {
   const config = {
-    ...(osCfg.spoolSlots !== null ? { spoolSlots: osCfg.spoolSlots } : {}),
+    ...(osCfg.spoolSlots === null ? {} : { spoolSlots: osCfg.spoolSlots }),
     ...(osCfg.spoolOff.length > 0 ? { spoolOff: [...osCfg.spoolOff] } : {}),
     ...(Object.keys(osCfg.spoolAlloc).length > 0 ? { spoolAlloc: { ...osCfg.spoolAlloc } } : {}),
     ...(Object.keys(osCfg.dataReserve).length > 0 ? { dataReserve: { ...osCfg.dataReserve } } : {}),
@@ -158,7 +160,7 @@ export function toSave(this: Game): Save {
     net: this.savedNet(savedKey),
     ...(disks.length > 0 ? { disks } : {}),
     ...savedContracts(this),
-    ...(this.video !== 'board' ? { video: this.video } : {}),
+    ...(this.video === 'board' ? {} : { video: this.video }),
     ...savedOsConfig(this),
     ...savedBill(this),
   };
@@ -182,7 +184,9 @@ export function savedDisks(this: Game): saveFormat.SavedDisk[] {
     const twin = disk.twin?.mediaState();
     const files = disk.fs.records();
     const worn =
-      media.wear.length > 0 || media.bad.length > 0 || (twin && (twin.wear.length > 0 || twin.bad.length > 0));
+      media.wear.length > 0 ||
+      media.bad.length > 0 ||
+      (twin !== undefined && (twin.wear.length > 0 || twin.bad.length > 0));
     if (disk.mount === 'unformatted' && files.length === 0 && !worn) {
       continue;
     }
@@ -201,7 +205,7 @@ export function savedDisks(this: Game): saveFormat.SavedDisk[] {
 
 /** The network block of the save: plan, router, cable, offers (downloads in flight restart as offers) and the spool. */
 export function savedNet(this: Game, sk: (k: Key) => saveFormat.SavedKey): saveFormat.SavedNet {
-  const offers = [...this.offersQ.waiting(), ...this.downloads.map((t) => t.key), ...this.rx].sort(
+  const offers = [...this.offersQ.waiting(), ...this.downloads.map((t) => t.key), ...this.rx].toSorted(
     (a, b) => a.id - b.id,
   );
   return {
@@ -210,7 +214,7 @@ export function savedNet(this: Game, sk: (k: Key) => saveFormat.SavedKey): saveF
     lan: this.lan,
     networkLinked: this.networkLinked,
     deadTicks: this.deadTicks,
-    offers: offers.map(sk),
-    spool: this.spool.map(sk),
+    offers: offers.map((k) => sk(k)),
+    spool: this.spool.map((k) => sk(k)),
   };
 }

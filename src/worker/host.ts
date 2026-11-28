@@ -119,7 +119,9 @@ function startGame(msg: Extract<ToSim, { type: 'init' }>): Game {
     sandbox: Boolean(msg.sandbox),
     preassembled: Boolean(msg.preassembled),
     maxed: Boolean(msg.maxed),
-    ...(msg.sandbox ? {} : { economy: { startMoney: CAMPAIGN_START_MONEY, powerRatePerWh: CAMPAIGN_POWER_RATE } }),
+    ...(msg.sandbox === true
+      ? {}
+      : { economy: { startMoney: CAMPAIGN_START_MONEY, powerRatePerWh: CAMPAIGN_POWER_RATE } }),
   });
 }
 
@@ -146,12 +148,12 @@ export function handleMessage(state: HostState, msg: ToSim): FromSim[] {
       return [{ type: 'error', message: `${msg.type}: sim not started` }];
     }
     return dispatch(msg.type, msg, { g, state });
-  } catch (e) {
+  } catch (error) {
     // A refused action returns a reason; a throw after the game started is a bug or a machine fault, so keep the state it died in.
     if (state.game && msg.type !== 'init') {
-      recordCrash(state, e);
+      recordCrash(state, error);
     }
-    return [{ type: 'error', message: (e as Error).message }, ...takeCrash(state)];
+    return [{ type: 'error', message: error instanceof Error ? error.message : String(error) }, ...takeCrash(state)];
   }
 }
 
@@ -185,8 +187,8 @@ export function advance(state: HostState, elapsedMs: number, maxTicks = MAX_TICK
     for (let i = 0; i < n; i++) {
       g.advanceBaseTick();
     }
-  } catch (e) {
-    recordCrash(state, e); // paused now: the worker posts the report instead of throwing again every 100 ms
+  } catch (error) {
+    recordCrash(state, error); // paused now: the worker posts the report instead of throwing again every 100 ms
   }
   return n;
 }

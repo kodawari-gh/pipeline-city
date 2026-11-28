@@ -36,7 +36,7 @@ export function describePc(
   if (inside) {
     return `${h(pc)} is inside "${inside.name}" (${h(inside.lo)} to ${h(inside.hi)})${w}`;
   }
-  const [before] = regions.filter((r) => r.hi <= pc).sort((a, b) => b.hi - a.hi);
+  const [before] = regions.filter((r) => r.hi <= pc).toSorted((a, b) => b.hi - a.hi);
   if (before) {
     return `${h(pc)} is in no region, ${pc - before.hi} bytes past the end of "${before.name}" (which ends at ${h(before.hi)})${w}: empty memory, so the program counter ran off the end of the code`;
   }
@@ -70,10 +70,13 @@ function coreText(c: CrashCore): string[] {
 
 /** The whole report as text: what to paste into a bug report. */
 function crashText(r: Omit<CrashReport, 'text'>): string {
-  const L: string[] = [];
-  L.push(`CRASH ${r.at}`, r.headline, '');
-  L.push(`error: ${r.error.name}: ${r.error.message}`);
-  L.push(`tick ${r.tick}, phase ${r.phase}, cycles ${r.cycles}, faulting core ${r.faultCore}`);
+  const L: string[] = [
+    `CRASH ${r.at}`,
+    r.headline,
+    '',
+    `error: ${r.error.name}: ${r.error.message}`,
+    `tick ${r.tick}, phase ${r.phase}, cycles ${r.cycles}, faulting core ${r.faultCore}`,
+  ];
   if (r.tpm) {
     L.push(
       `tpm: ${r.tpm.protected && r.tpm.range ? `protected ${h(r.tpm.range.lo)}-${h(r.tpm.range.hi)} for space ${r.tpm.space}` : 'not protected'}, ${r.tpm.guardedAccesses} guarded accesses, last violation ${r.tpm.lastViolation < 0 ? 'none' : h(r.tpm.lastViolation)}`,
@@ -84,19 +87,23 @@ function crashText(r: Omit<CrashReport, 'text'>): string {
       `machine: ${r.machine.cores} logical cores (${r.machine.hardwareCores} hardware), bus serving core ${r.machine.busCore}${r.machine.busCore < 0 || r.machine.busCore >= r.machine.cores ? '  <-- OUT OF RANGE: stale core index (CPU swap or core-count change?)' : ''}, engines [${r.machine.engines.join(', ')}]`,
     );
   }
-  L.push(`os: ${r.os ? `${r.os.name} (${r.os.id}, tier ${r.os.tier})` : 'none'}`);
-  L.push(`parts: ${r.parts.join(', ') || 'none'}`);
-  L.push(`keys: plugged ${r.keys.plugged ?? 'none'}, spool [${r.keys.spool.join(', ')}], tray ${r.keys.tray}`);
   L.push(
+    `os: ${r.os ? `${r.os.name} (${r.os.id}, tier ${r.os.tier})` : 'none'}`,
+    `parts: ${r.parts.join(', ') || 'none'}`,
+    `keys: plugged ${r.keys.plugged ?? 'none'}, spool [${r.keys.spool.join(', ')}], tray ${r.keys.tray}`,
     `kernel jobs: ${r.jobs.length > 0 ? r.jobs.map((j) => `slot ${j.slot} state ${j.state} key ${j.key}`).join('; ') : 'none (or the kernel is not up)'}`,
+    '',
+    'regions:',
+    ...r.regions.map((g) => `  ${h(g.lo)}-${h(g.hi)} ${g.name}`),
+    '',
+    'cores:',
+    ...r.cores.flatMap((c) => coreText(c)),
   );
-  L.push('', 'regions:', ...r.regions.map((g) => `  ${h(g.lo)}-${h(g.hi)} ${g.name}`));
-  L.push('', 'cores:', ...r.cores.flatMap(coreText));
   for (const w of r.windows) {
     L.push('', `${w.label}:`, w.hex);
   }
   L.push('', 'recent events:', ...r.events.map((e) => `  [${e.tick}] ${e.kind}: ${e.text}`));
-  if (r.error.stack) {
+  if (r.error.stack !== undefined && r.error.stack !== '') {
     L.push('', 'stack:', r.error.stack);
   }
   L.push('', DEBUG_PROMPT);
@@ -226,7 +233,7 @@ function liveReport(g: Game, base: Base, e: Error): CrashReport {
     ...base,
     headline: `${e.name}: ${e.message}. ${where.charAt(0).toUpperCase()}${where.slice(1)}.`,
     tick: g.baseTick,
-    phase: section(() => String(g.currentPhase()), 'unknown'),
+    phase: section<string>(() => g.currentPhase(), 'unknown'),
     cycles: section(() => g.cycleNow(), 0),
     fault,
     faultCore: g.machine.bus.core,
@@ -242,16 +249,20 @@ function liveReport(g: Game, base: Base, e: Error): CrashReport {
     ),
     regions,
     windows,
-    events: g.log.slice(-40).map((x) => ({ ...x })),
+    events: g.log.slice(-40).map(({ ...x }) => x),
   };
-  const save = section<SaveV1 | undefined>(() => g.toSave(), undefined);
+  const save = section<SaveV1 | null>(() => g.toSave(), null);
   return { ...part, text: crashText(part), ...(save ? { save } : {}) };
 }
 
 /** Everything worth knowing about the sim right after it threw. `g` may be null (the sim had not started). */
 export function crashReport(g: Game | null, err: unknown): CrashReport {
   const e = err instanceof Error ? err : new Error(String(err));
-  const error = { name: e.name, message: e.message, ...(e.stack ? { stack: e.stack } : {}) };
+  const error = {
+    name: e.name,
+    message: e.message,
+    ...(e.stack !== undefined && e.stack !== '' ? { stack: e.stack } : {}),
+  };
   const base = { version: 1 as const, at: new Date().toISOString(), error };
   return g ? liveReport(g, base, e) : startReport(base, e.message);
 }

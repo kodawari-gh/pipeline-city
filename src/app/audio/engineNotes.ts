@@ -32,7 +32,7 @@ function noteBuffer(id: string): AudioBuffer | null {
  * A one-shot stem (the fault stinger) on the grid: `quantTime` gives its start. Refused while hidden, and not started
  * before the tab hides again (`setHidden`). Not decoded yet: skipped, and its file loads for next time.
  */
-export function playStinger(id: string, q: musicTrack.Quant, gainDb = tokens.MIX.music.cueGainDb.fault): void {
+export function playStinger(id: string, q: musicTrack.Quant, gainDb: number = tokens.MIX.music.cueGainDb.fault): void {
   const g = live.graph;
   const buf = noteBuffer(id);
   if (!g || !buf) {

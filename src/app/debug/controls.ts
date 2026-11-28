@@ -14,7 +14,7 @@ const put = (o: Partial<graphics.Graphics>): void => {
 const drop = (...keys: (keyof graphics.Graphics)[]): void => {
   const o = { ...graphics.debugOverride.value };
   for (const k of keys) {
-    delete o[k];
+    Reflect.deleteProperty(o, k);
   }
   graphics.debugOverride.value = o;
 };
@@ -57,13 +57,14 @@ export function setShadowsOn(on: boolean): void {
 }
 
 /** The overlay's lamp caps, in order: 4, 1, All (0). */
-const LIGHTS = [4, 1, 0];
+const FIRST_LIGHTS = 4;
+const LIGHTS = [FIRST_LIGHTS, 1, 0];
 
 /** The lamp cap now applied. */
 export const lightsNow = (): number => graphics.effective.peek().lights;
 
 /** The next lamp cap: 4, then 1, then All (0), then 4. Any other value (8, from the panel) goes to 4. */
-export const nextLights = (v: number): number => LIGHTS[LIGHTS.indexOf(v) + 1] ?? LIGHTS[0]!;
+export const nextLights = (v: number): number => LIGHTS[LIGHTS.indexOf(v) + 1] ?? FIRST_LIGHTS;
 
 /** Sets the lamp cap (4, 1 or All) for this session only: the saved value stays what the player had. Auto drops it (`backToAuto`). */
 export function setLights(v: number): void {

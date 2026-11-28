@@ -14,26 +14,53 @@ export type { Save, SavedDisk, SavedKey, SavedNet, SavedPlugged, SaveV5 } from '
 
 export const SAVE_VERSION = 5;
 
+type Raw = Record<string, unknown>;
+
+// What each migration reads has to be there; the whole save is checked after the last step.
+const isV1 = (s: Raw): s is Raw & SaveV1 =>
+  isObj(s['board']) && Array.isArray(s['queue']) && Array.isArray(s['pending']);
+const isV2 = (s: Raw): s is Raw & SaveV2 => isObj(s['progress']) && isObj(s['board']);
+const isV3 = (s: Raw): s is Raw & SaveV3 => isObj(s['board']) && Array.isArray(s['inventory']);
+const isV4 = (s: Raw): s is Raw & SaveV4 =>
+  isObj(s['board']) && Array.isArray(s['board']['devices']) && isObj(s['cables']);
+
+interface Upgraded {
+  version: number;
+}
+
+/** One upgrade step: refuse a save that lacks what the step reads, then run it. */
+const step =
+  <T extends Raw>(from: number, valid: (s: Raw) => s is T, up: (s: T) => Upgraded) =>
+  (s: Raw): Upgraded => {
+    if (!valid(s)) {
+      throw new Error(`save: not a valid version ${from} save`);
+    }
+    return up(s);
+  };
+
+const strip = (k: SavedKey): SavedKey => ({
+  id: k.id,
+  template: k.template,
+  seed: k.seed,
+  scale: k.scale,
+  arrival: k.arrival,
+  deadline: k.deadline,
+});
+
+/** The v3 -> v4 board renumbering. */
+const tier = (t: number): number => (t === 0 || t === 1 ? t + 1 : t);
+
 /** Chain of upgrades: MIGRATIONS[n] turns a version-n save into version n+1. */
-const MIGRATIONS: Record<number, (s: any) => any> = {
+const MIGRATIONS: Record<number, (s: Raw) => Upgraded> = {
   /**
    * v1 -> v2: the machine becomes fully assembled and powered off with every cable connected; the queue (and the
    * in-flight request, first) becomes keys in the tray; purchases that were waiting for the board become
    * inventory (the money was already spent). Money, reputation, PRNG and counters are kept.
    */
-  1: (s: SaveV1): SaveV2 => {
-    if (!isObj(s.board) || !Array.isArray(s.queue) || !Array.isArray(s.pending)) {
-      throw new Error('save: not a valid version 1 save');
-    }
-    const strip = (k: SavedKey): SavedKey => ({
-      id: k.id,
-      template: k.template,
-      seed: k.seed,
-      scale: k.scale,
-      arrival: k.arrival,
-      deadline: k.deadline,
-    });
-    const keys = [...(s.current ? [strip(s.current)] : []), ...s.queue.map(strip)].sort((a, b) => a.id - b.id);
+  1: step(1, isV1, (s): SaveV2 => {
+    const keys = [...(s.current ? [strip(s.current)] : []), ...s.queue.map((k) => strip(k))].toSorted(
+      (a, b) => a.id - b.id,
+    );
     return {
       version: 2,
       seed: s.seed,
@@ -66,40 +93,32 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
       tripped: s.tripped,
       progress: newProgress(true),
     };
-  },
+  }),
   /**
    * v3 -> v4: the board tier ladder was renumbered. Old tier 0 (2 DIMMs) becomes Basic (1), old tier 1 becomes Mainstream (2);
    * inventory board ids shift the same way. Every old slot id exists on the new tier, so installed parts stay valid.
    */
-  3: (s: SaveV3): SaveV4 => {
-    if (!isObj(s.board) || !Array.isArray(s.inventory)) {
-      throw new Error('save: not a valid version 3 save');
-    }
-    const tier = (t: number): number => (t === 0 || t === 1 ? t + 1 : t);
-    return {
-      ...s,
-      version: 4,
-      board: { ...s.board, tier: tier(s.board.tier) },
-      inventory: s.inventory.map((i) => {
-        const m = /^board(?<tier>[0-9]+)$/u.exec(i.spec);
-        return m ? { ...i, spec: `board${tier(Number(m[1]))}` } : i;
-      }),
-    };
-  },
+  3: step(3, isV3, (s): SaveV4 => ({
+    ...s,
+    version: 4,
+    board: { ...s.board, tier: tier(s.board.tier) },
+    inventory: s.inventory.map((i) => {
+      const m = /^board(?<tier>[0-9]+)$/u.exec(i.spec);
+      return m ? { ...i, spec: `board${tier(Number(m[1]))}` } : i;
+    }),
+  })),
   /**
    * v4 -> v5: fans became parts of their own. Every case mount gets the basic fan of the case's size, and every heatsink the fan it had built in (stock:
    * a 92 mm, tower: one 120 mm, the fan fins: a 40 mm). The Full case lost a front and a top mount (140 mm fans): those and their cables go. Plugged
    * cables stay plugged, so the machine cools as before.
    */
-  4: (s: SaveV4): SaveV5 => {
-    if (!isObj(s.board) || !Array.isArray(s.board.devices) || !isObj(s.cables)) {
-      throw new Error('save: not a valid version 4 save');
-    }
+  4: step(4, isV4, (s): SaveV5 => {
     const b = s.board,
       smallest = boardSim.CASE_TIERS.findIndex((c) => c.maxBoard >= b.tier);
     const caseTier = Math.max(typeof b.caseTier === 'number' ? b.caseTier : 0, smallest);
     let next = Math.max(
       typeof b.nextId === 'number' ? b.nextId : 1,
+      // oxlint-disable-next-line typescript/no-unnecessary-type-conversion -- the save is not checked yet: an id may not be a string
       ...b.devices.map((d) => Number(String(d.id).replaceAll(/\D/gu, '')) + 1),
       1,
     );
@@ -112,41 +131,34 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
     };
     if (boardSim.CASE_TIERS[caseTier]) {
       for (const m of boardSim.caseMounts(caseTier)) {
-        fit(boardSim.basicFan(boardSim.CASE_TIERS[caseTier]!.fanSize).id, m);
+        fit(boardSim.basicFan(boardSim.CASE_TIERS[caseTier].fanSize).id, m);
       }
     }
     const builtIn: Record<string, string> = { cooler0: 'fan92', cooler1: 'fan120', vsink2: 'fan40', rsink2: 'fan40' };
     for (const d of b.devices) {
-      if (builtIn[d.spec]) {
-        fit(builtIn[d.spec]!, `${d.slot}.fan0`);
+      const fan = builtIn[d.spec];
+      if (fan !== undefined) {
+        fit(fan, `${d.slot}.fan0`);
       }
     }
-    const cables = { ...s.cables } as Record<string, boolean>;
     const mounts = new Set(boardSim.CASE_TIERS[caseTier] ? boardSim.caseMounts(caseTier) : []);
-    for (const k of Object.keys(cables)) {
-      if (k.startsWith('fan:') && !mounts.has(k.slice(4))) {
-        delete cables[k];
-      }
-    }
+    const cables = Object.fromEntries(
+      Object.entries(s.cables).filter(([k]) => !k.startsWith('fan:') || mounts.has(k.slice(4))),
+    );
     return {
       ...s,
       version: 5,
       board: { ...b, devices: [...b.devices, ...fans], nextId: next },
-      cables: cables as boardSim.Cables,
+      cables,
     };
-  },
+  }),
   /** v2 -> v3: no storage or OS yet, so the machine keeps the reboot-per-job flow; the three new milestones start false. */
-  2: (s: SaveV2): SaveV3 => {
-    if (!isObj(s.progress) || !isObj(s.board)) {
-      throw new Error('save: not a valid version 2 save');
-    }
-    return {
-      ...s,
-      version: 3,
-      os: null,
-      progress: { ...s.progress, storageInstalled: false, osInstalled: false, firstOsJob: false },
-    };
-  },
+  2: step(2, isV2, (s): SaveV3 => ({
+    ...s,
+    version: 3,
+    os: null,
+    progress: { ...s.progress, storageInstalled: false, osInstalled: false, firstOsJob: false },
+  })),
 };
 
 /** Bring any known older save up to the current version. Identity for current-version saves. */
@@ -165,22 +177,26 @@ export function migrate(save: unknown): unknown {
   if (v < 1) {
     throw new Error(`save: unknown version ${v}`);
   }
-  let s: any = save;
+  let s = save;
   while (v < SAVE_VERSION) {
-    const step = MIGRATIONS[v];
-    if (!step) {
+    const upgrade = MIGRATIONS[v];
+    if (!upgrade) {
       throw new Error(`save: no migration from version ${v}`);
     }
-    s = step(s);
-    v = s.version;
+    const next = upgrade(s);
+    s = { ...next };
+    v = next.version;
   }
   return s;
 }
 
 /** Migrate and validate untrusted input (parsed JSON). Throws Error with a clear message. */
 export function parseSave(input: unknown): SaveV5 {
-  const s = migrate(input) as Record<string, unknown>;
+  const s = migrate(input);
+  if (!isObj(s)) {
+    throw new Error('save: not an object');
+  }
   fillSaveDefaults(s);
   checkSave(s);
-  return s as unknown as SaveV5;
+  return s;
 }

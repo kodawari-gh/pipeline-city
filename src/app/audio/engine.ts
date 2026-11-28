@@ -25,14 +25,23 @@ let suspendTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Test probe (ticket #67, `tools/audio-check.mjs`): read-only counts. Filled only when the page set `window.__audioProbe` before
 // this module ran (the check's init script does). A normal game sets nothing here.
-const probe = (globalThis as { __audioProbe?: Record<string, () => number> }).__audioProbe;
+const isProbe = (p: unknown): p is Record<string, () => number> => typeof p === 'object' && p !== null;
+const probe: unknown = Reflect.get(globalThis, '__audioProbe');
+/** A refused resume or suspend (the browser's autoplay rule, a closed context): the next gesture or tab change tries again. */
+const quietly = async (call: Promise<void> | undefined): Promise<void> => {
+  try {
+    await call;
+  } catch {
+    // Nothing to do.
+  }
+};
 /** The key of a decoded stem path: `.../music_bass_7.ogg` -> `7`. */
 const stemKey = (p: string): string =>
   p
     .replace(/\.ogg$/u, '')
     .split('_')
     .pop() ?? '';
-if (probe) {
+if (isProbe(probe)) {
   probe['voices'] = () => pool.list.length;
   probe['stemKeys'] = () =>
     new Set(
@@ -57,7 +66,7 @@ export function unlockOnGesture(onOpen?: () => void): void {
     }
     live.graph ??= openGraph();
     if (!live.hidden) {
-      void live.graph?.ctx.resume().catch(() => {});
+      void quietly(live.graph?.ctx.resume());
     }
     syncLoops();
     onOpen?.();
@@ -81,7 +90,7 @@ function hide(g: NonNullable<typeof live.graph>): boolean {
   fadeTo(g, 0, tokens.MIX.hiddenTab.fadeOutMs);
   suspendTimer ??= setTimeout(() => {
     suspendTimer = null;
-    void g.ctx.suspend().catch(() => {});
+    void quietly(g.ctx.suspend());
   }, tokens.MIX.hiddenTab.suspendAfterMs);
   return droppedMusic;
 }
@@ -105,7 +114,7 @@ export function setHidden(hidden: boolean): boolean {
     clearTimeout(suspendTimer);
   }
   suspendTimer = null;
-  void g.ctx.resume().catch(() => {});
+  void quietly(g.ctx.resume());
   fadeTo(g, 1, tokens.MIX.hiddenTab.fadeInMs);
   return false;
 }

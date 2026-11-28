@@ -5,6 +5,7 @@ import { guardPage } from './touchguard';
 import { Hud } from '../core/ui/Hud';
 import { buildOpen, galleryOpen, holdTop, levelUp } from '../core/ui/state';
 import { initAudio, sceneOf } from './audio';
+import { must } from '../core/sim/must';
 
 // A pinch is the camera's zoom, never the page's (`touchguard.ts`).
 guardPage();
@@ -34,15 +35,20 @@ initAudio(
 watchConnection();
 // The 3D renderer (docs/render/three.md) is the game's view. Its code loads here; the boot screen stays until the 3D mount ends it (docs/render/load.md).
 // If the world cannot start (no WebGL), the screen stays and says why (`bootFail`): there is no game to play without it.
-const host = document.getElementById('board')!;
+const host = must(document.querySelector<HTMLElement>('#board'), '#board in index.html');
 bootStage('Loading the 3D world', 0.08);
-void import('../features/board/render/three/board3d')
-  .then((m) => m.mountBoard3d(host))
-  .catch((e: unknown) => {
-    bootFail(e);
-    throw e;
-  });
-render(<Hud />, document.getElementById('hud')!);
+const mountWorld = async (): Promise<void> => {
+  try {
+    const m = await import('../features/board/render/three/board3d');
+    await m.mountBoard3d(host);
+  } catch (error) {
+    bootFail(error);
+    throw error;
+  }
+};
+// oxlint-disable-next-line unicorn/prefer-top-level-await -- the HUD must draw while the 3D world still loads
+void mountWorld();
+render(<Hud />, must(document.querySelector('#hud'), '#hud in index.html'));
 bootMenu(); // (the menu shows at once, over the boot screen: the screen keeps its picture and a progress line)
 
 // No browser right-click menu anywhere in the game. Text fields keep theirs (copy and paste), and the dev server keeps it for Inspect.

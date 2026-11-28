@@ -1,7 +1,8 @@
 // The elements of the Paused screen's spine: the rows, the utility line and its lists (Paused.ts).
 
 import { h } from 'preact';
-import { STAGES, TestPoint } from '../kit/Pipeline';
+import { TestPoint } from '../kit/Pipeline';
+import { STAGES } from '../kit/pipelineMarks';
 import type { Item } from './pausedItems';
 import { UTIL } from './pausedKeys';
 import type { Row } from './pausedRows';

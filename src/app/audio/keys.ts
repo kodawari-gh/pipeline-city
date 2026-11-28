@@ -39,7 +39,7 @@ export function pickFile(c: Cue, keyPc: number, rr: Map<string, number>): FilePi
   }
   const i = rr.get(c.id) ?? 0;
   rr.set(c.id, i + 1);
-  return { path: c.files[i % c.files.length] ?? c.files[0]!, rate: 1 };
+  return { path: c.files[i % c.files.length] ?? c.files[0], rate: 1 };
 }
 
 /** The F root file of a pitched cue: the one that loads at boot. */

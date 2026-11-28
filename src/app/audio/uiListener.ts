@@ -10,13 +10,17 @@ const OPEN_SELECTOR = '[role="dialog"], [role="alertdialog"], [role="menu"]';
 const cueOf = (t: EventTarget | null): HTMLElement | null =>
   t instanceof Element ? t.closest<HTMLElement>(CUE_SELECTOR) : null;
 
+/** A key target that can carry a tag or a role. Tests run without the DOM classes, so no `instanceof Element`. */
+const isElementLike = (t: EventTarget | null): t is Element => t !== null && ('tagName' in t || 'getAttribute' in t);
+
 /** The tag name of a key target. Without one, a role other than "button" means an element that makes no click of its own. */
 function tagOf(t: Element | null): string {
-  if (t?.tagName) {
-    return t.tagName;
+  const tag = t?.tagName ?? '';
+  if (tag !== '') {
+    return tag;
   }
-  const role = t?.getAttribute?.('role');
-  return role && role !== 'button' ? 'DIV' : 'BUTTON';
+  const role = t?.getAttribute?.('role') ?? '';
+  return role !== '' && role !== 'button' ? 'DIV' : 'BUTTON';
 }
 
 /** The part of the window the listener uses: the hover query and the capture-phase keydown. */
@@ -36,11 +40,13 @@ function playClick(el: HTMLElement): void {
   }
 }
 
+const rangeOf = (t: EventTarget | null): HTMLInputElement | null =>
+  t instanceof HTMLInputElement && t.type === 'range' ? t : null;
+const stepOf = (t: HTMLInputElement): number => uiCues.sliderStep(Number(t.min), Number(t.max), Number(t.value));
+
 /** The slider ticks, one per 5 % step. A pointer press or focus records the step, so the first move compares with it. */
-function createSliderTicks() {
+function createSliderTicks(): { remember: (target: EventTarget | null) => void; input: (e: Event) => void } {
   const steps = new WeakMap<Element, number>();
-  const rangeOf = (t: EventTarget | null) => (t instanceof HTMLInputElement && t.type === 'range' ? t : null);
-  const stepOf = (t: HTMLInputElement) => uiCues.sliderStep(Number(t.min), Number(t.max), Number(t.value));
   return {
     remember(target: EventTarget | null): void {
       const t = rangeOf(target);
@@ -71,7 +77,7 @@ function keyCue(doc: Document, e: KeyboardEvent): void {
     }
     return;
   }
-  if (!e.repeat && uiCues.keyNeedsCue(e.key, tagOf(e.target as Element | null))) {
+  if (!e.repeat && uiCues.keyNeedsCue(e.key, tagOf(isElementLike(e.target) ? e.target : null))) {
     // Enter or Space on a focused cue element that makes no click of its own (a role="radio" div): play its click steps here.
     const el = cueOf(e.target);
     if (el && e.target === el) {
@@ -124,7 +130,7 @@ export function installUiCues(doc: Document = document, win: CueWindow = globalT
     keyCue(doc, e);
   };
   const onPointerOver = (e: PointerEvent) => {
-    if (hover?.matches) {
+    if (hover?.matches === true) {
       hoverCue(e);
     }
   };
@@ -137,8 +143,8 @@ export function installUiCues(doc: Document = document, win: CueWindow = globalT
 
   doc.addEventListener('pointerdown', onPointerDown, true);
   win.addEventListener('keydown', onKeyDown, true);
-  doc.addEventListener('pointerover', onPointerOver as EventListener);
-  doc.addEventListener('focusin', onFocusIn as EventListener);
+  doc.addEventListener('pointerover', onPointerOver);
+  doc.addEventListener('focusin', onFocusIn);
   doc.addEventListener('click', onClick);
   doc.addEventListener('change', onChange);
   doc.addEventListener('input', onInput);
@@ -146,8 +152,8 @@ export function installUiCues(doc: Document = document, win: CueWindow = globalT
     doc.removeEventListener('input', onInput);
     doc.removeEventListener('pointerdown', onPointerDown, true);
     win.removeEventListener('keydown', onKeyDown, true);
-    doc.removeEventListener('pointerover', onPointerOver as EventListener);
-    doc.removeEventListener('focusin', onFocusIn as EventListener);
+    doc.removeEventListener('pointerover', onPointerOver);
+    doc.removeEventListener('focusin', onFocusIn);
     doc.removeEventListener('click', onClick);
     doc.removeEventListener('change', onChange);
   };

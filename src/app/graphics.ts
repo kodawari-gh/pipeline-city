@@ -2,6 +2,7 @@
 // (in try/catch) and not in the save. The panel writes `graphics`; a renderer reads `effective`, which is `graphics` less what auto-adjust took away on a weak
 // GPU. Each option's list of `CHOICES` runs from cheap to dear; what a level means in numbers sits with the code that uses it (`postpasses.ts`, `room3d/`, `chips3d.ts`).
 import { computed, signal } from '@preact/signals';
+import { must } from '../core/sim/must';
 import { DEFAULTS, PRESETS } from './graphicsOptions';
 import { lowered, parseGraphics } from './graphicsParse';
 import { fingerprint, KEY, loadStart, SAVE_VERSION, TIER_KEY } from './graphicsStart';
@@ -28,7 +29,13 @@ export { awayHeld, isLow, watchFps } from './graphicsWatchRules';
 export { TierWatch } from './graphicsTierWatch';
 export { SlowWatch } from './graphicsSlowWatch';
 
-const noStore = { getItem: () => null, setItem: (): void => {} };
+/** No storage (a worker or a test): nothing is kept. */
+const noStore = {
+  getItem: () => null,
+  setItem: (): void => {
+    // Nothing to keep.
+  },
+};
 const start = loadStart(typeof localStorage === 'undefined' ? noStore : localStorage, {
   search: typeof location === 'undefined' ? '' : location.search,
   detect,
@@ -68,11 +75,11 @@ function commit(next: Graphics, rec: TierRecord) {
 const manual = (): TierRecord => ({ ...tierRecord.value, mode: 'manual' });
 
 /** Set one option. Auto-adjust starts over: the player has just chosen this picture. */
-export function setGraphic<K extends keyof Graphics>(key: K, value: Graphics[K]) {
+export function setGraphic<K extends keyof Graphics>(key: K, value: Graphics[K]): void {
   commit(parseGraphics({ ...graphics.value, [key]: value }), manual());
 }
 /** A preset keeps the frame limit. Low is the Low tier's picture (`tierGraphics`), at the player's own limit. */
-export function setPreset(id: Preset) {
+export function setPreset(id: Preset): void {
   if (id === 'low') {
     commit({ ...tierGraphics('low', graphics.value), fps: graphics.value.fps }, manual());
   } else {
@@ -80,22 +87,22 @@ export function setPreset(id: Preset) {
   }
 }
 /** The player picks a tier: manual. */
-export function setTier(tier: Tier) {
+export function setTier(tier: Tier): void {
   commit(tierGraphics(tier, graphics.value), { mode: 'manual', tier, reason: 'chosen' });
 }
 /** Back to detection. */
-export function setAutoTier(d: { tier: Tier; reason: string } = detect()) {
+export function setAutoTier(d: { tier: Tier; reason: string } = detect()): void {
   commit(tierGraphics(d.tier, graphics.value), { mode: 'auto', ...d });
 }
 /** The panel's "Reset to defaults": the detected tier's picture, and the frame limit, the brightness and auto-adjust back at their defaults too (a preset leaves those three alone). */
-export function resetGraphics() {
+export function resetGraphics(): void {
   const d = detect();
   commit(tierGraphics(d.tier, DEFAULTS), { mode: 'auto', ...d });
 }
 
 let stepped = false;
 /** For tests: allow one more step. */
-export function resetTierSteps() {
+export function resetTierSteps(): void {
   stepped = false;
 }
 
@@ -116,7 +123,7 @@ export function stepTier(dir: 'down' | 'up', detectedTier: Tier = detect().tier)
     return false;
   }
   stepped = true;
-  const tier = TIERS[to]!;
+  const tier = must(TIERS[to], `graphics tier ${to}`);
   // a step down is remembered: auto does not go up past it on a later load
   const next: TierRecord = {
     mode: 'auto',
@@ -133,7 +140,7 @@ export function stepTier(dir: 'down' | 'up', detectedTier: Tier = detect().tier)
 }
 
 /** Forget auto-adjust's steps: the panel's Try again. They come back if the frames are still slow. */
-export function retryPicture() {
+export function retryPicture(): void {
   autoStep.value = 0;
 }
 

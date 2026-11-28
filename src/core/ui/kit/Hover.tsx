@@ -1,3 +1,4 @@
+import type { VNode } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { hover, selected } from '@/app/hover';
 import { dragging } from '@/app/interaction';
@@ -27,7 +28,7 @@ export function TooltipBubble({
   y: number;
   s: Snapshot | null | undefined;
   extra?: string;
-}) {
+}): VNode | null {
   const ref = useRef<HTMLDivElement>(null);
   const d = describeId(id, s);
   useLayoutEffect(() => {
@@ -49,14 +50,14 @@ export function TooltipBubble({
     <div class="tooltip" ref={ref} role="tooltip">
       <b>{d.title}</b>
       <div>{firstSentence(d.plain)}</div>
-      {extra && <div class="tip-act">{extra}</div>}
+      {extra !== undefined && extra !== '' && <div class="tip-act">{extra}</div>}
     </div>
   );
 }
 
 /** Tooltip near the pointer: the name and one short line. Uses the snapshot to name slots and parts. */
-export function Tooltip() {
+export function Tooltip(): VNode | null {
   // One bubble at a time: while a card is open or something is being dragged the tooltip stays out of the way.
-  const h = selected.value || dragging.value ? null : hover.value;
+  const h = (selected.value !== null && selected.value !== '') || dragging.value !== null ? null : hover.value;
   return h ? <TooltipBubble id={h.id} x={h.x} y={h.y} s={snapshot.value} /> : null;
 }

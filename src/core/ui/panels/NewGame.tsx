@@ -1,22 +1,19 @@
-import { signal } from '@preact/signals';
+/* oxlint-disable import/max-dependencies -- the screen uses the kit, the menu keys and the save facts, each in its own module */
+import type { VNode } from 'preact';
 import { useRef, useState, useEffect } from 'preact/hooks';
 import { autosaveOffer, snapshot, startNewGame } from '@/app/store';
 import { gameMenuOpen, resetTutorial } from '../state';
 import { cycleValue, moveFocus, mouseMayMoveFocus } from '../menuNav';
-import { DisplayTitle, PHONE_QUERY, TestPoint, TraceLayer } from '../kit/Pipeline';
+import { DisplayTitle, TestPoint, TraceLayer } from '../kit/Pipeline';
+import { PHONE_QUERY } from '../kit/pipelineMarks';
+import { focusedElement } from '../focused';
+import { newGameMode, newGameOpen } from './newGameState';
+import { must } from '@/core/sim/must';
 import { saveFacts } from './loadgame';
 
 // The NEW GAME screen (SPEC §5.4, screen 04): a page of the Pipeline spine over the live room, not a dialog. Rows: IF (game type), ID (tutorial or
 // start with) and WB (start). Two clicks reach a game: New game on the menu, then Start. Start asks nothing; the warn line says what it replaces.
 // Keys: ↑ ↓ move between rows, ← → change the value of the focused row, Enter starts on WB, Esc goes back. Styles: ui.css (the Pipeline section).
-
-export const newGameOpen = signal(false);
-/** The mode the screen opens on (the sandbox entry asks for the sandbox). */
-export const newGameMode = signal<'campaign' | 'sandbox'>('campaign');
-export const openNewGame = (mode: 'campaign' | 'sandbox' = 'campaign') => {
-  newGameMode.value = mode;
-  newGameOpen.value = true;
-};
 
 type Mode = 'campaign' | 'sandbox';
 const MODES: Mode[] = ['campaign', 'sandbox'];
@@ -55,7 +52,7 @@ function modeName(game: { sandbox?: boolean } | null): string {
   if (!game) {
     return 'none';
   }
-  return game.sandbox ? 'sandbox' : 'campaign';
+  return game.sandbox === true ? 'sandbox' : 'campaign';
 }
 
 /** The label of the start row, and what the start replaces. */
@@ -72,7 +69,6 @@ function startText(running: boolean, save: typeof autosaveOffer.value): { label:
 interface Root {
   current: HTMLDivElement | null;
 }
-
 const focusValue = (root: Root, g: number, i: number) =>
   root.current?.querySelector<HTMLElement>(`[data-group="${g}"][data-i="${i}"]`)?.focus();
 
@@ -104,7 +100,7 @@ function useChoices(open: boolean) {
   const selected = (g: number): number => selectedFor(g, { mode, tutorialOn, assembled });
   const pick = (g: number, i: number) => {
     if (g === 0) {
-      setMode(MODES[i]!);
+      setMode(must(MODES[i], `game mode ${i}`));
     } else if (mode === 'campaign') {
       setTutorialOn(i === 0);
     } else {
@@ -132,6 +128,7 @@ function useChoices(open: boolean) {
     }
   };
   const keyed = () => {
+    // oxlint-disable-next-line react/immutability -- a ref: its write draws nothing
     lastKey.current = Date.now();
   };
   return { root, mode, assembled, tutorialOn, at, setAt, selected, pick, hover, keyed };
@@ -167,7 +164,7 @@ function screenKey(screen: Screen, e: KeyboardEvent) {
   }
   e.preventDefault();
   screen.keyed();
-  const g = Number((document.activeElement as HTMLElement | null)?.dataset['group']);
+  const g = Number(focusedElement()?.dataset['group']);
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     if (g === 0 || g === 1) {
       valueKey(screen, g, e.key);
@@ -183,14 +180,21 @@ function screenKey(screen: Screen, e: KeyboardEvent) {
 function branch({ screen, g, tag, label, rowMeta }: Row & { screen: Screen; g: number }) {
   const { mode, at, setAt, selected, pick, hover } = screen;
   return (
-    <div class={`pl-row branch ${at === g ? 'pl-chip' : ''}`} onPointerEnter={() => hover(g)}>
+    <div
+      class={`pl-row branch ${at === g ? 'pl-chip' : ''}`}
+      onPointerEnter={() => {
+        hover(g);
+      }}
+    >
       <span class="pl-tag" data-tag={tag} aria-hidden="true" />
       <span class="pl-text">
         <span class="pl-vals" role="radiogroup" aria-label={label ?? (g === 0 ? 'Game type' : 'Options')}>
-          {label && <span class="pl-label">{label}</span>}
+          {label !== null && label !== '' && <span class="pl-label">{label}</span>}
           {optionsFor(g, mode).map((o, i) => (
             <button
+              type="button"
               key={o}
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a styled button in a radio group: an input has no text content
               role="radio"
               aria-checked={selected(g) === i}
               data-group={g}
@@ -201,13 +205,15 @@ function branch({ screen, g, tag, label, rowMeta }: Row & { screen: Screen; g: n
                 pick(g, i);
                 setAt(g);
               }}
-              onFocus={() => setAt(g)}
+              onFocus={() => {
+                setAt(g);
+              }}
             >
               {o}
             </button>
           ))}
         </span>
-        {rowMeta && <span class="pl-meta-row">{rowMeta}</span>}
+        {rowMeta !== null && rowMeta !== '' && <span class="pl-meta-row">{rowMeta}</span>}
       </span>
     </div>
   );
@@ -221,7 +227,9 @@ function startRow({ screen, running, save }: { screen: Screen; running: boolean;
   const destructive = running || save !== null;
   return (
     <div class="pl-wb">
+      {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- the label is the text of the spans inside */}
       <button
+        type="button"
         class={`pl-row hero ${destructive ? 'bad' : ''} ${at === WB ? 'pl-chip' : ''}`}
         data-group={WB}
         data-tag="WB"
@@ -229,20 +237,24 @@ function startRow({ screen, running, save }: { screen: Screen; running: boolean;
         onClick={() => {
           start(screen);
         }}
-        onFocus={() => setAt(WB)}
-        onPointerEnter={() => hover(WB)}
+        onFocus={() => {
+          setAt(WB);
+        }}
+        onPointerEnter={() => {
+          hover(WB);
+        }}
       >
         <span class="pl-tag" data-tag="WB" aria-hidden="true" />
         <span class="pl-text">
           <span class="pl-label">{label}</span>
         </span>
       </button>
-      {warn && <p class="pl-wb-warn">{warn}</p>}
+      {warn !== null && warn !== '' && <p class="pl-wb-warn">{warn}</p>}
     </div>
   );
 }
 
-export function NewGameScreen() {
+export function NewGameScreen(): VNode | null {
   const open = newGameOpen.value;
   const screen = useChoices(open);
   const save = autosaveOffer.value;
@@ -261,6 +273,7 @@ export function NewGameScreen() {
       : 'Unlimited money · every part unlocked · slots, watts and heat still count';
 
   return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the screen takes the keys of the focused rows inside it
     <div
       class={`pl-menu newgame ${running ? 'ingame' : ''}`}
       ref={root}
@@ -268,7 +281,7 @@ export function NewGameScreen() {
         screenKey(screen, e);
       }}
     >
-      <button class="pl-back" data-cue="ui_back" onClick={close}>
+      <button type="button" class="pl-back" data-cue="ui_back" onClick={close}>
         ← Back<span class="pl-esc">Esc</span>
       </button>
       <div class="pl-stack">

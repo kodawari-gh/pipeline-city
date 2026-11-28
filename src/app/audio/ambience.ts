@@ -10,13 +10,13 @@ const HUM: LoopId = 'amb_machine_hum_loop';
 
 export interface AmbienceSink {
   /** Fade a loop in over `fadeInMs`. A loop not yet decoded starts when it loads. */
-  startLoop(id: LoopId, fadeInMs: number): void;
+  startLoop: (id: LoopId, fadeInMs: number) => void;
   /** Fade a loop out over `fadeOutMs`, then stop it. */
-  stopLoop(id: LoopId, fadeOutMs: number): void;
+  stopLoop: (id: LoopId, fadeOutMs: number) => void;
   /** The hum's level (dB) and playback rate, each ramped over `smoothMs`. */
-  setHum(gainDb: number, rate: number, smoothMs: number): void;
+  setHum: (gainDb: number, rate: number, smoothMs: number) => void;
   /** Dip the hum by `gainDb` (0 or less) over `fadeMs`. 0 lifts the dip. */
-  duckHum(gainDb: number, fadeMs: number): void;
+  duckHum: (gainDb: number, fadeMs: number) => void;
 }
 
 /** The part of a device snapshot the hum needs. */
@@ -29,10 +29,10 @@ export interface FanDevice {
 }
 
 /** Device kinds that have a fan of their own (types.ts `DeviceSnap.fan`: graphics and neural cards). */
-const FAN_KINDS: readonly string[] = ['gpu', 'npu'];
+const FAN_KINDS: ReadonlySet<string> = new Set(['gpu', 'npu']);
 
 /** A device has a fan when it is a fan kind (gpu, npu; a card at rest still counts) or its fan is turning. */
-const hasFan = (d: FanDevice): boolean => FAN_KINDS.includes(d.kind ?? '') || (d.fan ?? 0) > 0;
+const hasFan = (d: FanDevice): boolean => FAN_KINDS.has(d.kind ?? '') || (d.fan ?? 0) > 0;
 
 /** Mean fan speed (0..1) of the devices that have a fan. 0.5 when none does. Rounded to 1e-6: equal fans give equal levels. */
 export function fanSpeed(devices: readonly FanDevice[]): number {
@@ -64,15 +64,15 @@ export function humRate(x: number): number {
 
 export interface Ambience {
   /** The machine's power and devices, each snapshot. Null (no game): the hum stops. */
-  onSnapshot(s: { powered: boolean; devices: readonly FanDevice[] } | null): void;
+  onSnapshot: (s: { powered: boolean; devices: readonly FanDevice[] } | null) => void;
   /** The room scene shows (main menu or game; not the studios). */
-  onRoom(visible: boolean): void;
+  onRoom: (visible: boolean) => void;
   /** The first gesture: the room loop may play from now on. */
-  onUnlock(): void;
+  onUnlock: () => void;
   /** The clock's speed (0 = stopped: Pause or Hold). A change dips the hum once. */
-  onSpeed(speed: number): void;
+  onSpeed: (speed: number) => void;
   /** A studio's machine (ticket #66): while it is set the hum follows it, not the game. Null: the game's machine again. */
-  onStudio(s: { powered: boolean; devices: readonly FanDevice[] } | null): void;
+  onStudio: (s: { powered: boolean; devices: readonly FanDevice[] } | null) => void;
 }
 
 /** A machine's power and devices, or null (no machine shows). */

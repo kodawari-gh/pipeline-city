@@ -1,15 +1,18 @@
+/* oxlint-disable import/max-dependencies -- the main menu puts its rows, its screens and the save loading together, each in its own module */
+import type { VNode } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { bootProgress } from '@/app/boot';
 import { autosaveOffer, previousAt, previousOffer, startSim } from '@/app/store';
 import { saveSummary } from '../logic';
 import { BUILD_HASH } from '../build';
 import { bootLine } from '../bootLine';
-import { DisplayTitle, PHONE_QUERY, STAGES, TestPoint, TraceLayer } from '../kit/Pipeline';
+import { DisplayTitle, TestPoint, TraceLayer } from '../kit/Pipeline';
+import { PHONE_QUERY, STAGES } from '../kit/pipelineMarks';
 import { buildOpen, galleryOpen, openSettings, settingsOpen } from '../state';
 import { loadFromFile, loadOffer } from './loadgame';
 import { menuRows } from './menuRows';
 import { focusGroup, groupsIn, menuKey } from './menuSpine';
-import { newGameOpen } from './NewGame';
+import { newGameOpen } from './newGameState';
 import { mouseMayMoveFocus } from '../menuNav';
 import { SettingsScreen } from './Settings';
 
@@ -22,15 +25,19 @@ import { SettingsScreen } from './Settings';
 
 const desktopOnly = () => !matchMedia(PHONE_QUERY).matches;
 
-const stage = (i: number) => STAGES[Math.min(i, STAGES.length - 1)]!;
+const stage = (i: number) => STAGES[Math.min(i, STAGES.length - 1)] ?? 'WB';
 
 function useDesktop(): boolean {
   const [desktop, setDesktop] = useState(desktopOnly);
   useEffect(() => {
     const mq = matchMedia(PHONE_QUERY);
-    const on = () => setDesktop(desktopOnly());
+    const on = () => {
+      setDesktop(desktopOnly());
+    };
     mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
+    return () => {
+      mq.removeEventListener('change', on);
+    };
   }, []);
   return desktop;
 }
@@ -66,6 +73,7 @@ function useSpine(utilGroup: number, shape: { modal: boolean; saved: boolean; re
     if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
       return;
     }
+    // oxlint-disable-next-line react/immutability -- a ref: its write draws nothing
     lastKey.current = Date.now();
     menuKey({ root, utilGroup, setAt }, e);
   };
@@ -80,20 +88,25 @@ type SpineRow = ReturnType<typeof menuRows>[number];
 function menuRow({ r, g, at, onEnter }: { r: SpineRow; g: number; at: number; onEnter: (g: number) => void }) {
   return (
     <button
+      type="button"
       key={r.key}
-      class={`mm-btn pl-row ${r.hero ? 'hero' : ''} ${at === g ? 'pl-chip' : ''}`}
+      class={`mm-btn pl-row ${r.hero === true ? 'hero' : ''} ${at === g ? 'pl-chip' : ''}`}
       disabled={r.disabled}
       data-group={g}
       data-cue={r.key === 'continue' ? 'ui_confirm' : 'ui_click'}
       data-cue-next={r.key === 'new' || r.key === 'gallery' ? 'ui_transition_in' : undefined}
-      onPointerEnter={() => onEnter(g)}
-      onFocus={() => onEnter(g)}
+      onPointerEnter={() => {
+        onEnter(g);
+      }}
+      onFocus={() => {
+        onEnter(g);
+      }}
       onClick={r.run}
     >
       <span class="pl-tag" data-tag={stage(g)} aria-hidden="true" />
       <span class="pl-text">
         <span class="pl-label">{r.label}</span>
-        {r.meta && <span class="pl-meta-row">{r.meta}</span>}
+        {r.meta !== undefined && r.meta !== '' && <span class="pl-meta-row">{r.meta}</span>}
       </span>
     </button>
   );
@@ -108,10 +121,13 @@ interface UtilityProps {
 function previousSave({ group, onOn, save }: UtilityProps & { save: NonNullable<typeof previousOffer.value> }) {
   return (
     <button
+      type="button"
       class="mm-btn pl-util"
       data-cue="ui_confirm"
       data-group={group}
-      onClick={() => startSim(save)}
+      onClick={() => {
+        startSim(save);
+      }}
       onFocus={onOn}
       onPointerEnter={onOn}
     >
@@ -123,11 +139,14 @@ function previousSave({ group, onOn, save }: UtilityProps & { save: NonNullable<
 function settingsButton({ group, onOn }: UtilityProps) {
   return (
     <button
+      type="button"
       class="mm-btn pl-util"
       data-cue="ui_click"
       data-cue-next="ui_transition_in"
       data-group={group}
-      onClick={() => openSettings('menu')}
+      onClick={() => {
+        openSettings('menu');
+      }}
       onFocus={onOn}
       onPointerEnter={onOn}
     >
@@ -143,6 +162,7 @@ interface FileInput {
 function loadFileButton({ group, onOn, fileIn }: UtilityProps & { fileIn: FileInput }) {
   return (
     <button
+      type="button"
       class="mm-btn pl-util"
       data-cue="ui_click"
       data-group={group}
@@ -189,7 +209,9 @@ function spineNav({ rows, at, onEnter, previous, fileIn, tp }: SpineView) {
   // The utility line takes the stage after the rows. Its buttons are one group; ← → move between them.
   const group = rows.length;
   // The utility buttons hold off the mouse like the rows do (`onEnter`), so a click within a second of a key does not move the chip.
-  const onOn = () => onEnter(group);
+  const onOn = () => {
+    onEnter(group);
+  };
   return (
     <nav class="pl-spine" aria-label="Main menu">
       {rows.map((r, g) => menuRow({ r, g, at, onEnter }))}
@@ -213,7 +235,7 @@ function MenuTitle({ loading, boot }: { loading: boolean; boot: typeof bootProgr
 }
 
 /** `ready`: the 3D world is up. Build my PC and Gallery need it; the rest works while it loads (a game chosen starts after, `startSim`). */
-export function MainMenu({ ready = true }: { ready?: boolean }) {
+export function MainMenu({ ready = true }: { ready?: boolean }): VNode {
   const offer = autosaveOffer.value;
   // Read here, so a change redraws the whole menu with its trace.
   const previous = previousOffer.value;
@@ -228,6 +250,7 @@ export function MainMenu({ ready = true }: { ready?: boolean }) {
 
   return (
     <>
+      {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the menu takes the keys of the focused rows inside it */}
       <div
         class={`pl-menu mainmenu ${ready ? '' : 'loading'} ${offer ? '' : 'nosave'}`}
         ref={root}

@@ -5,7 +5,7 @@ import { dexGroup } from '../sim/jobdex';
 import type * as jobdexTypes from '../sim/jobdex';
 import { CODE_SOURCE, profileOf } from '../sim/jobcode';
 import { Icon } from '@/core/ui/kit/Icons';
-import { PART_ICON } from '@/core/ui/kit/Sprite';
+import { PART_ICON } from '@/core/ui/kit/spriteIcons';
 import { scaleOf, tipOpen } from './almanacState';
 import type * as stateTypes from './almanacState';
 import { CodePanel } from './AlmanacCode';

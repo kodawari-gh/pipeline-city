@@ -221,3 +221,4 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #163 | 2 | sonnet high | FAIL | runner check failed: npm run test:fast |
 | #163 | 3 | sonnet high | FAIL | src/features/tpm/render/tpmglyph.ts: This non-test file in the tpm area still has 59 oxlint violations, and .baseline/oxlint.json still lists them: complexity 2 (tpmGlyph line 273 = 23, tpmLive line 599 = 57), max-lines 1 (863 lines), max-lines-per-function 2 (tpmGlyph 263 lines, tpmLive 265 lines), ... |
 | #163 | 4 | sonnet xhigh | PASS | npx vitest run src/features/memory src/features/jobs src/features/npu src/core/ui src/app/audio --reporter=dot --silent: PASS (87 files, 1530 tests; 1 file and 5 tests skipped); npx vitest run ... |
+| #166 | 2 | sonnet medium | PASS | npx vitest run src/worker/game/game.test.ts: pass (29/29; other touched fast tests are in the runner's test:fast); T44_BROWSER=1 lock -- npx vitest run src/core/ui/panels/LogPanel.browser.test.ts: ... |

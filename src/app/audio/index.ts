@@ -24,7 +24,12 @@ export function sceneOf(s: { booted: boolean; build: boolean; gallery: boolean; 
   return s.game ? 'game' : 'menu';
 }
 
-/** Loads the sounds once the boot screen has gone (once), and with `?debug` in `query` the cue board too. */
+const showCueBoard = async (): Promise<void> => {
+  const m = await import('./cueBoard');
+  m.mountCueBoard();
+};
+
+/** Loads the sounds once the boot screen has gone (once),and with `?debug` in `query` the cue board too. */
 function loadAfterBoot(query: string): void {
   let loading = false;
   effect(() => {
@@ -32,7 +37,7 @@ function loadAfterBoot(query: string): void {
       loading = true;
       startLoading();
       if (debugOn(query)) {
-        void import('./cueBoard').then((m) => m.mountCueBoard());
+        void showCueBoard();
       }
     }
   });
@@ -49,7 +54,9 @@ export function initAudio(
   readScene?: () => audioDirector.Scene,
 ): void {
   const director = audioDirector.createDirector(engineSink);
-  unlockOnGesture(() => director.onUnlock());
+  unlockOnGesture(() => {
+    director.onUnlock();
+  });
   installUiCues();
   // The hidden tab fades the sound and suspends the context (engine.ts `setHidden`). Only visibility drives it.
   // The music follows too (ticket #63): it ignores state while hidden and sets it at once on return.
@@ -58,7 +65,9 @@ export function initAudio(
     director.onHidden(h, droppedMusic);
   };
   hide(document.visibilityState === 'hidden');
-  document.addEventListener('visibilitychange', () => hide(document.visibilityState === 'hidden'));
+  document.addEventListener('visibilitychange', () => {
+    hide(document.visibilityState === 'hidden');
+  });
   effect(() => {
     applyMix(audioMix.value);
   });

@@ -1,3 +1,4 @@
+/* oxlint-disable oxc/no-barrel-file -- the public entry of the simulation: the game and the tests of every feature import it */
 export * from './prng';
 export * from './hw/clock';
 export * from './hw/device';

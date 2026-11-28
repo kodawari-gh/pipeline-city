@@ -15,7 +15,7 @@ import {
   toggleOs,
   toggleStats,
 } from '../state';
-import { openNewGame } from './NewGame';
+import { openNewGame } from './newGameState';
 
 /** A row of a utility list: its text (today's wording, with the toggled state), its title and its action. */
 export interface Item {

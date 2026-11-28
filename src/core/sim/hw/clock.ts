@@ -103,7 +103,7 @@ export class ClockScheduler {
         const threshold = d.rate.div * this.subticksPerBase;
         while (d.phase >= threshold) {
           d.phase -= threshold;
-          this.fire(d);
+          fire(d);
         }
       }
     }
@@ -112,12 +112,13 @@ export class ClockScheduler {
   advanceBaseTick(): void {
     this.advance(this.subticksPerBase);
   }
+}
 
-  private fire(d: Domain): void {
-    d.ticks++;
-    while (d.pending.length > 0 && d.pending[0]!.due <= d.ticks) {
-      d.pending.shift()!.fn();
-    }
-    d.onTick(d.ticks);
+function fire(d: Domain): void {
+  d.ticks++;
+  for (let [next] = d.pending; next && next.due <= d.ticks; [next] = d.pending) {
+    d.pending.shift();
+    next.fn();
   }
+  d.onTick(d.ticks);
 }

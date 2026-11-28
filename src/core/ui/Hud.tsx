@@ -1,4 +1,7 @@
+/* oxlint-disable import/max-dependencies -- the HUD puts every panel of the game on the screen */
+// oxlint-disable-next-line import/no-unassigned-import -- the styles of the HUD
 import './ui.css';
+import type { JSX } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { booted } from '../../app/boot';
 import { leaving, snapshot, starting, zoomSlowdown } from '../../app/store';
@@ -55,7 +58,11 @@ function Title({ on, quick = false }: { on: boolean; quick?: boolean }) {
 function SlowNote() {
   const slow = zoomSlowdown.value;
   return slow < 0.97 ? (
-    <div class="slow-note" role="status">
+    <div
+      class="slow-note"
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an output element brings no box of its own: the element stays
+      role="status"
+    >
       Slow motion {Math.round(slow * 100)}% <span class="mute">zoomed in · zoom out for full pace</span>
     </div>
   ) : null;
@@ -68,6 +75,7 @@ function OsChipButton({ s }: { s: Snap }) {
   }
   return (
     <button
+      type="button"
       class="chip idle"
       data-cue="ui_click"
       data-cue-next="ui_transition_in"
@@ -86,11 +94,16 @@ const STARTING_HINT = 'This takes a few seconds. If nothing happens, reload the 
 /** A game is starting (the worker boots): this stands where the menu was, so the click is seen at once. The ring turns on the compositor, so it turns while the page works. */
 function Starting({ text = 'Starting…', hint }: { text?: string; hint?: string }) {
   return (
-    <div class="starting" role="status" aria-live="polite">
+    <div
+      class="starting"
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an output element brings no box of its own: the element stays
+      role="status"
+      aria-live="polite"
+    >
       <i class="starting-ring" aria-hidden="true" />
       <span class="starting-text">
         {text}
-        {hint && <small class="starting-hint">{hint}</small>}
+        {hint !== undefined && hint !== '' && <small class="starting-hint">{hint}</small>}
       </span>
     </div>
   );
@@ -145,7 +158,12 @@ function leftTab(s: Snap) {
       {s.sandbox && (
         <>
           <i class="hud-sep" aria-hidden="true" />
-          <div class="hud-grp hud-sbx" role="group" aria-label="Sandbox">
+          <div
+            class="hud-grp hud-sbx"
+            // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset brings its own box styles
+            role="group"
+            aria-label="Sandbox"
+          >
             <SandboxTools s={s} />
             <SandboxJobs s={s} />
           </div>
@@ -162,6 +180,7 @@ function rightTab() {
       <SpeedControl />
       <div class="menu">
         <button
+          type="button"
           class={`icon ${menuOpen ? 'on' : ''}`}
           data-cue="silent"
           aria-expanded={menuOpen}
@@ -198,7 +217,7 @@ function topBar(s: Snap) {
 function statsDock() {
   return (
     <aside class="dock" aria-label="Stats">
-      <button class="close" data-cue="ui_panel_close" aria-label="Close stats" onClick={toggleStats}>
+      <button type="button" class="close" data-cue="ui_panel_close" aria-label="Close stats" onClick={toggleStats}>
         <Icon name="close" size={11} />
       </button>
       <Stats />
@@ -218,7 +237,7 @@ function cardStack(s: Snap) {
   );
 }
 
-export function Hud() {
+export function Hud(): JSX.Element {
   const s = snapshot.value;
   useEffect(() => watchPanelCues(), []);
   // (the menu shows over the boot screen while the world loads, app/boot.ts: what needs the 3D world waits for `booted`, and a game chosen

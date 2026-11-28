@@ -3,6 +3,7 @@
 // Rules: music-spec.json `events`, `notes`, `registers`, `voices`, `ducking.music_events_as`. Gains: MIX.music.cueGainDb.
 import { MIX } from './mixTokens';
 import type { GameEvent } from '../../worker/game/types';
+import { must } from '../../core/sim/must';
 
 export type Family = 'pluck' | 'glint' | 'low';
 export type Register = 'build' | 'flow' | 'glint' | 'failure';
@@ -51,7 +52,7 @@ const PC_NAME = ['C', 'Cs', 'D', 'Ds', 'E', 'F', 'Fs', 'G', 'Gs', 'A', 'As', 'B'
  */
 export function noteMidi(keyPc: number, reg: Register, degree: number): number {
   const [lo, hi] = REGISTER[reg];
-  let m = lo + mod(keyPc - lo, 12) + 12 * Math.floor(degree / 7) + LYDIAN[mod(degree, 7)]!;
+  let m = lo + mod(keyPc - lo, 12) + 12 * Math.floor(degree / 7) + must(LYDIAN[mod(degree, 7)], 'scale step');
   while (m > hi) {
     m -= 12;
   }
@@ -113,7 +114,7 @@ function payoutNote(t: string): NoteSpec {
   const m = /\$(?<amount>\d+)/u.exec(t);
   const amount = m ? Number(m[1]) : 0;
   const mag = amount >= 1 ? Math.floor(Math.log10(amount)) : 0;
-  const count = /\(late\)$/u.test(t) ? 2 : 3 + Math.min(3, mag);
+  const count = t.endsWith('(late)') ? 2 : 3 + Math.min(3, mag);
   return { duck: 'key', steps: FAN.slice(0, count).map((d, i) => step(GLINT, d, i * THIRD)) };
 }
 
@@ -146,7 +147,9 @@ export function noteSpecFor(e: Pick<GameEvent, 'kind' | 'text'>): NoteSpec | nul
 }
 
 /** Voices that play now, by admit order. `admit` ends the ones past their length and steals the oldest when the cap is full. */
-export function createNoteVoices(max = NOTE_VOICE_MAX) {
+export function createNoteVoices(max = NOTE_VOICE_MAX): {
+  admit: (now: number, start: number, dur: number) => { token: number; stolen: number[] };
+} {
   let live: { token: number; end: number }[] = [];
   let next = 1;
   return {
@@ -155,7 +158,7 @@ export function createNoteVoices(max = NOTE_VOICE_MAX) {
       live = live.filter((v) => v.end > now);
       const stolen: number[] = [];
       while (live.length >= max) {
-        stolen.push(live.shift()!.token);
+        stolen.push(must(live.shift(), 'live voice').token);
       }
       const token = next++;
       live.push({ token, end: start + dur });
@@ -172,6 +175,6 @@ export interface NoteOpts {
   duckClass: DuckClass;
 }
 export interface MusicNoteSink {
-  playNote(id: string, opts: NoteOpts): void;
-  stopNote(token: number): void;
+  playNote: (id: string, opts: NoteOpts) => void;
+  stopNote: (token: number) => void;
 }

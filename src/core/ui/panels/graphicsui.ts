@@ -1,3 +1,4 @@
+import { must } from '@/core/sim/must';
 // What the Settings screen (`Settings.tsx`) says and how its keys move, as plain functions so a test can hold them.
 import * as graphics from '@/app/graphics';
 
@@ -14,8 +15,11 @@ export function tierNote(rec: graphics.TierRecord): string {
   if (rec.mode === 'manual') {
     return 'Set by you. Auto picks from the GPU and the CPU.';
   }
-  const [, name] = graphics.TIER_NAMES.find(([id]) => id === rec.tier)!;
-  return `Auto picked ${name}${rec.reason ? `: ${rec.reason}` : ''}.`;
+  const [, name] = must(
+    graphics.TIER_NAMES.find(([id]) => id === rec.tier),
+    `tier ${rec.tier}`,
+  );
+  return `Auto picked ${name}${rec.reason !== undefined && rec.reason !== '' ? `: ${rec.reason}` : ''}.`;
 }
 
 /**

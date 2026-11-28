@@ -26,24 +26,26 @@ export {
 export type { Quant } from './musicTables';
 
 /** The sink the director drives (`engine.ts` is the real one). Ids: `music_menu_F`, `music_<layer>_<KEY>` or `music_fault_<KEY>`. */
+// oxlint-disable max-params -- each call mirrors an engine function; an options object would change every caller and fake
 export interface MusicSink {
   /** `beats`: the call takes effect this many beats after its quantise point (a key change steps one fifth per beat). */
-  startMusic(id: string, fadeInMs: number, quantise: tables.Quant, beats?: number): void;
-  stopMusic(id: string, fadeOutMs: number, quantise: tables.Quant, beats?: number): void;
+  startMusic: (id: string, fadeInMs: number, quantise: tables.Quant, beats?: number) => void;
+  stopMusic: (id: string, fadeOutMs: number, quantise: tables.Quant, beats?: number) => void;
   /** `gainDb` is the layer's token dB (MIX.music.layerGainDb) plus 20 log10 of its linear target, plus the speed, saturation and pause-dip offsets. */
-  setMusicGain(id: string, gainDb: number, fadeMs: number, quantise: tables.Quant): void;
+  setMusicGain: (id: string, gainDb: number, fadeMs: number, quantise: tables.Quant) => void;
   /** A low-pass on one voice, `hz` (OPEN_HZ: none). Optional: a sink without it plays without the filters. */
-  setMusicLowpass?(id: string, hz: number, fadeMs: number, quantise: tables.Quant): void;
+  setMusicLowpass?: (id: string, hz: number, fadeMs: number, quantise: tables.Quant) => void;
   /** A one-shot stem (the fault stinger). Optional: a sink without it plays no stinger. */
-  playStinger?(id: string, quantise: tables.Quant, gainDb?: number): void;
+  playStinger?: (id: string, quantise: tables.Quant, gainDb?: number) => void;
   /** A loop decode started before it is needed. */
-  preloadMusic(id: string): void;
+  preloadMusic: (id: string) => void;
   /** The keyed stems of one key ('F', 'C', ...) decoded, or freed. */
-  decodeKey(key: string): void;
-  releaseKey(key: string): void;
+  decodeKey: (key: string) => void;
+  releaseKey: (key: string) => void;
   /** Whether a key's layer stems are all decoded. Optional: a sink without it is always ready. A key change holds until it is. */
-  keyReady?(key: string): boolean;
+  keyReady?: (key: string) => boolean;
 }
+// oxlint-enable max-params
 
 /** What the snapshot says about the data and the machine (director.ts feeds it each snapshot). */
 export interface MusicFeed {
@@ -57,29 +59,29 @@ export interface MusicFeed {
 }
 
 export interface Music {
-  onScene(scene: Scene): void;
+  onScene: (scene: Scene) => void;
   /**
    * The save's level key, as a pitch class (0 = C). `stepped`: the level rose by one or more level-up notes, so the key walks
    * one fifth per beat to the target. Otherwise (a load, a new game, a sandbox level) it is one crossfade on the next beat.
    */
-  onKey(pc: number, stepped?: boolean): void;
+  onKey: (pc: number, stepped?: boolean) => void;
   /** The game's phase (`Phase`), or undefined when there is no game. */
-  onPhase(phase: string | undefined): void;
+  onPhase: (phase: string | undefined) => void;
   /** The data and stress inputs, each snapshot. */
-  onFeed(feed: MusicFeed): void;
+  onFeed: (feed: MusicFeed) => void;
   /** The game speed (0 = stopped). Changes density and brightness only (`speedMix`). */
-  onSpeed(speed: number): void;
+  onSpeed: (speed: number) => void;
   /** The clock is stopped (Pause or Hold): speed 0. */
-  onStopped(stopped: boolean): void;
+  onStopped: (stopped: boolean) => void;
   /** A hard failure (burnt VRM, PSU trip, power cut): the fault stinger on the next beat. */
-  onFault(): void;
+  onFault: () => void;
   /**
    * The tab hid or came back. Hidden: state changes are ignored and no sound is sent. Shown: the state is set at once.
    * `dropped` (on hide): the engine dropped the calls queued at the hide, so the return sends the layer calls again.
    */
-  onHidden(hidden: boolean, dropped?: boolean): void;
+  onHidden: (hidden: boolean, dropped?: boolean) => void;
   /** The first gesture: music may play from now on. */
-  onUnlock(): void;
+  onUnlock: () => void;
 }
 
 /** The inputs that say what should play. */
@@ -185,7 +187,8 @@ export function stitchStem(channels: readonly Float32Array[], loopSamples: numbe
   for (const d of channels) {
     for (let i = 0; i < n; i++) {
       const a = i / n;
-      d[e0 + i] = d[e0 + i]! * (1 - a) + d[tables.PAD - n + i]! * a;
+      // (the engine's stems hold the loop and its pre-roll: both samples exist)
+      d[e0 + i] = (d[e0 + i] ?? 0) * (1 - a) + (d[tables.PAD - n + i] ?? 0) * a;
     }
   }
 }

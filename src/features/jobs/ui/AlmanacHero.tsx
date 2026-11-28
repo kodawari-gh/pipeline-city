@@ -8,7 +8,8 @@ import { CODE_SOURCE, mixShares, OP_CLASSES, reliance } from '../sim/jobcode';
 import type * as jobcodeTypes from '../sim/jobcode';
 import { Icon } from '@/core/ui/kit/Icons';
 import { fmtTicks } from '@/core/ui/logic';
-import { JobSprite, needIcon } from '@/core/ui/kit/Sprite';
+import { JobSprite } from '@/core/ui/kit/Sprite';
+import { needIcon } from '@/core/ui/kit/spriteIcons';
 import { MIX_NAME, pct, scaleOf } from './almanacState';
 import type * as stateTypes from './almanacState';
 

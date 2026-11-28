@@ -1,15 +1,16 @@
 import type { JSX, RefObject } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { Icon } from '@/core/ui/kit/Icons';
-import * as modeKit from '@/core/ui/kit/ModeKit';
+import { ModeKeys } from '@/core/ui/kit/ModeKit';
+import * as viewKeys from '@/core/ui/kit/viewKeys';
 import * as picker from './picker';
 import * as shopData from './shopdata';
 
 // The Gallery's HUD, the pieces beside the shelf (`PartShelf`): in the words and the shapes of Build my PC's (ui.css: `.bld-read`, `.bld-foot`, the glass panels).
 // The summary over the stage says which part this is, the card on the right gives its numbers, the foot says what to do and steps through the category.
 
-const KEYS: readonly modeKit.ModeKey[] = [
-  ...modeKit.VIEW_KEYS,
+const KEYS: readonly viewKeys.ModeKey[] = [
+  ...viewKeys.VIEW_KEYS,
   ['Double-click', 'reset', 'Double-tap'],
   [['←', '→'], 'part', null],
   [['↑', '↓'], 'category', null],
@@ -174,7 +175,7 @@ export function GalleryFoot({
           <StepButton icon="next" label="Next part" arrow="→" disabled={n < 2} onClick={step.bind(null, 1)} />
         </div>
       </div>
-      <modeKit.ModeKeys keys={KEYS} />
+      <ModeKeys keys={KEYS} />
     </div>
   );
 }

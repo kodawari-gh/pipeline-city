@@ -27,7 +27,7 @@ const intersect = (a: Rect, b: Rect): Rect | null => {
     h = Math.min(bottom(a), bottom(b)) - y;
   return w > 0 && h > 0 ? { x, y, w, h } : null;
 };
-export const overlaps = (a: Rect, b: Rect) => intersect(a, b) !== null;
+export const overlaps = (a: Rect, b: Rect): boolean => intersect(a, b) !== null;
 
 /**
  * Place a popup of `size` beside `anchor` inside the `free` rectangle. `order` is the preference (default: right, left,
