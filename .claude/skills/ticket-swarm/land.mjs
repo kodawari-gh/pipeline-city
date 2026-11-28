@@ -46,13 +46,11 @@ export class SwarmLand extends SwarmCatchUp {
     const sha = await this.squash(n, msg);
     this.emit(`#${n} squashed as ${sha.slice(0, 8)} on ${this.base}`);
     const cost = T.cost || 0;
-    done(
-      this.cfg,
-      n,
-      T.rounds,
-      `Squashed as ${sha} on \`${this.base}\` after ${T.rounds} round(s), API cost $${cost.toFixed(2)}.\n\nReviewer checks:\n${(T.commands || []).map((c) => `- ${c}`).join('\n')}`,
+    done(this.cfg, n, {
+      rounds: T.rounds,
+      body: `Squashed as ${sha} on \`${this.base}\` after ${T.rounds} round(s), API cost $${cost.toFixed(2)}.\n\nReviewer checks:\n${(T.commands || []).map((c) => `- ${c}`).join('\n')}`,
       cost,
-    );
+    });
     this.removeWorktrees(n, { branches: true });
     T.phase = 'done';
     T.commit = sha;
