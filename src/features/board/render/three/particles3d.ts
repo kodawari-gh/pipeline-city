@@ -6,6 +6,8 @@ import type * as threeTypes from 'three';
 import type { Snapshot } from '@/worker/protocol';
 import { BOARD_Z } from '@/features/room/render/three/roomplan';
 import { slotRects } from './slots3d';
+import { must } from '@/core/render/must';
+import type { Rect } from '../layout/layout';
 
 const N = 240;
 /** What a burnt part sends up: puffs a second, how long a puff lives (s), how fast it rises, how far it drifts, its colour. */
@@ -22,7 +24,7 @@ function dot(): CanvasTexture | null {
   const c = document.createElement('canvas');
   c.width = 64;
   c.height = 64;
-  const g = c.getContext('2d')!,
+  const g = must(c.getContext('2d'), '2d context'),
     r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   r.addColorStop(0, 'rgba(255,255,255,1)');
   r.addColorStop(1, 'rgba(255,255,255,0)');
@@ -51,8 +53,8 @@ export class Particles3D {
   private next = 0;
   /** The puffs in the air after the last frame. */
   private alive = 0;
-  private carry = new Map<string, number>();
-  private rects: Map<string, import('../layout/layout').Rect> | null = null;
+  private readonly carry = new Map<string, number>();
+  private rects: Map<string, Rect> | null = null;
   private rectsFor: Snapshot | null = null;
   /** The share of the particles that are born (the graphics settings); 0 draws none. */
   density = 1;
@@ -62,7 +64,9 @@ export class Particles3D {
     this.geo.setAttribute('color', new BufferAttribute(this.col, 3));
     this.pts = new Points(this.geo, this.mat);
     this.pts.frustumCulled = false;
-    this.pts.raycast = () => {};
+    this.pts.raycast = () => {
+      // the puffs are never picked
+    };
     this.pts.renderOrder = 5;
     this.pts.visible = false;
     scene.add(this.pts);
@@ -109,9 +113,9 @@ export class Particles3D {
     // move, fade
     let alive = 0;
     for (let i = 0; i < N; i++) {
-      const a = this.age[i]! + dt;
+      const a = (this.age[i] ?? 0) + dt;
       this.age[i] = a;
-      const l = this.life[i]!;
+      const l = this.life[i] ?? 0;
       if (a >= l) {
         this.pos.fill(1e7, i * 3, i * 3 + 3);
         this.col.fill(0, i * 3, i * 3 + 3);
@@ -119,7 +123,8 @@ export class Particles3D {
       }
       alive++;
       for (let j = 0; j < 3; j++) {
-        this.pos[i * 3 + j] = this.pos[i * 3 + j]! + this.vel[i * 3 + j]! * dt;
+        const k = i * 3 + j;
+        this.pos[k] = (this.pos[k] ?? 0) + (this.vel[k] ?? 0) * dt;
       }
       const k = a / l,
         f = Math.sin(Math.PI * Math.min(1, k)) * 0.8;
@@ -129,8 +134,8 @@ export class Particles3D {
     }
     this.alive = alive;
     this.pts.visible = alive > 0;
-    this.geo.attributes['position']!.needsUpdate = true;
-    this.geo.attributes['color']!.needsUpdate = true;
+    must(this.geo.attributes['position'], 'positions').needsUpdate = true;
+    must(this.geo.attributes['color'], 'colors').needsUpdate = true;
   }
 
   /** `n` puffs' worth of emission this frame (the fraction carries to the next), spread over the rect. */

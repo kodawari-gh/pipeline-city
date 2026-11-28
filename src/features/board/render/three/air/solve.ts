@@ -4,7 +4,8 @@
 // fan by the conduction of the faces it sits on. The flow is linear in the fans' flows, so each fan is solved ALONE once (a "basis"), and the machine's
 // air at any fan speeds is the sum of the bases weighted by the speeds. The solve is a preconditioned conjugate gradient (`cg.ts`) on the grid, matrix-free
 // (`op.ts`), run a slice per frame. Pure TS.
-import type { AirGrid, Shape, V3 } from './grid';
+import { must } from '@/core/render/must';
+import * as gridMod from './grid';
 import { Cg } from './cg';
 import { Op } from './op';
 import * as velocity from './velocity';
@@ -25,34 +26,28 @@ export interface AirFanDef {
 /** The speed no air goes past, units per second (a jet through a gap has to stay sane). */
 export const V_MAX = 90_000;
 
-const AXES: readonly [number, number][] = [
-  [1, 2],
-  [0, 2],
-  [0, 1],
-];
-
 /**
  * A fan on the case's wall. `wall` 0..5 is -x, +x, -y, +y, -z, +z; `centre`: where on it (the other two axes count). `into`: it blows room air in (else it
  * draws the case's air out). `q`: the flow at full speed; `kf`: the stiffness.
  */
 export function wallFan(
-  g: AirGrid,
+  g: gridMod.AirGrid,
   id: string,
-  fan: { wall: number; centre: V3; shape: Shape; into: boolean; q: number; kf: number },
+  fan: { wall: number; centre: gridMod.V3; shape: gridMod.Shape; into: boolean; q: number; kf: number },
 ): AirFanDef {
   const { wall, centre, shape, into, q, kf } = fan;
-  const axis = (wall >> 1) as 0 | 1 | 2,
+  const axis = gridMod.wallAxis(wall),
     hi = (wall & 1) === 1,
-    half = g.h[axis]! / 2,
-    at: V3 = [centre[0], centre[1], centre[2]];
+    half = g.h[axis] / 2,
+    at: gridMod.V3 = [centre[0], centre[1], centre[2]];
   at[axis] = hi ? g.max[axis] : g.min[axis];
   const raw = g.footprint(at, axis, { ...shape, shift: hi ? -half : half }),
-    [u, v] = AXES[axis]!,
-    cellArea = g.h[u]! * g.h[v]!;
+    [u, v] = gridMod.planeAxes(axis),
+    cellArea = (g.h[u] ?? 0) * (g.h[v] ?? 0);
   // (a cell that is all wall takes no air: a fan against a part has only the rest of its disc)
   const keep = raw.cells.map((c) => !g.solid(c)),
-    cells = raw.cells.filter((_, n) => keep[n]),
-    area = raw.area.filter((_, n) => keep[n]),
+    cells = raw.cells.filter((_, n) => keep[n] === true),
+    area = raw.area.filter((_, n) => keep[n] === true),
     total = area.reduce((a, b) => a + b, 0) || 1;
   // the air moves along +axis when it comes in at the low wall or goes out at the high one
   const dir = (hi ? -1 : 1) * (into ? 1 : -1),
@@ -63,32 +58,32 @@ export function wallFan(
     kf,
     cells,
     w: area.map((a) => (sign * a) / total),
-    jets: cells.map((c, n) => ({ c, to: -1, axis, v: (dir * area[n]!) / total / cellArea })),
+    jets: cells.map((c, n) => ({ c, to: -1, axis, v: (dir * (area[n] ?? 0)) / total / cellArea })),
   };
 }
 
 /** A fan inside the case: it moves air along `axis` in the direction `dir` (+1 or -1) across the plane through `at`, from the cells behind to the cells before. */
 export function innerFan(
-  g: AirGrid,
+  g: gridMod.AirGrid,
   id: string,
-  fan: { at: V3; axis: 0 | 1 | 2; dir: 1 | -1; shape: Shape; q: number },
+  fan: { at: gridMod.V3; axis: 0 | 1 | 2; dir: 1 | -1; shape: gridMod.Shape; q: number },
 ): AirFanDef {
   const { at, axis, dir, shape, q } = fan;
   // the plane is snapped to the grid's face next to it: the two layers of cells on either side
-  const h = g.h[axis]!,
-    face = Math.min(g.n[axis]! - 1, Math.max(1, Math.round((at[axis] - g.min[axis]) / h))),
+  const h = g.h[axis],
+    face = Math.min(g.n[axis] - 1, Math.max(1, Math.round((at[axis] - g.min[axis]) / h))),
     up = face - (dir > 0 ? 1 : 0),
-    centre: V3 = [at[0], at[1], at[2]];
+    centre: gridMod.V3 = [at[0], at[1], at[2]];
   centre[axis] = g.min[axis] + (up + 0.5) * h;
   const f = g.footprint(centre, axis, shape),
-    step = [1, g.n[0], g.n[0] * g.n[1]][axis]!,
-    [u, v] = AXES[axis]!,
-    cellArea = g.h[u]! * g.h[v]!;
+    step = [1, g.n[0], g.n[0] * g.n[1]][axis] ?? 1,
+    [u, v] = gridMod.planeAxes(axis),
+    cellArea = (g.h[u] ?? 0) * (g.h[v] ?? 0);
   // (a column whose cells are a wall, or leave the grid, has no air to move: the rest of the disc carries the fan's flow)
   const cols = f.cells.flatMap((c, n) => {
     const to = c + dir * step,
-      k = (Math.floor(c / step) % g.n[axis]!) + dir;
-    return k >= 0 && k < g.n[axis]! && !g.solid(c) && !g.solid(to) ? [{ c, to, a: f.area[n]! }] : [];
+      k = (Math.floor(c / step) % g.n[axis]) + dir;
+    return k >= 0 && k < g.n[axis] && !g.solid(c) && !g.solid(to) ? [{ c, to, a: f.area[n] ?? 0 }] : [];
   });
   const total = cols.reduce((a, x) => a + x.a, 0) || 1,
     cells: number[] = [],
@@ -116,12 +111,12 @@ export class AirField {
   private dirty = true;
 
   constructor(
-    readonly grid: AirGrid,
+    readonly grid: gridMod.AirGrid,
     readonly fans: readonly AirFanDef[],
   ) {
     this.u = new Float32Array(3 * grid.cells);
-    this.bases = fans.map(() => undefined);
-    this.phis = fans.map(() => undefined);
+    this.bases = Array.from<Float32Array | undefined>({ length: fans.length });
+    this.phis = Array.from<Float64Array | undefined>({ length: fans.length });
     this.level = fans.map(() => 0);
     this.op = new Op(grid, fans);
   }
@@ -135,10 +130,8 @@ export class AirField {
   run(ms: number): boolean {
     const end = performance.now() + ms;
     while (!this.ready) {
-      const fan = this.fans[this.next]!;
-      if (!this.cg) {
-        this.cg = new Cg(this.op, this.rhs(fan), 1e-4);
-      }
+      const fan = must(this.fans[this.next], 'fan to solve');
+      this.cg ??= new Cg(this.op, this.rhs(fan), 1e-4);
       while (!this.cg.step(4)) {
         if (performance.now() >= end) {
           return false;
@@ -159,15 +152,15 @@ export class AirField {
   /** The right-hand side of one fan alone, at full speed. */
   private rhs(f: AirFanDef): Float64Array {
     const b = new Float64Array(this.grid.cells);
-    f.cells.forEach((c, n) => {
-      b[c]! += f.q * f.w[n]!;
-    });
+    for (const [n, c] of f.cells.entries()) {
+      b[c] = (b[c] ?? 0) + f.q * (f.w[n] ?? 0);
+    }
     return b;
   }
 
   /** How hard fan `i` runs, 0 to 1 (more is allowed: a fast fan). */
   setLevel(i: number, v: number): void {
-    if (Math.abs(v - this.level[i]!) < 1e-4) {
+    if (Math.abs(v - (this.level[i] ?? 0)) < 1e-4) {
       return;
     }
     this.level[i] = v;
@@ -182,23 +175,26 @@ export class AirField {
     this.dirty = false;
     const { u } = this;
     u.fill(0);
-    this.bases.forEach((b, i) => {
-      const f = this.level[i]!;
+    for (const [i, b] of this.bases.entries()) {
+      const f = this.level[i] ?? 0;
       if (!b || f === 0) {
-        return;
+        continue;
       }
       for (let c = 0; c < u.length; c++) {
-        u[c]! += f * b[c]!;
+        u[c] = (u[c] ?? 0) + f * (b[c] ?? 0);
       }
-    });
+    }
     // (each basis is under the cap, the sum may not be)
     for (let c = 0; c < u.length; c += 3) {
-      const m = Math.hypot(u[c]!, u[c + 1]!, u[c + 2]!);
+      const x = u[c] ?? 0,
+        y = u[c + 1] ?? 0,
+        z = u[c + 2] ?? 0,
+        m = Math.hypot(x, y, z);
       if (m > V_MAX) {
         const s = V_MAX / m;
-        u[c]! *= s;
-        u[c + 1]! *= s;
-        u[c + 2]! *= s;
+        u[c] = x * s;
+        u[c + 1] = y * s;
+        u[c + 2] = z * s;
       }
     }
   }
@@ -206,16 +202,16 @@ export class AirField {
   /** The potential of the mixed flow in a cell (units squared per second): the pressure the fans make there. */
   pressure(c: number): number {
     let p = 0;
-    this.phis.forEach((phi, i) => {
+    for (const [i, phi] of this.phis.entries()) {
       if (phi) {
-        p += this.level[i]! * phi[c]!;
+        p += (this.level[i] ?? 0) * (phi[c] ?? 0);
       }
-    });
+    }
     return p;
   }
 
   /** The air's speed at a point, by trilinear interpolation of the cells (a cell of wall counts as still: the air slows near a wall). Into `out`. */
-  sample([x, y, z]: Readonly<V3>, out: V3): V3 {
+  sample([x, y, z]: Readonly<gridMod.V3>, out: gridMod.V3): gridMod.V3 {
     const g = this.grid,
       [nx, ny, nz] = g.n,
       { u } = this;
@@ -241,9 +237,9 @@ export class AirField {
         oz = n >> 2,
         w = (ox ? tx : 1 - tx) * (oy ? ty : 1 - ty) * (oz ? tz : 1 - tz),
         cell = 3 * (c0 + ox * dx + oy * dy + oz * dz);
-      a += w * u[cell]!;
-      b += w * u[cell + 1]!;
-      c += w * u[cell + 2]!;
+      a += w * (u[cell] ?? 0);
+      b += w * (u[cell + 1] ?? 0);
+      c += w * (u[cell + 2] ?? 0);
     }
     out[0] = a;
     out[1] = b;

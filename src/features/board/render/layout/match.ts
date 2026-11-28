@@ -3,6 +3,7 @@
 // avoids it. `serpentine` adds the missing length: the bundle opens out toward the side of its shortest lane (a 45 degree flare, which already
 // gives that lane some length back), every lane then runs a row of small square-toothed bumps as long as it needs (the shortest lane the most),
 // and the bundle closes again. The teeth all lean the same way, into the room the flare opened, so no two lanes ever touch. Pure geometry.
+import { must } from '@/core/render/must';
 import * as st from './stretch';
 
 export type Pt = [number, number];
@@ -27,8 +28,15 @@ export interface SerpOpts {
   side?: 'low' | 'high';
 }
 
-export const lengthOf = (pts: Pt[]): number =>
-  pts.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - pts[i - 1]![0], p[1] - pts[i - 1]![1]) : 0), 0);
+export const lengthOf = (pts: Pt[]): number => {
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = must(pts[i - 1], 'point'),
+      b = must(pts[i], 'point');
+    total += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  return total;
+};
 
 /** A tooth of height A and bevel b adds 2A - b(8 - 4 sqrt 2) to a lane's length (it is a tooth only for A >= 2b + 2; a smaller one is a plain 45 degree notch). */
 export const BEV = 8 - 4 * Math.SQRT2;
@@ -93,10 +101,12 @@ interface Flare {
 
 /** The bundle opens out toward the side of its shortest lane; the lane on the far side keeps its place. */
 function flareOf(picks: st.Seg[], lens: number[], o: SerpCfg): Flare {
-  const order = picks.map((s, i) => ({ i, c: s.c })).sort((a, b) => a.c - b.c),
-    first = order[0]!,
-    last = order.at(-1)!;
-  const toLow = o.side ? o.side === 'low' : lens[first.i]! <= lens[last.i]!;
+  const order = picks.map((s, i) => ({ i, c: s.c })).toSorted((a, b) => a.c - b.c),
+    [head] = order,
+    tail = order.at(-1),
+    first = must(head, 'first lane'),
+    last = must(tail, 'last lane');
+  const toLow = o.side ? o.side === 'low' : must(lens[first.i], 'lane length') <= must(lens[last.i], 'lane length');
   const far = toLow ? last.c : first.c;
   const k = o.flare / o.pitch - 1;
   return { sgn: toLow ? -1 : 1, delta: picks.map((s) => Math.abs(s.c - far) * k) };
@@ -112,7 +122,7 @@ interface TeethPlan {
 /** Each lane's shortfall once the flare has given some length back, and the teeth that make it up. */
 function teethPlan(lens: number[], delta: number[], o: SerpCfg): (TeethPlan | null)[] {
   const Amax = o.flare - (o.w + o.gap);
-  const flared = lens.map((l, i) => l + 2 * delta[i]! * (Math.SQRT2 - 1));
+  const flared = lens.map((l, i) => l + 2 * must(delta[i], 'lane flare') * (Math.SQRT2 - 1));
   const top = Math.max(...flared);
   const maxExtra = 2 * Amax - 1.5 * BEV;
   return flared.map((l) => {
@@ -132,8 +142,8 @@ const toothPitch = (b: number, o: SerpCfg) => 4 * b + o.flat + o.space;
 /** The points that replace one lane's stretch: the flare out, the teeth (centred on the stretch) and the flare back. */
 function flaredRun(stretch: st.Stretch, i: number, { flare, plan, o }: SerpPlan): Pt[] {
   const { lo, hi, axis, dir } = stretch,
-    { c } = stretch.picks[i]!,
-    d = flare.delta[i]!,
+    { c } = must(stretch.picks[i], 'lane pick'),
+    d = must(flare.delta[i], 'lane flare'),
     p = plan[i];
   const base = dir > 0 ? lo : hi,
     A = (t: number) => base + dir * t;
@@ -169,11 +179,14 @@ interface SerpPlan {
  */
 export function serpentine(lines: Pt[][], opts: SerpOpts): Pt[][] {
   const o = serpCfg(opts),
-    lens = lines.map(lengthOf);
+    lens = lines.map((pts) => lengthOf(pts));
   if (lines.length < 2 || Math.max(...lens) - Math.min(...lens) < o.tol) {
     return lines;
   }
-  const stretch = st.commonStretch(lines.map(st.segsOf), o);
+  const stretch = st.commonStretch(
+    lines.map((pts) => st.segsOf(pts)),
+    o,
+  );
   if (!stretch) {
     return lines;
   }
@@ -189,9 +202,15 @@ export function serpentine(lines: Pt[][], opts: SerpOpts): Pt[][] {
     if (mid.length === 0) {
       return pts;
     }
-    const { j } = stretch.picks[i]!;
+    const { j } = must(stretch.picks[i], 'lane pick');
     const out = [...pts.slice(0, j + 1), ...mid, ...pts.slice(j + 1)];
-    return out.filter((q, k) => k === 0 || Math.hypot(q[0] - out[k - 1]![0], q[1] - out[k - 1]![1]) > 1e-6);
+    return out.filter((q, k) => {
+      if (k === 0) {
+        return true;
+      }
+      const prev = must(out[k - 1], 'point');
+      return Math.hypot(q[0] - prev[0], q[1] - prev[1]) > 1e-6;
+    });
   });
 }
 
@@ -208,15 +227,16 @@ export function tuneBump(pts: Pt[], s: number, side: 1 | -1): Pt[] {
     half = BUMP_HALF;
   let c = 0;
   for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1]!,
-      b = pts[i]!,
+    const a = must(pts[i - 1], 'point'),
+      b = must(pts[i], 'point'),
       l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (s - half >= c + 4 && s + half <= c + l - 4) {
       const ux = (b[0] - a[0]) / l,
         uy = (b[1] - a[1]) / l,
         nx = -uy * side,
         ny = ux * side,
-        at = (t: number, o: number): Pt => [a[0] + ux * (t - c) + nx * o, a[1] + uy * (t - c) + ny * o];
+        from = c,
+        at = (t: number, o: number): Pt => [a[0] + ux * (t - from) + nx * o, a[1] + uy * (t - from) + ny * o];
       return [
         ...pts.slice(0, i),
         at(s - half, 0),

@@ -33,7 +33,10 @@ export type { TierGeo } from './geoTypes';
 export { passiveRect } from './geoTypes';
 export { BD_X, DIMM_H0, DIMM_W0, IO_PORTS, IO_X, SINK_FAN, SINK_FAN_RIM } from './geoBase';
 
-export const ioPort = (id: string): pins.IoPort => IO_PORTS.find((p) => p.id === id)!;
+export const ioPort = (id: string): pins.IoPort => {
+  const port = IO_PORTS.find((p) => p.id === id);
+  return must(port, 'io port');
+};
 
 /** The regulators, the memory bank under the memory's one, the power plugs and the sinks' fans. */
 function powerAndMemory(s: tiers.Spec) {

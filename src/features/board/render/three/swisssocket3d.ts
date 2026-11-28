@@ -44,11 +44,12 @@ export function inPinwheel(s: PinSocket, p: readonly [number, number]): [number,
 
 /** A socket's three contact holes in mm from the screw: the live and the neutral one, then the earth one. */
 export function pinHoles(s: PinSocket): [number, number][] {
-  return [
+  const holes: [number, number][] = [
     [-T13.pitch / 2, T13.ln],
     [T13.pitch / 2, T13.ln],
     [0, T13.ln - T13.earth],
-  ].map(([x, y]) => inPinwheel(s, [x!, y!]));
+  ];
+  return holes.map((hole) => inPinwheel(s, hole));
 }
 
 /** One recess of a plate: its middle in world units (y up) and the turn of a plug in it, as `PinSocket.roll` (0: the earth pin down). */

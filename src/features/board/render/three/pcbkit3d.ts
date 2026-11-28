@@ -1,7 +1,7 @@
 // Small real parts for the PCBs of the sticks, the cards and the modules (docs/PC_PARTS.md "Detail"): passives with their tinned ends, moulded
 // packages with their laser marking and pin-1 dimple, crystals and inductors. Sizes are real (23 layout units a mm); a part stands on a PCB
 // top at depth z, its rect in layout coordinates (y down). The mask is in pcbmask3d.ts, the slab, labels and fingers in pcbshape3d.ts.
-import { BoxGeometry, Group, Mesh } from 'three';
+import { BoxGeometry } from 'three';
 import type * as threeTypes from 'three';
 import { instanced, rectBox, softBox } from '@/core/render/three/geometry';
 import type * as geometryTypes from '@/core/render/three/geometry';
@@ -19,7 +19,8 @@ const body = (
   r: geometryTypes.RectLike,
   at: { z0: number; z1: number; radius: number },
   m: threeTypes.Material,
-): Mesh => (Math.min(r.w, r.h) < SMALL ? rectBox(r, at.z0, at.z1, m) : softBox(r, at.z0, at.z1, m, at.radius));
+): threeTypes.Mesh =>
+  Math.min(r.w, r.h) < SMALL ? rectBox(r, at.z0, at.z1, m) : softBox(r, at.z0, at.z1, m, at.radius);
 /**
  * A part's material, named by its look. Each call makes its own: a part's fade and its disposal write to its materials, and a scene must not
  * share one with another scene (`buildmode3d.shared.test.ts`). The machine's material share (`shareMaterials`) folds the equal ones in a tree.
@@ -49,25 +50,36 @@ const capM = () => once('cap', () => mat(CERAMIC, { roughness: 0.55 }));
 const resM = () => once('res', () => mat(0x13_15_18, { roughness: 0.5 }));
 const tinM = () => once('tin', () => mat(0xb9_ba_bf, { metalness: 0.9, roughness: 0.32 }));
 
-type Box = { x: number; y: number; z: number; sx: number; sy: number; sz: number };
+interface Box {
+  x: number;
+  y: number;
+  z: number;
+  sx: number;
+  sy: number;
+  sz: number;
+}
 
 /** A passive's boxes on a PCB top at depth z: its body and its two tinned ends. */
 function passiveBoxes(p: Passive, z: number): { body: Box; ends: Box[] } {
-  const [l, w, h] = PASSIVE[p.pkg].map((v) => v * MM) as [number, number, number],
-    e = l * 0.24;
-  const body: Box = p.turn
+  const [lMm, wMm, hMm] = PASSIVE[p.pkg],
+    l = lMm * MM,
+    w = wMm * MM,
+    h = hMm * MM,
+    e = l * 0.24,
+    turned = p.turn === true;
+  const shell: Box = turned
     ? { x: p.x, y: -p.y, z: z + h / 2, sx: w, sy: l - 2 * e, sz: h }
     : { x: p.x, y: -p.y, z: z + h / 2, sx: l - 2 * e, sy: w, sz: h };
   const ends = [-1, 1].map((s) =>
-    p.turn
+    turned
       ? { x: p.x, y: -(p.y + (s * (l - e)) / 2), z: z + h / 2, sx: w * 1.02, sy: e, sz: h * 1.04 }
       : { x: p.x + (s * (l - e)) / 2, y: -p.y, z: z + h / 2, sx: e, sy: w * 1.02, sz: h * 1.04 },
   );
-  return { body, ends };
+  return { body: shell, ends };
 }
 
 /** Passives on a PCB top at depth z: each body between its two tinned ends (a resistor's top black, a capacitor tan all over). */
-export function passives(g: Group, items: readonly Passive[], z: number): void {
+export function passives(g: threeTypes.Group, items: readonly Passive[], z: number): void {
   const caps: Box[] = [],
     ress: Box[] = [],
     ends: Box[] = [];
@@ -101,11 +113,11 @@ export interface PassiveRow {
 }
 
 export function passiveRow(row: PassiveRow): Passive[] {
-  const { x, y, n, step, pkg, kind = 'cap', turn = false, alongY = false } = row;
+  const { x, y, n, step, pkg: size, kind = 'cap', turn = false, alongY = false } = row;
   return Array.from({ length: n }, (_, k) => ({
     x: alongY ? x : x + k * step,
     y: alongY ? y + k * step : y,
-    pkg,
+    pkg: size,
     kind: k % 4 === 3 && kind === 'cap' ? 'res' : kind,
     turn,
   }));
@@ -174,7 +186,9 @@ function markTex(lines: readonly string[], mark: Mark): threeTypes.Texture | nul
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.font = `600 ${fs}px "Consolas", "DejaVu Sans Mono", monospace`;
-    lines.forEach((l, i) => c.fillText(l, w / 2, h / 2 + (i - (n - 1) / 2) * fs * 1.3));
+    for (const [i, l] of lines.entries()) {
+      c.fillText(l, w / 2, h / 2 + (i - (n - 1) / 2) * fs * 1.3);
+    }
   });
 }
 
@@ -198,10 +212,10 @@ export interface Pkg extends PkgLook {
   lines: readonly string[];
 }
 
-function liddedPkg(g: Group, r: geometryTypes.RectLike, o: Pkg): threeTypes.MeshStandardMaterial {
+function liddedPkg(g: threeTypes.Group, r: geometryTypes.RectLike, o: Pkg): threeTypes.MeshStandardMaterial {
   const { z, h, lines } = o,
     t = lidBase(h);
-  if (!o.lidOnly) {
+  if (o.lidOnly !== true) {
     g.add(body(r, { z0: z, z1: z + t, radius: 2 }, mat(0x17_3d_29, { roughness: 0.55 })));
   }
   const lid = { x: r.x + r.w * 0.06, y: r.y + r.h * 0.06, w: r.w * 0.88, h: r.h * 0.88 },
@@ -220,8 +234,8 @@ function liddedPkg(g: Group, r: geometryTypes.RectLike, o: Pkg): threeTypes.Mesh
  * package): the green-brown substrate's edge shows under it. With `lidOnly` too, the lid alone: the caller builds the substrate (and the die
  * on it), so the lid can fade away over them (`lidBase` is the substrate's height).
  */
-export function pkg(g: Group, r: geometryTypes.RectLike, o: Pkg): threeTypes.MeshStandardMaterial {
-  if (o.lid) {
+export function pkg(g: threeTypes.Group, r: geometryTypes.RectLike, o: Pkg): threeTypes.MeshStandardMaterial {
+  if (o.lid === true) {
     return liddedPkg(g, r, o);
   }
   const { z, h, lines } = o,
@@ -254,7 +268,7 @@ export interface Stand {
 }
 
 /** A crystal in its seam-sealed metal can (the controller's clock): a nickel lid on a ceramic base, its frequency stamped on it. */
-export function crystal(g: Group, r: geometryTypes.RectLike, { z, h, value = '40.000' }: Stand): void {
+export function crystal(g: threeTypes.Group, r: geometryTypes.RectLike, { z, h, value = '40.000' }: Stand): void {
   g.add(body(r, { z0: z, z1: z + h * 0.35, radius: 2 }, mat(NYLON, { roughness: 0.7 })));
   const lid = { x: r.x + r.w * 0.06, y: r.y + r.h * 0.08, w: r.w * 0.88, h: r.h * 0.84 };
   const can = mat(0xb9_ba_bf, { metalness: 0.9, roughness: 0.28 });
@@ -265,7 +279,7 @@ export function crystal(g: Group, r: geometryTypes.RectLike, { z, h, value = '40
 }
 
 /** A shielded power inductor (a grey ferrite block with its value printed), as next to a regulator. */
-export function inductor(g: Group, r: geometryTypes.RectLike, { z, h, value = 'R47' }: Stand): void {
+export function inductor(g: threeTypes.Group, r: geometryTypes.RectLike, { z, h, value = 'R47' }: Stand): void {
   const m = once('ind', () => mat(0x4e_53_60, { roughness: 0.62, metalness: 0.15 }));
   g.add(body(r, { z0: z, z1: z + h, radius: Math.min(5, h * 0.25) }, m));
   const mark = { wMm: r.w / MM, hMm: r.h / MM, mould: '#5b6068', ink: '#2a2d33', dot: false };

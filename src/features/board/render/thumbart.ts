@@ -1,3 +1,5 @@
+/* oxlint-disable import/max-dependencies -- one thumbnail per kind of part: it imports every part's art */
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import * as pixi from 'pixi.js';
 import * as specs from '../sim/specs';
 import { getIspSpec, getRouterSpec } from '../../network/sim/specs';
@@ -16,6 +18,7 @@ import { nicArt, routerArt, wallArt } from '../../network/render/net';
 import { cardArt, tpmHeader } from '@/core/render/accelart';
 import { tpmArt } from '../../tpm/render/moduleArt';
 import type { Theme } from '@/core/render/theme';
+import { must } from '@/core/render/must';
 
 // The drawing behind `thumbs.ts`: one part's art, framed on a studio backdrop and rendered to a small canvas. It runs in the thumbnail
 // worker (`thumbs.worker.ts`), and on the main thread only when that worker cannot start. It reads no DOM: the theme comes in.
@@ -84,27 +87,27 @@ type BoardPartKind = 'vrm-sink' | 'ram-sink' | 'nic' | 'gpu' | 'npu' | 'tpm' | '
 function partArt(T: Theme, spec: Spec): pixi.Container[] {
   switch (spec.kind) {
     case 'cpu': {
-      return [cpuArt(T, spec as specs.CpuSpec).root];
+      return [cpuArt(T, spec).root];
     }
     case 'ram': {
       // a stick lies on its side: that is how it is pictured, and it fits the tile (its width drawn 3.3 times over, so the picture has a real
       // stick's proportion, 133 by 31 mm, and not the board's narrow footprint)
-      const p = ramArt(T, spec as specs.RamSpec);
+      const p = ramArt(T, spec);
       p.root.scale.set(3.3, 1);
       p.root.rotation = -Math.PI / 2;
       return [p.root];
     }
     case 'cooler': {
-      return [coolerKitArt(T, spec as specs.CoolerSpec)];
+      return [coolerKitArt(T, spec)];
     }
     case 'radiator': {
       return [radiatorKitArt(T, spec.visual)];
     }
     case 'fan': {
-      return [fanKitArt(T, spec as specs.FanSpec)];
+      return [fanKitArt(T, spec)];
     }
     case 'psu': {
-      return [psuBoxArt(T, spec as specs.PsuSpec)];
+      return [psuBoxArt(T, spec)];
     }
     case 'display': {
       return [monitorArt(T, true, spec.visual === 'monitor-gfx').root];
@@ -172,7 +175,7 @@ function caseThumb(r: pixi.Renderer, tier: number, T: Theme): pixi.ICanvas | nul
     return null;
   }
   setLayoutTier(tier, tier);
-  const art = exteriorArt(T, { nSata: 2, drives: [], features: specs.BOARD_TIERS[tier]!.features });
+  const art = exteriorArt(T, { nSata: 2, drives: [], features: must(specs.BOARD_TIERS[tier], 'board tier').features });
   const f = exteriorFrame();
   return render(r, art, frameOf({ x: f.x, y: f.y, width: f.w, height: f.h }));
 }

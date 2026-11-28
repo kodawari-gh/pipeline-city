@@ -6,6 +6,7 @@
 import { Group, Quaternion, Vector3 } from 'three';
 import type * as threeTypes from 'three';
 import { mergeWithin } from '@/core/render/three/merge';
+import { must } from '@/core/render/must';
 import { hang, lengthOf } from '@/core/render/three/rope';
 import type * as ropeTypes from '@/core/render/three/rope';
 import { T, V, exitAt, middle, poseOnTip } from './cablegeom3d';
@@ -129,15 +130,17 @@ export function looseState(
         ...opt,
         ...spineEnv(rig),
       }),
-      tip = spine.at(-1)!,
-      prev = spine.at(-2)!;
+      tip = must(spine.at(-1), 'spine tip'),
+      prev = must(spine.at(-2), 'spine point');
     const way = V(tip).sub(V(prev)).normalize(),
       pose = poseOnTip(rig.seat, exits, { at: tip, dir: T(way), free: freedom(rig, exits, lengths) });
     r = { pose: { at: looseAt(rig, exits, { lengths, pose }), q: pose.q } };
   }
   const strands =
     r.strands ??
-    rig.fixed.map((a, i) => hang({ a, b: exitAt(exits[i]!, rig.seat, r.pose), length: lengths[i]!, ...opt }));
+    rig.fixed.map((a, i) =>
+      hang({ a, b: exitAt(must(exits[i], 'cable exit'), rig.seat, r.pose), length: lengths[i] ?? 0, ...opt }),
+    );
   return { rest: r, strands };
 }
 
@@ -182,5 +185,6 @@ export function rigBuild(
 
 /** The meshes of a rig's strands: one for all of them, or one for each where the strands have looks of their own (`CableRig.looks`). */
 function skins(rig: CableRig, strands: readonly ropeTypes.V3[][]): threeTypes.Object3D[] {
-  return rig.looks ? strands.map((s, i) => cableMesh(s, rig.looks![i] ?? rig.look)) : [cableMesh(strands, rig.look)];
+  const { looks } = rig;
+  return looks ? strands.map((s, i) => cableMesh(s, looks[i] ?? rig.look)) : [cableMesh(strands, rig.look)];
 }

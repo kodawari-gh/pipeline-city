@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- one model: the stick's parts, its art and its materials */
 // The memory sticks in 3D as real DIMMs (docs/render/three.md). The 2D draws a stick flat, its face seen from above;
 // here it stands in its socket: the gold fingers down in the groove, the chips on both faces, a latch clipped into the notch at each end. The
 // look follows the tier, one linear ladder (`RUNGS`, ramspec3d.ts): a bare green stick, then one straight plate that grows, gains a light bar, a groove line and a better metal at each rung. Up close the spreaders fade to the chips (the shared lid band, `dieShow`); the camera never turns by itself, so the

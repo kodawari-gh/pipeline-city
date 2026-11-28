@@ -202,7 +202,7 @@ function fixedPanel(g: Group, { p, look, m, screw, zf }: Parts, x0: number): voi
         [fixed.x + fixed.w - 110, fixed.y + 110],
         [fixed.x + 110, fixed.y + fixed.h - 110],
         [fixed.x + fixed.w - 110, fixed.y + fixed.h - 110],
-      ].map(([x, y]) => ({ x: x!, y: -y!, z: zf + 2 })),
+      ].map(([x = 0, y = 0]) => ({ x, y: -y, z: zf + 2 })),
       'z+',
       48,
       screw,

@@ -3,7 +3,9 @@
 // the banks of the chip's die (`ramDiePlan`, which the die art on the chip's face draws): a bank holds the pages the controller puts in it (`pageSlot`), so the map reads as the memory
 // chip itself, not a sheet over it. Each chip's map is painted on a clear canvas over the die (`Stick.mapFaces`, the east face the camera leans to read); it is painted again only
 // when the memory or its regions change.
-import type { CanvasTexture, Mesh, MeshBasicMaterial } from 'three';
+import { MeshBasicMaterial } from 'three';
+import type * as threeTypes from 'three';
+import { must } from '@/core/render/must';
 import { DECODE_SRGB, rawSrgb } from '@/core/render/three/artlod';
 import type { RamMap } from '@/features/cpu/sim/pipesnap';
 import { PAGE, chipLayout, ownerMap, pageCells, regionColor } from '@/features/memory/render/ramlayout';
@@ -23,10 +25,10 @@ export interface PageAt {
 }
 
 interface Face {
-  mesh: Mesh;
+  mesh: threeTypes.Mesh;
   plan: ramdieTypes.RamDiePlan;
   canvas: HTMLCanvasElement | null;
-  tex: CanvasTexture | null;
+  tex: threeTypes.CanvasTexture | null;
   slot: ramlayoutTypes.ChipSlot | null;
   at: PageAt[];
   rows: number;
@@ -46,9 +48,9 @@ function paintOpenRows(
   }
   c.strokeStyle = T.ink;
   c.lineWidth = 0.7;
-  d.open.forEach((row, bank) => {
+  for (const [bank, row] of d.open.entries()) {
     if (row < 0) {
-      return;
+      continue;
     }
     const ch = Math.floor(bank / d.banks),
       b = bank % d.banks,
@@ -57,11 +59,11 @@ function paintOpenRows(
     if (r) {
       c.strokeRect(r.x + 0.35, r.y + 0.35, r.w - 0.7, Math.max(0.5, r.h - 0.7));
     }
-  });
+  }
 }
 
 /** The sticks whose maps are painted: in device order, with the plan of their dies and their map faces (one per data chip). */
-export type MapStick = ramlayoutTypes.Stick & { faces: Mesh[]; plan: ramdieTypes.RamDiePlan | null };
+export type MapStick = ramlayoutTypes.Stick & { faces: threeTypes.Mesh[]; plan: ramdieTypes.RamDiePlan | null };
 
 /**
  * Where each of `pages` pages of a window lies on a die of `banks` banks, the controller's channels and banks (`ctl`) giving the bank (`pageSlot`); and the most cells a bank holds.
@@ -83,7 +85,7 @@ export function pagesOnDie(
 }
 
 export class RamMap3D {
-  private faces: Face[] = [];
+  private readonly faces: Face[] = [];
   private bytes = -1;
   private rsig = '';
   private osig = '';
@@ -95,8 +97,8 @@ export class RamMap3D {
 
   /** `sticks` in device order with their map faces, one per data chip (`Stick.mapFaces`). */
   constructor(
-    private sticks: MapStick[],
-    private T: Theme,
+    private readonly sticks: MapStick[],
+    private readonly T: Theme,
   ) {
     for (const s of sticks) {
       if (s.plan) {
@@ -112,7 +114,10 @@ export class RamMap3D {
     this.shown = a;
     for (const f of this.faces) {
       f.mesh.visible = a > 0.01 && Boolean(f.tex);
-      (f.mesh.material as MeshBasicMaterial).opacity = a;
+      const { material } = f.mesh;
+      if (material instanceof MeshBasicMaterial) {
+        material.opacity = a;
+      }
     }
   }
 
@@ -143,7 +148,7 @@ export class RamMap3D {
     let changed = !this.prev || osig !== this.osig;
     if (!changed) {
       for (let a = 0; a < m.image.length; a++) {
-        if (this.prev![a] !== m.image[a]) {
+        if (this.prev?.[a] !== m.image[a]) {
           changed = true;
           break;
         }
@@ -166,10 +171,10 @@ export class RamMap3D {
     // (a stick's chips are as many as its map faces)
     const sticks = this.sticks.filter((s) => s.plan).map((s) => ({ idx: s.idx, bytes: s.bytes })),
       slots = chipLayout(rects, sticks, m.bytes);
-    this.faces.forEach((f, i) => {
+    for (const [i, f] of this.faces.entries()) {
       f.slot = slots[i] ?? null;
       if (!f.slot || typeof document === 'undefined') {
-        return;
+        continue;
       }
       const pages = Math.ceil((f.slot.hi - f.slot.lo) / PAGE),
         d = m.dram,
@@ -185,12 +190,14 @@ export class RamMap3D {
         f.canvas.width = w;
         f.canvas.height = h;
         f.tex = rawSrgb(f.canvas);
-        const mat = f.mesh.material as MeshBasicMaterial;
-        mat.map = f.tex;
-        mat.defines = { ...DECODE_SRGB };
-        mat.needsUpdate = true;
+        const { material } = f.mesh;
+        if (material instanceof MeshBasicMaterial) {
+          material.map = f.tex;
+          material.defines = { ...DECODE_SRGB };
+          material.needsUpdate = true;
+        }
       }
-    });
+    }
   }
 
   private paint(f: Face, m: RamMap): void {
@@ -201,11 +208,12 @@ export class RamMap3D {
       return;
     }
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.clearRect(0, 0, f.canvas!.width, f.canvas!.height);
+    const canvas = must(f.canvas, 'map canvas');
+    c.clearRect(0, 0, canvas.width, canvas.height);
     c.setTransform(PX, 0, 0, PX, 0, 0);
     const cell = (q: number) => {
       const a = f.at[q];
-      return a ? bankCell(f.plan.banks[a.bank]!.rect, a.k, f.rows) : null;
+      return a ? bankCell(must(f.plan.banks[a.bank], 'bank').rect, a.k, f.rows) : null;
     };
     const pages = Math.ceil((s.hi - s.lo) / PAGE);
     // every page of the window is a cell of its bank, a clear one where it holds nothing
@@ -223,7 +231,7 @@ export class RamMap3D {
         continue;
       }
       c.globalAlpha = Math.min(1, 0.25 + strength * 0.75);
-      c.fillStyle = best ? regionColor(m.regions[best - 1]!, T) : T.mute;
+      c.fillStyle = best ? regionColor(must(m.regions[best - 1], 'region'), T) : T.mute;
       c.fillRect(r.x, r.y + 0.15, r.w, Math.max(0.5, r.h - 0.3));
     }
     c.globalAlpha = 1;

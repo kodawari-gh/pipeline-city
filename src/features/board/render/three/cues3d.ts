@@ -3,6 +3,7 @@
 // running job a veil over the old part (it is about to leave), a dashed pulsing ring and a turning arc ("the new part goes here next").
 import type { Snapshot } from '@/worker/protocol';
 import type { Anchor } from '../board';
+import { must } from '@/core/render/must';
 
 interface Cue {
   id: string;
@@ -51,6 +52,17 @@ export function cuesOf(s: Snapshot | null): Cue[] {
   return out;
 }
 
+/** Puts a cue's box over `a`. */
+function placeBox(d: HTMLDivElement, a: Anchor, { kind, pad, spinner }: Box): void {
+  d.className = `cue3d ${kind}`;
+  d.style.display = '';
+  d.style.left = `${a.x - pad}px`;
+  d.style.top = `${a.y - pad}px`;
+  d.style.width = `${a.w + 2 * pad}px`;
+  d.style.height = `${a.h + 2 * pad}px`;
+  d.innerHTML = spinner ? '<i></i>' : '';
+}
+
 export class Cues3D {
   private readonly boxes: HTMLDivElement[] = [];
   private key = '';
@@ -61,7 +73,7 @@ export class Cues3D {
     }
     const st = document.createElement('style');
     st.textContent = CSS;
-    document.head.appendChild(st);
+    document.head.append(st);
   }
 
   /** Place the cues over their parts' screen rectangles (called every frame; the DOM changes only when a rectangle moved). */
@@ -88,30 +100,20 @@ export class Cues3D {
     while (this.boxes.length < want) {
       const d = document.createElement('div');
       d.className = 'cue3d';
-      document.body.appendChild(d);
+      document.body.append(d);
       this.boxes.push(d);
     }
     let i = 0;
     for (const { c, a } of placed) {
       const pad = c.kind === 'key' ? 10 : 6;
       if (c.veil) {
-        this.set(this.boxes[i++]!, a, { kind: 'veil', pad: 0, spinner: false });
+        placeBox(must(this.boxes[i++], 'cue box'), a, { kind: 'veil', pad: 0, spinner: false });
       }
-      this.set(this.boxes[i++]!, a, { kind: c.kind, pad, spinner: c.kind === 'swap' });
+      placeBox(must(this.boxes[i++], 'cue box'), a, { kind: c.kind, pad, spinner: c.kind === 'swap' });
     }
-    for (; i < this.boxes.length; i++) {
-      this.boxes[i]!.style.display = 'none';
+    for (const box of this.boxes.slice(i)) {
+      box.style.display = 'none';
     }
-  }
-
-  private set(d: HTMLDivElement, a: Anchor, { kind, pad, spinner }: Box): void {
-    d.className = `cue3d ${kind}`;
-    d.style.display = '';
-    d.style.left = `${a.x - pad}px`;
-    d.style.top = `${a.y - pad}px`;
-    d.style.width = `${a.w + 2 * pad}px`;
-    d.style.height = `${a.h + 2 * pad}px`;
-    d.innerHTML = spinner ? '<i></i>' : '';
   }
 
   dispose(): void {

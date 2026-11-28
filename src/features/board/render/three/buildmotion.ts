@@ -3,7 +3,7 @@
 // looks. Offsets are in layout units in the machine's frame: +x east (toward the drive cage), +y up the case, +z out of the board toward the glass. Fitting a
 // part plays its removal backwards, with the fit wording. A part turns about its own middle (`placed`), never about the machine's origin.
 
-import type { NodeKind } from '@/features/board/sim/removal';
+import { must } from '@/core/render/must';
 import { curveOf, hermite } from './motion/curve';
 import { HOME } from './motion/keys';
 import { MOTIONS } from './motion/table';
@@ -13,8 +13,8 @@ export { PUMP_TWIST } from './motion/keys';
 export type { Motion } from './motion/types';
 
 /** The motion for a kind of part (every kind has one; an unknown kind gets the plain lift). */
-export function motionFor(kind: NodeKind | string): Motion {
-  return MOTIONS[kind] ?? MOTIONS['tpm']!;
+export function motionFor(kind: string): Motion {
+  return MOTIONS[kind] ?? must(MOTIONS['tpm'], 'tpm motion');
 }
 
 export const motionKinds = (): string[] => Object.keys(MOTIONS);
@@ -55,28 +55,29 @@ export function poseAt(m: Motion, t: number, dir: 'out' | 'in' = 'out'): Pose {
   const s = Math.max(0, Math.min(total, dir === 'out' ? t : total - t)); // the time along the way out
   const c = curveOf(m);
   let i = 0;
-  while (i < keys.length - 1 && s > c.t[i + 1]!) {
+  while (i < keys.length - 1 && s > (c.t[i + 1] ?? 0)) {
     i++;
   }
-  const key = keys[i]!,
-    h = c.t[i + 1]! - c.t[i]!,
-    raw = h > 0 ? unit((s - c.t[i]!) / h) : 1;
+  const key = must(keys[i], 'keyframe'),
+    from = c.t[i] ?? 0,
+    h = (c.t[i + 1] ?? 0) - from,
+    raw = h > 0 ? unit((s - from) / h) : 1;
   const at = (j: number): number => {
-    const v = c.v[j]!,
-      d = c.d[j]!;
-    return hermite({ y0: v[i]!, y1: v[i + 1]!, m0: d[i]!, m1: d[i + 1]! }, h, raw);
+    const v = must(c.v[j], 'curve values'),
+      d = must(c.d[j], 'curve slopes');
+    return hermite({ y0: v[i] ?? 0, y1: v[i + 1] ?? 0, m0: d[i] ?? 0, m1: d[i + 1] ?? 0 }, h, raw);
   };
   const offset: [number, number, number] = [at(0), at(1), at(2)];
   let turn = at(3);
   // a hold (a latch, a screw, a lever): the part does not travel but it does not freeze: it presses in and rocks a little (zero at both ends)
-  if (key.hold) {
+  if (key.hold === true) {
     const bump = Math.sin(Math.PI * raw);
-    if (!m.flat) {
+    if (m.flat !== true) {
       offset[2] += HOLD_PRESS * bump;
     }
     turn += HOLD_ROCK * Math.sin(2 * Math.PI * raw) * bump;
   }
-  const reach = Math.hypot(...keys.at(-1)!.at) || 1,
+  const reach = Math.hypot(...must(keys.at(-1), 'last keyframe').at) || 1,
     first = keys.find((x) => x.at !== HOME)?.at ?? HOME;
   return {
     offset,
@@ -84,7 +85,7 @@ export function poseAt(m: Motion, t: number, dir: 'out' | 'in' = 'out'): Pose {
     slide: at(4),
     label: dir === 'out' ? key.remove : key.fit,
     out: Math.min(1, Math.hypot(...offset) / reach),
-    tilt: m.tilt ? m.tilt * Math.sin(Math.PI * Math.min(1, Math.hypot(...offset) / (Math.hypot(...first) || 1))) : 0,
+    tilt: (m.tilt ?? 0) * Math.sin(Math.PI * Math.min(1, Math.hypot(...offset) / (Math.hypot(...first) || 1))),
   };
 }
 
@@ -116,12 +117,13 @@ const FADE_SECONDS = 0.3,
  */
 export function solidAt(m: Motion, t: number, dir: 'out' | 'in' = 'out'): number {
   const total = motionSeconds(m);
-  if (!m.keys.some((x) => !x.hold)) {
+  if (m.keys.every((x) => x.hold === true)) {
     return 1;
   }
   // (the fade runs across the whole last lift, the carry away: a cooler that rises over the CPU is gone by the time it blocks the view of it)
-  const s = Math.max(0, Math.min(total, dir === 'out' ? t : total - t)),
-    f = Math.min(Math.max(FADE_SECONDS, m.keys.at(-1)!.sec), total * FADE_SHARE_MAX);
+  const last = must(m.keys.at(-1), 'last keyframe'),
+    s = Math.max(0, Math.min(total, dir === 'out' ? t : total - t)),
+    f = Math.min(Math.max(FADE_SECONDS, last.sec), total * FADE_SHARE_MAX);
   return f > 0 ? 1 - ease(unit((s - (total - f)) / f)) : 1;
 }
 
@@ -130,7 +132,8 @@ export function solidAt(m: Motion, t: number, dir: 'out' | 'in' = 'out'): number
  * hold when the part comes out ('out') and stay open while it is away; going in ('in') they are open until the part is seated, then close.
  */
 export function latchOpen(m: Motion, t: number, dir: 'out' | 'in'): number {
-  const first = m.keys[0]?.sec || 1,
+  const holdSec = m.keys[0]?.sec ?? 0,
+    first = holdSec === 0 ? 1 : holdSec,
     total = motionSeconds(m),
     s = Math.max(0, Math.min(total, dir === 'out' ? t : total - t)),
     u = Math.min(1, s / first);

@@ -34,7 +34,7 @@ export const RISE = 1.2 * MM,
  * the scroll's radius at a turn `a` (layout angle: 0 toward the far end, pi/2 toward the top edge) from its tongue `a0` to its end `a1`, the fin
  * block's span, and the die under the block's middle.
  */
-export function npuPlan(f: gpu3dTypes.CardFrame) {
+export function npuPlan(f: gpu3dTypes.CardFrame): NpuPlan {
   // (the shroud starts east of the jacks of a NIC in the slot south of it, which stand toward it: `COOLER_FROM`)
   const xa = f.x0 + COOLER_FROM,
     xb = f.xe,
@@ -61,4 +61,20 @@ export function npuPlan(f: gpu3dTypes.CardFrame) {
   return { xa, xb, ya, yb, cy, r, R0, R1, a0, a1, Rs, fx, rIn, fins, die: { x: (fins.x0 + fins.x1) / 2, y: cy } };
 }
 
-export type NpuPlan = ReturnType<typeof npuPlan>;
+export interface NpuPlan {
+  xa: number;
+  xb: number;
+  ya: number;
+  yb: number;
+  cy: number;
+  r: number;
+  R0: number;
+  R1: number;
+  a0: number;
+  a1: number;
+  Rs: (a: number) => number;
+  fx: number;
+  rIn: number;
+  fins: { x0: number; x1: number; y0: number; y1: number };
+  die: { x: number; y: number };
+}

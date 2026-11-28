@@ -4,7 +4,9 @@
 // the line keeps a steady glow, so it reads at a glance. A line with no draw is a dim thread, a cable that is out pulses red and does not move. The lines are drawn with
 // the depth test, lifted a little toward the eye (a cable is seen where it runs, and goes behind the parts that stand in front of it); the runs the machine does not
 // show (behind the tray) are drawn through everything, thin and dim. Rings on the open sockets are drawn through everything too.
+/* oxlint-disable max-classes-per-file -- one pass's mesh and the lens's set of them share the strips' layout */
 import * as THREE from 'three';
+import { must } from '@/core/render/must';
 import type { PowerDraw, PowerLine, PowerShape } from './net';
 import { Nodes } from './plates';
 import { Rings } from './rings';
@@ -14,7 +16,7 @@ import { FRAG, HELD, STRENGTH, TONE, VERT } from './shaders';
 export function seedOf(id: string): number {
   let h = 2_166_136_261;
   for (let i = 0; i < id.length; i++) {
-    h ^= id.charCodeAt(i);
+    h ^= id.codePointAt(i) ?? 0;
     h = Math.imul(h, 16_777_619);
   }
   return ((h >>> 0) % 10_007) / 10_007;
@@ -40,14 +42,14 @@ export function strips(lines: readonly PowerLine[]): Strips {
     first = new Int32Array(lines.length),
     count = new Int32Array(lines.length);
   let k = 0;
-  lines.forEach((l, i) => {
+  for (const [i, l] of lines.entries()) {
     first[i] = k;
     const seed = seedOf(l.id),
       { lift } = l;
     let s = 0;
     for (let j = 1; j < l.pts.length; j++) {
-      const p = l.pts[j - 1]!,
-        q = l.pts[j]!,
+      const p = must(l.pts[j - 1], 'line point'),
+        q = must(l.pts[j], 'line point'),
         len = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
       if (!(len > 1e-3)) {
         continue;
@@ -58,8 +60,8 @@ export function strips(lines: readonly PowerLine[]): Strips {
       s += len;
       k++;
     }
-    count[i] = k - first[i]!;
-  });
+    count[i] = k - (first[i] ?? 0);
+  }
   return { a, b, look, n: k, first, count };
 }
 
@@ -112,33 +114,35 @@ class Layer {
     this.mesh = new THREE.Mesh(this.geo, this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = pass.order;
-    this.mesh.raycast = () => {};
+    this.mesh.raycast = () => {
+      // never picked: the lines are only a picture
+    };
     this.mesh.visible = s.n > 0;
   }
 
   /** The new draw: each strip's place on the scale and its state. */
   set(draw: PowerDraw, held: ReadonlySet<string>, dim: number): void {
     const { state: st, s } = this;
-    this.lines.forEach((l, i) => {
-      const ix = this.index[i]!,
-        lv = draw.level[ix]!,
-        state = held.has(l.cable) ? HELD : draw.state[ix]!,
+    for (const [i, l] of this.lines.entries()) {
+      const ix = must(this.index[i], 'line index'),
+        lv = must(draw.level[ix], 'line level'),
+        state = held.has(l.cable) ? HELD : must(draw.state[ix], 'line state'),
         tone = TONE[l.tone];
-      for (let k = s.first[i]!, e = k + s.count[i]!; k < e; k++) {
+      for (let k = s.first[i] ?? 0, e = k + (s.count[i] ?? 0); k < e; k++) {
         st[3 * k] = lv;
         st[3 * k + 1] = state;
         st[3 * k + 2] = tone;
       }
-    });
+    }
     this.attr.needsUpdate = true;
-    this.mat.uniforms['uDim']!.value = dim;
+    must(this.mat.uniforms['uDim'], 'uDim').value = dim;
   }
 
   frame(pixel: number, t: number, clock: number): void {
     const u = this.mat.uniforms;
-    u['uPixel']!.value = pixel;
-    u['uT']!.value = t;
-    u['uClock']!.value = clock;
+    must(u['uPixel'], 'uPixel').value = pixel;
+    must(u['uT'], 'uT').value = t;
+    must(u['uClock'], 'uClock').value = clock;
   }
 
   get strips(): number {
@@ -163,16 +167,17 @@ export class PowerFlows {
 
   constructor(shape: PowerShape) {
     const idx = shape.lines.map((_, i) => i),
-      pick = (ghost: boolean): number[] => idx.filter((i) => (shape.lines[i]!.kind === 'ghost') === ghost);
+      line = (i: number): PowerLine => must(shape.lines[i], 'power line'),
+      pick = (ghost: boolean): number[] => idx.filter((i) => (line(i).kind === 'ghost') === ghost);
     const a = pick(false),
       b = pick(true);
     this.solid = new Layer(
-      a.map((i) => shape.lines[i]!),
+      a.map((i) => line(i)),
       a,
       { depth: true, order: 1002 },
     );
     this.ghost = new Layer(
-      b.map((i) => shape.lines[i]!),
+      b.map((i) => line(i)),
       b,
       { depth: false, order: 1003 },
     );
@@ -193,7 +198,7 @@ export class PowerFlows {
   /** Per frame: `dt` game seconds (0 holds the pulses), `clock` real seconds (the red pulse of what is wrong goes on while the game is paused). */
   frame(cam: THREE.PerspectiveCamera, pxHeight: number, time: { dt: number; clock: number }): void {
     this.t = (this.t + time.dt) % 10_000;
-    const pixel = 2 / (cam.projectionMatrix.elements[5]! * Math.max(1, pxHeight));
+    const pixel = 2 / (cam.projectionMatrix.elements[5] * Math.max(1, pxHeight));
     this.solid.frame(pixel, this.t, time.clock);
     this.ghost.frame(pixel, this.t, time.clock);
     this.rings.frame(pixel, time.clock % 1000);

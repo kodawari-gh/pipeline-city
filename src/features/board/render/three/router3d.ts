@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- one model, assembled from the router's part builders */
 // The router as a 3D model (docs/render/net.md "The router"): one builder for the gallery's showcase and its stills, the Build my PC studio's wall
 // (`studiowall3d.ts`) and the room's shelf (`room3d/router.ts`), so a router reads the same in all three. Four tiers: the home router (two aerials, four lights),
 // the gigabit one (stouter aerials, a satin front, vents), the 10G switch-router (no aerials, a lit bar, fins) and the edge router (a rack unit: ears, two
@@ -5,7 +6,7 @@
 // RJ45 jack each at real size (`rj45jack3d.ts`), but the edge router's five ports, which run at 40G, are QSFP+ cages (`qsfp3d.ts`: a real edge router has no copper port,
 // and its WAN takes the 20 Gbit/s backbone plan). relay makes it (docs/brands/relay.md): its lockup is debossed in the top.
 // The frame: x east, y up (0 is the shelf), z toward the viewer (0 is the front); the east end of the body at x = 0. 23 units a mm (`MM`).
-import { Group, MeshStandardMaterial } from 'three';
+import { Group } from 'three';
 import type * as threeTypes from 'three';
 import { post, softBox, SEG } from '@/core/render/three/geometry';
 import type * as geometryTypes from '@/core/render/three/geometry';
@@ -18,6 +19,7 @@ import type * as rj45jack3dTypes from './rj45jack3d';
 import { FOOT, LED_ON, lay, qsfpPorts, ROUTER_FLOOR, ROUTER_UNDER, routerJack, SEAM } from './routerdims3d';
 import { cageIn, jackIn, jackRow } from './routerjacks3d';
 import { rearPanel } from './routerrear3d';
+import { must } from '@/core/render/must';
 import { aerials, body, breathingSlots, ears, legendDecal, LOOK, statusLights, topDetail } from './routershell3d';
 import type * as routershellTypes from './routershell3d';
 
@@ -54,7 +56,7 @@ export function routerFit(
   spot: geometryTypes.RectLike = ROUTER_SPOT,
 ): { k: number; front: number; face: geometryTypes.RectLike } {
   const t = ROUTER_SIZE[tier] ? tier : 1,
-    size = ROUTER_SIZE[t]!,
+    size = must(ROUTER_SIZE[t], 'router size'),
     k = Math.min(spot.w / size.w, spot.h / size.h);
   return {
     k,
@@ -100,7 +102,7 @@ export interface RouterModel {
   /** The body's size as built: width, height (from the shelf) and depth. */
   size: { w: number; h: number; depth: number };
   /** The status lights: one material for the lights of the front and the lit bar. */
-  status: MeshStandardMaterial[];
+  status: threeTypes.MeshStandardMaterial[];
   /** The two lights of each front jack (index as `routerJack`: 0 the first LAN, 4 the WAN), null for a jack the scene does not drive (`drive`). All out as built: the scene lights them from the link's frames (`jackleds.ts`). */
   jacks: (rj45jack3dTypes.JackLamps | null)[];
 }
@@ -151,7 +153,7 @@ function frontJacks(
   const nq = qsfpPorts(t),
     row = jackRow(),
     cages = nq ? qsfpLook(steel) : null;
-  jacks.forEach((j, k) => {
+  for (const [k, j] of jacks.entries()) {
     const [x, y, z] = routerJack(k),
       spot = { x, y, face: z },
       lamps = { link: j?.link ?? off, act: j?.act ?? off };
@@ -160,7 +162,7 @@ function frontJacks(
     } else {
       jackIn(row, spot, { look: { shell: steel, insert, contact, ...lamps }, fine });
     }
-  });
+  }
   g.add(row);
   return jacks;
 }
@@ -176,8 +178,8 @@ const withDefaults = (o: RouterOpts) => ({
 /** The router of a tier (1 to 4; any other is the home router), built in its own frame. */
 export function routerModel(tier: number, o: RouterOpts = {}): RouterModel {
   const t = LOOK[tier] ? tier : 1,
-    L = LOOK[t]!,
-    { w, h } = ROUTER_SIZE[t]!;
+    L = must(LOOK[t], 'router look'),
+    { w, h } = must(ROUTER_SIZE[t], 'router size');
   const { D, fine, rear, drive } = withDefaults(o);
   const g = new Group(),
     sh = new Group();

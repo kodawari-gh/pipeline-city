@@ -16,7 +16,9 @@ export const RINGS: readonly (readonly [number, number])[] = [
 ];
 /** The segments on each quarter round of a ring. */
 const ARC = 6;
-const NO_HIT = () => {};
+const NO_HIT = () => {
+  // a skirt is never picked
+};
 
 /** How a skirt looks: as dark as `peak` under the footprint, gone `reach` out, `round` the footprint's own corner radius. */
 export interface Shade {

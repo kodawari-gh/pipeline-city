@@ -86,14 +86,17 @@ function ventsOf(s: Snapshot): PlanVent[] {
   return [...rearVents(s), ...slotVents(), ...meshVents(), ...psuVents(s)];
 }
 
+function rounded(point: readonly number[]): string {
+  return point.map((v) => Math.round(v)).join(',');
+}
+
 /** A key that says when the plan must be made again: the layout, the parts fitted and where their boxes are. */
 export function planKey(s: Snapshot, bodies: readonly AirBody[]): string {
-  const r = (v: number) => Math.round(v);
   return [
     LAYOUT_TIER,
     LAYOUT_CASE,
     s.devices.map((d) => `${d.id}:${d.spec}:${d.slot}`).join(','),
-    bodies.map((b) => `${b.id}${b.min.map(r)}${b.max.map(r)}`).join(';'),
+    bodies.map((b) => `${b.id}${rounded(b.min)}${rounded(b.max)}`).join(';'),
   ].join('|');
 }
 

@@ -13,6 +13,7 @@ import type * as artset3dTypes from './artset3d';
 import { ROUTER_BODY, ROUTER_SIZE, ROUTER_UNDER } from './router3d';
 import type * as router3dTypes from './router3d';
 import { routerBoard } from './routerboard3d';
+import { must } from '@/core/render/must';
 
 function markOver(parent: threeTypes.Group, l: { x: number; w: number; y: number; z: number }): Object3D {
   const o = new Object3D();
@@ -45,11 +46,12 @@ export function routerInsides(
   board.root.visible = false;
   parent.add(board.root);
   // (the shell's zoom is read at its front bezel's middle, as the room reads it: the router's own front face is z = 0 in its frame)
-  const size = ROUTER_SIZE[tier] ?? ROUTER_SIZE[1]!,
+  const size = ROUTER_SIZE[tier] ?? must(ROUTER_SIZE[1], 'home router size'),
     [a, b] = DEVICE_LOD.router.fade,
-    marks = [markOver(parent, { x: -size.w / 2, w: 0, y: ROUTER_UNDER + (size.h - ROUTER_UNDER) / 2, z: 0 })],
+    shellMark = markOver(parent, { x: -size.w / 2, w: 0, y: ROUTER_UNDER + (size.h - ROUTER_UNDER) / 2, z: 0 }),
+    marks = [shellMark],
     undo = [
-      art.reveal(marks[0]!, (zoom) => {
+      art.reveal(shellMark, (zoom) => {
         const f = smooth(a, b, zoom);
         board.root.visible = f > 0.01;
         board.show(f);
@@ -57,8 +59,9 @@ export function routerInsides(
       }),
     ];
   if (board.die) {
-    marks.push(markOver(parent, board.die.at));
-    undo.push(art.reveal(marks[1]!, board.lod));
+    const dieMark = markOver(parent, board.die.at);
+    marks.push(dieMark);
+    undo.push(art.reveal(dieMark, board.lod));
   }
   return () => {
     for (const u of undo) {

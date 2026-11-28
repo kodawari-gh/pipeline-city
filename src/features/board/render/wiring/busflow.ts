@@ -6,6 +6,7 @@
 
 import { Graphics } from 'pixi.js';
 import { mix } from '@/core/render/ink';
+import { must } from '@/core/render/must';
 import type { Lane, Pt } from './routes';
 
 /** How fast a signal runs along a trace (world units per game ms), and the shortest and longest time one trip takes (ms). */
@@ -32,35 +33,37 @@ interface Run {
 }
 
 /** How long one trip along `lanes` takes (ms): the longest lane at the signal's speed, between `MIN_MS` and `MAX_MS`. */
-export const tripMs = (lanes: readonly Lane[]): number =>
-  Math.max(MIN_MS, Math.min(MAX_MS, lanes.reduce((m, l) => Math.max(m, l.len), 0) / SIGNAL_SPEED));
+export const tripMs = (lanes: readonly Lane[]): number => {
+  const lengths = lanes.map((l) => l.len),
+    longest = Math.max(0, ...lengths);
+  return Math.max(MIN_MS, Math.min(MAX_MS, longest / SIGNAL_SPEED));
+};
 
 /** The part of a lane between arc lengths `a` and `b` (clamped to the lane). */
 export function slice(lane: Lane, a: number, b: number): Pt[] {
-  a = Math.max(0, a);
-  b = Math.min(lane.len, b);
-  if (b - a < 0.5) {
+  const from = Math.max(0, a),
+    to = Math.min(lane.len, b);
+  if (to - from < 0.5) {
     return [];
   }
   const out: Pt[] = [];
   let s = 0;
-  for (let i = 0; i < lane.seg.length; i++) {
-    const s0 = s,
-      d = lane.seg[i]!;
+  for (const [i, d] of lane.seg.entries()) {
+    const s0 = s;
     s += d;
-    if (s <= a || s0 >= b) {
+    if (s <= from || s0 >= to) {
       continue;
     }
-    const p = lane.pts[i]!,
-      q = lane.pts[i + 1]!;
+    const p = must(lane.pts[i], 'lane point'),
+      q = must(lane.pts[i + 1], 'lane point');
     const at = (x: number): Pt => {
       const f = d ? (x - s0) / d : 0;
       return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
     };
     if (out.length === 0) {
-      out.push(at(Math.max(a, s0)));
+      out.push(at(Math.max(from, s0)));
     }
-    out.push(at(Math.min(b, s))); // (the end of this stretch is the start of the next)
+    out.push(at(Math.min(to, s))); // (the end of this stretch is the start of the next)
   }
   return out;
 }
@@ -136,12 +139,12 @@ export class BusFlow {
     return dur;
   }
 
-  clear() {
+  clear(): void {
     this.runs.length = 0;
     this.g.clear();
   }
 
-  get busy() {
+  get busy(): boolean {
     return this.runs.length > 0;
   }
 
@@ -176,12 +179,13 @@ export class BusFlow {
     // travelled distance `from..to` counts from the lane's start when dir is 1, from its end when dir is -1
     for (const [a, b] of dir > 0 ? surfaced(lane, from, to) : surfaced(lane, lane.len - to, lane.len - from)) {
       const pts = slice(lane, a, b);
-      if (pts.length < 2) {
+      const [start, ...rest] = pts;
+      if (!start || rest.length === 0) {
         continue;
       }
-      g.moveTo(pts[0]![0], pts[0]![1]);
-      for (let i = 1; i < pts.length; i++) {
-        g.lineTo(pts[i]![0], pts[i]![1]);
+      g.moveTo(start[0], start[1]);
+      for (const [x, y] of rest) {
+        g.lineTo(x, y);
       }
       g.stroke({ width, color, alpha });
     }

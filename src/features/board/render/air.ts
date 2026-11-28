@@ -6,7 +6,8 @@ import { psuFanRect, sinkFanRect } from './devices';
 /** The PSU's fan, when the fitted PSU has one. */
 function psuFan(c: airsource.AirCtx): airsource.AirFan | null {
   const psuDev = c.s.devices.find((d) => d.kind === 'psu');
-  if (!psuDev || !(getSpec(psuDev.spec) as { fan?: boolean } | undefined)?.fan) {
+  const spec = psuDev ? getSpec(psuDev.spec) : undefined;
+  if (spec?.kind !== 'psu' || !spec.fan) {
     return null;
   }
   // the PSU draws air from under the case, through its shroud, and blows it out the rear (west) wall's grille
@@ -85,7 +86,7 @@ export const boardAir: airsource.AirSource = {
       ['vrm', 'VRM', c.s.board?.vrm, GEO.vrmPhases],
       ['rvrm', 'MEM VRM', c.s.board?.ramVrm, GEO.dPhases],
     ] as const) {
-      if (!v) {
+      if (v === undefined) {
         continue;
       }
       const rects = phases.slice(0, v.phases);

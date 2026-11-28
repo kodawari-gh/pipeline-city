@@ -29,7 +29,7 @@ interface Card {
 export class NicTraceView {
   readonly root = new Container();
   private T: Theme | null = null;
-  private cards = new Map<string, Card>();
+  private readonly cards = new Map<string, Card>();
   /** The clock of the last frame (`frame`): a packet told of between frames leaves at it. */
   private clock = 0;
 

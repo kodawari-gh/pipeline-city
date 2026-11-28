@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- one model: the casting, the fins, the fan's seat */
 // The heatsinks over the board's VRMs (specs `vrm-sink`, `ram-sink`), built into a group in board space: the live board and the showcase share it.
 import type * as threeTypes from 'three';
 import type { Theme } from '@/core/render/theme';
@@ -72,7 +73,7 @@ function casting(
   g.add(slab(footShape, Z.foot, Z.block + 2, anod, 6));
   const blockShape = shapeOf(outlinePts(r, 0, [44, 44, 44, 44]));
   g.add(slab(blockShape, Z.block, Z.root, anod, 8));
-  if (insert) {
+  if (insert !== null && insert !== undefined && insert !== '') {
     const plate = { x: r.x + 60, y: r.y + r.h - 2, w: r.w - 120, h: 6 },
       m = mat(hexNum(insert), { metalness: 0.6, roughness: 0.38, map: tiled(brushed(), 8, 1) });
     g.add(rectBox(plate, Z.block + 20, Z.root - 20, m));

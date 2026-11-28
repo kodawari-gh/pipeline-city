@@ -58,7 +58,7 @@ function board(g: Group, headers: readonly { x: number }[]): void {
   g.add(screws(corners, 'z+', 34, mat(0xb9_ba_bf, { metalness: 0.85, roughness: 0.3 })));
   const post = new CylinderGeometry(30, 30, PCB_Z0 - TRAY_Z, SEG.joint).rotateX(Math.PI / 2),
     brass = mat(0xd4_af_5f, { metalness: 0.65, roughness: 0.5 }),
-    posts = corners.map((c) => ({ ...c, z: (PCB_Z0 + TRAY_Z) / 2 }));
+    posts = corners.map(({ x, y }) => ({ x, y, z: (PCB_Z0 + TRAY_Z) / 2 }));
   g.add(instanced(post, brass, posts));
 }
 

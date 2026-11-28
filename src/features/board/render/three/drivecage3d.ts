@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- one model: the cages, their drives, their materials */
 // The drive cages in 3D (docs/PC_PARTS.md "Storage"), as real ones: a steel cage in the main compartment along the case's front, east of the
 // cable gutter, on the shroud, the front fans blowing through its open sides at the drives; and a cage of two under it in the basement, out of
 // that air, as a Define 7's or a 4000D's. They hold a tray for each bay (`BAY_CELLS`: slots sata0 and sata1 in the basement, the rest in the
@@ -166,7 +167,9 @@ function emptyTrays(g: Group, p: CagePlan, { kind, filled }: { kind: CaseKind; f
     }
     const tray = trayAt(kind, t);
     tray.updateMatrix();
-    for (const c of [...tray.children]) {
+    // (a copy: `add` takes each child off the tray)
+    const children = [...tray.children];
+    for (const c of children) {
       c.applyMatrix4(tray.matrix);
       g.add(c);
     }

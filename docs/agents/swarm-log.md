@@ -234,3 +234,4 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #291 | 3 | sonnet high | PASS | Baseline compare of .baseline/oxlint.json against merge base 9c18c82f: pass (scoped-rule total 186 -> 0, no count raised, no new entry; each of the 2 work commits updates the baseline); git diff ... |
 | #299 | 1 | sonnet medium | PASS | node --test ".claude/skills/ticket-swarm/_.test.mjs": pass (14/14); node .claude/skills/ticket-swarm/swarm.mjs: pass (exit 0, help text matches base except nothing changed in content); npm run build: ... |
 | #300 | 1 | sonnet medium | PASS | node --test ".claude/skills/**/*.test.mjs": pass (16/16); npm run check, npm run test:fast: passed by the runner, not rerun |
+| #139 | 1 | sonnet medium | PASS | npx vitest run src/features/board/render: 943 passed, 8 skipped, 2 timeouts (lowmerge, preview-dispose) in the parallel run; both pass alone below; npx vitest run ... |

@@ -1,5 +1,6 @@
 // The air of one machine, built from its plan (docs/render/air.md): the grid with the parts' boxes and the case's openings, the flow solved fan by fan,
 // and where the air comes in and goes out (the particles are born at the one and die at the other). Pure TS: a test builds it from a plan made by hand.
+import { must } from '@/core/render/must';
 import * as gridMod from './grid';
 import * as solve from './solve';
 import type { AirPlan } from './plan';
@@ -30,8 +31,10 @@ export class AirSim {
     this.openVents();
     const defs = this.addFans();
     for (let c = 0; c < g.cells; c++) {
-      if (g.ground[c]! > 0 && this.exits[c]) {
-        this.inlets.push({ c, fan: -1, share: g.ground[c]!, vent: true, wall: this.exits[c]! - 1 });
+      const share = g.ground[c] ?? 0,
+        exit = this.exits[c] ?? 0;
+      if (share > 0 && exit !== 0) {
+        this.inlets.push({ c, fan: -1, share, vent: true, wall: exit - 1 });
       }
     }
     this.field = new solve.AirField(g, defs);
@@ -42,9 +45,9 @@ export class AirSim {
     const g = this.grid;
     for (const v of this.plan.vents) {
       g.vent(v.wall, v.centre, { ...v.shape, open: v.open });
-      const axis = (v.wall >> 1) as 0 | 1 | 2,
+      const axis = gridMod.wallAxis(v.wall),
         hi = (v.wall & 1) === 1,
-        half = g.h[axis]! / 2,
+        half = g.h[axis] / 2,
         at: gridMod.V3 = [v.centre[0], v.centre[1], v.centre[2]];
       at[axis] = hi ? g.max[axis] : g.min[axis];
       for (const c of g.footprint(at, axis, { ...v.shape, shift: hi ? -half : half }).cells) {
@@ -77,13 +80,14 @@ export class AirSim {
       if (f.kind !== 'wall') {
         continue;
       }
-      def.cells.forEach((c, n) => {
+      for (const [n, c] of def.cells.entries()) {
         if (f.into) {
-          this.inlets.push({ c, fan: defs.length - 1, share: Math.abs(def.w[n]!) * f.q, vent: false, wall: f.wall });
+          const share = Math.abs(def.w[n] ?? 0) * f.q;
+          this.inlets.push({ c, fan: defs.length - 1, share, vent: false, wall: f.wall });
         } else {
           this.exits[c] = f.wall + 1;
         }
-      });
+      }
     }
     return defs;
   }
@@ -101,15 +105,17 @@ export class AirSim {
       return false;
     }
     this.lastLevels = key;
-    lv.forEach((v, i) => this.field.setLevel(i, v));
+    for (const [i, v] of lv.entries()) {
+      this.field.setLevel(i, v);
+    }
     this.field.mix();
     // the weight of each inlet: a fan's share of its flow, a vent's conductance times the suction the fans make there (positive pressure sends air out)
     this.cum = new Float64Array(this.inlets.length);
     let sum = 0;
-    this.inlets.forEach((n, i) => {
+    for (const [i, n] of this.inlets.entries()) {
       sum += n.vent ? n.share * Math.max(0, -this.field.pressure(n.c)) : n.share * (lv[n.fan] ?? 0);
       this.cum[i] = sum;
-    });
+    }
     this.inflow = sum;
     return true;
   }
@@ -124,13 +130,13 @@ export class AirSim {
       hi = this.cum.length - 1;
     while (lo < hi) {
       const m = (lo + hi) >> 1;
-      if (this.cum[m]! < x) {
+      if ((this.cum[m] ?? 0) < x) {
         lo = m + 1;
       } else {
         hi = m;
       }
     }
-    const n = this.inlets[lo]!;
+    const n = must(this.inlets[lo], 'air inlet');
     return { c: n.c, wall: n.wall };
   }
 }

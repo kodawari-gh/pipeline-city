@@ -67,7 +67,7 @@ const mid = (f: Foot): number => (f.u0 + f.u1) / 2;
 
 /** Which part takes each finger (-1: none). The small parts and the register chip take the fingers nearest them first, then each chip takes the fingers nearest to it. */
 function claimFingers(fingers: readonly number[], foot: readonly Foot[]): number[] {
-  const owner = new Array<number>(fingers.length).fill(-1);
+  const owner = Array.from({ length: fingers.length }, () => -1);
   const order = [...foot.entries()].toSorted(([, p], [, q]) => FIRST[p.kind] - FIRST[q.kind]);
   for (const [i, f] of order) {
     const reach = f.kind === 'dram' ? 140 : (f.u1 - f.u0) / 2 + 10,
@@ -103,16 +103,7 @@ function run(u: number, end: { t: number; v: number }, serpentine: boolean): Pt[
         ];
   if (serpentine && v - 60 > V_JOG + ad + 70) {
     const y = V_JOG + ad + 40;
-    pts.splice(
-      pts.length - 1,
-      0,
-      [t, y],
-      [t + 4, y + 4],
-      [t + 4, y + 16],
-      [t - 4, y + 20],
-      [t - 4, y + 32],
-      [t, y + 36],
-    );
+    pts.splice(-1, 0, [t, y], [t + 4, y + 4], [t + 4, y + 16], [t - 4, y + 20], [t - 4, y + 32], [t, y + 36]);
   }
   return pts;
 }
@@ -165,15 +156,18 @@ const cache = new Map<string, Texture | null>();
 export function ramFace(color: string, a: FaceIn, marks: readonly string[]): Texture | null {
   const W = 2048,
     H = Math.round((W * a.H) / a.L);
-  const parts = a.foot.map((f) => `${f.kind}${f.u0 | 0},${f.v0 | 0}`).join(';'),
+  const parts = a.foot.map((f) => `${f.kind}${Math.trunc(f.u0)},${Math.trunc(f.v0)}`).join(';'),
     cut = sheetCut(W, H);
   const key = `${color}|${a.L}|${a.notchU}|${a.pins}|${parts}|${marks.join('/')}|${cut}`;
-  if (cache.has(key)) {
-    return cache.get(key)!;
+  const made = cache.get(key);
+  if (made !== undefined) {
+    return made;
   }
   const r = ramRoutes(a),
     pitch = (a.L - 2 * FINGER_MARGIN - KEY_GAP) / a.pins;
-  const t = paintLow({ w: W, h: H }, (c) => paintFace(c, { W, H }, { color, a, r, pitch, marks }));
+  const t = paintLow({ w: W, h: H }, (c) => {
+    paintFace(c, { W, H }, { color, a, r, pitch, marks });
+  });
   if (t) {
     t.repeat.set(1 / a.L, 1 / a.H);
   }

@@ -55,22 +55,22 @@ export class PlugHand {
   }
 
   /** Pull a seated plug out by itself, lift it clear and let it fall on its cable. Resolves true when it lies loose, false when it cannot (no rig, not seated) or is cancelled. */
-  pullOut(kind: string, speed = 1): Promise<boolean> {
+  async pullOut(kind: string, speed = 1): Promise<boolean> {
     if (!isPlugged(this.host, kind)) {
-      return Promise.resolve(false);
+      return false;
     }
     return this.script(kind, 'out', speed);
   }
 
   /** Carry a loose plug to its socket and push it in. Resolves true when it is seated, false when it cannot (no rig, nothing takes it) or is cancelled. */
-  plugIn(kind: string, speed = 1): Promise<boolean> {
+  async plugIn(kind: string, speed = 1): Promise<boolean> {
     if (this.host.machine()?.rig(kind)?.canSeat !== true) {
-      return Promise.resolve(false);
+      return false;
     }
     return this.script(kind, 'in', speed);
   }
 
-  private script(kind: string, dir: 'out' | 'in', speed: number): Promise<boolean> {
+  private async script(kind: string, dir: 'out' | 'in', speed: number): Promise<boolean> {
     this.cancel();
     return new Promise((resolve) => {
       if (!this.grab(kind, 0, 0)) {
@@ -86,23 +86,23 @@ export class PlugHand {
    * (`plug`) is pushed home at its socket, or (not `plug`) comes to rest where it lies. Resolves true when it is plugged (when it lies), false when it
    * cannot (no rig, nothing takes the plug, the game refuses) or is cancelled: the built cable stands as it is then.
    */
-  feed(kind: string, plug: boolean, speed = 1): Promise<boolean> {
+  async feed(kind: string, plug: boolean, speed = 1): Promise<boolean> {
     const rig = this.host.machine()?.rig(kind);
     if (!rig || (plug && !rig.canSeat)) {
-      return Promise.resolve(false);
+      return false;
     }
     return this.startReel(kind, plug ? 'in' : 'loose', speed);
   }
 
   /** Take a loose cable back into its hole along the way it lies (its part is leaving): it is gone, the built cable stays hidden. Resolves true when done, false when it cannot (no rig, still plugged). */
-  stow(kind: string, speed = 1): Promise<boolean> {
+  async stow(kind: string, speed = 1): Promise<boolean> {
     if (!this.host.machine()?.rig(kind) || isPlugged(this.host, kind)) {
-      return Promise.resolve(false);
+      return false;
     }
     return this.startReel(kind, 'out', speed);
   }
 
-  private startReel(kind: string, mode: handTypes.Reel['mode'], speed: number): Promise<boolean> {
+  private async startReel(kind: string, mode: handTypes.Reel['mode'], speed: number): Promise<boolean> {
     this.cancel();
     return new Promise((resolve) => {
       if (!beginReel(this.state, { kind, mode, speed, done: resolve })) {

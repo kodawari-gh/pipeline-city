@@ -1,6 +1,7 @@
 // What the power lens needs of the machine's cables (docs/render/power.md): where each one runs in the machine's space, in the order the power goes, and where
 // its plug goes in. `Machine3D` makes these as it builds the cables (the same settled points the sleeves are made from), so the lens follows the real cables.
 // Pure types and two small helpers: no Three, no DOM.
+import { must } from '@/core/render/must';
 import type { V3 } from '@/core/render/three/rope';
 
 /** What a draggable cable tells the lens besides its strands (`CableRig.power`). */
@@ -34,7 +35,9 @@ export interface CableRun {
 }
 
 /** The points of a line, last first. */
-export const reversed = (pts: readonly V3[]): V3[] => [...pts].reverse();
+export const reversed = (pts: readonly V3[]): V3[] => pts.toReversed();
+
+const copied = (pts: readonly V3[]): V3[] => pts.map((p) => [p[0], p[1], p[2]]);
 
 /** The squared distance between two points. */
 const d2 = (a: V3, b: V3): number => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
@@ -44,20 +47,20 @@ const d2 = (a: V3, b: V3): number => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (
  * turned round. `beyond` goes on from the (first) strand's end when it starts at it; `more` are further pieces.
  */
 export function inFlowOrder(strands: readonly (readonly V3[])[], power: RigPower = {}): V3[][] {
-  const lines = strands.map((s) => (power.out ? reversed(s) : [...s.map((p) => [...p] as V3)]));
+  const lines = strands.map((s) => (power.out === true ? reversed(s) : copied(s)));
   const tail = power.beyond;
   if (tail && tail.length > 0 && lines.length > 0) {
-    const first = lines[0]!,
-      end = first.at(-1)!;
+    const first = must(lines[0], 'first strand'),
+      end = must(first.at(-1), 'strand end');
     // (the cable goes on from where the first strand ends: its run past the desk's hole, or its own piece when they do not meet)
-    if (d2(end, tail[0]!) < 60 * 60) {
-      first.push(...tail.slice(1).map((p) => [...p] as V3));
+    if (d2(end, must(tail[0], 'tail start')) < 60 * 60) {
+      first.push(...copied(tail.slice(1)));
     } else {
-      lines.push(tail.map((p) => [...p] as V3));
+      lines.push(copied(tail));
     }
   }
   for (const m of power.more ?? []) {
-    lines.push(m.map((p) => [...p] as V3));
+    lines.push(copied(m));
   }
   return lines;
 }

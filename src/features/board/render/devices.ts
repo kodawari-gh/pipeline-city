@@ -1,7 +1,9 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import { Container, Graphics } from 'pixi.js';
 import type { CpuSpec, RamSpec } from '../sim/specs';
 import * as layout from './layout/layout';
 import { box, label, mix } from '@/core/render/ink';
+import { must } from '@/core/render/must';
 import { dieFar, planOf } from '../../cpu/render/die/dieart';
 import * as routes from './wiring/routes';
 import type { Theme } from '@/core/render/theme';
@@ -182,7 +184,9 @@ export const ramChips = (): layout.Rect[] =>
 /** The middle of the gap between the stick's two groups of chips (the ECC chip, the DDR5 power chip). */
 const ramGapY = (): number => {
   const c = ramChips();
-  return (c[3]!.y + c[3]!.h + c[4]!.y) / 2;
+  const above = must(c[3], 'ram chip'),
+    below = must(c[4], 'ram chip');
+  return (above.y + above.h + below.y) / 2;
 };
 
 /** A DIMM stick in local coordinates, laid flat with its gold fingers down its west edge (on its socket's pin column); the caller positions it at (DIMM_X(i), DIMM_Y(i)). */
@@ -201,7 +205,7 @@ export function ramArt(T: Theme, spec: RamSpec): Part {
     box(g, c.x, c.y, c.w, c.h, 8, { fill: T.tile, stroke: T.line, lw: 5 });
   }
   const gy = ramGapY();
-  if (spec.ecc) {
+  if (spec.ecc === true) {
     // the extra chip of an error-correcting stick: the parity bits, a chip of its own between the two groups
     box(g, 34, gy - 70, 116, 140, 6, { fill: T.tile, stroke: accent, lw: 4 });
     for (let k = 0; k < 8; k++) {
@@ -215,7 +219,7 @@ export function ramArt(T: Theme, spec: RamSpec): Part {
   }
   if (ddr5) {
     // DDR5 carries its own power management chip on the stick
-    box(g, 100, gy + (spec.ecc ? 80 : -11), 40, 22, 4, { fill: T.tile, stroke: accent, lw: 3 });
+    box(g, 100, gy + (spec.ecc === true ? 80 : -11), 40, 22, 4, { fill: T.tile, stroke: accent, lw: 3 });
   }
   // the gold fingers down the west edge, the key notch where the generation puts it (a fraction of the way along, as on a real stick)
   const n = 96,
@@ -260,7 +264,7 @@ export const ACCENT = (T: Theme, k: routes.Cable['kind']): string => {
 };
 
 export function plugRect(p: routes.Plug): layout.Rect {
-  return p.dx !== 0
-    ? { x: p.dx > 0 ? p.x : p.x - p.l, y: p.y - p.w / 2, w: p.l, h: p.w }
-    : { x: p.x - p.w / 2, y: p.dy > 0 ? p.y : p.y - p.l, w: p.w, h: p.l };
+  return p.dx === 0
+    ? { x: p.x - p.w / 2, y: p.dy > 0 ? p.y : p.y - p.l, w: p.w, h: p.l }
+    : { x: p.dx > 0 ? p.x : p.x - p.l, y: p.y - p.w / 2, w: p.l, h: p.w };
 }

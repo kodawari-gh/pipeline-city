@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- one model: the card's parts, its art and its materials */
 // A network card's own parts as real ones (docs/PC_PARTS.md), in card3d's lying pose (gpu3d.ts's frame), face up. A card as the photos of real ones show it, with its parts on the PCB's top face
 // (standing in its slot, that face looks north, toward the camera and the glass: the mirror of a tower's card, whose parts face down). The RJ45 jacks with their magnetics stand on that face at
 // the bracket, so the PCB is below the ports: a tin-plated steel shield with its ground springs against the bracket's inside, the mouth with its latch slot, the eight gold contacts inside

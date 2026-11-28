@@ -1,7 +1,7 @@
 // An RJ45 jack's mouth as the eye meets it (docs/render/case.md "Rear I/O"): the board's rear I/O and the router's ports share it (a network card's
 // real-size jack is nic3d's own). Laid out as a wall across x (casekit3d's `wallX`): the mouth opens at x toward -x and runs on into +x, its long
 // side across depth z, its latch slot toward +y or -y (layout y). A caller that faces it another way turns the group it builds in.
-import { BoxGeometry, Group } from 'three';
+import { BoxGeometry } from 'three';
 import type * as threeTypes from 'three';
 import { instanced, rectBox } from '@/core/render/three/geometry';
 import { mat } from '@/core/render/three/materials';
@@ -44,7 +44,7 @@ function mouthPts(m: Mouth, e = 0): threeTypes.Vector2[] {
 }
 
 /** The springs' gold: a satin plate (a mirror finish deep in a dark mouth only shows the dark round it). */
-export const springGold = () => mat(0xd4_af_5f, { metalness: 0.85, roughness: 0.4 });
+export const springGold = (): threeTypes.MeshStandardMaterial => mat(0xd4_af_5f, { metalness: 0.85, roughness: 0.4 });
 
 /**
  * A mesh in a jack's mouth: it casts no shadow (deep in a narrow mouth its own shadow only shows acne), but it takes the shell's, so in the
@@ -89,7 +89,7 @@ export const jackLook = (shell: threeTypes.Material): JackLook => ({
  * no springs and no comb (their eight and nine boxes are two draws a jack).
  */
 export function jackFace(
-  g: Group,
+  g: threeTypes.Group,
   { x, span: s }: { x: number; span: casekit3dTypes.Span },
   { deep, look: M, fine = true }: { deep: number; look: JackLook; fine?: boolean },
 ): Mouth {
@@ -140,7 +140,7 @@ interface Inside {
  * its back; the eight contact springs at the 1.02 mm pitch (`k` units a mm), each from the contact side's lip sloping back in toward the latch
  * side; the comb's ribs between them. The plug's blades meet the springs; its latch rides in the slot.
  */
-function jackInside(g: Group, m: Mouth, o: Inside): void {
+function jackInside(g: threeTypes.Group, m: Mouth, o: Inside): void {
   const { x, deep, outer, k, insert } = o;
   const c = m.y - m.dir * (m.h / 2),
     s = m.y + m.dir * (m.h / 2 + m.slot);
@@ -166,13 +166,13 @@ function jackInside(g: Group, m: Mouth, o: Inside): void {
 }
 
 /** An instanced box per placement, of `material`, unshadowed. */
-function boxes(g: Group, material: threeTypes.Material, at: Parameters<typeof instanced>[2]): void {
+function boxes(g: threeTypes.Group, material: threeTypes.Material, at: Parameters<typeof instanced>[2]): void {
   const mesh = instanced(new BoxGeometry(1, 1, 1), material, at);
   g.add(unshadowed(mesh));
 }
 
 /** The springs: from just inside the lip, sloping in toward the latch side as they run back, as far as the plug's blades reach. */
-function jackSprings(g: Group, m: Mouth, { x, deep, k, contact }: Inside): void {
+function jackSprings(g: threeTypes.Group, m: Mouth, { x, deep, k, contact }: Inside): void {
   const c = m.y - m.dir * (m.h / 2),
     pitch = 1.02 * k,
     ax = x + 1.2 * k,
@@ -194,7 +194,7 @@ function jackSprings(g: Group, m: Mouth, { x, deep, k, contact }: Inside): void 
 }
 
 /** The comb: a rib between each pair of springs (and one past each end), standing off the contact side behind the lip. */
-function jackComb(g: Group, m: Mouth, { x, deep, k, insert }: Inside): void {
+function jackComb(g: threeTypes.Group, m: Mouth, { x, deep, k, insert }: Inside): void {
   const c = m.y - m.dir * (m.h / 2),
     pitch = 1.02 * k,
     rh = Math.min(1.3 * k, m.h * 0.22),

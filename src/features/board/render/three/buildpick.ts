@@ -42,7 +42,7 @@ export function fitSlots(board: boardTypes.Board, item: string): { free: string[
  * (`cpu.fetch`, `pcie1.lane3`). Null for anything else (a socket, a cable, the case).
  */
 export function deviceFor(id: string | null, board: boardTypes.Board): boardTypes.InstalledDevice | null {
-  if (!id) {
+  if (id === null || id === '') {
     return null;
   }
   const exact = board.devices.find((d) => d.id === id);
@@ -55,13 +55,13 @@ export function deviceFor(id: string | null, board: boardTypes.Board): boardType
   if (!id.includes('.') || id.startsWith('cable.')) {
     return null;
   }
-  const head = id.split('.')[0]!;
+  const [head = ''] = id.split('.');
   return board.devices.find((d) => d.slot === head || (head === 'cpu' && deviceSpec(d).kind === 'cpu')) ?? null;
 }
 
 /** The socket an id of the scene stands for (an empty socket's own id, or the socket a device fills), or null. */
 export function socketFor(id: string | null, board: boardTypes.Board): string | null {
-  if (!id) {
+  if (id === null || id === '') {
     return null;
   }
   return boardSlots(board).some((s) => s.id === id) ? id : null;

@@ -148,4 +148,5 @@ export function fanCordPlans(): FanCordPlan[] {
 }
 
 /** How long the cord is: its plug at rest, a little slack more (it hangs from the anchor to the plug, and a plug that falls swings on this length). */
-export const cordLen = (p: FanCordPlan) => Math.hypot(p.rest[0] - p.anchor[0], p.rest[1] - p.anchor[1]) * 1.12 + 120;
+export const cordLen = (p: FanCordPlan): number =>
+  Math.hypot(p.rest[0] - p.anchor[0], p.rest[1] - p.anchor[1]) * 1.12 + 120;

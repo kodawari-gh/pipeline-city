@@ -1,3 +1,4 @@
+import { must } from '@/core/render/must';
 import type { Rect } from './layout';
 
 // Pin maps: where a trace lands on a part. The art of a part (boardParts.ts / board*.ts) and the router (routes.ts) both read these
@@ -25,20 +26,13 @@ export function pkgPads(
     inset = PKG_ROW + row * PKG_PIN;
   return Array.from({ length: n }, (_, i) => {
     const c = base + PKG_PIN * (first + i * step);
-    switch (side) {
-      case 'e': {
-        return [pkg.x + pkg.w - inset, c] as Pt;
-      }
-      case 'w': {
-        return [pkg.x + inset, c] as Pt;
-      }
-      case 'n': {
-        return [c, pkg.y + inset] as Pt;
-      }
-      default: {
-        return [c, pkg.y + pkg.h - inset] as Pt;
-      }
-    }
+    const pads: Record<Side, Pt> = {
+      e: [pkg.x + pkg.w - inset, c],
+      w: [pkg.x + inset, c],
+      n: [c, pkg.y + inset],
+      s: [c, pkg.y + pkg.h - inset],
+    };
+    return pads[side];
   });
 }
 
@@ -51,20 +45,13 @@ const legCount = (len: number, pitch = LEG_PITCH) => Math.max(1, Math.floor((len
 /** Leg i of n on one side: centred along the side. */
 export function legAt(r: Rect, side: Side, { i, n, pitch = LEG_PITCH }: { i: number; n: number; pitch?: number }): Pt {
   const t = (i - (n - 1) / 2) * pitch;
-  switch (side) {
-    case 'n': {
-      return [r.x + r.w / 2 + t, r.y - LEG_OUT];
-    }
-    case 's': {
-      return [r.x + r.w / 2 + t, r.y + r.h + LEG_OUT];
-    }
-    case 'w': {
-      return [r.x - LEG_OUT, r.y + r.h / 2 + t];
-    }
-    default: {
-      return [r.x + r.w + LEG_OUT, r.y + r.h / 2 + t];
-    }
-  }
+  const tips: Record<Side, Pt> = {
+    n: [r.x + r.w / 2 + t, r.y - LEG_OUT],
+    s: [r.x + r.w / 2 + t, r.y + r.h + LEG_OUT],
+    w: [r.x - LEG_OUT, r.y + r.h / 2 + t],
+    e: [r.x + r.w + LEG_OUT, r.y + r.h / 2 + t],
+  };
+  return tips[side];
 }
 /** Every leg of a side. */
 export const legsOf = (r: Rect, side: Side, opts: { n?: number | undefined; pitch?: number } = {}): Pt[] => {
@@ -101,9 +88,9 @@ export const dimmPowerPad = (r: Rect): Pt => [r.x + 36, r.y + 30];
 // ---- PCIe slots: staggered SMT pads along both long edges, 40 apart (every second pin on each side) ----
 const PCIE_PAD = 40;
 /** x of pad k along a slot. */
-export const pciePadX = (r: Rect, k: number) => r.x + 20 + PCIE_PAD * k;
+export const pciePadX = (r: Rect, k: number): number => r.x + 20 + PCIE_PAD * k;
 /** The last pad index that clears the retention latch. */
-export const pciePadMax = (r: Rect) => Math.floor((r.w - 120) / PCIE_PAD);
+export const pciePadMax = (r: Rect): number => Math.floor((r.w - 120) / PCIE_PAD);
 /** `n` pads on the top (`side` 'n') or bottom ('s') edge, ending at the slot's latch end. */
 export function pciePads(r: Rect, n: number, side: 'n' | 's'): Pt[] {
   const last = pciePadMax(r);
@@ -122,11 +109,14 @@ export function slotLanding(r: Rect, n: number, near: 'n' | 's'): { x: number; p
     b = pciePads(r, n / 2, near === 'n' ? 's' : 'n'),
     dx = near === 'n' ? 40 : -40;
   return a
-    .flatMap((p, j) => [
-      { x: p[0], pad: p, far: false, dx: 0 },
-      { x: b[j]![0] - dx, pad: b[j]!, far: true, dx },
-    ])
-    .sort((p, q) => p.x - q.x);
+    .flatMap((p, j) => {
+      const q = must(b[j], 'far pad');
+      return [
+        { x: p[0], pad: p, far: false, dx: 0 },
+        { x: q[0] - dx, pad: q, far: true, dx },
+      ];
+    })
+    .toSorted((p, q) => p.x - q.x);
 }
 
 // ---- M.2 2280 slots: the 3.3 V tie at the west edge, then the socket (24 mm across), then the stick (80 x 22 mm) from its fingers in the

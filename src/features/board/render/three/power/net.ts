@@ -3,6 +3,7 @@
 // each socket): it changes only when a cable, a part or the board does. `powerDraw` is one snapshot on that shape: each line's place on the power scale, its
 // state, the parts' glow and the words. Pure: no Three, no DOM, so it is tested alone (`net.test.ts`).
 // The board's copper is `traces.ts`, the places `nodes.ts`, the words `tags.ts`.
+/* oxlint-disable import/max-dependencies -- the net is the one place that joins the cables, the copper, the places and the words */
 import type { Snapshot } from '@/worker/protocol';
 import type { Rect } from '@/core/render/camera';
 import type { V3 } from '@/core/render/three/rope';

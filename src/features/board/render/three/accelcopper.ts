@@ -4,6 +4,7 @@
 // runs straight east across the gap from the main die to the memory die; each inductor feeds the die's west edge by a wide run. Nothing here crosses: the lines of one side jog at levels in order, so a
 // line's horizontal never meets another's vertical (`accelcopper.test.ts` checks it).
 import type { RectLike } from '@/core/render/three/geometry';
+import { must } from '@/core/render/must';
 import { chamfer, clean } from './niccopper';
 import type * as niccopperTypes from './niccopper';
 import { pinAt, txPin } from './pcie';
@@ -66,24 +67,26 @@ function staircase(
   { y0, yEnd, low, top, step }: { y0: number; yEnd: number; low: number; top: number; step: number },
 ): { lines: niccopperTypes.Pt[][]; step: number } {
   const n = xs.length,
-    out: niccopperTypes.Pt[][] = new Array(n);
+    out = Array.from({ length: n }, (): niccopperTypes.Pt[] => []);
   const east: number[] = [],
     west: number[] = [];
   for (let i = 0; i < n; i++) {
-    (ts[i]! >= xs[i]! ? east : west).push(i);
+    ((ts[i] ?? 0) >= (xs[i] ?? 0) ? east : west).push(i);
   }
   west.reverse();
   const st = Math.min(step, (low - top) / Math.max(1, east.length - 1, west.length - 1));
   for (const side of [east, west]) {
-    side.forEach((i, j) => {
-      const y = low - j * st;
+    for (const [j, i] of side.entries()) {
+      const y = low - j * st,
+        x = xs[i] ?? 0,
+        to = ts[i] ?? 0;
       out[i] = [
-        [xs[i]!, y0],
-        [xs[i]!, y],
-        [ts[i]!, y],
-        [ts[i]!, yEnd],
+        [x, y0],
+        [x, y],
+        [to, y],
+        [to, yEnd],
       ];
-    });
+    }
   }
   return { lines: out.map((p) => chamfer(clean(p), 0.3 * MM)), step: st };
 }
@@ -106,7 +109,7 @@ function hostRuns(a: AccelCopperIn): { traces: niccopperTypes.Trace[]; lanes: nu
   );
   // (the width follows the pitch the bus closes to and the levels' step: the lines' clearance holds on the tightest die)
   const w = Math.max(2.4, Math.min(SIG, pitch - CLEAR, step - CLEAR));
-  return { traces: lines.map((pts, i) => ({ net: f[i]!.net, layer: 'top', w, pts })), lanes: n / 2 };
+  return { traces: lines.map((pts, i) => ({ net: must(f[i], 'finger').net, layer: 'top', w, pts })), lanes: n / 2 };
 }
 
 /** The memory bus: straight east across the gap, at the memory die's pitch about the dies' common middle. */
@@ -157,7 +160,8 @@ export function accelCopper(a: AccelCopperIn): AccelCopper {
 export function accelLanes(c: AccelCopper, slot: number, x0: number): nicflowTypes.NicLanes {
   const off = slot * TRACE_BAND - x0,
     to = (p: niccopperTypes.Pt): routesTypes.Pt => [p[0] + off, p[1]];
-  const lanes = { media: c.mem.map((l) => mkLane(l.map(to))), host: c.host.map((l) => mkLane(l.map(to))) };
+  const lane = (l: niccopperTypes.Pt[]) => mkLane(l.map((p) => to(p)));
+  const lanes = { media: c.mem.map((l) => lane(l)), host: c.host.map((l) => lane(l)) };
   const all = [...lanes.media, ...lanes.host].flatMap((l) => l.pts),
     M = 20;
   if (all.length === 0) {

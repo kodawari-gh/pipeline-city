@@ -8,7 +8,15 @@ import { CERAMIC, mat } from '@/core/render/three/materials';
 import { BOARD_Z } from '@/features/room/render/three/roomplan';
 import type { Solid } from '../boardParts';
 
-type Item = { x: number; y: number; z: number; sx: number; sy: number; sz: number; rz?: number };
+interface Item {
+  x: number;
+  y: number;
+  z: number;
+  sx: number;
+  sy: number;
+  sz: number;
+  rz?: number;
+}
 
 /** A chip's moulded body is this high; its legs leave the body's sides below its top. */
 export const CHIP_H = 46;
@@ -118,6 +126,7 @@ function addScrew(it: Items, s: Round): void {
 /** The instances of one reported part (`buildSolids` tells what `socketEmpty` and `sleeved` mean). */
 function addSolid(it: Items, s: Solid, { socketEmpty, sleeved }: { socketEmpty: boolean; sleeved: boolean }): void {
   const y = -s.y;
+  // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- chokes and power stages fall to the default: nothing is added for them
   switch (s.kind) {
     case 'cap': {
       addCap(it, s, sleeved);
@@ -152,7 +161,7 @@ function addSolid(it: Items, s: Solid, { socketEmpty, sleeved }: { socketEmpty: 
 }
 
 /** Adds one kind's instances (none: nothing). */
-type Add = (items: Item[], g: threeTypes.BufferGeometry, m: ReturnType<typeof mat>) => void;
+type Add = (items: Item[], g: threeTypes.BufferGeometry, m: ReturnType<typeof mat> | ReturnType<typeof mat>[]) => void;
 
 /** The cans: their sleeves or bare sides, their tops and the polarity stripes. */
 function addCans(
@@ -160,7 +169,7 @@ function addCans(
   it: Items,
   { can, capSleeve }: { can: threeTypes.BufferGeometry; capSleeve: string | null },
 ) {
-  const sleeve = capSleeve ? Number.parseInt(capSleeve.slice(1), 16) : null;
+  const sleeve = capSleeve === null || capSleeve === '' ? null : Number.parseInt(capSleeve.slice(1), 16);
   add(
     it.caps,
     can,
@@ -197,7 +206,12 @@ function addScrews(add: Add, it: Items, can: threeTypes.BufferGeometry): void {
     side,
     mat(0xff_ff_ff, { map: screwTop(), metalness: 0.8, roughness: 0.35 }),
     side,
-  ] as unknown as ReturnType<typeof mat>);
+  ]);
+}
+
+/** A can's drum along z, of `sides` sides. */
+function drumOf(sides: number): CylinderGeometry {
+  return new CylinderGeometry(1, 1, 1, sides).rotateX(Math.PI / 2);
 }
 
 /**
@@ -222,7 +236,6 @@ export function buildSolids(solids: readonly Solid[], socketEmpty: boolean, capS
     addSolid(it, s, { socketEmpty, sleeved: Boolean(capSleeve) });
   }
   // (a can's lower detail level, LOD-05: half the sides)
-  const drumOf = (sides: number) => new CylinderGeometry(1, 1, 1, sides).rotateX(Math.PI / 2);
   const can = withLow(drumOf(SEG.drum), () => drumOf(lowSides(SEG.drum)));
   const add: Add = (items, g, m) => {
     if (items.length > 0) {

@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- one model: the module's parts, its art and its copper */
 // The secure module as a real TPM daughterboard (docs/PC_PARTS.md "TPM"), the same in the case, in Build my PC and in the gallery: an 18 x 13 mm
 // board, 1 mm thick, lying flat on the 7 mm female connector that takes the board's keyed 14-1 header. The connector's 13 contacts come up through
 // the board's south end, soldered on top (their tails cut short in their fillets). North of them the TPM chip, bare as on every real module: a
@@ -6,6 +7,7 @@
 // faces). Both modules talk LPC, as the board's TPM header does. The TPM 1.2 is a green board with tinned (HASL) pads; the TPM 2.0 a black one
 // with gold (ENIG) pads and a newer chip. Up close the die fades in over the chip's top, as the case's view draws it (chips3d.ts: `TpmView`
 // bare); the LED is lit red there while protected mode is on. The board and what stands on it: tpmboard3d.ts.
+import { MeshStandardMaterial } from 'three';
 import type * as threeTypes from 'three';
 import { Container, Graphics } from 'pixi.js';
 import { headerRect, tpmHeader, tpmRect } from '@/core/render/accelart';
@@ -20,7 +22,9 @@ import type * as tpmcopperTypes from '@/features/tpm/render/tpmcopper';
 import { tpmGeo } from '@/features/tpm/render/tpmlayout';
 import { GEO } from '../layout/layout';
 import { grow } from './casekit3d';
-import { ArtSet, LV_DIE } from './artset3d';
+import { LV_DIE } from './artset3d';
+import type * as artset3dTypes from './artset3d';
+import { must } from '@/core/render/must';
 import { passives, pkg } from './pcbkit3d';
 import type * as pcbkit3dTypes from './pcbkit3d';
 import { pcbSlab } from './pcbshape3d';
@@ -33,7 +37,7 @@ export const TPM_Z = { mate: BOARD_Z + 120, pcb: BOARD_Z + 290, top: BOARD_Z + 3
 
 /** What the die's still is painted from: the art's baker, the theme and the module. */
 export interface TpmDie {
-  art: ArtSet;
+  art: artset3dTypes.ArtSet;
   T: Theme;
   visual: string;
 }
@@ -103,6 +107,8 @@ function tpmParts(g: threeTypes.Group, cu: tpmcopperTypes.TpmCopper, at: { x: nu
   led(g, at, TPM_Z.top);
 }
 
+const isLook = (visual: string): visual is keyof typeof LOOK => Object.hasOwn(LOOK, visual);
+
 /**
  * The module on this tier's header (`GEO`) into `g`. `onFace`: each face the case's view draws on, under its parent, by its rect (layout, with
  * its `part`) and depth: the die over the chip's top, the LED's light over its lens. Returns the board's material, or null: the board has no header.
@@ -119,7 +125,7 @@ export function tpmModel(
   }
   const hr = headerRect(h),
     geo = tpmGeo(visual, hr),
-    look = LOOK[visual as keyof typeof LOOK] ?? LOOK['tpm-1'];
+    look = isLook(visual) ? LOOK[visual] : LOOK['tpm-1'];
   const z0 = TPM_Z.pcb,
     z1 = TPM_Z.top;
   const pcb = pcbSlab(boardOutline(p), { z0, z1 }, { mask: look.mask });
@@ -129,12 +135,14 @@ export function tpmModel(
     pins = cu.holes.map((q): [number, number] => [q.x, q.y]);
   connector(g, { cols: h.cols, rows: h.rows, r: hr, pins }, { mate: TPM_Z.mate, top: z0 });
   const chipTop = tpmChip(g, { body: geo.chip, lines: look.mark }, cu);
-  const L = cu.parts.find((q) => q.kind === 'led')!;
+  const lamp = cu.parts.find((q) => q.kind === 'led'),
+    L = must(lamp, 'TPM LED');
   tpmParts(g, cu, L);
   solderTails(g, pins, z1);
   tpmMasks(g, { visual, look, p, cu, body: geo.chip }, { z0, z1 });
   // the faces the case's view draws on: the die over the chip, the LED's light over its lens
   onFace?.(g, { ...grow(geo.die, 2), part: 'die' }, chipTop);
   onFace?.(g, { x: L.x - 24, y: L.y - 32, w: 48, h: 64, part: 'lens' }, z1 + 14);
-  return (pcb.material as threeTypes.MeshStandardMaterial[])[0]!;
+  const [face] = [pcb.material].flat();
+  return face instanceof MeshStandardMaterial ? face : null;
 }

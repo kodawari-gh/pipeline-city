@@ -4,6 +4,7 @@
 // across the pump's cold plate), and bands of light run along it at the speed of the flow. It is drawn over the picture, through the hoses and the radiator's
 // plates: the hose's own sleeve and the radiator's body glow by their temperature (`PartSkin.thermal`) round it.
 import * as THREE from 'three';
+import { must } from '@/core/render/must';
 import { THERMAL_BEND, thermalGlsl } from '@/core/render/three/thermal';
 import type { WaterNet } from './waternet';
 
@@ -96,6 +97,8 @@ export class Water {
   private readonly geo = new THREE.InstancedBufferGeometry();
   private readonly mat: THREE.ShaderMaterial;
   private phase = 0;
+  /** The water's temperature at each knot: the material reads this array. */
+  private readonly knotTemps = Array.from({ length: KNOTS }, () => 25);
 
   constructor(private readonly net: WaterNet) {
     // one strip: two ends, two sides
@@ -107,11 +110,11 @@ export class Water {
       a = new Float32Array(3 * n),
       b = new Float32Array(3 * n),
       info = new Float32Array(4 * n);
-    net.runs.forEach((r, i) => {
+    for (const [i, r] of net.runs.entries()) {
       a.set(r.a, 3 * i);
       b.set(r.b, 3 * i);
       info.set([r.sa, r.sb, r.r, r.ph], 4 * i);
-    });
+    }
     this.geo.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 3));
     this.geo.setAttribute('iB', new THREE.InstancedBufferAttribute(b, 3));
     this.geo.setAttribute('iInfo', new THREE.InstancedBufferAttribute(info, 4));
@@ -129,7 +132,7 @@ export class Water {
       uniforms: {
         uPixel: { value: 0.002 },
         uS: { value: s },
-        uK: { value: new Array<number>(KNOTS).fill(25) },
+        uK: { value: this.knotTemps },
         uLo: { value: 25 },
         uHi: { value: 55 },
         uStrength: { value: STRENGTH },
@@ -141,7 +144,9 @@ export class Water {
     this.mesh = new THREE.Mesh(this.geo, this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1002;
-    this.mesh.raycast = () => {};
+    this.mesh.raycast = () => {
+      // never picked: the water is only a picture
+    };
   }
 
   /** Per frame. `pxHeight`: the view's height in pixels. */
@@ -151,18 +156,18 @@ export class Water {
       mean = (hotC + coldC) / 2,
       f = Math.max(0, Math.min(1, flow));
     this.phase = (this.phase + dt * SPEED * f) % 1000;
-    const k = u['uK']!.value as number[];
+    const k = this.knotTemps;
     for (let i = 0; i < KNOTS; i++) {
       const level = this.net.level[Math.min(i, this.net.level.length - 1)] ?? 0;
       k[i] = mean + SPREAD * (coldC + level * (hotC - coldC) - mean);
     }
-    u['uLo']!.value = lo;
-    u['uHi']!.value = hi;
-    u['uPhase']!.value = this.phase;
-    u['uMove']!.value = Math.min(1, f * 3);
+    must(u['uLo'], 'uLo').value = lo;
+    must(u['uHi'], 'uHi').value = hi;
+    must(u['uPhase'], 'uPhase').value = this.phase;
+    must(u['uMove'], 'uMove').value = Math.min(1, f * 3);
     // still water is dimmer: the pump has stopped
-    u['uStrength']!.value = STRENGTH * (0.45 + 0.55 * Math.min(1, f * 3));
-    u['uPixel']!.value = 2 / (cam.projectionMatrix.elements[5]! * Math.max(1, pxHeight));
+    must(u['uStrength'], 'uStrength').value = STRENGTH * (0.45 + 0.55 * Math.min(1, f * 3));
+    must(u['uPixel'], 'uPixel').value = 2 / (cam.projectionMatrix.elements[5] * Math.max(1, pxHeight));
   }
 
   dispose(): void {

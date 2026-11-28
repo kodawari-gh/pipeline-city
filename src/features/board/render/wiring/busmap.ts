@@ -20,8 +20,8 @@ const DIE_UNIT: Partial<Record<deviceMap.DeviceHit['kind'], UncoreUnit>> = {
 
 /** The die view's side of a core's access (`DieView`, 2D and 3D). */
 export interface DieTouch {
-  poke(unit: 'intc' | 'timer' | 'mpu' | 'mmu', write: boolean, now: number): void;
-  touchUnit(unit: UncoreUnit, now: number, access: { write: boolean; addr?: number }): void;
+  poke: (unit: 'intc' | 'timer' | 'mpu' | 'mmu', write: boolean, now: number) => void;
+  touchUnit: (unit: UncoreUnit, now: number, access: { write: boolean; addr?: number }) => void;
 }
 
 /**

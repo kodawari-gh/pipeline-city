@@ -12,6 +12,7 @@ import { pchFixings, pchPlateau } from '../boardArt';
 import { m2Standoffs } from '../layout/pins';
 import { hexNum, skinOf } from '../skins';
 import { brushed, grow, NONE, outlinePts, shapeOf, slab, tiled } from './casekit3d';
+import { must } from '@/core/render/must';
 
 /** A box on `parent`, stood up from depth z0 to z1 over `r`, its sides in `side` (`bevel` rounds a moulded body). */
 export interface RaisedBox {
@@ -45,7 +46,7 @@ function screw(g: Group, { x, y, z, r }: { x: number; y: number; z: number; r: n
  * corners and as tall as the socket holds the stick, its M2 thread dark in its top.
  */
 export function m2Standoff(m: geometryTypes.RectLike): Group {
-  const [x, y] = m2Standoffs(m)[2]!,
+  const [x, y] = must(m2Standoffs(m)[2], 'm2 standoff'),
     g = new Group();
   g.add(drum({ x, y, z0: BOARD_Z, z1: BOARD_Z + 42, r: 52, sides: SEG.lowDisc }, brass()));
   const hole = new Mesh(
@@ -83,13 +84,14 @@ function pchSink(
   const cut = 64,
     pts = outlinePts(s, facet ? 0 : 24, facet ? [cut, cut, cut, cut] : NONE);
   g.add(slab(shapeOf(pts), pad, top, body, facet ? 10 : 8));
-  const pl = pchPlateau(q, tier);
+  const pl = pchPlateau(q, tier),
+    insert = sk.insert ?? '';
   raise({
     parent: g,
     r: pl,
     z0: top - 4,
     z1: top + (facet ? 38 : 14),
-    side: sk.insert ? mat(hexNum(sk.insert), { metalness: 0.6, roughness: 0.42 }) : body,
+    side: insert === '' ? body : mat(hexNum(insert), { metalness: 0.6, roughness: 0.42 }),
     bevel: facet ? 8 : 4,
   });
 }

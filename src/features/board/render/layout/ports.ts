@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 // Side-profile art for the rear connectors, their plugs and the wall they pass through (docs/render/case.md "Rear I/O").
 //
 // The case is a side view: the board stands on its tray and the rear wall is the slab at the left edge. Every connector is seen from
@@ -41,7 +42,11 @@ function metalBlock(g: Graphics, T: Theme, { x, y, w, h, r, fill, shadow }: Bloc
 }
 
 /** The wall's inner shield sheet: a metal strip in the wall's plane, the opening every rear connector passes through. */
-export function shieldSheet(g: Graphics, T: Theme, { x, y, w, h }: { x: number; y: number; w: number; h: number }) {
+export function shieldSheet(
+  g: Graphics,
+  T: Theme,
+  { x, y, w, h }: { x: number; y: number; w: number; h: number },
+): void {
   const m = metalOf(T);
   box(g, x, y, w, h, 20, { fill: mix(m.mid, T.bg, 0.45), stroke: m.rim, lw: 5, sa: 0.55 });
   g.rect(x + 8, y + 12, 10, h - 24).fill({ color: m.hi, alpha: 0.18 }); // the lit rear edge
@@ -93,7 +98,7 @@ function jackProfile({ g, T, p, m, y0, w, tone }: Side) {
     .moveTo(p.x + 58, p.y + p.h * 0.18)
     .lineTo(p.x + 76, p.y + p.h * 0.18)
     .stroke({ width: 2, color: m.lo, alpha: 0.8 });
-  const collar = tone ? mix(tone, '#000000', 0.15) : m.mid;
+  const collar = tone === null ? m.mid : mix(tone, '#000000', 0.15);
   metalBlock(g, T, { x: p.x - 6, y: cy - bh / 2 - 4, w: 38, h: bh + 8, r: 8, fill: collar }); // the coloured collar at the mouth
   // solder lugs
   if (w > p.w - 4) {
@@ -161,7 +166,7 @@ function usbProfile({ g, T, p, m, y0, w, tone }: Side) {
       lw: 3,
       sa: 0.6,
     });
-  } else if (tone) {
+  } else if (tone !== null) {
     // from outside (only the wall's depth shows): the coloured tongue in the mouth
     g.roundRect(p.x + 26, p.y - 11, w - 52, 22, 5).fill({ color: tone, alpha: 0.85 });
   }
@@ -185,7 +190,7 @@ export function portProfile(
   g: Graphics,
   T: Theme,
   { port: p, fitted, wallX, wallW, depth }: Wall & { port: IoPort; fitted: boolean; depth?: number },
-) {
+): void {
   const m = metalOf(T),
     y0 = p.y - p.h / 2,
     w = Math.min(p.w, depth ?? p.w);
@@ -207,7 +212,7 @@ export function portProfile(
 // ---------------------------------------------------------------- plugs
 
 /** The PC's mains inlet (an IEC C14) in the rear wall, side profile, mouth facing west at at.x: the wall's opening, a black body through it and a metal lip. */
-export function acInlet(g: Graphics, T: Theme, { at: p, wallX, wallW }: Wall & { at: { x: number; y: number } }) {
+export function acInlet(g: Graphics, T: Theme, { at: p, wallX, wallW }: Wall & { at: { x: number; y: number } }): void {
   const m = metalOf(T),
     h = 250,
     y0 = p.y - h / 2,
@@ -226,7 +231,7 @@ export function acInlet(g: Graphics, T: Theme, { at: p, wallX, wallW }: Wall & {
  * A USB-A plug in side profile, nose at the east end (x + w, y centre): a metal sleeve with its seam, the two retention dimples and a
  * dark plastic collar where it meets the stick's body. The same size as the port's opening (`KEY_PLUG_H` in props.ts).
  */
-export function usbPlug(g: Graphics, T: Theme, { x, cy, w, h }: { x: number; cy: number; w: number; h: number }) {
+export function usbPlug(g: Graphics, T: Theme, { x, cy, w, h }: { x: number; cy: number; w: number; h: number }): void {
   const m = metalOf(T),
     y0 = cy - h / 2;
   metalBlock(g, T, { x, y: y0, w, h, r: 8 });

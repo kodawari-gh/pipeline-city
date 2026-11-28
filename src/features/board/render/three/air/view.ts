@@ -3,11 +3,13 @@
 // slide round the parts, take heat from the hot ones by the sim's coefficients and leave where air leaves (and go on outside as a jet). The coolant is a liquid of
 // its own, run along the hoses and the radiator's lanes (water.ts). The parts glow by their temperature on the thermal scale (`Machine3D.thermal`), the room goes cold and dark under a veil, and a bar tells the scale.
 // The words (`airflowModel`) are pinned to 3D points as light DOM pills.
+/* oxlint-disable import/max-dependencies -- the lens's view wires every part of the airflow picture */
 import * as THREE from 'three';
 import type { Snapshot } from '@/worker/protocol';
 import { effective } from '@/app/graphics';
 import { viewInset } from '@/app/hover';
 import { FAN_FULL_LEVEL, FanMotor, fanBank, machineLive } from '@/core/render/fanmotor';
+import { must } from '@/core/render/must';
 import { AMBIENT_C } from '../../../sim/specs';
 import type { Machine3D } from '../machine3d';
 import * as airtags from './airtags';
@@ -85,7 +87,7 @@ export class AirView3D {
     this.tags = new airtags.AirTags3D();
     this.words = new AirWords(this.tags);
     if (import.meta.env.DEV && typeof window !== 'undefined') {
-      (globalThis as unknown as { __air?: AirView3D }).__air = this;
+      Object.assign(globalThis, { __air: this });
     }
   }
 
@@ -178,7 +180,12 @@ export class AirView3D {
     const running = machineLive(snap);
     this.turnPsuFan(snap, dt, running);
     // (`adopt` made them all)
-    const air: Air = { plan: this.plan!, sim: this.sim!, particles: this.particles!, ribbons: this.ribbons! };
+    const air: Air = {
+      plan: must(this.plan, 'air plan'),
+      sim: must(this.sim, 'air solver'),
+      particles: must(this.particles, 'air particles'),
+      ribbons: must(this.ribbons, 'air ribbons'),
+    };
     this.solve(air);
     this.read(snap, air);
     // the thermal scale: from the room's temperature to a little over the hottest part, eased
@@ -282,7 +289,9 @@ export class AirView3D {
     this.release();
     this.lines.clear();
     this.group.removeFromParent();
-    (this.veil.material as { dispose(): void }).dispose();
+    for (const material of [this.veil.material].flat()) {
+      material.dispose();
+    }
     this.veil.geometry.dispose();
     this.tags.dispose();
   }

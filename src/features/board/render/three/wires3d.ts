@@ -30,11 +30,15 @@ export interface Look {
   accent: string | null;
 }
 
+/** Whether the points are several strands'. */
+const isBundle = (pts: readonly ropeTypes.V3[] | readonly ropeTypes.V3[][]): pts is readonly ropeTypes.V3[][] =>
+  Array.isArray(pts[0]?.[0]);
+
 /** A cable along settled points (several: one strand each, one mesh). */
 export function cableMesh(pts: readonly ropeTypes.V3[] | readonly ropeTypes.V3[][], look: Look): Mesh {
-  const paths = (Array.isArray(pts[0]![0]) ? pts : [pts]) as readonly ropeTypes.V3[][];
+  const paths = isBundle(pts) ? pts : [[...pts]];
   const steps = samplesFor(Math.max(...paths.map((p) => p.length))),
-    sides = look.accent ? 14 : 10;
+    sides = look.accent === null || look.accent === '' ? 10 : 14;
   const sleeve = (n: number, k: number) => {
     const s = new Sleeve(paths.length, look.r, { samples: n, radial: k });
     s.update(paths);
@@ -46,7 +50,7 @@ export function cableMesh(pts: readonly ropeTypes.V3[] | readonly ropeTypes.V3[]
   const tries = [half, steps]
     .flatMap((n) => [SEG.sleeveLow, 8, 10, 12, 14].filter((k) => k <= sides).map((k) => [n, k] as const))
     .filter(([n, k]) => n * k <= 0.75 * steps * sides)
-    .sort((a, b) => a[0] * a[1] - b[0] * b[1]);
+    .toSorted((a, b) => a[0] * a[1] - b[0] * b[1]);
   const lower = tries.map(
       ([n, k]) =>
         () =>
@@ -83,7 +87,8 @@ export function hangPts(a: ropeTypes.RopeEnd, b: ropeTypes.RopeEnd, o: Hung): ro
     gap = Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1], a.at[2] - b.at[2]),
     handle = o.handle ?? 1,
     lead = o.lead ?? look.r * 2.5;
-  const length = o.natural
+  const natural = o.natural === true;
+  const length = natural
     ? naturalLength(a, b, { handle, lead }) * (o.slack ?? 1.03) + (o.extra ?? 0)
     : gap * (o.slack ?? 1.15) + (o.extra ?? 120);
   return hang({
@@ -95,7 +100,7 @@ export function hangPts(a: ropeTypes.RopeEnd, b: ropeTypes.RopeEnd, o: Hung): ro
     n: o.n ?? 26,
     ...env,
     lead,
-    ...(o.natural ? { sag: 0.25, handle } : {}),
+    ...(natural ? { sag: 0.25, handle } : {}),
   });
 }
 
@@ -140,15 +145,14 @@ function grommetFlaps(
   );
 }
 
+/** A grommet's plain black rubber. */
+const RUBBER: GrommetStyle = { tone: 0x10_11_14, metal: false, flap: 0x1a_1b_20 };
+
 /**
  * A cable hole in the tray over a layout rect: the moulded ring standing round it, the dark hole, and the membrane's slit flaps sunk inside the ring,
  * a row from each long edge up to a slit down the middle. `lean`: how far the slot's top runs east of its foot (a slanted cut-out).
  */
-export function grommet(
-  r: geometryTypes.RectLike,
-  style: GrommetStyle = { tone: 0x10_11_14, metal: false, flap: 0x1a_1b_20 },
-  lean = 0,
-): Group {
+export function grommet(r: geometryTypes.RectLike, style: GrommetStyle = RUBBER, lean = 0): Group {
   const g = new Group(),
     e = 34,
     rad = Math.min(r.w, r.h) / 2,

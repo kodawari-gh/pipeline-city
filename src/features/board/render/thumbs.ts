@@ -49,25 +49,49 @@ function prefetchStills(): void {
   setTimeout(step, 0);
 }
 
+/** The manifest's `stills`: each id's file hash, or null when it has none. */
+function stillsOf(body: unknown): Record<string, string> | null {
+  if (typeof body !== 'object' || body === null || !('stills' in body)) {
+    return null;
+  }
+  const { stills: list } = body;
+  if (typeof list !== 'object' || list === null) {
+    return null;
+  }
+  return Object.fromEntries(Object.entries(list).filter((e): e is [string, string] => typeof e[1] === 'string'));
+}
+
+/** The list of the baked stills from the server, or null when it did not come. */
+async function fetchStills(): Promise<Record<string, string> | null> {
+  try {
+    const r = await fetch(`${STILLS}manifest.json`);
+    if (!r.ok) {
+      return null;
+    }
+    const body: unknown = await r.json();
+    return stillsOf(body);
+  } catch (error) {
+    if (import.meta.env.DEV) {
+      // oxlint-disable-next-line eslint/no-console -- a dev-only report: the tiles then fall back to drawings
+      console.warn('the shop stills did not load:', error);
+    }
+    return null;
+  }
+}
+
+async function takeStills(): Promise<void> {
+  stills = (await fetchStills()) ?? {};
+  thumbsVersion.value += 1;
+  prefetchStills();
+}
+
 /** Load the list of the baked stills (once). */
 function loadStills(): void {
   if (stillsAsked || typeof document === 'undefined') {
     return;
   }
   stillsAsked = true;
-  void fetch(`${STILLS}manifest.json`)
-    .then(async (r) => (r.ok ? ((await r.json()) as { stills?: Record<string, string> }).stills : null))
-    .catch((e: unknown) => {
-      if (import.meta.env.DEV) {
-        console.warn('the shop stills did not load:', e);
-      }
-      return null;
-    })
-    .then((m) => {
-      stills = m ?? {};
-      thumbsVersion.value += 1;
-      prefetchStills();
-    });
+  void takeStills();
 }
 
 export function initThumbs(r: Renderer): void {
@@ -93,7 +117,7 @@ function startWorker(): void {
   } catch {
     return;
   }
-  worker.onmessage = (e: MessageEvent<thumbart.ThumbReply>) => {
+  worker.addEventListener('message', (e: MessageEvent<thumbart.ThumbReply>) => {
     const m = e.data;
     if ('dead' in m) {
       fallBack();
@@ -108,8 +132,10 @@ function startWorker(): void {
     } else {
       failed.add(m.key);
     }
-  };
-  worker.onerror = () => fallBack();
+  });
+  worker.addEventListener('error', () => {
+    fallBack();
+  });
 }
 
 /** The worker has no renderer (or did not load): what it was asked is drawn here instead, and so is all that follows. */
@@ -141,7 +167,7 @@ export function thumbOf(id: string): string | null {
     return null;
   }
   const still = stills[id];
-  if (still) {
+  if (still !== undefined && still !== '') {
     return `${STILLS}${id}.webp?${still}`;
   }
   if (!renderer) {
@@ -150,7 +176,7 @@ export function thumbOf(id: string): string | null {
   const theme = readTheme(),
     key = id;
   const hit = cache.get(key);
-  if (hit) {
+  if (hit !== undefined) {
     return hit;
   }
   if (failed.has(key) || sent.has(key) || queue.some((j) => j.key === key)) {
@@ -160,6 +186,7 @@ export function thumbOf(id: string): string | null {
   startWorker();
   if (worker) {
     sent.set(key, job);
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker's postMessage takes no target origin
     worker.postMessage(job);
   } else {
     queue.push(job);
@@ -178,12 +205,13 @@ function pump() {
     const j = queue.shift();
     if (j && j.epoch === epoch) {
       try {
-        const c = renderer && thumbart.drawThumb(renderer, j.id, j.theme);
-        if (c) {
-          cache.set(j.key, (c as HTMLCanvasElement).toDataURL('image/png'));
-          thumbsVersion.value += 1;
-        } else {
+        const c = renderer ? thumbart.drawThumb(renderer, j.id, j.theme) : null;
+        const url = c?.toDataURL?.('image/png');
+        if (url === undefined) {
           failed.add(j.key);
+        } else {
+          cache.set(j.key, url);
+          thumbsVersion.value += 1;
         }
       } catch {
         failed.add(j.key);

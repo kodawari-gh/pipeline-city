@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- one model: its 2D art, its geometry and its materials */
 // The processor in 3D (docs/render/board.md "CPU"): one model for the case, Build my PC and the gallery. The package stands on its socket: the
 // substrate wears the 2D package art (`cpuArt`: the pad rows, the capacitor ring, the die's far floorplan) and its capacitors stand up where the
 // art draws them; the die is a block of silicon whose top wears the die view's floorplan with every name, in its own frame drawn at `CPU_S`.
@@ -57,7 +58,7 @@ const grow = (r: geometryTypes.RectLike, e: number): geometryTypes.RectLike => (
 function hash(s: string): number {
   let h = 2_166_136_261;
   for (let i = 0; i < s.length; i++) {
-    h = Math.imul(h ^ s.charCodeAt(i), 16_777_619);
+    h = Math.imul(h ^ (s.codePointAt(i) ?? 0), 16_777_619);
   }
   return h >>> 0;
 }
@@ -85,7 +86,8 @@ function etching(spec: CpuSpec, w: number, h: number): threeTypes.Texture | null
     c.clearRect(0, 0, W, H);
     const ink = 'rgba(38,42,50,0.78)',
       m = W * 0.07,
-      model = spec.name.split(' (')[0]!.toUpperCase(),
+      [name = ''] = spec.name.split(' ('),
+      model = name.toUpperCase(),
       cores = spec.cores ?? 1,
       n = hash(spec.id);
     drawLockup(c, 'axiom', { x: m, y: m + W * 0.05, h: W * 0.1, ink, acc: null });

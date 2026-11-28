@@ -3,9 +3,11 @@
 // and faster the more watts (flows.ts). The parts glow by what they draw on the power scale (`Machine3D.powerGlow`), the room goes dark under a veil, a ring and words
 // mark every cable that is out. The words (`powerDraw`) are pinned to 3D points as light DOM pills, with a bar that tells the scale.
 // What is built once (the shape) changes only when a cable, a part or the board does; a snapshot only rewrites a few numbers.
+/* oxlint-disable import/max-dependencies -- the lens's view wires every part of the power picture */
 import * as THREE from 'three';
 import type { Snapshot } from '@/worker/protocol';
 import { viewInset } from '@/app/hover';
+import { must } from '@/core/render/must';
 import { POWER_VEIL } from '@/core/render/three/powerscale';
 import { BOARD_Z, CASE_Z } from '@/features/room/render/three/roomplan';
 import { LAYOUT_CASE, LAYOUT_TIER } from '../../layout/layout';
@@ -77,7 +79,7 @@ export class PowerView3D {
     this.group.visible = false;
     scene.add(this.group);
     if (import.meta.env.DEV && typeof window !== 'undefined') {
-      (globalThis as unknown as { __power?: PowerView3D }).__power = this;
+      Object.assign(globalThis, { __power: this });
     }
   }
 
@@ -168,7 +170,7 @@ export class PowerView3D {
 
   /** The words now: all of them while the machine is big on the screen, the main ones while it is small. */
   private words(): net.PowerDraw['tags'] {
-    return this.drawn ? this.drawn.tags.filter((t) => this.detail || !t.minor) : [];
+    return this.drawn ? this.drawn.tags.filter((t) => this.detail || t.minor !== true) : [];
   }
 
   /** Make the shape anew when the machine, its cables or its parts changed. */
@@ -189,10 +191,10 @@ export class PowerView3D {
 
   /** Put a new snapshot or a change of the held cables on the lines, the parts and the words. */
   private apply(snap: Snapshot, machine: Machine3D): void {
-    const shape = this.shape!,
-      flows = this.flows!,
+    const shape = must(this.shape, 'power shape'),
+      flows = must(this.flows, 'power flows'),
       held = machine.heldCables(),
-      heldKey = [...held].sort().join(',');
+      heldKey = [...held].toSorted((a, b) => a.localeCompare(b)).join(',');
     if (snap === this.seen && heldKey === this.held) {
       return;
     }
@@ -205,7 +207,7 @@ export class PowerView3D {
       this.glowing = true;
     }
     this.held = heldKey;
-    flows.set(this.drawn!, held);
+    flows.set(must(this.drawn, 'power draw'), held);
   }
 
   /** The words of detail come and go with the machine's size on the screen. */
@@ -262,7 +264,9 @@ export class PowerView3D {
     this.flows?.dispose();
     this.flows = null;
     this.group.removeFromParent();
-    (this.veil.material as { dispose(): void }).dispose();
+    for (const material of [this.veil.material].flat()) {
+      material.dispose();
+    }
     this.veil.geometry.dispose();
     this.tags.dispose();
   }

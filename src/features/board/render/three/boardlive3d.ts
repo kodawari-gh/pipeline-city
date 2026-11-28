@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- it joins the 2D live layer, its parts' art and the 3D scene */
 // The board's live layer in 3D: the 2D renderer's own `Live` (core/render/live.ts) runs unchanged, fed the same snapshot, and draws the traffic on the
 // buses, the power the rails carry, the regulator's state, the OS badge and the dead board. Its picture is drawn by the offscreen Pixi renderer
 // onto a plane that lies on the board (just over its face, under every raised part), cropped to what the camera sees, so seen from an angle it
@@ -17,7 +18,8 @@ import { DECODE_SRGB, rawSrgb } from '@/core/render/three/artlod';
 import { seeThrough } from '@/core/render/three/pick';
 import { BOARD_Z } from '@/features/room/render/three/roomplan';
 import { getSpec } from '@/features/board/sim/specs';
-import type * as specsTypes from '@/features/board/sim/specs';
+import type { CableKind } from '../wiring/types';
+import { must } from '@/core/render/must';
 import { planOf } from '@/features/cpu/render/die/dieart';
 import { DieTraffic } from '@/features/cpu/render/die/dietraffic';
 import { driveKindOf } from '@/features/storage/render/drives';
@@ -26,6 +28,11 @@ import { buildBuses } from '../wiring/routes';
 import { bakeRenderer, drawLive } from './bake';
 import { LIVE_LEVELS, liveCrop, livePx, viewOn } from './chips3d';
 
+/** The leads the live layer lights. */
+const LIVE_CABLES: readonly CableKind[] = ['atx', 'cpu', 'pcie', 'pcie2', 'pcie3', 'pcie4', 'video'];
+/** What a scene is built from: it is built again when this changes. */
+const sceneKeyOf = (s: Snapshot): string =>
+  `${LAYOUT_TIER}|${LAYOUT_CASE}|${s.devices.map((d) => `${d.spec}@${d.slot}`).join(',')}|${s.cables.map((c) => Number(c.connected)).join('')}`;
 /** The plane's depth: over the board's face, under the raised parts. */
 const Z = BOARD_Z + 3;
 /** The widest the traces are drawn (pixels): they are thin lit lines, a soft glow on the board, not a die's art, so they need no more than this. */
@@ -100,11 +107,12 @@ export class BoardLive3D {
     const drives = (s.storage ?? []).map((d) => ({
       slot: d.slot,
       deviceId: d.deviceId,
-      kind: driveKindOf((getSpec(d.spec) as { visual?: string } | undefined)?.visual ?? ''),
+      kind: driveKindOf(getSpec(d.spec)?.visual ?? ''),
       body: NO_BODY,
       g: null,
       lane: null,
     }));
+    const dispSpec = getSpec(disp?.spec ?? '');
     this.live.setScene({
       T: this.T,
       targets: [],
@@ -116,26 +124,24 @@ export class BoardLive3D {
       flags: {
         psu: s.devices.some((d) => d.kind === 'psu'),
         display: Boolean(disp),
-        gfx: Boolean((getSpec(disp?.spec ?? '') as { graphics?: boolean } | undefined)?.graphics),
+        gfx: dispSpec?.kind === 'display' && Boolean(dispSpec.graphics),
       },
       drives,
     });
-    this.live.setConnected(new Set(s.cables.filter((c) => c.connected).map((c) => c.id)) as never);
-    this.sceneKey = this.keyOf(s);
+    const plugged = new Set<string>(s.cables.filter((c) => c.connected).map((c) => c.id));
+    this.live.setConnected(new Set(LIVE_CABLES.filter((k) => plugged.has(k))));
+    this.sceneKey = sceneKeyOf(s);
     // the CPU's replay follows the CPU: a new one, a new plan (the cycles it was playing are the old one's)
     const cpu = s.devices.find((d) => d.kind === 'cpu'),
       spec = cpu ? getSpec(cpu.spec) : undefined,
-      key = spec?.kind === 'cpu' ? cpu!.spec : '';
+      cpuSpec = spec?.kind === 'cpu' ? spec : null,
+      key = cpu && cpuSpec ? cpu.spec : '';
     if (key !== this.cpuKey) {
       this.cpuKey = key;
-      this.traffic.setPlan(key ? planOf(spec as specsTypes.CpuSpec) : null);
+      this.traffic.setPlan(cpuSpec ? planOf(cpuSpec) : null);
     }
     // (a new scene and a new replay start from the snapshot as it stands: a paused game sends no other)
     this.lastSnap = null;
-  }
-
-  private keyOf(s: Snapshot): string {
-    return `${LAYOUT_TIER}|${LAYOUT_CASE}|${s.devices.map((d) => `${d.spec}@${d.slot}`).join(',')}|${s.cables.map((c) => Number(c.connected)).join('')}`;
   }
 
   /**
@@ -148,7 +154,7 @@ export class BoardLive3D {
       this.screen = null;
       return;
     }
-    if (!this.live || this.sceneKey !== this.keyOf(s)) {
+    if (!this.live || this.sceneKey !== sceneKeyOf(s)) {
       this.build(s);
     }
     const { live } = this;
@@ -253,7 +259,7 @@ export class BoardLive3D {
     this.screen = got ? { canvas, ...got, rev: this.screenRev } : null;
     if (got) {
       // the 2D screen is drawn over the panel's dark glass: under a blank screen's faint art the texture would be clear, and its colour alone (no alpha) would show
-      const c = canvas.getContext('2d')!;
+      const c = must(canvas.getContext('2d'), '2d context');
       c.globalCompositeOperation = 'destination-over';
       c.fillStyle = '#0d1116';
       c.fillRect(0, 0, got.w, got.h);

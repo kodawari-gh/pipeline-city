@@ -1,4 +1,5 @@
-import { Container, Graphics } from 'pixi.js';
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
+import type { Container, Graphics } from 'pixi.js';
 import { box, disc, label, mix } from '@/core/render/ink';
 import type * as layout from './layout/layout';
 import * as pins from './layout/pins';
@@ -35,7 +36,7 @@ export type Solid =
   | { kind: 'screw'; x: number; y: number; r: number };
 
 /** A soft drop shadow under a part that stands off the board: `r` the corner radius, `off` how far it stands, `a` its strength. */
-export function shadow(c: Ctx, area: layout.Rect, o: { r: number; off?: number; a?: number }) {
+export function shadow(c: Ctx, area: layout.Rect, o: { r: number; off?: number; a?: number }): void {
   const { x, y, w, h } = area,
     { r, off = 12, a = 0.28 } = o;
   const k = 1,
@@ -45,7 +46,11 @@ export function shadow(c: Ctx, area: layout.Rect, o: { r: number; off?: number; 
 }
 
 /** Queue pads (small rects centred on the points) in the colour of the palette's plated copper. */
-export function padsAt(c: Ctx, pts: [number, number][], pad: { w: number; h: number; a?: number; color?: string }) {
+export function padsAt(
+  c: Ctx,
+  pts: [number, number][],
+  pad: { w: number; h: number; a?: number; color?: string },
+): void {
   const { w, h, a = 0.85, color } = pad;
   for (const [x, y] of pts) {
     c.g.rect(x - w / 2, y - h / 2, w, h);
@@ -54,7 +59,7 @@ export function padsAt(c: Ctx, pts: [number, number][], pad: { w: number; h: num
 }
 
 /** A mounting hole with its screw: a copper-ringed pad, the washer, a pan head with a cross slot (it threads into the case's standoff below). */
-export function hole(c: Ctx, at: { x: number; y: number }, r = 74) {
+export function hole(c: Ctx, at: { x: number; y: number }, r = 74): void {
   const { g, P } = c,
     { x, y } = at;
   c.solid?.({ kind: 'screw', x, y, r });
@@ -78,7 +83,7 @@ export function hole(c: Ctx, at: { x: number; y: number }, r = 74) {
 }
 
 /** A cooler's mounting hole: a bare plated ring round the drill, a printed circle round it (the backplate's standoff threads through; `cooler3d.ts`). */
-export function coolerHole(c: Ctx, at: { x: number; y: number }, size: { r: number; ring: number }) {
+export function coolerHole(c: Ctx, at: { x: number; y: number }, size: { r: number; ring: number }): void {
   const { g, P } = c,
     { x, y } = at,
     { r, ring } = size;
@@ -103,7 +108,7 @@ export function chip(
     accent?: string;
     round?: number;
   } = {},
-) {
+): void {
   const { g, P, T } = c;
   const legs = o.legs ?? 6,
     pitch = o.pitch ?? Math.min(r.w, r.h) / (legs + 1);
@@ -115,11 +120,11 @@ export function chip(
     fill: tone,
     stroke: o.accent ?? P.edge,
     lw: 4,
-    sa: o.accent ? 0.55 : 0.9,
+    sa: o.accent !== undefined && o.accent !== '' ? 0.55 : 0.9,
   });
   g.rect(r.x + 6, r.y + 6, r.w - 12, 5).fill({ color: '#ffffff', alpha: 0.07 });
   disc(g, r.x + 22, r.y + 22, 8, { fill: P.silk, fa: 0.5 });
-  if (o.text) {
+  if (o.text !== undefined && o.text !== '') {
     c.labels.addChild(
       label(o.text, r.x + r.w / 2, r.y + r.h / 2, o.size ?? 44, o.accent ?? T.mul, {
         head: true,
@@ -131,7 +136,7 @@ export function chip(
 }
 
 /** Queue the legs of a chip on all four sides (n each, or as many as fit when 0), at the pin-map positions; the caller fills. */
-export function legRects(c: Ctx, r: layout.Rect, o: { n: number; pitch?: number }) {
+export function legRects(c: Ctx, r: layout.Rect, o: { n: number; pitch?: number }): void {
   const row = { n: o.n || undefined, pitch: o.pitch ?? pins.LEG_PITCH };
   for (const side of ['n', 's'] as const) {
     for (const [x, y] of pins.legsOf(r, side, row)) {

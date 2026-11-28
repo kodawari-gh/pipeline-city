@@ -163,8 +163,7 @@ export function packages(root: threeTypes.Group, s: StickPlan): void {
   chipBox.clearGroups();
   chipBox.addGroup(0, 12, 0);
   chipBox.addGroup(12, 24, 1);
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- `instanced` is typed for one material; the mesh takes one per group
-  root.add(instanced(chipBox, [top, side] as unknown as threeTypes.MeshStandardMaterial, items));
+  root.add(instanced(chipBox, [top, side], items));
 }
 
 /** The decoupling capacitors under each DRAM chip, on both faces. */

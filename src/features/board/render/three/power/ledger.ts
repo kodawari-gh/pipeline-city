@@ -1,6 +1,7 @@
 // The watts behind the power lens (docs/render/power.md): where the machine's draw goes, cable by cable and part by part, from one snapshot. Directions are
 // source to sink: wall to machine, supply to board, board to part. Pure: no Three, no DOM, so it is tested alone (`ledger.test.ts`).
 import type { Snapshot } from '@/worker/protocol';
+import { must } from '@/core/render/must';
 import { assignLeads } from '@/features/board/sim/cables';
 import { fanHost } from '@/features/board/sim/board';
 import { getSpec } from '@/features/board/sim/specs';
@@ -40,9 +41,9 @@ export interface Ledger {
   /** What each regulator hands on (`out`, W: the processor's, the memory's) and what it wastes as heat (`loss`, W): it takes in the two. */
   vrm: { cpu: { out: number; loss: number }; ram: { out: number; loss: number } };
   /** Is this cable out of its socket? Only a cable the sim lists (it needs it, or it is plugged) can be. */
-  missing(id: string): boolean;
+  missing: (id: string) => boolean;
   /** The state of a cable's run. */
-  state(id: string): FlowState;
+  state: (id: string) => FlowState;
 }
 
 /** The watts as words: a decimal under 10 W, whole above. */
@@ -103,7 +104,7 @@ function fanWatts(cable: Map<string, number>, s: Snapshot, w: Watts): void {
       continue;
     }
     const id = headerOf(s, d);
-    if (id) {
+    if (id !== undefined) {
       cable.set(id, (cable.get(id) ?? 0) + w(d));
     }
   }
@@ -117,14 +118,15 @@ function cableWatts(s: Snapshot, draws: Draws, missing: (id: string) => boolean)
   const cable = new Map<string, number>();
   // the PCIe leads
   for (const l of assignLeads(cards)) {
-    cable.set(l.lead, shareOf(cards.find((q) => q.slot === l.slot)!));
+    const card = cards.find((q) => q.slot === l.slot);
+    cable.set(l.lead, shareOf(must(card, 'card of the lead')));
   }
   for (const d of sataDrives) {
     cable.set(`${d.id}:power`, w(d));
   }
   fanWatts(cable, s, w);
   cable.set('cpu', cpuW);
-  const drivesW = sum(sataDrives.map(w)),
+  const drivesW = sum(sataDrives.map((d) => w(d))),
     leads = [...cable].filter(([id]) => /^pcie\d*$/u.test(id)),
     leadsW = sum(leads.map(([, x]) => x));
   cable.set('atx', Math.max(0, pcW - cpuW - drivesW - leadsW));
@@ -182,7 +184,7 @@ function vrmWatts(s: Snapshot, on: boolean, out: { cpu: number; ram: number }): 
 /** What the split reads, from a snapshot. */
 function drawsOf(s: Snapshot, on: boolean): Draws {
   const w: Watts = (d) => (on ? d.powerW : 0);
-  const kindW = (kind: string): number => sum(s.devices.filter((d) => d.kind === kind).map(w));
+  const kindW = (kind: string): number => sum(s.devices.filter((d) => d.kind === kind).map((d) => w(d)));
   const monW = kindW('display'),
     drives = s.storage.filter((d) => d.slot.startsWith('sata'));
   return {

@@ -145,10 +145,12 @@ function stillFrame({ d, depth, level, sides, small }: FanBuild, frame: threeTyp
   motor(hold, d * 0.47, { depth, n: 4, sides: small });
   const still = [
     housing(d, depth, { sides, small, steps: FAN_STEPS[level] }),
-    ...(hold.children as Mesh[]).map((m) => {
-      m.updateMatrix();
-      return m.geometry.toNonIndexed().applyMatrix4(m.matrix);
-    }),
+    ...hold.children
+      .filter((c): c is threeTypes.Mesh => c instanceof Mesh)
+      .map((m) => {
+        m.updateMatrix();
+        return m.geometry.toNonIndexed().applyMatrix4(m.matrix);
+      }),
   ];
   const merged = mergeGeometries(still, false);
   return place(new Mesh(merged, frame));

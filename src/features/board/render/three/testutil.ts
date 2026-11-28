@@ -8,7 +8,10 @@ import { roomGeo } from '@/features/room/render/shell/room';
 import { Machine3D } from './machine3d';
 
 // The 2D art draws on Pixi canvases: in Node a canvas that draws nothing is enough (the art bakes on its queue later, and never here).
-const nothing: unknown = new Proxy(() => {}, {
+const target = () => {
+  // a call that draws nothing
+};
+const nothing: unknown = new Proxy(target, {
   get: (_t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing),
   apply: () => nothing,
 });
@@ -29,7 +32,9 @@ const canvas = () => ({
   height: 1,
   style: {},
   getContext: context,
-  addEventListener() {},
+  addEventListener() {
+    // no events in Node
+  },
   toDataURL: () => '',
 });
 
@@ -37,6 +42,7 @@ const canvas = () => ({
 export function quietCanvas(): void {
   const adapter = DOMAdapter.get();
   beforeAll(() => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the fake canvas has only what Pixi reads; Node has no real one
     DOMAdapter.set({ ...adapter, createCanvas: canvas } as unknown as typeof adapter);
     vi.spyOn(performance, 'now').mockReturnValue(100);
   });

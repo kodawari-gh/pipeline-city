@@ -229,7 +229,7 @@ export function rounded(
 /** Many copies of one geometry in one draw call. Each item gives its copy's position, and optionally its scale and its turn round z (`rz`). */
 export function instanced(
   g: threeTypes.BufferGeometry,
-  m: threeTypes.Material,
+  m: threeTypes.Material | threeTypes.Material[],
   items: readonly {
     x: number;
     y: number;

@@ -12,8 +12,8 @@ export interface Anchor {
 }
 /** The world as the 3D renderer answers for it (`board3d.ts`): the same anchors and flights, from its own scene and camera. */
 export interface WorldAnchors {
-  anchorsOf(id: string): Anchor[];
-  flyTo(id: string, opts: FlyOpts): boolean;
+  anchorsOf: (id: string) => Anchor[];
+  flyTo: (id: string, opts: FlyOpts) => boolean;
 }
 let world3d: WorldAnchors | null = null;
 export function setWorldAnchors(w: WorldAnchors | null): void {

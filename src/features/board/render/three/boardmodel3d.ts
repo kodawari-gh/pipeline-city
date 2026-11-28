@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- the root of the 3D board: it assembles every part's model */
 // The motherboard in 3D, one model for the case (machine3d.ts), Build my PC and the gallery, built from the tier's layout (`GEO`) and skin. It
 // wears the 2D renderer's own drawing: the PCB's face is `buildBoard` baked in tiles as the camera comes in (traces, pours, vias, silkscreen),
 // and each socket, chip and regulator part stands up off it with its own drawing on top. The pieces the drawing cannot show are modelled: the

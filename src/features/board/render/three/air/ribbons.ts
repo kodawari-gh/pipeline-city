@@ -2,6 +2,7 @@
 // the camera, bright and wide at the head and fine at the tail, coloured by its temperature on the thermal scale (`core/render/three/thermal.ts`: the same
 // scale the parts glow by) and added to the picture. A veil under them turns the room cold and dark so the heat reads.
 import * as THREE from 'three';
+import { must } from '@/core/render/must';
 import { THERMAL_BEND, thermalGlsl } from '@/core/render/three/thermal';
 import * as particles from './particles';
 import type { V3 } from './grid';
@@ -136,7 +137,9 @@ export class Ribbons {
       const m = new THREE.Mesh(this.geo, mat);
       m.frustumCulled = false;
       m.renderOrder = 1000 + pass;
-      m.raycast = () => {};
+      m.raycast = () => {
+        // never picked: the ribbons are only a picture
+      };
       this.mats.push(mat);
       this.mesh.add(m);
     }
@@ -145,8 +148,8 @@ export class Ribbons {
   /** A box (in the machine's space) the air in is drawn over the parts, not behind them: the supply's unit, whose casing would hide it. Null: none. */
   xray(min: V3 | null, max: V3 | null): void {
     for (const m of this.mats) {
-      m.uniforms['uXMin']!.value = min ? [...min] : [...NO_BOX];
-      m.uniforms['uXMax']!.value = max ? [...max] : [...NO_BOX].map((v) => -v);
+      must(m.uniforms['uXMin'], 'uXMin').value = min ? [...min] : [...NO_BOX];
+      must(m.uniforms['uXMax'], 'uXMax').value = max ? [...max] : [...NO_BOX].map((v) => -v);
     }
   }
 
@@ -159,20 +162,20 @@ export class Ribbons {
     const { p } = this,
       n = p.count;
     for (let i = 0; i < n; i++) {
-      this.info[3 * i] = p.T[i]!;
-      this.info[3 * i + 1] = p.A[i]!;
-      this.info[3 * i + 2] = p.K[i]!;
+      this.info[3 * i] = p.T[i] ?? 0;
+      this.info[3 * i + 1] = p.A[i] ?? 0;
+      this.info[3 * i + 2] = p.K[i] ?? 0;
     }
     this.buf.needsUpdate = true;
     this.infoAttr.needsUpdate = true;
     this.geo.instanceCount = n;
     // the world size of a pixel at one unit of depth: a ribbon is never finer than it
-    const pixel = 2 / (cam.projectionMatrix.elements[5]! * Math.max(1, pxHeight));
+    const pixel = 2 / (cam.projectionMatrix.elements[5] * Math.max(1, pxHeight));
     for (const m of this.mats) {
-      m.uniforms['uLo']!.value = lo;
-      m.uniforms['uHi']!.value = hi;
-      m.uniforms['uStrength']!.value = STRENGTH * strength;
-      m.uniforms['uPixel']!.value = pixel;
+      must(m.uniforms['uLo'], 'uLo').value = lo;
+      must(m.uniforms['uHi'], 'uHi').value = hi;
+      must(m.uniforms['uStrength'], 'uStrength').value = STRENGTH * strength;
+      must(m.uniforms['uPixel'], 'uPixel').value = pixel;
     }
   }
 
@@ -206,6 +209,8 @@ export function makeVeil(tint: readonly [number, number, number] = [0.13, 0.16, 
   const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
   m.frustumCulled = false;
   m.renderOrder = 900;
-  m.raycast = () => {};
+  m.raycast = () => {
+    // never picked: the veil is only a picture
+  };
   return m;
 }

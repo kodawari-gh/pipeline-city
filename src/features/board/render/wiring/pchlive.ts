@@ -1,5 +1,7 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import type { Graphics } from 'pixi.js';
 import { box } from '@/core/render/ink';
+import { must } from '@/core/render/must';
 import type { Theme } from '@/core/render/theme';
 import type { Rect } from '../layout/layout';
 import * as pins from '../layout/pins';
@@ -38,8 +40,8 @@ export const HIT_MS = 900;
 export function chipLegOf(chip: Rect, lane: Lane): ChipLeg | null {
   const { pts } = lane,
     ends = [
-      { p: pts.at(-1)!, arrives: 1 as const },
-      { p: pts[0]!, arrives: -1 as const },
+      { p: must(pts.at(-1), 'lane end'), arrives: 1 as const },
+      { p: must(pts[0], 'lane start'), arrives: -1 as const },
     ];
   for (const { p, arrives } of ends) {
     for (const side of SIDES) {

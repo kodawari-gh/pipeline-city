@@ -14,6 +14,8 @@ const braids = new Map<string, threeTypes.Texture | null>();
 /** Yarn bands across a weave tile (each way), and the tile's size in pixels. */
 const BANDS = 4,
   TILE = 64;
+/** A `#rrggbb` colour's red, green and blue. */
+const rgb = (s: string): number[] => [1, 3, 5].map((i) => Number.parseInt(s.slice(i, i + 2), 16));
 
 /**
  * A woven sleeve's tile, a 2-over-2 twill as PET sleeving is braided: two sets of round yarns cross on the diagonals, each over two and under
@@ -27,16 +29,15 @@ function braid(base: string, tint: string): threeTypes.Texture | null {
       shareTex(
         paint({ w: TILE, h: TILE, repeat: [1, 1] }, (c, w, h) => {
           const img = c.createImageData(w, h),
-            band = w / BANDS,
-            rgb = (s: string) => [1, 3, 5].map((i) => Number.parseInt(s.slice(i, i + 2), 16));
+            span = w / BANDS;
           const gap = rgb(mix(base, '#000000', 0.55)),
             yarn = rgb(mix(base, tint, 0.14)),
             accent = rgb(mix(base, tint, 0.62));
           for (let y = 0; y < h; y++) {
             for (let x = 0; x < w; x++) {
               // the two diagonal sets: which yarn (ia, ib) and where across it (fa, fb, 0 to 1); a goes over b on two crossings in four
-              const a = (x + y + 0.5) / band,
-                b = (x - y + h + 0.5) / band,
+              const a = (x + y + 0.5) / span,
+                b = (x - y + h + 0.5) / span,
                 ia = Math.floor(a),
                 ib = Math.floor(b),
                 fa = a - ia,
@@ -52,7 +53,8 @@ function braid(base: string, tint: string): threeTypes.Texture | null {
                 col = (which & 3) === 0 ? accent : yarn,
                 o = (y * w + x) * 4;
               for (let k = 0; k < 3; k++) {
-                img.data[o + k] = Math.round(gap[k]! + (col[k]! - gap[k]!) * Math.min(1, lit * 1.08));
+                const dark = gap[k] ?? 0;
+                img.data[o + k] = Math.round(dark + ((col[k] ?? 0) - dark) * Math.min(1, lit * 1.08));
               }
               img.data[o + 3] = 255;
             }
@@ -67,7 +69,7 @@ function braid(base: string, tint: string): threeTypes.Texture | null {
 
 /** A sleeve's material: the weave of `base` toward `tint` (its pitch lives in the geometry's u, `Sleeve`), or a plain jacket. */
 export function sleeveMat(base: string, tint: string | null): threeTypes.MeshStandardMaterial {
-  if (!tint) {
+  if (tint === null || tint === '') {
     return mat(hex(base), { roughness: 0.55 });
   }
   const tex = braid(base, tint);

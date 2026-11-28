@@ -10,6 +10,7 @@ import { BOARD_Z } from '@/features/room/render/three/roomplan';
 import { mirror, nicChip } from './nicchip3d';
 import type * as nicchip3dTypes from './nicchip3d';
 import { CHIP_H } from './solids3d';
+import { must } from '@/core/render/must';
 
 /** The laser marking of each look: the chip, the standard it speaks, a date code. */
 export const PHY_MARK: Record<string, readonly string[]> = {
@@ -37,7 +38,7 @@ export function phyChip(
   const core = nicChip(root, mirror(r), {
     qfn: true,
     zu: BOARD_Z,
-    mark: PHY_MARK[look] ?? PHY_MARK['board-ge']!,
+    mark: PHY_MARK[look] ?? must(PHY_MARK['board-ge'], 'gigabit PHY marking'),
     U: mirror,
     plan,
     floor,

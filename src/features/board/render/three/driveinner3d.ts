@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- one model: the drive's boards, chips, art and materials */
 // What a SATA drive hides under its cover (docs/PC_PARTS.md "Storage"), built at the drive's real size in the drive's own frame (x across, y up, z from the
 // connector end): the SSD's board with its controller, DRAM and four NAND packages, each package a cap over a die that shows its floorplan once the cover is
 // gone (`chipdie3d.ts`); the hard disk's stack of platters on the spindle's hub, the top one wearing its tracks and servo wedges, and the actuator over it:

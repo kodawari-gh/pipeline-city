@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- the root of the board drawing: it calls every step */
 // The static motherboard drawing. Its parts: boardScene.ts (what every step works with), boardPlate.ts, boardCopper.ts, boardSlots.ts,
 // boardM2.ts, boardPch.ts, boardIo.ts, boardSocket.ts, boardExtras.ts and boardDeco.ts.
 

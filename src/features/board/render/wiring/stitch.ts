@@ -1,3 +1,4 @@
+import { must } from '@/core/render/must';
 import * as boardlayout from '../layout/boardlayout';
 import type { Rect } from '../layout/layout';
 import * as routes from './routes';
@@ -51,8 +52,8 @@ function solids(g: boardlayout.TierGeo): Rect[] {
   }
   rs.push({ x: -760, y: -660, w: 1520, h: 1320 });
   // the core-voltage pour has its own vias
-  const a = g.vrmPhases[0]!,
-    z = g.vrmPhases.at(-1)!;
+  const a = must(g.vrmPhases[0], 'VRM phase'),
+    z = must(g.vrmPhases.at(-1), 'VRM phase');
   rs.push({ x: a.x, y: a.y, w: z.x + z.w - a.x, h: -560 - a.y });
   return rs;
 }
@@ -66,7 +67,12 @@ export function stitchVias(g: boardlayout.TierGeo, lanes: readonly routes.Lane[]
     for (let s = 0; s < l.len; s += STITCH_LANE / 2) {
       const p = routes.pointAt(l, s),
         k = key(p[0], p[1]);
-      (near.get(k) ?? near.set(k, []).get(k)!).push(p);
+      const cell = near.get(k);
+      if (cell) {
+        cell.push(p);
+      } else {
+        near.set(k, [p]);
+      }
     }
   }
   const clearOfLanes = (x: number, y: number) => {

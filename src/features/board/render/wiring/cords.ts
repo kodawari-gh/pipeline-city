@@ -1,6 +1,7 @@
 import * as layout from '../layout/layout';
 import * as cable from '@/core/render/cable';
 import { hangCable } from '@/core/render/hanging';
+import { must } from '@/core/render/must';
 import type { RoomGeo } from '@/features/room/render/shell/room';
 import { deskGeo } from '@/features/room/render/shell/persp';
 
@@ -77,8 +78,8 @@ export function cordRoute(plan: CordPlan, at: Pt): Pt[] {
 }
 
 /** How long the loose part of a cord is: from where its run ends to its plug at rest, with slack (it hangs between them, and a plug that falls swings on it). */
-export const cordSlack = (plan: CordPlan) => {
-  const a = plan.route.at(-1)!,
+export const cordSlack = (plan: CordPlan): number => {
+  const a = must(plan.route.at(-1), 'cord route'),
     b: Pt = [plan.rest[0], plan.rest[1] - CORD_END];
   return Math.hypot(b[0] - a[0], b[1] - a[1]) * 1.15 + 260;
 };
@@ -94,7 +95,7 @@ export function cordPath(plan: CordPlan, at: Pt, seated: boolean): Pt[] {
 /** A clip at the middle of every long straight run of a route (not on the first or the last 400 units): where the cord is pinned to the wall. */
 const runClips = (route: Pt[], min = 1500): Pt[] =>
   route.slice(1).flatMap((q, i): Pt[] => {
-    const p = route[i]!,
+    const p = must(route[i], 'route point'),
       l = Math.hypot(q[0] - p[0], q[1] - p[1]);
     return l >= min ? [[(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] as Pt] : [];
   });
@@ -107,7 +108,7 @@ function cordDrape(plan: CordPlan, at: Pt, seated: boolean): { path: Pt[]; clips
   }
   const head = cable.drape(plan.route, { radius: 450, sag: 0.04, clips: runClips(plan.route) }),
     n = head.path.length,
-    a = head.path[n - 1]!,
+    a = must(head.path[n - 1], 'cord run'),
     b = head.path[n - 2] ?? a,
     l = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
   const boot: Pt = [at[0], at[1] - CORD_END];
