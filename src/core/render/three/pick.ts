@@ -8,7 +8,9 @@ export const tag = <T extends threeTypes.Object3D>(o: T, id: string): T => {
 };
 
 /** The ray test of an object no ray stops at. One function for all: the merges keep meshes with different ray tests apart (`mergeSiblings`). */
-export const NO_RAY = (): void => {};
+export const NO_RAY = (): void => {
+  // it adds no hit
+};
 
 /** See through this object: glass, glow and light cones never stop a ray. */
 export const seeThrough = <T extends threeTypes.Object3D>(o: T): T => {
@@ -36,13 +38,13 @@ export function ownerOf(o: threeTypes.Object3D | null): threeTypes.Object3D | nu
 }
 
 export function findById(root: threeTypes.Object3D, id: string): threeTypes.Object3D | null {
-  let hit: threeTypes.Object3D | null = null;
+  let found: threeTypes.Object3D | null = null;
   root.traverse((o) => {
-    if (!hit && o.userData['id'] === id) {
-      hit = o;
+    if (!found && o.userData['id'] === id) {
+      found = o;
     }
   });
-  return hit;
+  return found;
 }
 
 /**
@@ -81,7 +83,7 @@ function hit(roots: readonly threeTypes.Object3D[], camera: threeTypes.Camera, {
   at.set(nx, ny);
   ray.setFromCamera(at, camera);
   // a ray meets hidden objects too (a faded cooler, a shroud): skip them
-  return ray.intersectObjects(roots as threeTypes.Object3D[], true).find((h) => shown(h.object) && !skip?.(h.object));
+  return ray.intersectObjects([...roots], true).find((h) => shown(h.object) && skip?.(h.object) !== true);
 }
 
 /** What is under the pointer. The nearest surface wins, even when it has no id: a wall hides what stands behind it. */

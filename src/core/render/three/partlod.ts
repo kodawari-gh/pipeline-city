@@ -5,9 +5,11 @@
 // The size classes and the hold rule: lodrules.ts. docs/render/lod.md "The machine's stand-ins".
 import { Matrix4 } from 'three';
 import type * as threeTypes from 'three';
+import { must } from '../must';
 import { BIG, LOD_RADII, farClasses, sizeClass, standInDraws } from './lodrules';
 import type * as lodTypes from './lodrules';
 import { standInKey, standIns } from './merge';
+import { isInstancedMesh, isMesh } from './nodes';
 import { UNDRAWN } from './pick';
 
 export { LOD_BAND, LOD_OVERVIEW, LOD_PX, LOD_RADII, farClasses, heldBy, sizeClass, standInDraws } from './lodrules';
@@ -20,16 +22,15 @@ function worldRadius(m: threeTypes.Mesh): number {
   if (!m.geometry.boundingSphere) {
     m.geometry.computeBoundingSphere();
   }
-  const im = m as Partial<threeTypes.InstancedMesh> & threeTypes.Mesh;
   let copy = 1;
-  if (im.isInstancedMesh) {
+  if (isInstancedMesh(m)) {
     copy = 0;
-    for (let i = 0; i < im.count!; i++) {
-      im.getMatrixAt!(i, COPY);
+    for (let i = 0; i < m.count; i++) {
+      m.getMatrixAt(i, COPY);
       copy = Math.max(copy, COPY.getMaxScaleOnAxis());
     }
   }
-  return m.geometry.boundingSphere!.radius * m.matrixWorld.getMaxScaleOnAxis() * copy;
+  return must(m.geometry.boundingSphere, 'bounding sphere').radius * m.matrixWorld.getMaxScaleOnAxis() * copy;
 }
 
 /**
@@ -40,22 +41,21 @@ function worldRadius(m: threeTypes.Mesh): number {
  */
 export function lodSources(root: threeTypes.Object3D, o: lodTypes.LodScope = {}): lodTypes.Source[] {
   root.updateWorldMatrix(true, true);
-  const anchors = new Set(o.anchors ?? []),
-    skip = new Set(o.skip ?? []),
+  const anchors = new Set(o.anchors),
+    skip = new Set(o.skip),
     out: lodTypes.Source[] = [];
   const walk = (x: threeTypes.Object3D, anchor: threeTypes.Object3D, off: boolean): void => {
     const u = x.userData;
-    if (!x.visible || u['spin'] || u['live'] || u['standIn']) {
+    if (!x.visible || u['spin'] === true || u['live'] === true || u['standIn'] === true) {
       return;
     }
     const own = x !== root && anchors.has(x),
       a = own ? x : anchor,
-      left = own ? false : off || skip.has(x),
-      m = x as threeTypes.Mesh;
-    if (!left && !own && x !== root && m.isMesh) {
-      const cls = sizeClass(worldRadius(m));
-      if (cls >= 0 && standInKey(m) !== null) {
-        out.push({ mesh: m, anchor: a, cls });
+      left = own ? false : off || skip.has(x);
+    if (!left && !own && x !== root && isMesh(x)) {
+      const cls = sizeClass(worldRadius(x));
+      if (cls >= 0 && standInKey(x) !== null) {
+        out.push({ mesh: x, anchor: a, cls });
       }
     }
     for (const c of x.children) {
@@ -70,12 +70,24 @@ export function lodSources(root: threeTypes.Object3D, o: lodTypes.LodScope = {})
 export function drawnMeshes(root: threeTypes.Object3D): number {
   let n = 0;
   root.traverseVisible((o) => {
-    const m = o as threeTypes.Mesh;
-    if (m.isMesh && m.layers.mask & 1 && [m.material].flat().some((x) => x.visible)) {
+    if (isMesh(o) && (o.layers.mask & 1) !== 0 && [o.material].flat().some((x) => x.visible)) {
       n++;
     }
   });
   return n;
+}
+
+/** Adds to `guards` each source and all over it, up to its anchor. */
+function addGuards(
+  guards: Set<threeTypes.Object3D>,
+  sources: readonly threeTypes.Object3D[],
+  anchor: threeTypes.Object3D,
+): void {
+  for (const s of sources) {
+    for (let p: threeTypes.Object3D | null = s; p && p !== anchor; p = p.parent) {
+      guards.add(p);
+    }
+  }
 }
 
 /** One stand-in as built: its mesh under its anchor, the meshes it draws for, their class and the layers they draw on. */
@@ -96,9 +108,9 @@ interface Built {
 export class PartLod {
   private built: Built[] = [];
   /** By anchor: what was shown over each source when its stand-in was made. One of them hidden since: the anchor is built again. */
-  private guards = new Map<threeTypes.Object3D, threeTypes.Object3D[]>();
+  private readonly guards = new Map<threeTypes.Object3D, threeTypes.Object3D[]>();
   /** By anchor: the palette materials made for its stand-ins, kept over a rebuild (their programs stay linked). */
-  private pals = new Map<threeTypes.Object3D, Map<string, threeTypes.MeshStandardMaterial>>();
+  private readonly pals = new Map<threeTypes.Object3D, Map<string, threeTypes.MeshStandardMaterial>>();
   private far: boolean[] = LOD_RADII.map(() => false);
   /** What stays in full detail (`hold`), and the zoom from which all does. */
   private holds: ReadonlySet<threeTypes.Object3D> = new Set();
@@ -131,7 +143,7 @@ export class PartLod {
   /** Does this stand-in draw now (its parts do not)? */
   draws(standIn: threeTypes.Object3D): boolean {
     const b = this.built.find((x) => x.mesh === standIn);
-    return b !== undefined && this.far[b.cls]! && !b.held;
+    return b !== undefined && this.far[b.cls] === true && !b.held;
   }
   /** Is this stand-in held in full detail now (a mesh it draws for is held, or shares a stand-in with one)? */
   held(standIn: threeTypes.Object3D): boolean {
@@ -171,7 +183,7 @@ export class PartLod {
     }
     for (const b of this.built) {
       const h = held.has(b);
-      if (h !== b.held || fresh?.has(b)) {
+      if (h !== b.held || fresh?.has(b) === true) {
         b.held = h;
         this.swap(b);
       }
@@ -191,37 +203,34 @@ export class PartLod {
       if (!sets) {
         by.set(s.anchor, (sets = LOD_RADII.map(() => [])));
       }
-      sets[s.cls]!.push(s.mesh);
+      must(sets[s.cls], 'size class').push(s.mesh);
     }
     for (const [anchor, sets] of by) {
       let pals = this.pals.get(anchor);
       if (!pals) {
-        this.pals.set(anchor, (pals = new Map()));
+        this.pals.set(anchor, (pals = new Map<string, threeTypes.MeshStandardMaterial>()));
       }
       const guards = new Set<threeTypes.Object3D>();
-      sets.forEach((meshes, cls) => {
+      for (const [cls, meshes] of sets.entries()) {
         // the overview's class holds most of the model's triangles: it is made when the overview is first reached, not at each build
-        if (cls === BIG && !this.far[BIG]) {
+        if (cls === BIG && this.far[BIG] !== true) {
           this.owed ||= meshes.length > 1;
-          return;
+          continue;
         }
         for (const { mesh, sources } of standIns(anchor, meshes, pals)) {
           const b: Built = { mesh, sources, anchor, cls, mask: mesh.layers.mask, held: false };
-          for (const s of sources) {
-            for (let p: threeTypes.Object3D | null = s; p && p !== anchor; p = p.parent) {
-              guards.add(p);
-            }
-          }
+          addGuards(guards, sources, anchor);
           this.built.push(b);
           fresh.add(b);
         }
-      });
+      }
       if (guards.size > 0) {
         this.guards.set(anchor, [...guards]);
       }
     }
-    const seen = new Set<threeTypes.Mesh>();
-    this.shared = this.built.some((b) => b.sources.some((s) => seen.has(s) || !seen.add(s)));
+    // (a stand-in names each of its sources once)
+    const all = this.built.flatMap((b) => b.sources);
+    this.shared = new Set(all).size < all.length;
     this.settle(fresh);
   }
 
@@ -253,7 +262,7 @@ export class PartLod {
     const far = farClasses(zoom, this.far, this.ceil),
       was = this.far;
     this.far = far;
-    if (far[BIG] && this.owed) {
+    if (far[BIG] === true && this.owed) {
       this.owed = false;
       this.build();
     }
@@ -263,19 +272,15 @@ export class PartLod {
         this.build(anchor);
       }
     }
-    far.forEach((f, cls) => {
-      if (f !== was[cls]) {
-        for (const b of this.built) {
-          if (b.cls === cls) {
-            this.swap(b);
-          }
-        }
+    for (const b of this.built) {
+      if (far[b.cls] !== was[b.cls]) {
+        this.swap(b);
       }
-    });
+    }
   }
 
   /** Put a stand-in and its parts on the layers of the side that draws (`far`: default as the class and the holds say). */
-  private swap(b: Built, far = this.far[b.cls]! && !b.held): void {
+  private swap(b: Built, far = this.far[b.cls] === true && !b.held): void {
     b.mesh.layers.mask = far ? b.mask : 1 << UNDRAWN;
     for (const s of b.sources) {
       s.layers.mask = far ? 1 << UNDRAWN : b.mask;

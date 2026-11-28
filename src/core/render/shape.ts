@@ -1,11 +1,15 @@
 import type { Rect } from './camera';
+import { must } from './must';
 import { SHAPE_PAD, clamp01, rectDist, unionRect } from './shapebase';
 import type * as base from './shapebase';
 import { contours } from './shapecontour';
 import { buildField, sample } from './shapefield';
+import { num } from './three/cloth/num';
 
 type Pt = base.Pt;
 type Shape = base.Shape;
+
+const ptAt = (pts: readonly Pt[], i: number): Pt => must(pts[i], 'shape point');
 
 // What the pointer can pick: the silhouette of a thing, not its bounding box. A `Shape` answers "how far is this point from the thing" (0 on it), so a hit test can
 // be exact where the thing is big and forgiving where it is small or thin, and it can trace the thing's outline for the hover ring. Shapes come from a rectangle,
@@ -24,7 +28,7 @@ export function rectShape(r: Rect): Shape {
 /** Several rectangles as one thing (the lanes of a cable, the frame of the case). */
 export function rectsShape(rs: Rect[]): Shape {
   if (rs.length === 1) {
-    return rectShape(rs[0]!);
+    return rectShape(must(rs[0], 'shape rect'));
   }
   const bounds = unionRect(rs);
   return {
@@ -76,8 +80,8 @@ function pathShape(pts: readonly Pt[], hw: readonly number[]): Shape {
   const dist = (x: number, y: number) => {
     let best = Infinity;
     for (let i = 0; i + 1 < n; i++) {
-      const [ax, ay] = pts[i]!,
-        [bx, by] = pts[i + 1]!,
+      const [ax, ay] = ptAt(pts, i),
+        [bx, by] = ptAt(pts, i + 1),
         dx = bx - ax,
         dy = by - ay,
         l2 = dx * dx + dy * dy;
@@ -87,7 +91,7 @@ function pathShape(pts: readonly Pt[], hw: readonly number[]): Shape {
         best = d;
       }
     }
-    return n === 1 ? Math.hypot(x - pts[0]![0], y - pts[0]![1]) - w(0) : Math.max(0, best);
+    return n === 1 ? Math.hypot(x - ptAt(pts, 0)[0], y - ptAt(pts, 0)[1]) - w(0) : Math.max(0, best);
   };
   return {
     bounds: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 },
@@ -113,8 +117,8 @@ function rasterBand(pts: readonly Pt[], hw: readonly number[], pad: number): Sha
   const ox = x0 - m * cell,
     oy = y0 - m * cell;
   for (let i = 0; i + 1 < pts.length; i++) {
-    const [ax, ay] = pts[i]!,
-      [bx, by] = pts[i + 1]!,
+    const [ax, ay] = ptAt(pts, i),
+      [bx, by] = ptAt(pts, i + 1),
       dx = bx - ax,
       dy = by - ay,
       l2 = dx * dx + dy * dy,
@@ -130,7 +134,7 @@ function rasterBand(pts: readonly Pt[], hw: readonly number[], pad: number): Sha
         const t = l2 ? clamp01(((x - ax) * dx + (y - ay) * dy) / l2) : 0;
         const d = Math.hypot(x - (ax + dx * t), y - (ay + dy * t)) - (w(i) + (w(i + 1) - w(i)) * t);
         const v = Math.round(255 * clamp01(0.5 - d / cell));
-        if (v > a[(py * W + px) * 4 + 3]!) {
+        if (v > num(a, (py * W + px) * 4 + 3)) {
           a[(py * W + px) * 4 + 3] = v;
         }
       }
@@ -149,8 +153,8 @@ export function cordShape(path: readonly Pt[], cw: number, plug: Rect): Shape {
   const a: Pt = tall ? [cx, cy - k] : [cx - k, cy],
     b: Pt = tall ? [cx, cy + k] : [cx + k, cy];
   // the plug's two ends in the order the cord runs on (no turning back on itself: that folds the ring)
-  const end = path.at(-1)!,
-    prev = path[Math.max(0, path.length - 2)]!,
+  const end = must(path.at(-1), 'cord end'),
+    prev = ptAt(path, Math.max(0, path.length - 2)),
     dx = end[0] - prev[0],
     dy = end[1] - prev[1];
   const [first, second] = a[0] * dx + a[1] * dy <= b[0] * dx + b[1] * dy ? [a, b] : [b, a];
@@ -221,7 +225,7 @@ export function fieldShape({ rgba, w, h }: Pixels, frame: Rect, opts: FieldOpts 
     y1 = -1;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const v = rgba[(y * w + x) * 4 + 3]!;
+      const v = num(rgba, (y * w + x) * 4 + 3);
       alpha[y * w + x] = v;
       if (v > thr) {
         x0 = Math.min(x0, x);

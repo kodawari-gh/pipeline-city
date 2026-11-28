@@ -33,14 +33,14 @@ export class FanMotor {
     if (dt <= 0) {
       return this.speed;
     }
-    dt = Math.min(dt, 0.1);
+    const step = Math.min(dt, 0.1);
     const goal = Math.max(0, target),
       time = goal > this.speed ? UP_S : DOWN_S,
       omega = 2 / time,
-      x = omega * dt;
+      x = omega * step;
     const k = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x),
       change = this.speed - goal,
-      temp = (this.vel + omega * change) * dt;
+      temp = (this.vel + omega * change) * step;
     this.vel = (this.vel - omega * temp) * k;
     let out = goal + (change + temp) * k;
     if (goal - this.speed > 0 === out > goal) {
@@ -65,7 +65,7 @@ export interface LoopWater {
 }
 let water: LoopWater | null = null;
 export const loopBank = {
-  set(w: LoopWater | null) {
+  set(w: LoopWater | null): void {
     water = w;
   },
   get(): LoopWater | null {
@@ -76,11 +76,11 @@ export const loopBank = {
 const speeds = new Map<string, number>();
 /** The speed each fan has right now, by id (`case:front0`, `cooler`, `radiator:top1`, `vrm`, `ramvrm`, `psu`, `gpu:pcie0`). Written by the views that own the fans. */
 export const fanBank = {
-  set(id: string, speed: number) {
+  set(id: string, speed: number): void {
     speeds.set(id, speed);
   },
   /** A fan that has only a share of full speed (the 3D machine's fans: 0 still, 1 at speed). */
-  setLevel(id: string, level: number) {
+  setLevel(id: string, level: number): void {
     speeds.set(id, Math.max(0, level) * FAN_FULL_LEVEL);
   },
   /** 0 for a fan nobody has published. */
@@ -91,7 +91,7 @@ export const fanBank = {
   level(id: string): number {
     return Math.min(1, (speeds.get(id) ?? 0) / FAN_FULL_LEVEL);
   },
-  clear() {
+  clear(): void {
     speeds.clear();
   },
 };

@@ -2,6 +2,8 @@
 // (the legacy token names: --bg --board --trace ...) and fall back to built-in palettes when a
 // variable is not defined. The game is dark only: the palette is always DARK.
 
+import { num } from './three/cloth/num';
+
 export interface Theme {
   bg: string;
   board: string;
@@ -48,12 +50,14 @@ const DARK: Theme = {
 /** The built-in dark palette. The 3D world's baked art always uses this one (the reference's black board under neon). */
 export const builtinTheme = (): Theme => ({ ...DARK });
 
+const isToken = (k: string): k is keyof Theme => Object.hasOwn(DARK, k);
+
 export function readTheme(): Theme {
   const cs = getComputedStyle(document.documentElement);
-  const out = {} as Theme;
-  for (const k of Object.keys(DARK) as (keyof typeof DARK)[]) {
+  const out = builtinTheme();
+  for (const k of Object.keys(DARK).filter((name) => isToken(name))) {
     const v = cs.getPropertyValue(`--${k}`).trim();
-    out[k] = v || DARK[k];
+    out[k] = v === '' ? DARK[k] : v;
   }
   return out;
 }
@@ -80,14 +84,13 @@ export interface Palette {
 
 /** `mask`: the solder mask's own colour (a board tier's skin); the rest of the palette is mixed from it. */
 export function makePalette(T: Theme, mask?: string): Palette {
-  const mix = (a: string, b: string, t: number) => mixHex(a, b, t);
   const board = mask ?? mix(T.board, T.bg, 0.3);
-  if (mask) {
+  if ((mask ?? '') !== '') {
     // a real board's colours: copper under the mask is the mask a shade lighter (a pale mask a shade deeper, or it would not show), a black mask needs the most;
     // the parts are black plastic whatever the mask
     const ink = '#0d0f13',
       v = rgb(board) ?? [0, 0, 0],
-      lum = (0.3 * v[0]! + 0.59 * v[1]! + 0.11 * v[2]!) / 255;
+      lum = (0.3 * num(v, 0) + 0.59 * num(v, 1) + 0.11 * num(v, 2)) / 255;
     const tone = (k: number) =>
       lum > 0.5 ? mix(board, '#000000', k * 0.7) : mix(board, '#ffffff', lum < 0.12 ? k * 1.4 : k);
     return {
@@ -121,7 +124,7 @@ export function makePalette(T: Theme, mask?: string): Palette {
   };
 }
 
-function mixHex(a: string, b: string, t: number): string {
+function mix(a: string, b: string, t: number): string {
   const pa = rgb(a),
     pb = rgb(b);
   if (!pa || !pb) {
@@ -130,18 +133,17 @@ function mixHex(a: string, b: string, t: number): string {
   const k = Math.max(0, Math.min(1, t));
   return `#${pa
     .map((v, i) =>
-      Math.round(v + (pb[i]! - v) * k)
+      Math.round(v + (num(pb, i) - v) * k)
         .toString(16)
         .padStart(2, '0'),
     )
     .join('')}`;
 }
 function rgb(s: string): number[] | null {
-  const m = /^#(?<hex>[0-9a-f]{3}|[0-9a-f]{6})$/iu.exec(s.trim());
-  if (!m) {
+  let h = /^#(?<hex>[0-9a-f]{3}|[0-9a-f]{6})$/iu.exec(s.trim())?.groups?.['hex'];
+  if (h === undefined) {
     return null;
   }
-  let h = m[1]!;
   if (h.length === 3) {
     h = h
       .split('')

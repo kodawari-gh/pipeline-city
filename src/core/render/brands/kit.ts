@@ -1,4 +1,6 @@
 // The shared parts of a brand (docs/brands/README.md): its record, its colour scheme and the canvas helpers its mark is drawn with.
+import { must } from '../must';
+import { num } from '../three/cloth/num';
 import type { TypeStyle } from './type';
 
 export type BrandId =
@@ -68,23 +70,23 @@ export const at = ({ cx, cy, r, a }: { cx: number; cy: number; r: number; a: num
 ];
 
 /** A closed polygon as a sub-path of the current path: x0, y0, x1, y1... */
-export function poly(c: Ctx, pts: readonly number[]) {
-  c.moveTo(pts[0]!, pts[1]!);
+export function poly(c: Ctx, pts: readonly number[]): void {
+  c.moveTo(num(pts, 0), num(pts, 1));
   for (let i = 2; i < pts.length; i += 2) {
-    c.lineTo(pts[i]!, pts[i + 1]!);
+    c.lineTo(num(pts, i), num(pts, i + 1));
   }
   c.closePath();
 }
 
 /** A circle as a sub-path. */
-export function circle(c: Ctx, { x, y, r }: { x: number; y: number; r: number }) {
+export function circle(c: Ctx, { x, y, r }: { x: number; y: number; r: number }): void {
   c.moveTo(x + r, y);
   c.arc(x, y, r, 0, TAU);
   c.closePath();
 }
 
 /** Fills the current path (even-odd: a sub-path inside another is a hole) and starts a new one. */
-export function fill(c: Ctx, color: string) {
+export function fill(c: Ctx, color: string): void {
   c.fillStyle = color;
   c.fill('evenodd');
   c.beginPath();
@@ -95,7 +97,7 @@ export function stroke(
   c: Ctx,
   color: string,
   { w, cap = 'butt', join = 'miter' }: { w: number; cap?: CanvasLineCap; join?: CanvasLineJoin },
-) {
+): void {
   c.strokeStyle = color;
   c.lineWidth = w;
   c.lineCap = cap;
@@ -106,7 +108,7 @@ export function stroke(
 }
 
 /** Runs `draw` as an eraser: what it fills or strokes is cleared from the layer (the gaps between a mark's shapes). */
-export function knock(c: Ctx, draw: () => void) {
+export function knock(c: Ctx, draw: () => void): void {
   c.save();
   c.globalCompositeOperation = 'destination-out';
   c.beginPath();
@@ -123,8 +125,8 @@ export function layer(w: number, h: number): { cv: HTMLCanvasElement | Offscreen
     const cv = document.createElement('canvas');
     cv.width = W;
     cv.height = H;
-    return { cv, c: cv.getContext('2d')! };
+    return { cv, c: must(cv.getContext('2d'), '2d context') };
   }
   const cv = new OffscreenCanvas(W, H);
-  return { cv, c: cv.getContext('2d')! };
+  return { cv, c: must(cv.getContext('2d'), '2d context') };
 }

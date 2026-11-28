@@ -6,6 +6,7 @@
 // A node in the lens has one of three roles, and the colour says which (the brightness still says the draw): a **source** is where power comes in (the wall
 // socket and the mains cord), white; a **hub** takes power in and hands it on (the supply, the regulators, the fan hub), cyan; a **use** turns it into work and
 // heat (the processor, the memory, a card, a drive, a fan), amber, which is the scale above.
+import { must } from '../must';
 
 /** The stops of the palette: where on the scale (0 nothing, 1 the most) and the colour there, as sRGB. */
 export const POWER: readonly (readonly [number, number])[] = [
@@ -66,15 +67,18 @@ export const wattsAt = (h: number, ref: number): number => ref * (Math.min(1, Ma
 
 type Stops = readonly (readonly [number, number])[];
 
+/** The stop `i` of a palette. */
+const stop = (stops: Stops, i: number): readonly [number, number] => must(stops.at(i), 'power stop');
+
 /** The colour at place `h` (0 to 1) on a palette, as `0xrrggbb` (sRGB). */
 function rampHex(stops: Stops, h: number): number {
   const x = Math.min(1, Math.max(0, h));
   let i = 1;
-  while (i < stops.length - 1 && stops[i]![0] < x) {
+  while (i < stops.length - 1 && stop(stops, i)[0] < x) {
     i++;
   }
-  const [t0, c0] = stops[i - 1]!,
-    [t1, c1] = stops[i]!,
+  const [t0, c0] = stop(stops, i - 1),
+    [t1, c1] = stop(stops, i),
     k = Math.min(1, Math.max(0, (x - t0) / (t1 - t0)));
   const ch = (s: number) => Math.round(((c0 >> s) & 255) + (((c1 >> s) & 255) - ((c0 >> s) & 255)) * k);
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
@@ -109,10 +113,10 @@ const glslColour = (c: number): string =>
 /** One palette as a GLSL function `vec3 <name>(float h)` in linear colour (the working space of the picture): piecewise between the stops. */
 function glslRamp(name: string, stops: Stops): string {
   const lines = stops.slice(1).map(([t, c], i) => {
-    const [t0, c0] = stops[i]!;
+    const [t0, c0] = stop(stops, i);
     return `  ${i ? 'else ' : ''}if (h < ${t.toFixed(3)}) return mix(${glslColour(c0)}, ${glslColour(c)}, (h - ${t0.toFixed(3)}) / ${(t - t0).toFixed(3)});`;
   });
-  return `vec3 ${name}(float h) {\n  h = clamp(h, 0.0, 1.0);\n${lines.join('\n')}\n  return ${glslColour(stops.at(-1)![1])};\n}`;
+  return `vec3 ${name}(float h) {\n  h = clamp(h, 0.0, 1.0);\n${lines.join('\n')}\n  return ${glslColour(stop(stops, -1)[1])};\n}`;
 }
 
 /**

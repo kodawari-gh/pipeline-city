@@ -2,8 +2,9 @@
 import { fill, knock, poly } from './kit';
 import type * as kitTypes from './kit';
 
-const chev = (c: kitTypes.Ctx, x: number) =>
+const chev = (c: kitTypes.Ctx, x: number) => {
   poly(c, [x, 0, x + 0.3, 0, x + 0.64, 0.5, x + 0.3, 1, x, 1, x + 0.34, 0.5]);
+};
 
 export const relay: kitTypes.Brand = {
   id: 'relay',

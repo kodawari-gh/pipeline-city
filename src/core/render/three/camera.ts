@@ -125,6 +125,13 @@ export function retarget(v: OrbitView, z: number): OrbitView {
 }
 
 /**
+ * The height after a zoom by `k` from `h`, held in [min, max] and never against the way asked: a surface that already lies past a limit (a part
+ * that stands out in front of the target's plane) stays where it is, and a zoom back toward the range goes on. A plain clamp backed off from it.
+ */
+const zoomed = (h: number, k: number, { min, max }: { min: number; max: number }): number =>
+  k < 1 ? Math.min(h, Math.max(min, h * k)) : Math.max(h, Math.min(max, h * k));
+
+/**
  * Zoom by `k` (under 1 closer) about the world point p (the surface under the pointer): the eye moves straight toward p, so p stays where it is
  * on the screen, and the target comes onto p's depth. The height limits hold there, at the surface: a target that floats in front of it would
  * stop the zoom short of it, and slow it down on the way.
@@ -135,13 +142,6 @@ export function zoomOn(v: OrbitView, p: { x: number; y: number; z: number }, k: 
     s = height / r.height;
   return { ...r, x: p.x + (r.x - p.x) * s, y: p.y + (r.y - p.y) * s, height };
 }
-
-/**
- * The height after a zoom by `k` from `h`, held in [min, max] and never against the way asked: a surface that already lies past a limit (a part
- * that stands out in front of the target's plane) stays where it is, and a zoom back toward the range goes on. A plain clamp backed off from it.
- */
-const zoomed = (h: number, k: number, { min, max }: { min: number; max: number }): number =>
-  k < 1 ? Math.min(h, Math.max(min, h * k)) : Math.max(h, Math.min(max, h * k));
 
 /**
  * `zoomOn` for a view that turns all the way round (the shop's viewer): a plane of constant depth z runs along the line of sight from the side. Here the

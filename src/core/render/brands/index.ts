@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- the registry of the brands: one module per brand */
 // The makers of the parts (docs/brands/README.md): one fictional brand per kind of hardware, so a part reads by its maker the way a real
 // card reads "the green eye one". Each brand is its own module (`axiom.ts`...) with its colour scheme, its wordmark's cut of the brand type
 // (`type.ts`) and its mark; each has a design sheet in docs/brands/. This file draws them on a 2D canvas: 3D labels, prints, stickers and,
@@ -38,7 +39,8 @@ export const BRANDS: Record<kitTypes.BrandId, kitTypes.Brand> = {
   hikari,
   pipeline,
 };
-export const BRAND_IDS = Object.keys(BRANDS) as kitTypes.BrandId[];
+const isBrandId = (id: string): id is kitTypes.BrandId => Object.hasOwn(BRANDS, id);
+export const BRAND_IDS: kitTypes.BrandId[] = Object.keys(BRANDS).filter((id) => isBrandId(id));
 
 /** The maker of each kind of part, by the part's kind (`DeviceSpec.kind` and the case). */
 export const MAKER = {

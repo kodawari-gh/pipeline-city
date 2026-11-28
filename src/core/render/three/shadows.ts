@@ -15,8 +15,7 @@ import { StillPictures } from './shadowstill';
 // intensity 0 is not seen, so its map is not drawn: its request waits, and the map is drawn on the first frame the light is lit.
 // A change marks only the lights it can reach: a caster outside a light's range (`rangeOf`) is not in its map, before or after. Nor is a
 // caster on none of the layers the light's map draws (`layersOf`).
-// The casters' scan is in shadowcasters.ts, the lights a change reaches in shadowreach.ts, the still pictures in shadowstill.ts and what
-// they measure in shadowbounds.ts.
+// Parts: shadowcasters.ts (the casters' scan), shadowreach.ts (the lights a change reaches), shadowstill.ts, shadowbounds.ts (measures).
 
 /** Nothing moved for this long (ms): the movers join the still casters again. */
 const SETTLE_MS = 1000;
@@ -26,9 +25,11 @@ const SETTLE_MS = 1000;
  * of date). A `scan` (one per drawn frame) refills the budget. A deferred light waits: its request stays, oldest first.
  */
 const MAX_FULL = 1;
-
 /** `userData` key of a light's catch-up request (`catchUp`). */
 const CATCH_UP = 'shadowCatchUp';
+
+type Light = boundsTypes.Light;
+type ShadowDraw = (lights: Light[], scene: threeTypes.Object3D, camera: threeTypes.Camera) => void;
 
 /**
  * Ask for `l`'s shadow map to redraw if a caster in its range changed since its last draw (a move the scan saw, a fan's rotor that turns).
@@ -37,10 +38,6 @@ const CATCH_UP = 'shadowCatchUp';
 export function catchUp(l: threeTypes.Light): void {
   l.userData[CATCH_UP] = true;
 }
-
-type Light = boundsTypes.Light;
-type ShadowDraw = (lights: Light[], scene: threeTypes.Object3D, camera: threeTypes.Camera) => void;
-
 /** What the frame's shadow maps are drawn for. */
 interface View {
   scene: threeTypes.Object3D;
@@ -82,8 +79,11 @@ export class ShadowCache {
   constructor(private readonly r: threeTypes.WebGLRenderer) {
     this.still = new StillPictures(r);
     const sm = r.shadowMap;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- three's types ask for a Scene; the shadow pass walks any root (`drawMovers`)
     this.draw = sm.render.bind(sm) as ShadowDraw;
-    sm.render = (lights, scene, camera) => this.render(lights as Light[], scene, camera);
+    sm.render = (lights, scene, camera) => {
+      this.render(lights, scene, camera);
+    };
   }
 
   /**
@@ -285,8 +285,11 @@ export class ShadowCache {
     }
     this.top.children = shown;
     sh.needsUpdate = true;
+    // oxlint-disable-next-line typescript/unbound-method -- three makes `clear` per renderer, with no `this`; it is only put back
     const { clear } = this.r;
-    this.r.clear = () => {};
+    this.r.clear = () => {
+      // the movers draw over the still picture
+    };
     try {
       this.draw([l], this.top, camera);
     } finally {

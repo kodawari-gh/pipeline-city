@@ -21,7 +21,7 @@ export interface FlyOpts {
 }
 
 /** The text raster resolution. The 2D camera that once moved it is gone, so it stays at 2. */
-export const currentTextResolution = () => 2;
+export const currentTextResolution = (): number => 2;
 
 interface FadeNode {
   alpha: number;
@@ -45,7 +45,7 @@ export function registerLabel(t: FadeNode): void {
 export function sweepLabels(): number {
   let n = 0;
   for (const f of faded) {
-    if (!f.t.destroyed) {
+    if (f.t.destroyed !== true) {
       faded[n++] = f;
     }
   }

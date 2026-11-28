@@ -14,16 +14,22 @@ export const hako: kitTypes.Brand = {
   mark: (c, ink, acc) => {
     const cx = 0.44,
       cy = 0.5,
-      v = Array.from({ length: 6 }, (_, k) => at({ cx, cy, r: 0.5, a: -Math.PI / 2 + (k * Math.PI) / 3 }));
-    const [t, ur, lr, bt, ll, ul] = v as [number, number][];
+      // the box's six corners, clockwise from the top
+      corner = (k: number): [number, number] => at({ cx, cy, r: 0.5, a: -Math.PI / 2 + (k * Math.PI) / 3 });
+    const t = corner(0),
+      ur = corner(1),
+      lr = corner(2),
+      bt = corner(3),
+      ll = corner(4),
+      ul = corner(5);
     // the side faces, then the vents cut into the right one, then the gaps between the faces
-    poly(c, [...ul!, cx, cy, ...bt!, ...ll!]);
-    poly(c, [cx, cy, ...ur!, ...lr!, ...bt!]);
+    poly(c, [...ul, cx, cy, ...bt, ...ll]);
+    poly(c, [cx, cy, ...ur, ...lr, ...bt]);
     fill(c, ink);
     knock(c, () => {
       // three slots parallel to the face's top edge (it rises 0.577 per unit across)
       const x0 = cx + 0.08,
-        x1 = ur![0] - 0.08,
+        x1 = ur[0] - 0.08,
         rise = (x1 - x0) * 0.577;
       for (let k = 0; k < 3; k++) {
         const y = cy + 0.15 + k * 0.1;
@@ -31,14 +37,14 @@ export const hako: kitTypes.Brand = {
       }
       c.fill();
     });
-    poly(c, [...t!, ...ur!, cx, cy, ...ul!]);
+    poly(c, [...t, ...ur, cx, cy, ...ul]);
     fill(c, acc);
     knock(c, () => {
-      c.moveTo(...ul!);
+      c.moveTo(...ul);
       c.lineTo(cx, cy);
-      c.lineTo(...ur!);
+      c.lineTo(...ur);
       c.moveTo(cx, cy);
-      c.lineTo(...bt!);
+      c.lineTo(...bt);
       c.lineWidth = 0.05;
       c.lineCap = 'butt';
       c.stroke();

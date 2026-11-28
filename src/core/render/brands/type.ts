@@ -36,7 +36,14 @@ export interface TypeStyle {
 const GLYPHS: Record<string, Glyph> = { ...CAPS, ...DIGITS, ...MARKS, ...LOWER };
 
 /** True when every letter of `text` has a glyph (else the caller sets it in a font). */
-export const hasGlyphs = (text: string) => [...text].every((ch) => ch in GLYPHS);
+export function hasGlyphs(text: string): boolean {
+  for (const ch of text) {
+    if (!(ch in GLYPHS)) {
+      return false;
+    }
+  }
+  return true;
+}
 
 const glyphW = (gl: Glyph, st: TypeStyle) => {
   if (gl.fixed) {
@@ -173,10 +180,11 @@ export function setType(c: Ctx, text: string, o: SetOpts): number {
     if (prev) {
       gx += gap(st, prev, gl);
     }
-    const color = o.lit?.includes(i) && o.acc ? o.acc : ink;
+    const acc = o.acc ?? '';
+    const color = o.lit?.includes(i) === true && acc !== '' ? acc : ink;
     c.save();
     c.translate(gx, 0);
-    drawGlyph(c, gl, { ch, st, color, dotColor: o.litDots && o.acc ? o.acc : color });
+    drawGlyph(c, gl, { ch, st, color, dotColor: o.litDots === true && acc !== '' ? acc : color });
     c.restore();
     gx += glyphW(gl, st);
     prev = gl;

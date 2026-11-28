@@ -27,6 +27,7 @@ import {
 } from 'three';
 import type * as threeTypes from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { must } from '../must';
 import {
   BINS,
   BLUR_FRAG,
@@ -81,6 +82,11 @@ const target = (w: number, h: number, filter: typeof LinearFilter | typeof Neare
     generateMipmaps: false,
   });
 
+/** Sets the material's uniform `name`. */
+const set = (m: ShaderMaterial, name: string, value: unknown): void => {
+  must(m.uniforms[name], `uniform ${name}`).value = value;
+};
+
 /** The eye's local adaptation, and the chain's last pass: the look, the lift, the tone mapping. */
 export class LocalEye {
   /** The exposure the tone mapping will apply (the base, the player's brightness, the eye's): middle grey follows it. */
@@ -94,22 +100,24 @@ export class LocalEye {
   high = HIGH_C;
   /** 0: off; 1: the whole lift. */
   strength = 1;
-  private lum = target(1, 1, NearestFilter);
-  private grid = target(1, 1, NearestFilter);
-  private blur = target(1, 1, LinearFilter);
-  private down: ShaderMaterial;
-  private build = new ShaderMaterial({
+  private readonly lum = target(1, 1, NearestFilter);
+  private readonly grid = target(1, 1, NearestFilter);
+  private readonly blur = target(1, 1, LinearFilter);
+  private readonly down: ShaderMaterial;
+  private readonly build = new ShaderMaterial({
     uniforms: { tLum: { value: this.lum.texture }, lumSize: { value: [1, 1] }, gx: { value: 1 } },
     vertexShader: VERT,
     fragmentShader: GRID_FRAG,
   });
-  private smooth = new ShaderMaterial({
+  private readonly smooth = new ShaderMaterial({
     uniforms: { tGrid: { value: this.grid.texture }, grid: { value: [1, 1] } },
     vertexShader: VERT,
     fragmentShader: BLUR_FRAG,
   });
-  private finish: RawShaderMaterial;
-  private quad = new FullScreenQuad();
+  private readonly finish: RawShaderMaterial;
+  /** The finish's `keep`: the shares below and above the key, and the most stops up and down. */
+  private readonly keep = [SHADOW_C, HIGH_C, MAX_UP, MAX_DOWN];
+  private readonly quad = new FullScreenQuad();
   /** The renderer's tone mapping and colour space that the finish's defines stand for. */
   private outputKey = '';
 
@@ -129,7 +137,7 @@ export class LocalEye {
         grid: { value: [1, 1] },
         midLog: { value: 0 },
         strength: { value: 1 },
-        keep: { value: [SHADOW_C, HIGH_C, MAX_UP, MAX_DOWN] },
+        keep: { value: this.keep },
         toneMappingExposure: { value: 1 },
         ...look.uniforms,
       },
@@ -148,7 +156,7 @@ export class LocalEye {
     this.outputKey = key;
     const d: Record<string, string> = {},
       tone = TONE[r.toneMapping];
-    if (tone) {
+    if (tone !== undefined) {
       d['TONE'] = tone;
     }
     if (ColorManagement.getTransfer(r.outputColorSpace) === SRGBTransfer) {
@@ -165,12 +173,12 @@ export class LocalEye {
     this.lum.setSize(lw, lh);
     this.grid.setSize(gx * BINS, gy);
     this.blur.setSize(gx * BINS, gy);
-    this.down.uniforms['px']!.value = [1 / w, 1 / h];
-    this.build.uniforms['lumSize']!.value = [lw, lh];
-    this.build.uniforms['gx']!.value = gx;
-    this.smooth.uniforms['grid']!.value = [gx, gy];
-    this.finish.uniforms['size']!.value = [w, h];
-    this.finish.uniforms['grid']!.value = [gx, gy];
+    set(this.down, 'px', [1 / w, 1 / h]);
+    set(this.build, 'lumSize', [lw, lh]);
+    set(this.build, 'gx', gx);
+    set(this.smooth, 'grid', [gx, gy]);
+    set(this.finish, 'size', [w, h]);
+    set(this.finish, 'grid', [gx, gy]);
   }
 
   /** Is the eye on? Then `adapt` must run before each `draw`. */
@@ -186,7 +194,7 @@ export class LocalEye {
 
   /** The grid of `picture` (the scene's light), in three small passes: a quarter of the picture, the grid, its blur. */
   adapt(renderer: threeTypes.WebGLRenderer, picture: threeTypes.Texture): void {
-    this.down.uniforms['tDiffuse']!.value = picture;
+    set(this.down, 'tDiffuse', picture);
     this.step(renderer, this.down, this.lum);
     this.step(renderer, this.build, this.grid);
     this.step(renderer, this.smooth, this.blur);
@@ -208,12 +216,11 @@ export class LocalEye {
     f.blendSrc = ConstantAlphaFactor;
     f.blendDst = OneMinusConstantAlphaFactor;
     f.blendAlpha = weight;
-    const a = this.finish.uniforms;
-    a['tDiffuse']!.value = picture;
-    a['midLog']!.value = Math.log2(this.key / this.exposure);
-    (a['keep']!.value as number[])[1] = this.high;
-    a['strength']!.value = this.on ? this.strength : 0;
-    a['toneMappingExposure']!.value = renderer.toneMappingExposure;
+    set(f, 'tDiffuse', picture);
+    set(f, 'midLog', Math.log2(this.key / this.exposure));
+    this.keep[1] = this.high;
+    set(f, 'strength', this.on ? this.strength : 0);
+    set(f, 'toneMappingExposure', renderer.toneMappingExposure);
     this.step(renderer, this.finish, to);
   }
 

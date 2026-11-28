@@ -5,6 +5,7 @@
 //   touch   one finger pans · hold on a part, then drag, lifts it · two fingers: pinch zooms (they drag the view along; a twist turns it), swipe turns · double-tap focuses
 // What a drag that starts on a part means (lift it, or pan) is the host's call (`press`): a part it hands out as `eager` lifts as the pointer moves,
 // any other lifts after a hold (a part too big on the screen to be a thing to carry, a machine that runs: a drag there pans, as on the empty board).
+import { must } from '../must';
 import { twoMove, twoStart, wheelZoom } from './gesture';
 import type * as gestureTypes from './gesture';
 import type { Grab, PadHost, Ptr } from './padhost';
@@ -21,6 +22,8 @@ const DOUBLE_PX = 30;
 
 type Mode = 'idle' | 'press' | 'pan' | 'turn' | 'two' | 'lifted' | 'spent';
 type Later = (ms: number, fn: () => void) => () => void;
+/** What stops a hold that does not wait. */
+const nothing = (): void => undefined;
 
 interface Press {
   id: number;
@@ -36,20 +39,23 @@ interface Press {
 
 export class PadCore {
   private mode: Mode = 'idle';
-  private ptrs = new Map<number, gestureTypes.Pt>();
+  private readonly ptrs = new Map<number, gestureTypes.Pt>();
   /** The first pointer's press: where, when, what it means (`turn`: a drag turns), and what it may lift. */
   private p: Press | null = null;
   private two: gestureTypes.Two | null = null;
-  private stop = () => {};
+  /** Stops the hold's wait. */
+  private stop: () => void = nothing;
   private tapped: { x: number; y: number; t: number } | null = null;
   /** Did the gesture that runs move anything? (the host's `end` follows it) */
   private moved = false;
 
   constructor(
-    private host: PadHost,
-    private later: Later = (ms, fn) => {
+    private readonly host: PadHost,
+    private readonly later: Later = (ms, fn) => {
       const t = setTimeout(fn, ms);
-      return () => clearTimeout(t);
+      return () => {
+        clearTimeout(t);
+      };
     },
   ) {}
 
@@ -74,20 +80,19 @@ export class PadCore {
       this.ptrs.set(q.id, { x: q.x, y: q.y });
       if (this.ptrs.size === 2) {
         // the second finger: the press, if it is still one, is no tap, no lift and no pan (a pan that ran goes on as the pinch's)
-        this.stop();
-        this.stop = () => {};
+        this.unhold();
         this.p = null;
-        this.two = twoStart(...(this.fingers() as [gestureTypes.Pt, gestureTypes.Pt]));
+        this.two = twoStart(...this.fingers());
         if (this.mode !== 'pan' && this.mode !== 'turn') {
           this.moved = false;
         }
         this.mode = 'two';
         return true;
       }
-    } else if (this.mode !== 'idle') {
-      return false;
-    } else {
+    } else if (this.mode === 'idle') {
       this.ptrs.set(q.id, { x: q.x, y: q.y });
+    } else {
+      return false;
     }
     const turn = !q.touch && (q.button === 2 || (q.button === 0 && q.shift));
     // (the middle button pans over everything: it lifts nothing)
@@ -96,7 +101,9 @@ export class PadCore {
     this.mode = 'press';
     this.moved = false;
     if (grab && !grab.eager) {
-      this.stop = this.later(HOLD_MS, () => this.hold());
+      this.stop = this.later(HOLD_MS, () => {
+        this.hold();
+      });
     }
     return true;
   }
@@ -127,9 +134,8 @@ export class PadCore {
     if (Math.hypot(q.x - p.x0, q.y - p.y0) < (p.touch ? SLOP_TOUCH : SLOP_MOUSE)) {
       return;
     }
-    this.stop();
-    this.stop = () => {};
-    if (p.grab?.eager && p.grab.lift(q.ev)) {
+    this.unhold();
+    if (p.grab?.eager === true && p.grab.lift(q.ev)) {
       this.give();
       return;
     }
@@ -143,7 +149,7 @@ export class PadCore {
   }
 
   private moveTwo(q: Ptr, two: gestureTypes.Two): void {
-    const [a, b] = this.fingers() as [gestureTypes.Pt, gestureTypes.Pt],
+    const [a, b] = this.fingers(),
       was = two.kind,
       who = [...this.ptrs.keys()].indexOf(q.id) === 0 ? 0 : 1,
       r = twoMove(two, { a, b, who });
@@ -180,8 +186,7 @@ export class PadCore {
     this.ptrs.delete(q.id);
     const { p } = this;
     if (this.mode === 'press' && p && q.id === p.id) {
-      this.stop();
-      this.stop = () => {};
+      this.unhold();
       this.p = null;
       this.mode = 'idle';
       // (a right or middle button's click is no tap)
@@ -222,8 +227,7 @@ export class PadCore {
 
   /** The pointers are gone without a click (the window lost focus, a pointer cancel): whatever runs ends. */
   cancel(): void {
-    this.stop();
-    this.stop = () => {};
+    this.unhold();
     if (this.moved && this.mode !== 'lifted') {
       this.host.end?.();
     }
@@ -239,8 +243,15 @@ export class PadCore {
   }
 
   // ---------------------------------------------------------------- inside
-  private fingers(): gestureTypes.Pt[] {
-    return [...this.ptrs.values()];
+  /** The two fingers that are down. */
+  private fingers(): [gestureTypes.Pt, gestureTypes.Pt] {
+    const [a, b] = this.ptrs.values();
+    return [must(a, 'first finger'), must(b, 'second finger')];
+  }
+
+  private unhold(): void {
+    this.stop();
+    this.stop = nothing;
   }
 
   /** The host holds the pointer now: the pad lets it go, and ignores it until it is up. */

@@ -954,6 +954,7 @@ sidx
 signlight
 skynoise
 sleevefaces
+sleeveframe
 slerp
 sline
 slli
@@ -1095,6 +1096,7 @@ unfanned
 unfetchable
 unflipped
 ungated
+unhold
 unindexed
 unindexes
 unpipelined
@@ -1137,13 +1139,17 @@ viewloop
 viewmarks
 viewnear
 viewooo
+viewprograms
 viewpulses
+viewrig
 viewscrub
+viewsettings
 viewstage
 viewstorage
 viewstudio
 viewtexts
 viewvalues
+viewwatch
 viewwires
 vlook
 vmmap

@@ -9,7 +9,7 @@ export const roomness = (height: number): number => Math.min(1, Math.max(0, (hei
  * shadows a little warmer. `k` (`roomness`) fades it out toward the board view, where a part must read to the corners. The eye takes it in
  * its grid and its finish (`LocalEye`): it was a full-screen pass of its own.
  */
-export const grade = (): localeyeTypes.Look => ({
+export const grade = (): localeyeTypes.Look & { uniforms: { k: { value: number } } } => ({
   glsl: /* glsl */ `
     uniform float k;
     vec3 look(vec3 c, vec2 uv) {

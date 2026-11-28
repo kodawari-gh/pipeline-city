@@ -2,6 +2,7 @@
 // a tube that tapers (a trunk, a stem), a ribbon along a curve (a tie-back's band, a strap). Pure geometry: no materials, no scene.
 import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, TubeGeometry, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { must } from '../must';
 import { SEG } from './geometry';
 import { Spline } from './spline';
 
@@ -9,6 +10,12 @@ type V3 = readonly [number, number, number];
 
 /** A profile point: how far in from the rect's edge, how high off its back (z). The same point twice makes a sharp edge there. */
 export type ProfilePt = readonly [inset: number, z: number];
+
+/** A ring's four corners. */
+type Ring = [V3, V3, V3, V3];
+
+/** Corner `s` of a ring, round and round. */
+const corner = (r: Ring, s: number): V3 => must(r[s % 4], 'ring corner');
 
 /**
  * A moulded frame round a w x h rect centred on the origin, facing +z: each profile point is the rect inset by its first value at the height
@@ -21,7 +28,7 @@ export function frameLoft(
   o: { cap?: boolean } = {},
 ): BufferGeometry {
   // each ring's corners, counter-clockwise seen from +z, from the bottom left
-  const rings = profile.map(([d, z]): V3[] => [
+  const rings = profile.map(([d, z]): Ring => [
     [-w / 2 + d, -h / 2 + d, z],
     [w / 2 - d, -h / 2 + d, z],
     [w / 2 - d, h / 2 - d, z],
@@ -33,25 +40,26 @@ export function frameLoft(
       uv: number[] = [],
       idx: number[] = [];
     let v = 0;
-    rings.forEach((r, i) => {
-      const a = r[s]!,
-        b = r[(s + 1) % 4]!;
-      if (i) {
-        const p = rings[i - 1]![s]!;
+    for (const [i, r] of rings.entries()) {
+      const a = corner(r, s),
+        b = corner(r, s + 1);
+      const before = rings[i - 1];
+      if (before) {
+        const p = corner(before, s);
         v += Math.hypot(a[0] - p[0], a[1] - p[1], a[2] - p[2]);
       }
       pos.push(...a, ...b);
       uv.push(0, v, Math.hypot(b[0] - a[0], b[1] - a[1]), v);
-    });
+    }
     for (let i = 0; i + 1 < rings.length; i++) {
       const k = i * 2;
       idx.push(k, k + 1, k + 3, k, k + 3, k + 2);
     }
     parts.push(strip(pos, uv, idx));
   }
-  const last = rings.at(-1)!;
-  if (o.cap && last[1]![0] > last[0]![0] && last[2]![1] > last[1]![1]) {
-    const [a, b, c, d] = last as [V3, V3, V3, V3];
+  const last = rings.at(-1);
+  if (o.cap === true && last && last[1][0] > last[0][0] && last[2][1] > last[1][1]) {
+    const [a, b, c, d] = last;
     parts.push(
       strip(
         [...a, ...b, ...c, ...d],
@@ -60,7 +68,7 @@ export function frameLoft(
       ),
     );
   }
-  return mergeGeometries(parts, false)!;
+  return mergeGeometries(parts, false);
 }
 
 function strip(pos: number[], uv: number[], idx: number[]): BufferGeometry {
@@ -81,7 +89,7 @@ export function taperTube(
   const { sides = SEG.frameBar, segs = Math.max(8, points.length * 4) } = o;
   const curve = new Spline(points.map((p) => new Vector3(...p)));
   const g = new TubeGeometry(curve, segs, 1, sides, false),
-    p = g.attributes['position']!,
+    p = must(g.attributes['position'], 'tube position'),
     c = new Vector3(),
     q = new Vector3();
   // the tube's rings in order: ring i (sides + 1 points) sits round the curve's point at i / segs; each moves out to its own radius

@@ -4,8 +4,9 @@
 // need them. A shared queue bakes a few per frame, the most wanted first. `fadeTree` fades a lid or a shroud away to show what is under it.
 // The baking itself is the caller's (`Bake`): this file knows only three. The tiles (`arttiles.ts`), the queue (`bakequeue.ts`), the fade
 // (`artfade.ts`) and the finish (`artfinish.ts`) sit beside it.
-import { Box3, Frustum, Group, Matrix4, Mesh, PlaneGeometry, Vector3 } from 'three';
+import { Box3, Frustum, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Vector3 } from 'three';
 import type * as threeTypes from 'three';
+import { must } from '../must';
 import { fadeTree, shown } from './artfade';
 import { FINISH, artMaterial, rawSrgb } from './artfinish';
 import type * as finishTypes from './artfinish';
@@ -63,9 +64,12 @@ const AT_BOX = new Box3(),
 
 function disposeMesh(m: Mesh) {
   m.geometry.dispose();
-  const mm = m.material as threeTypes.MeshStandardMaterial;
-  mm.map?.dispose();
-  mm.dispose();
+  for (const mm of [m.material].flat()) {
+    if (mm instanceof MeshStandardMaterial) {
+      mm.map?.dispose();
+    }
+    mm.dispose();
+  }
 }
 
 /**
@@ -102,14 +106,18 @@ export class ArtSurface {
     );
   }
 
+  private tilesAt(level: number): Tile[] {
+    return must(this.tiles[level], 'art level');
+  }
+
   private request(level: number, k: number, pri: number) {
-    const t = this.tiles[level]![k]!;
+    const t = must(this.tilesAt(level)[k], 'art tile');
     if (t.mesh || t.queued) {
       return;
     }
     t.queued = true;
     this.o.queue.add(`${this.key}${level}:${k}`, pri, () => {
-      const cv = this.o.bake(t.rect, this.o.levels[level]!);
+      const cv = this.o.bake(t.rect, must(this.o.levels[level], 'art density'));
       if (!cv) {
         return false;
       }
@@ -163,17 +171,17 @@ export class ArtSurface {
     }
     // under a kept level, a tile bakes only where the kept tiles in view do not cover it (out of a wheel wobble, nothing does)
     const covered = (t: Tile) =>
-      keep > need && this.tiles[keep]!.every((u) => u.mesh || !u.box.intersectsBox(t.box) || !seen(u));
+      keep > need && this.tilesAt(keep).every((u) => u.mesh !== null || !u.box.intersectsBox(t.box) || !seen(u));
     if (need > 0 && settled) {
-      this.tiles[need]!.forEach((t, k) => {
+      for (const [k, t] of this.tilesAt(need).entries()) {
         if (!seen(t)) {
-          return;
+          continue;
         }
         const pri = need * 1e6 + AT_TILE.distanceToPoint(cam.position);
         if (!covered(t)) {
           this.request(need, k, pri);
         }
-      });
+      }
     }
     for (let l = keep + 1; l < this.tiles.length; l++) {
       this.free(l);
@@ -201,7 +209,7 @@ export class ArtSurface {
   /** A pan at a fine level leaves tiles behind: each goes once it has been out of view for a while (level 0 stays: it is the fallback). */
   private sweep(keep: number, now: number, seen: (t: Tile) => boolean): void {
     for (let l = 1; l <= keep; l++) {
-      for (const t of this.tiles[l]!) {
+      for (const t of this.tilesAt(l)) {
         if (seen(t)) {
           t.seen = now;
         } else if (t.mesh && now - t.seen > KEEP_MS) {
@@ -223,7 +231,7 @@ export class ArtSurface {
 
   /** Take back the level's bake jobs that have not run (its baked tiles stay). */
   private unqueue(level: number) {
-    const ts = this.tiles[level]!;
+    const ts = this.tilesAt(level);
     if (!ts.some((t) => t.queued)) {
       return;
     }
@@ -235,7 +243,7 @@ export class ArtSurface {
 
   private free(level: number) {
     this.unqueue(level);
-    for (const t of this.tiles[level]!) {
+    for (const t of this.tilesAt(level)) {
       this.dropTile(t);
     }
   }

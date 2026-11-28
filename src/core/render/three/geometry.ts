@@ -2,17 +2,21 @@
 // The segment counts, the painted textures, the fan parts and the shared bases sit in `lowpoly.ts`, `paint.ts`, `fanparts.ts` and `shapebase.ts`.
 import {
   BoxGeometry,
+  BufferGeometry,
   CatmullRomCurve3,
   DynamicDrawUsage,
   InstancedMesh,
   Mesh,
   Object3D,
+  Texture,
   TubeGeometry,
   Vector3,
 } from 'three';
 import type * as threeTypes from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { must } from '@/core/render/must';
 import { fitLow, LOW_TOL, lowCylinder, SEG, withLow } from '@/core/render/three/lowpoly';
+import { materialsOf } from '@/core/render/three/nodes';
 import { shared } from '@/core/render/three/paint';
 import { place } from '@/core/render/three/shapebase';
 
@@ -33,7 +37,7 @@ export interface RectLike {
  * surface gets a zero normal there, and a zero normal turns the whole frame black (it is NaN in the shader, and the post passes spread it).
  */
 export function healNormals<T extends threeTypes.BufferGeometry>(g: T, cols: number): T {
-  const n = g.attributes['normal']!,
+  const n = must(g.attributes['normal'], 'normals'),
     ok = (i: number) => i >= 0 && i < n.count && Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) > 0.5;
   for (let i = 0; i < n.count; i++) {
     if (ok(i)) {
@@ -193,11 +197,16 @@ export function rounded(
   per: number = SEG.corner,
 ): [number, number, number][] {
   const v = pts.map((p) => new Vector3(p[0], p[1], p[2])),
-    out: [number, number, number][] = [[pts[0]![0], pts[0]![1], pts[0]![2]]];
+    first = must(pts[0], 'bend point'),
+    out: [number, number, number][] = [[first[0], first[1], first[2]]];
   for (let i = 1; i + 1 < v.length; i++) {
-    const p = v[i]!,
-      a = v[i - 1]!.clone().sub(p),
-      b = v[i + 1]!.clone().sub(p);
+    const p = must(v[i], 'bend point'),
+      a = must(v[i - 1], 'bend point')
+        .clone()
+        .sub(p),
+      b = must(v[i + 1], 'bend point')
+        .clone()
+        .sub(p);
     const k = Math.min(r, a.length() / 2, b.length() / 2),
       s = p.clone().addScaledVector(a.normalize(), k),
       e = p.clone().addScaledVector(b.normalize(), k);
@@ -212,7 +221,7 @@ export function rounded(
       out.push([q.x, q.y, q.z]);
     }
   }
-  const l = pts.at(-1)!;
+  const l = must(pts.at(-1), 'bend point');
   out.push([l[0], l[1], l[2]]);
   return out;
 }
@@ -234,16 +243,19 @@ export function instanced(
   const o = new InstancedMesh(g, m, items.length),
     d = new Object3D();
   o.instanceMatrix.setUsage(DynamicDrawUsage);
-  items.forEach((it, i) => {
+  for (const [i, it] of items.entries()) {
     d.position.set(it.x, it.y, it.z);
     d.rotation.z = it.rz ?? 0;
     d.scale.set(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1);
     d.updateMatrix();
     o.setMatrixAt(i, d.matrix);
-  });
+  }
   o.instanceMatrix.needsUpdate = true;
   return place(o);
 }
+
+/** Is `v` a texture a material may own: any but a render target's? */
+const isOwnTexture = (v: unknown): v is threeTypes.Texture => v instanceof Texture && !v.isRenderTargetTexture;
 
 /**
  * Free the geometries and the materials under `root`, and every texture on them (each material slot: `map`, `normalMap`...) that is not shared
@@ -253,21 +265,17 @@ export function instanced(
 export function disposeTree(root: Object3D, textures = false): void {
   root.userData['disposed'] = true; // (a late load of a part under it finds it thrown away, see `tornDown`)
   root.traverse((o) => {
-    const m = o as Mesh;
     // (an instanced mesh frees its instance buffers on its own 'dispose' event; the geometry's dispose leaves them)
-    if ((o as InstancedMesh).isInstancedMesh) {
-      (o as InstancedMesh).dispose();
+    if (o instanceof InstancedMesh) {
+      o.dispose();
     }
-    m.geometry?.dispose?.();
-    const ms = [m.material ?? []].flat();
-    for (const x of ms) {
+    if ('geometry' in o && o.geometry instanceof BufferGeometry) {
+      o.geometry.dispose();
+    }
+    for (const x of materialsOf(o)) {
       for (const v of Object.values(x)) {
-        const t = v as threeTypes.Texture | null;
-        if (t?.isRenderTargetTexture) {
-          continue;
-        }
-        if (t?.isTexture && (textures || !shared.has(t))) {
-          t.dispose();
+        if (isOwnTexture(v) && (textures || !shared.has(v))) {
+          v.dispose();
         }
       }
       x.dispose();

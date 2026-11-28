@@ -1,7 +1,6 @@
 // Draw on demand (docs/render/load.md): a still view draws no frame. The loop still runs each tick, so clocks, eases and timers keep
 // their rate; only the GPU draw waits. A WebGL canvas keeps its last picture until the next draw into it (a resize clears it: ask).
-import { Matrix4, Vector4 } from 'three';
-import type * as threeTypes from 'three';
+export { ViewWatch } from './viewwatch';
 
 /** A view that moves less than this many device pixels anywhere on screen since the last draw looks the same. */
 export const STILL_PX = 0.5;
@@ -66,56 +65,4 @@ export class DrawGate {
  */
 export function frameDt(now: number, last: number, cap = 0.1): number {
   return Math.min(cap, Math.max(0, (now - last) / 1000));
-}
-
-const GRID = [-1, 0, 1];
-
-/** How far, in device pixels, the camera moved the picture since the last drawn frame: a 3x3 screen grid at two depths, reprojected. */
-export class ViewWatch {
-  private readonly vp = new Matrix4();
-  private readonly inv = new Matrix4();
-  private readonly m = new Matrix4();
-  private readonly c = new Vector4();
-  private p10 = 0;
-  private p14 = 0;
-  private w = 0;
-  private h = 0;
-  private has = false;
-
-  /** The camera of the frame just drawn. */
-  mark(camera: threeTypes.Camera, w: number, h: number): void {
-    camera.updateMatrixWorld();
-    this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    this.inv.copy(this.vp).invert();
-    const e = camera.projectionMatrix.elements;
-    ({ 10: this.p10, 14: this.p14 } = e);
-    this.w = w;
-    this.h = h;
-    this.has = true;
-  }
-
-  /** The largest screen move, in device pixels, of a point at view depth `near` or `far` (Infinity with no mark or a new size). */
-  // oxlint-disable-next-line eslint/max-params -- runs every frame in the view loops: scalar arguments allocate no object per frame
-  shift(camera: threeTypes.Camera, w: number, h: number, near: number, far: number): number {
-    if (!this.has || w !== this.w || h !== this.h) {
-      return Infinity;
-    }
-    camera.updateMatrixWorld();
-    this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.inv);
-    let most = 0;
-    for (const d of [near, far]) {
-      // the NDC depth of view depth d under the last projection
-      const z = -this.p10 + this.p14 / d;
-      for (const nx of GRID) {
-        for (const ny of GRID) {
-          const c = this.c.set(nx, ny, z, 1).applyMatrix4(this.m);
-          if (c.w <= 1e-9) {
-            return Infinity;
-          }
-          most = Math.max(most, (Math.abs(c.x / c.w - nx) * w) / 2, (Math.abs(c.y / c.w - ny) * h) / 2);
-        }
-      }
-    }
-    return most;
-  }
 }

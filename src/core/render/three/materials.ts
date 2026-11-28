@@ -2,6 +2,7 @@
 // `shareMaterials` lets equal materials of a built tree become one (fewer uniform uploads per frame); `own` keeps a writer's material out of it.
 import { Color, MeshPhysicalMaterial, MeshStandardMaterial } from 'three';
 import type * as threeTypes from 'three';
+import { must } from '../must';
 import { hubHex, POWER_LIFT, powerHex, sourceHex, WARN } from './powerscale';
 import type * as powerscaleTypes from './powerscale';
 import { thermalHex } from './thermal';
@@ -72,9 +73,8 @@ function familyHex(color: number): number {
   // a neutral or cool grey below paper white has no tone of its own: it takes the nearest step of the grey ladder, however far
   const grey = hi - Math.min(r, g, b) <= GREY_CHROMA && b >= r - 4 && hi <= GREY_TOP;
   let best = grey ? Infinity : FAMILY_SNAP + 1;
-  for (let i = 0; i < (grey ? GREYS : FAMILY.length); i++) {
-    const f = FAMILY[i]!,
-      far = Math.abs((f >> 16) - r) + Math.abs(((f >> 8) & 255) - g) + Math.abs((f & 255) - b);
+  for (const f of grey ? FAMILY.slice(0, GREYS) : FAMILY) {
+    const far = Math.abs((f >> 16) - r) + Math.abs(((f >> 8) & 255) - g) + Math.abs((f & 255) - b);
     // (a brass or a pale gold is the one gold: it snaps from farther)
     const d = f === GOLD ? far - (GOLD_SNAP - FAMILY_SNAP) : far;
     if (d < best) {
@@ -100,105 +100,6 @@ export const cloth = (color: number, o: threeTypes.MeshPhysicalMaterialParameter
     sheenColor: 0x5a_56_50,
     ...o,
   });
-
-/**
- * The materials of one part that follow its state, each eased toward the current look. `gain` scales the glow: a part with wide faces (a card's
- * shroud, a stick's spreader) glows softer, or the state's colour would cover its own. `follows` false: a skin of the thermal view alone (a radiator, a
- * heatsink, a hose); power and a burn do not touch it, so out of the airflow lens the part looks as it always did.
- */
-export class PartSkin {
-  private base: Color[];
-  private tint = 1;
-  private glow = new Color(0);
-  private level = 0;
-  private goal: PartLook = { tint: 1, glow: 0, glowIntensity: 0 };
-  private goalGlow = new Color(0);
-  /** A lens's view (the airflow lens's, the power lens's): the place on its scale it is eased to (null: not shown), the place it is at, how far the look has gone over, and which view. */
-  private goalHeat: number | null = null;
-  private heat = 0;
-  private over = 0;
-  private lens: LensView = THERMAL_VIEW;
-  private shown = new Color(0);
-  private hot = new Color(0);
-
-  constructor(
-    readonly mats: MeshStandardMaterial[],
-    private gain = 1,
-    private follows = true,
-  ) {
-    this.base = mats.map((m) => own(m).color.clone());
-  }
-
-  set(state: PartState): void {
-    if (!this.follows) {
-      return;
-    }
-    this.goal = partLook(state);
-    this.goalGlow.setHex(this.goal.glow);
-  }
-
-  /**
-   * The thermal view: the part shows its temperature at place `heat` (0 to 1) on the thermal scale (`thermal.ts`) as a glow of the scale's colour on a darkened
-   * body, and eases there. Null brings its own look back.
-   */
-  thermal(heat: number | null): void {
-    this.goalHeat = heat;
-    this.lens = THERMAL_VIEW;
-  }
-
-  /**
-   * The power view: the part shows what it draws at place `level` (0 to 1) on the power scale (`powerscale.ts`): a part that draws nothing keeps a dim glow (it is a
-   * power part), one that draws glows brighter with its draw, in its role's colour (`role`: a use is amber, a hub, a supply that hands the power on, cyan, a source
-   * white). `warn`: the glow is the warning's red (a supply over its budget). Null brings its own look back.
-   */
-  electric(level: number | null, warn = false, role: powerscaleTypes.Role = 'use'): void {
-    this.goalHeat = level;
-    this.lens = warn ? WARN_VIEW : ROLE_VIEW[role];
-  }
-
-  /** Still on its way to the state's look (a frame drawn on demand, docs/render/load.md, keeps drawing meanwhile). */
-  get easing(): boolean {
-    const g = this.glow,
-      w = this.goalGlow;
-    return (
-      Math.abs(this.goal.tint - this.tint) > 1e-3 ||
-      Math.abs(this.goal.glowIntensity - this.level) > 1e-3 ||
-      (this.goal.glowIntensity > 0 && Math.abs(g.r - w.r) + Math.abs(g.g - w.g) + Math.abs(g.b - w.b) > 1e-3) ||
-      Math.abs((this.goalHeat === null ? 0 : 1) - this.over) > 1e-3 ||
-      (this.goalHeat !== null && Math.abs(this.goalHeat - this.heat) > 1e-3)
-    );
-  }
-
-  /** Ease over about half a second (3D_STYLE.md "State Transitions"). */
-  frame(dt: number): void {
-    const t = 1 - 0.002 ** dt;
-    this.tint += (this.goal.tint - this.tint) * t;
-    this.level += (this.goal.glowIntensity - this.level) * t;
-    if (this.goal.glowIntensity > 0) {
-      this.glow.lerp(this.goalGlow, t);
-    }
-    const on = this.goalHeat !== null;
-    this.over += ((on ? 1 : 0) - this.over) * t;
-    if (on) {
-      this.heat += (this.goalHeat! - this.heat) * t;
-    }
-    const k = this.over < 1e-3 ? 0 : this.over,
-      v = this.lens,
-      tint = this.tint + (v.body - this.tint) * k;
-    this.shown.copy(this.glow);
-    if (k > 0) {
-      this.shown.lerp(this.hot.setHex(v.hex(this.heat)), k);
-    }
-    // (a part with wide faces glows softer in a lens that asks for it: `soft` is how far its `gain` counts there)
-    const wide = 1 + (this.gain - 1) * v.soft;
-    const level = this.level * this.gain * (1 - k) + (v.floor + v.gain * wide * this.heat ** v.bend) * k;
-    this.mats.forEach((m, i) => {
-      m.color.copy(this.base[i]!).multiplyScalar(tint);
-      m.emissive.copy(this.shown);
-      m.emissiveIntensity = level;
-    });
-  }
-}
 
 /** The thermal view: how dark a part's own colour goes (it is the glow that shows), and the glow's strength at the cold end and the extra at the hot end. */
 const THERMAL_BODY = 0.35,
@@ -256,6 +157,105 @@ const ROLE_VIEW: Readonly<Record<powerscaleTypes.Role, LensView>> = {
   source: { ...POWER_VIEW, hex: sourceHex },
 };
 
+/**
+ * The materials of one part that follow its state, each eased toward the current look. `gain` scales the glow: a part with wide faces (a card's
+ * shroud, a stick's spreader) glows softer, or the state's colour would cover its own. `follows` false: a skin of the thermal view alone (a radiator, a
+ * heatsink, a hose); power and a burn do not touch it, so out of the airflow lens the part looks as it always did.
+ */
+export class PartSkin {
+  private readonly base: Color[];
+  private tint = 1;
+  private readonly glow = new Color(0);
+  private level = 0;
+  private goal: PartLook = { tint: 1, glow: 0, glowIntensity: 0 };
+  private readonly goalGlow = new Color(0);
+  /** A lens's view (the airflow lens's, the power lens's): the place on its scale it is eased to (null: not shown), the place it is at, how far the look has gone over, and which view. */
+  private goalHeat: number | null = null;
+  private heat = 0;
+  private over = 0;
+  private lens: LensView = THERMAL_VIEW;
+  private readonly shown = new Color(0);
+  private readonly hot = new Color(0);
+
+  constructor(
+    readonly mats: MeshStandardMaterial[],
+    private readonly gain = 1,
+    private readonly follows = true,
+  ) {
+    this.base = mats.map((m) => own(m).color.clone());
+  }
+
+  set(state: PartState): void {
+    if (!this.follows) {
+      return;
+    }
+    this.goal = partLook(state);
+    this.goalGlow.setHex(this.goal.glow);
+  }
+
+  /**
+   * The thermal view: the part shows its temperature at place `heat` (0 to 1) on the thermal scale (`thermal.ts`) as a glow of the scale's colour on a darkened
+   * body, and eases there. Null brings its own look back.
+   */
+  thermal(heat: number | null): void {
+    this.goalHeat = heat;
+    this.lens = THERMAL_VIEW;
+  }
+
+  /**
+   * The power view: the part shows what it draws at place `level` (0 to 1) on the power scale (`powerscale.ts`): a part that draws nothing keeps a dim glow (it is a
+   * power part), one that draws glows brighter with its draw, in its role's colour (`role`: a use is amber, a hub, a supply that hands the power on, cyan, a source
+   * white). `warn`: the glow is the warning's red (a supply over its budget). Null brings its own look back.
+   */
+  electric(level: number | null, warn = false, role: powerscaleTypes.Role = 'use'): void {
+    this.goalHeat = level;
+    this.lens = warn ? WARN_VIEW : ROLE_VIEW[role];
+  }
+
+  /** Still on its way to the state's look (a frame drawn on demand, docs/render/load.md, keeps drawing meanwhile). */
+  get easing(): boolean {
+    const g = this.glow,
+      w = this.goalGlow;
+    return (
+      Math.abs(this.goal.tint - this.tint) > 1e-3 ||
+      Math.abs(this.goal.glowIntensity - this.level) > 1e-3 ||
+      (this.goal.glowIntensity > 0 && Math.abs(g.r - w.r) + Math.abs(g.g - w.g) + Math.abs(g.b - w.b) > 1e-3) ||
+      Math.abs((this.goalHeat === null ? 0 : 1) - this.over) > 1e-3 ||
+      (this.goalHeat !== null && Math.abs(this.goalHeat - this.heat) > 1e-3)
+    );
+  }
+
+  /** Ease over about half a second (3D_STYLE.md "State Transitions"). */
+  frame(dt: number): void {
+    const t = 1 - 0.002 ** dt;
+    this.tint += (this.goal.tint - this.tint) * t;
+    this.level += (this.goal.glowIntensity - this.level) * t;
+    if (this.goal.glowIntensity > 0) {
+      this.glow.lerp(this.goalGlow, t);
+    }
+    const goal = this.goalHeat;
+    this.over += ((goal === null ? 0 : 1) - this.over) * t;
+    if (goal !== null) {
+      this.heat += (goal - this.heat) * t;
+    }
+    const k = this.over < 1e-3 ? 0 : this.over,
+      v = this.lens,
+      tint = this.tint + (v.body - this.tint) * k;
+    this.shown.copy(this.glow);
+    if (k > 0) {
+      this.shown.lerp(this.hot.setHex(v.hex(this.heat)), k);
+    }
+    // (a part with wide faces glows softer in a lens that asks for it: `soft` is how far its `gain` counts there)
+    const wide = 1 + (this.gain - 1) * v.soft;
+    const level = this.level * this.gain * (1 - k) + (v.floor + v.gain * wide * this.heat ** v.bend) * k;
+    for (const [i, m] of this.mats.entries()) {
+      m.color.copy(must(this.base[i], 'base colour')).multiplyScalar(tint);
+      m.emissive.copy(this.shown);
+      m.emissiveIntensity = level;
+    }
+  }
+}
+
 // ---- what a share leaves alone (`sharing.ts`) ----
 
 /** Materials a writer changes for its own meshes after the build: never shared, never replaced. */
@@ -269,6 +269,9 @@ export function own<T extends threeTypes.Material>(m: T): T {
 
 /** A material no writer is known to change: not `own`, not see-through (fades), not glowing (each lamp and light sets its own glow). */
 export function stillMaterial(m: threeTypes.Material): boolean {
-  const s = m as MeshStandardMaterial;
-  return !owned.has(m) && !m.transparent && m.opacity === 1 && s.emissive.r + s.emissive.g + s.emissive.b === 0;
+  if (owned.has(m) || m.transparent || m.opacity !== 1 || !('emissive' in m)) {
+    return false;
+  }
+  const { emissive } = m;
+  return emissive instanceof Color && emissive.r + emissive.g + emissive.b === 0;
 }

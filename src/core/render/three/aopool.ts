@@ -6,20 +6,20 @@ import type * as aojobTypes from './aojob';
 
 /** A way to cast jobs off the page's thread. A job that fails rejects: the caller casts it itself (`runAoJob`). */
 export interface AoPool {
-  run(job: aojobTypes.AoJob): Promise<Float32Array>;
-  dispose(): void;
+  run: (job: aojobTypes.AoJob) => Promise<Float32Array>;
+  dispose: () => void;
 }
 
 /** What the pool needs of a worker: it posts a job, and stops. */
 export interface AoWorker {
-  post(ask: aojobTypes.AoAsk): void;
-  stop(): void;
+  post: (ask: aojobTypes.AoAsk) => void;
+  stop: () => void;
 }
 
 /** What a worker tells the pool: an answer, or that it died (it did not load, it threw). */
 export interface AoEvents {
-  answer(a: aojobTypes.AoAnswer): void;
-  fail(): void;
+  answer: (a: aojobTypes.AoAnswer) => void;
+  fail: () => void;
 }
 
 /** The workers to start for a number of cores: the cores less two (the page's thread and the GPU process), three at most (the largest group is a third of the work); none under four cores. */
@@ -34,7 +34,8 @@ interface Waiting {
   fail: (e: Error) => void;
 }
 interface Slot {
-  w: AoWorker;
+  /** Null only while `spawn` runs: the slot's events exist before its worker does. */
+  w: AoWorker | null;
   at: Waiting | null;
   dead: boolean;
 }
@@ -42,7 +43,7 @@ interface Slot {
 /** Gives each free worker the next job that waits; with no worker left, what waits fails. */
 function pumpPool(slots: Slot[], waiting: Waiting[]): void {
   for (const s of slots) {
-    if (s.dead || s.at) {
+    if (s.dead || s.at || !s.w) {
       continue;
     }
     const w = waiting.shift();
@@ -79,7 +80,7 @@ const slotEvents = (s: Slot, pump: () => void): AoEvents => ({
       return;
     }
     s.dead = true;
-    s.w.stop();
+    s.w?.stop();
     const w = s.at;
     s.at = null;
     w?.fail(new Error('worker failed'));
@@ -100,25 +101,25 @@ export function poolOf(spawn: (on: AoEvents) => AoWorker, size: number): AoPool 
     pumpPool(slots, waiting);
   };
   for (let i = 0; i < size; i++) {
-    const s = { w: null as unknown as AoWorker, at: null, dead: false } as Slot;
+    const s: Slot = { w: null, at: null, dead: false };
     s.w = spawn(slotEvents(s, pump));
     slots.push(s);
   }
   return {
-    run: (job) =>
-      new Promise((done, fail) => {
+    run: async (job) =>
+      new Promise((resolve, reject) => {
         if (over) {
-          fail(new Error('pool closed'));
+          reject(new Error('pool closed'));
           return;
         }
-        waiting.push({ id: next++, job, done, fail });
+        waiting.push({ id: next++, job, done: resolve, fail: reject });
         pump();
       }),
     dispose: () => {
       over = true;
       for (const s of slots) {
         if (!s.dead) {
-          s.w.stop();
+          s.w?.stop();
         }
         s.dead = true;
         s.at?.fail(new Error('pool closed'));
@@ -134,10 +135,24 @@ export function poolOf(spawn: (on: AoEvents) => AoWorker, size: number): AoPool 
 /** A real worker (`aojob.worker.ts`) for the pool. */
 function spawnWorker(on: AoEvents): AoWorker {
   const w = new Worker(new URL('aojob.worker.ts', import.meta.url), { type: 'module' });
-  w.onmessage = (e: MessageEvent<aojobTypes.AoAnswer>) => on.answer(e.data);
-  w.onerror = () => on.fail();
-  w.onmessageerror = () => on.fail();
-  return { post: (ask) => w.postMessage(ask), stop: () => w.terminate() };
+  w.addEventListener('message', (e: MessageEvent<aojobTypes.AoAnswer>) => {
+    on.answer(e.data);
+  });
+  w.addEventListener('error', () => {
+    on.fail();
+  });
+  w.addEventListener('messageerror', () => {
+    on.fail();
+  });
+  return {
+    post: (ask) => {
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- `Worker.postMessage` has no target origin; the rule means `window.postMessage`
+      w.postMessage(ask);
+    },
+    stop: () => {
+      w.terminate();
+    },
+  };
 }
 
 /** A pool of workers, or null where there can be none (no `Worker`, a page in a test, too few cores). Call `dispose` when the casts are done. */
@@ -162,15 +177,17 @@ export function makeAoPool(size: number = poolSize()): AoPool | null {
 
 /** A pool that casts here, a turn after it is asked: the pooled way's code without a worker (the tests', and any caller's). */
 export const inlinePool = (): AoPool => ({
-  run: (job) =>
-    new Promise((done, fail) =>
+  run: async (job) =>
+    new Promise((resolve, reject) => {
       setTimeout(() => {
         try {
-          done(runAoJob(job));
-        } catch (e) {
-          fail(e as Error);
+          resolve(runAoJob(job));
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error(String(error)));
         }
-      }, 0),
-    ),
-  dispose: () => undefined,
+      }, 0);
+    }),
+  dispose: () => {
+    // it holds no worker
+  },
 });

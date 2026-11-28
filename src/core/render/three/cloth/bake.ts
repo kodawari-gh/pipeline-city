@@ -2,8 +2,10 @@
 // written out as a glTF model the game loads (`tools/bake-cloth.mjs`). Sewn points are welded, the normals run smooth over the seams, the
 // pieces keep their own flat uvs, and a rolled rim runs along every free edge (a hem, a cuff, a hood's opening) so the single sheet reads thick.
 // Each vertex carries its baked occlusion (`_AO`: its normal's side, the other side) for the game's material (`bakedAo`). Pure: no DOM.
+import { must } from '../../must';
 import { writeGlb } from './glb';
 import type * as glbTypes from './glb';
+import { num } from './num';
 import { occlusion } from './occlusion';
 import { assemble } from './pattern';
 import type * as patternTypes from './pattern';
@@ -25,23 +27,27 @@ interface Edge {
   closed: boolean;
 }
 
+/** One name for the edge between two welded points, whichever way round it runs. */
+const edgeKey = (u: number, v: number): string => (u < v ? `${u},${v}` : `${v},${u}`);
+
 /** The edges of the mesh only one triangle holds, each point to the next in the triangle's winding, with the triangle's material. */
 function boundary({ weld: W, tris: T, triMat }: patternTypes.ClothMesh): Map<number, [number, number]> {
   const count = new Map<string, number>(),
     next = new Map<number, [number, number]>();
-  const key = (u: number, v: number) => (u < v ? `${u},${v}` : `${v},${u}`);
+  /** The welded point of the triangles' corner `i`. */
+  const corner = (i: number): number => num(W, num(T, i));
   for (let t = 0; t < T.length; t += 3) {
     for (let e = 0; e < 3; e++) {
-      const k = key(W[T[t + e]!]!, W[T[t + ((e + 1) % 3)]!]!);
+      const k = edgeKey(corner(t + e), corner(t + ((e + 1) % 3)));
       count.set(k, (count.get(k) ?? 0) + 1);
     }
   }
   for (let t = 0; t < T.length; t += 3) {
     for (let e = 0; e < 3; e++) {
-      const u = W[T[t + e]!]!,
-        v = W[T[t + ((e + 1) % 3)]!]!;
-      if (count.get(key(u, v)) === 1) {
-        next.set(u, [v, triMat[t / 3]!]);
+      const u = corner(t + e),
+        v = corner(t + ((e + 1) % 3));
+      if (count.get(edgeKey(u, v)) === 1) {
+        next.set(u, [v, num(triMat, t / 3)]);
       }
     }
   }
@@ -61,9 +67,10 @@ export function freeEdges(m: patternTypes.ClothMesh): Edge[] {
       continue;
     }
     const pts = [s],
-      [, mat] = next.get(s)!;
+      from = must(next.get(s), 'free edge'),
+      [, mat] = from;
     used.add(s);
-    let nx = next.get(s);
+    let nx: [number, number] | undefined = from;
     while (nx && nx[0] !== s && !used.has(nx[0])) {
       used.add(nx[0]);
       pts.push(nx[0]);
@@ -93,18 +100,18 @@ function drape(b: recipe.ClothBake, m: patternTypes.ClothMesh, log: (line: strin
 /** Adds the mesh's triangles to their material's part, one vertex for each cloth point a part uses. */
 function addCloth(parts: recipe.Part[], { m, pos, nrm, ao, tile }: rimTypes.Lie): void {
   for (let t = 0; t < m.tris.length; t += 3) {
-    const part = parts[m.triMat[t / 3]!]!;
+    const part = must(parts[num(m.triMat, t / 3)], 'cloth part');
     for (let e = 0; e < 3; e++) {
-      const i = m.tris[t + e]!;
+      const i = num(m.tris, t + e);
       let j = part.map.get(i);
       if (j === undefined) {
         j = part.position.length / 3;
         part.map.set(i, j);
-        part.position.push(pos[3 * i]!, pos[3 * i + 1]!, pos[3 * i + 2]!);
-        part.normal.push(nrm[3 * i]!, nrm[3 * i + 1]!, nrm[3 * i + 2]!);
-        part.uv.push(m.flat[2 * i]! / tile, m.flat[2 * i + 1]! / tile);
+        part.position.push(num(pos, 3 * i), num(pos, 3 * i + 1), num(pos, 3 * i + 2));
+        part.normal.push(num(nrm, 3 * i), num(nrm, 3 * i + 1), num(nrm, 3 * i + 2));
+        part.uv.push(num(m.flat, 2 * i) / tile, num(m.flat, 2 * i + 1) / tile);
         if (ao) {
-          part.ao.push(ao[2 * i]!, ao[2 * i + 1]!);
+          part.ao.push(num(ao, 2 * i), num(ao, 2 * i + 1));
         }
       }
       part.index.push(j);
@@ -118,7 +125,7 @@ function primitives(parts: readonly recipe.Part[], b: recipe.ClothBake, ao: bool
     p.index.length > 0
       ? [
           {
-            material: b.garment.materials[i]!,
+            material: must(b.garment.materials[i], 'cloth material'),
             position: Float32Array.from(p.position),
             normal: Float32Array.from(p.normal),
             uv: Float32Array.from(p.uv),
@@ -130,6 +137,14 @@ function primitives(parts: readonly recipe.Part[], b: recipe.ClothBake, ao: bool
   );
 }
 
+/** The phase the cloth ends in: its solid is what the cloth lies on. */
+const lastPhase = (b: recipe.ClothBake) => must(b.phases.at(-1), 'bake phase');
+
+/** A log that says nothing. */
+const quiet = (): void => {
+  // (nothing to say)
+};
+
 /** The cloth's baked occlusion, or null when the bake asks for none. */
 function bakeAo(b: recipe.ClothBake, lie: Omit<rimTypes.Lie, 'ao'>, log: (line: string) => void): Float32Array | null {
   if (b.ao <= 0) {
@@ -139,21 +154,21 @@ function bakeAo(b: recipe.ClothBake, lie: Omit<rimTypes.Lie, 'ao'>, log: (line: 
     { m, pos, nrm } = lie,
     ao = occlusion(
       { pos, nrm, tris: m.tris, weld: m.weld },
-      { solid: b.phases.at(-1)!.solid, rays: RAYS, reach: b.ao, skin: b.params.self / 2 },
+      { solid: lastPhase(b).solid, rays: RAYS, reach: b.ao, skin: b.params.self / 2 },
     );
   log(`  occlusion: ${RAYS} rays a side out to ${b.ao} mm (${Date.now() - t} ms)`);
   return ao;
 }
 
 /** Run a bake: the model's bytes, and a line per phase on how it settled. */
-export function bakeCloth(b: recipe.ClothBake, log: (line: string) => void = () => {}): Uint8Array {
+export function bakeCloth(b: recipe.ClothBake, log: (line: string) => void = quiet): Uint8Array {
   const t0 = Date.now(),
     m = assemble(b.garment, b.h);
   log(
     `${b.name}: ${m.n} points, ${m.tris.length / 3} triangles, ${m.sewn.length / 2} sewn pairs (${Date.now() - t0} ms)`,
   );
   const cloth = drape(b, m, log),
-    { solid } = b.phases.at(-1)!,
+    { solid } = lastPhase(b),
     as = { m, ...surface(m, cloth.p, { passes: b.smooth, solid, gap: b.params.thickness }), tile: b.tile };
   const lie: rimTypes.Lie = { ...as, ao: bakeAo(b, as, log) };
   const parts = b.garment.materials.map(() => recipe.emptyPart());
@@ -161,7 +176,7 @@ export function bakeCloth(b: recipe.ClothBake, log: (line: string) => void = () 
   // the rims: a tube round each free edge, on the cloth's own normal and the edge's run
   if (b.rim > 0) {
     for (const loop of freeEdges(m)) {
-      addRim(parts[loop.mat]!, lie, { ...loop, radius: b.rim });
+      addRim(must(parts[loop.mat], 'cloth part'), lie, { ...loop, radius: b.rim });
     }
   }
   const prims = primitives(parts, b, lie.ao !== null);

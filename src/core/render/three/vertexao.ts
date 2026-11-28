@@ -5,25 +5,23 @@
 // mesh take none.
 import { Box3, Float32BufferAttribute, FrontSide } from 'three';
 import type * as threeTypes from 'three';
+import { must } from '../must';
 import { runAoJob } from './aojob';
 import type * as aojobTypes from './aojob';
 import type { AoPool } from './aopool';
 import { bakedAo } from './bakedao';
+import { isMesh, materialsOf } from './nodes';
 import { blocks, soup, takes, weldIds, worldBox } from './soup';
 import type * as soupTypes from './soup';
 
-/**
- * Cast the occlusion of each group under `root` that asks for it (`userData.ao`) and patch its materials (`bakedAo`). Every other mesh with a
- * patched material gets `_ao` fully open. Call it once the root is built, before `mergeStatic` (which keeps `_ao`). Returns the points cast.
- */
-export function vertexAo(root: threeTypes.Object3D): number {
-  const run = vertexAoSteps(root);
-  let step = run.next();
-  while (!step.done) {
-    step = run.next();
-  }
-  return step.value;
+/** How far the rays of a group's cast reach (`userData.ao`); null: the group does not ask for the occlusion. */
+function reachOf(o: threeTypes.Object3D): number | null {
+  const reach: unknown = o.userData['ao'];
+  return typeof reach === 'number' ? reach : null;
 }
+
+/** The count of a mesh's points. */
+const pointsOf = (m: threeTypes.Mesh): number => must(m.geometry.attributes['position'], 'positions').count;
 
 /** One group's cast: the meshes that take its occlusion, and the job that casts it (`aojob.ts`). */
 interface Cast {
@@ -47,12 +45,12 @@ function startAo(root: threeTypes.Object3D): Ao | null {
   root.updateMatrixWorld(true);
   const groups: threeTypes.Object3D[] = [];
   const find = (o: threeTypes.Object3D): void => {
-    if (typeof o.userData['ao'] === 'number') {
-      groups.push(o);
-    } else {
+    if (reachOf(o) === null) {
       for (const c of o.children) {
         find(c);
       }
+    } else {
+      groups.push(o);
     }
   };
   find(root);
@@ -105,8 +103,8 @@ function packSoups(parts: soupTypes.Soup[]): {
     pos.set(q.pos, 3 * at);
     nrm.set(q.nrm, 3 * at);
     keys.set(q.keys, 6 * at);
-    for (let t = 0; t < q.tris.length; t++) {
-      tris[ti++] = q.tris[t]! + at;
+    for (const point of q.tris) {
+      tris[ti++] = point + at;
     }
     at += q.pos.length / 3;
   }
@@ -118,7 +116,7 @@ function castOf(
   blockers: { m: threeTypes.Mesh; box: Box3 }[],
   soupOf: (m: threeTypes.Mesh) => soupTypes.Soup,
 ): Cast | null {
-  const reach = grp.userData['ao'] as number,
+  const reach = must(reachOf(grp), 'occlusion reach'),
     targets: threeTypes.Mesh[] = [];
   grp.traverse((o) => {
     if (takes(o)) {
@@ -135,18 +133,19 @@ function castOf(
   roi.expandByScalar(reach);
   const mine = new Set(targets),
     parts = [...targets, ...blockers.filter((b) => !mine.has(b.m) && b.box.intersectsBox(roi)).map((b) => b.m)].map(
-      soupOf,
+      (m) => soupOf(m),
     );
   const { pos, nrm, tris, keys } = packSoups(parts);
   // points on one another with one normal are one point (a smooth mesh's seam); a hard edge's points stay apart, each with its face's side
   const weld = weldIds(keys);
   // a one-sided material shows only its normal's side: the other is not cast
-  const n = targets.reduce((s, t) => s + t.geometry.attributes['position']!.count, 0),
+  const n = targets.reduce((s, t) => s + pointsOf(t), 0),
     one = new Uint8Array(n);
   let at = 0;
   for (const t of targets) {
-    const k = t.geometry.attributes['position']!.count;
-    if ((t.material as threeTypes.Material).side === FrontSide) {
+    const k = pointsOf(t);
+    // (a mesh that takes the occlusion has one material: `takes`)
+    if (materialsOf(t).some((m) => m.side === FrontSide)) {
       one.fill(1, at, at + k);
     }
     at += k;
@@ -158,14 +157,16 @@ function castOf(
 function apply(a: Ao, { targets, job }: Cast, ao: Float32Array): void {
   let at = 0;
   for (const t of targets) {
-    const k = t.geometry.attributes['position']!.count;
+    const k = pointsOf(t);
     // a geometry another baked mesh already holds gets a copy of its own
     if (a.owned.has(t.geometry)) {
       t.geometry = t.geometry.clone();
     }
     a.owned.add(t.geometry);
     t.geometry.setAttribute('_ao', new Float32BufferAttribute(ao.slice(2 * at, 2 * (at + k)), 2));
-    a.patched.add(t.material as threeTypes.Material);
+    for (const m of materialsOf(t)) {
+      a.patched.add(m);
+    }
     at += k;
   }
   a.cast += job.cast;
@@ -176,19 +177,12 @@ function finish({ root, patched, cast }: Ao): number {
   for (const m of patched) {
     bakedAo(m);
   }
-  root.traverse((o) => {
-    const m = o as threeTypes.Mesh;
-    if (
-      !m.isMesh ||
-      m.geometry.attributes['_ao'] ||
-      !(Array.isArray(m.material) ? m.material : [m.material]).some((x) => patched.has(x))
-    ) {
+  root.traverse((m) => {
+    if (!isMesh(m) || m.geometry.attributes['_ao'] || !materialsOf(m).some((x) => patched.has(x))) {
       return;
     }
-    m.geometry.setAttribute(
-      '_ao',
-      new Float32BufferAttribute(new Float32Array(2 * m.geometry.attributes['position']!.count).fill(1), 2),
-    );
+    const open = new Float32Array(2 * pointsOf(m)).fill(1);
+    m.geometry.setAttribute('_ao', new Float32BufferAttribute(open, 2));
   });
   return cast;
 }
@@ -210,6 +204,39 @@ export function* vertexAoSteps(root: threeTypes.Object3D): Generator<void, numbe
 }
 
 /**
+ * Cast the occlusion of each group under `root` that asks for it (`userData.ao`) and patch its materials (`bakedAo`). Every other mesh with a
+ * patched material gets `_ao` fully open. Call it once the root is built, before `mergeStatic` (which keeps `_ao`). Returns the points cast.
+ */
+export function vertexAo(root: threeTypes.Object3D): number {
+  const run = vertexAoSteps(root);
+  let step = run.next();
+  while (step.done !== true) {
+    step = run.next();
+  }
+  return step.value;
+}
+
+/** The points of a group's meshes that take its occlusion: what its cast costs. */
+function takingPoints(grp: threeTypes.Object3D): number {
+  let n = 0;
+  grp.traverse((o) => {
+    if (takes(o)) {
+      n += pointsOf(o);
+    }
+  });
+  return n;
+}
+
+/** A cast's open shares from a worker of `pool`; a cast a worker cannot make is made here. */
+async function castOn(pool: AoPool, job: aojobTypes.AoJob): Promise<Float32Array> {
+  try {
+    return await pool.run(job);
+  } catch {
+    return runAoJob(job);
+  }
+}
+
+/**
  * `vertexAoSteps` with the casts on a pool of workers (`aopool.ts`): this thread makes the arrays of each group, the largest group first (a few
  * ms each; `slice` after each gives the page a turn), and a worker casts them as soon as they are made. The answers go on the meshes in the
  * groups' order, so the result is `vertexAoSteps`' to the last bit. A cast a worker cannot make is made here. Returns the points cast.
@@ -223,21 +250,13 @@ export async function vertexAoPooled(
   if (!a) {
     return 0;
   }
-  const size = (g: threeTypes.Object3D): number => {
-    let n = 0;
-    g.traverse((o) => {
-      if (takes(o)) {
-        n += o.geometry.attributes['position']!.count;
-      }
-    });
-    return n;
-  };
-  const largest = a.groups.map((g, at) => ({ g, at, n: size(g) })).sort((p, q) => q.n - p.n);
+  const largest = a.groups.map((g, at) => ({ g, at, n: takingPoints(g) })).toSorted((p, q) => q.n - p.n);
   const asked: { c: Cast; ao: Promise<Float32Array> }[] = [];
   for (const { g, at } of largest) {
     for (const c of casts({ ...a, groups: [g] })) {
-      asked[at] = { c, ao: pool.run(c.job).catch(() => runAoJob(c.job)) };
+      asked[at] = { c, ao: castOn(pool, c.job) };
     }
+    // oxlint-disable-next-line no-await-in-loop -- a turn for the page after each group's arrays, in order
     await slice();
   }
   const pending = asked.filter((x): x is { c: Cast; ao: Promise<Float32Array> } => Boolean(x));

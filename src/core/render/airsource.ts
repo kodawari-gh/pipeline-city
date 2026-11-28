@@ -55,8 +55,8 @@ export interface AirSource {
   id: string;
   /** The device kinds this source answers for (a kind with thermals that no source claims fails the coverage test). */
   kinds: string[];
-  heat?(c: AirCtx): AirHeat[];
-  fans?(c: AirCtx): AirFan[];
+  heat?: (c: AirCtx) => AirHeat[];
+  fans?: (c: AirCtx) => AirFan[];
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));

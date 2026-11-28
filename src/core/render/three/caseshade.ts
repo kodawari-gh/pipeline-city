@@ -2,6 +2,7 @@
 // reach a part only through the glass side or the top filter. Low draws no shadow map, so every spot light lit every part as if the case
 // had no walls (a RAM board read bright green, High's reads near black). Here a fragment inside the case's box follows each spot light's ray
 // to the face of the box it leaves through, and takes that face's share of the light. One ray-box exit a light, no texture.
+// oxlint-disable-next-line import/no-unassigned-import -- it patches three's light loop, which this module reads below
 import './arealoop';
 import { Matrix4, ShaderChunk, Vector3 } from 'three';
 import type * as threeTypes from 'three';
@@ -82,46 +83,48 @@ interface Hooks {
   key: threeTypes.Material['customProgramCacheKey'];
 }
 
+const isMesh = (o: threeTypes.Object3D): o is threeTypes.Mesh => 'isMesh' in o && o.isMesh === true;
+
+/** Patches a lit material once, and keeps in `was` what it had. */
+function shade(m: threeTypes.Material, was: Map<threeTypes.Material, Hooks>): void {
+  if (!isLit(m) || done.has(m)) {
+    return;
+  }
+  // oxlint-disable-next-line typescript/unbound-method -- called with the material below, and put back on it as they were
+  const { onBeforeCompile: before, customProgramCacheKey: key } = m;
+  const fixed = m.customProgramCacheKey();
+  was.set(m, { before, key });
+  done.add(m);
+  m.onBeforeCompile = function (
+    this: threeTypes.Material,
+    sh: threeTypes.WebGLProgramParametersWithUniforms,
+    r: threeTypes.WebGLRenderer,
+  ) {
+    before.call(this, sh, r);
+    caseShadePatch(sh);
+  };
+  // (read now: three's own key is the text of `onBeforeCompile`, which changes on the line above)
+  const shaded = `${fixed}|case`;
+  m.customProgramCacheKey = () => shaded;
+  m.needsUpdate = true;
+}
+
 /**
  * Shades the lit materials (Lambert, standard) of the meshes under `root` by the case, and returns the function that undoes it. Apply it after
  * `cheapMaterials`, so it takes the Lamberts. Call `sync` after a rebuild adds meshes. A material is patched once, whoever shares it.
  */
-export function caseShaded(root: threeTypes.Object3D): { sync(): void; undo(): void } {
+export function caseShaded(root: threeTypes.Object3D): { sync: () => void; undo: () => void } {
   const was = new Map<threeTypes.Material, Hooks>();
-  const shade = (m: Lit) => {
-    if (!isLit(m) || done.has(m)) {
-      return;
-    }
-    const before = m.onBeforeCompile,
-      key = m.customProgramCacheKey,
-      fixed = m.customProgramCacheKey();
-    was.set(m, { before, key });
-    done.add(m);
-    m.onBeforeCompile = function (
-      this: threeTypes.Material,
-      sh: threeTypes.WebGLProgramParametersWithUniforms,
-      r: threeTypes.WebGLRenderer,
-    ) {
-      before.call(this, sh, r);
-      caseShadePatch(sh);
-    };
-    // (read now: three's own key is the text of `onBeforeCompile`, which changes on the line above)
-    const shaded = `${fixed}|case`;
-    m.customProgramCacheKey = () => shaded;
-    m.needsUpdate = true;
-  };
-  const sync = () =>
+  const sync = (): void => {
     root.traverse((o) => {
-      const mesh = o as threeTypes.Mesh;
-      if (!mesh.isMesh) {
+      if (!isMesh(o)) {
         return;
       }
-      if (Array.isArray(mesh.material)) {
-        mesh.material.forEach(shade);
-      } else {
-        shade(mesh.material);
+      for (const m of [o.material].flat()) {
+        shade(m, was);
       }
     });
+  };
   sync();
   return {
     sync,

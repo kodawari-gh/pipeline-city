@@ -3,6 +3,7 @@
 // position, turn, scale or parent changed since its last call, and for what is under it. The result is the same as `updateMatrixWorld`.
 // Use: `scene.matrixWorldAutoUpdate = false`, then `syncWorld(scene)` before each draw.
 import { Object3D } from 'three';
+import { num } from './cloth/num';
 
 /** What `syncWorld` keeps on an object: the position, turn and scale of its last compose with the matrix they gave (26 numbers), and its parent. */
 interface Kept {
@@ -10,6 +11,8 @@ interface Kept {
   _in?: Object3D | null;
 }
 
+/** three's own update: an object that has another one does more than the matrices. */
+// oxlint-disable-next-line typescript/unbound-method -- only compared with an object's method, never called
 const OWN = Object3D.prototype.updateMatrixWorld;
 
 /** Whether `o` still stands where it was composed from, with the matrix that came of it (`k`, see `Kept`). */
@@ -54,7 +57,7 @@ function keepPose(o: Object3D, k: Float64Array): void {
   k[8] = s.y;
   k[9] = s.z;
   for (let i = 0; i < 16; i++) {
-    k[10 + i] = e[i]!;
+    k[10 + i] = num(e, i);
   }
 }
 
@@ -88,7 +91,7 @@ export function syncWorld(o: Object3D, force = false): void {
     o.updateMatrixWorld(force);
     return;
   }
-  const kept = o as Kept;
+  const kept: Object3D & Kept = o;
   if (o.matrixAutoUpdate) {
     compose(o, kept);
   } else {
@@ -100,15 +103,14 @@ export function syncWorld(o: Object3D, force = false): void {
     kept._in = o.parent;
     o.matrixWorldNeedsUpdate = true;
   }
-  if (o.matrixWorldNeedsUpdate || force) {
+  const moved = o.matrixWorldNeedsUpdate || force;
+  if (moved) {
     if (o.matrixWorldAutoUpdate) {
       placeInWorld(o);
     }
     o.matrixWorldNeedsUpdate = false;
-    force = true;
   }
-  const c = o.children;
-  for (let i = 0; i < c.length; i++) {
-    syncWorld(c[i]!, force);
+  for (const c of o.children) {
+    syncWorld(c, moved);
   }
 }

@@ -1,14 +1,16 @@
 // The Low tier's cheaper material model: a Lambert program (no specular, no PBR maps) for the room's standard materials.
-import { Material } from 'three';
+import { Material, MeshStandardMaterial } from 'three';
 import type * as threeTypes from 'three';
+import { must } from '../must';
 import { lambertOf, progOf } from './lambert';
 import type * as lambertTypes from './lambert';
+import { isMesh } from './nodes';
 
 type Std = lambertTypes.Std;
 const STRIPPED = ['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'bumpMap'] as const;
 type Stripped = (typeof STRIPPED)[number];
 
-const isStandard = (m: Material): m is Std => (m as Std).isMeshStandardMaterial === true;
+const isStandard = (m: Material): m is Std => m instanceof MeshStandardMaterial;
 const isPatched = (m: Material): boolean => m.onBeforeCompile !== Material.prototype.onBeforeCompile;
 
 /** Is `o` `root` or under it? */
@@ -39,7 +41,7 @@ function strip(held: Held, m: Std): void {
   for (const k of STRIPPED) {
     if (m[k]) {
       was[k] = m[k];
-      (m as unknown as Record<string, unknown>)[k] = null;
+      Object.assign(m, { [k]: null });
       any = true;
     }
   }
@@ -68,20 +70,19 @@ function cheapOf(held: Held, m: Material): Material {
 
 /** Swap what `root` holds that is still standard. A cheap mesh is a Lambert now, so it comes back as it is and is not swapped twice. */
 function swapAll(held: Held, root: threeTypes.Object3D): void {
-  root.traverse((o) => {
-    const mesh = o as threeTypes.Mesh;
-    if (!mesh.isMesh || mesh.userData['standIn']) {
+  root.traverse((mesh) => {
+    if (!isMesh(mesh) || mesh.userData['standIn'] === true) {
       return;
     }
     if (Array.isArray(mesh.material)) {
       const list = mesh.material;
-      list.forEach((m, i) => {
+      for (const [i, m] of list.entries()) {
         const c = cheapOf(held, m);
         if (c !== m) {
           held.swaps.push({ mesh, index: i, from: m });
           list[i] = c;
         }
-      });
+      }
     } else {
       const c = cheapOf(held, mesh.material);
       if (c !== mesh.material) {
@@ -96,7 +97,7 @@ function swapAll(held: Held, root: threeTypes.Object3D): void {
 function forgetGone(held: Held, root: threeTypes.Object3D): void {
   const { swaps, made, prog } = held;
   for (let i = swaps.length - 1; i >= 0; i--) {
-    if (!under(swaps[i]!.mesh, root)) {
+    if (!under(must(swaps[i], 'swap').mesh, root)) {
       swaps.splice(i, 1);
     }
   }
@@ -113,7 +114,7 @@ function forgetGone(held: Held, root: threeTypes.Object3D): void {
 /** Copy the program-level state of each source onto its Lambert, and ask for a new program when one of the values changed. */
 function followSources({ made, prog }: Held): void {
   for (const [s, l] of made) {
-    const p = prog.get(s)!,
+    const p = must(prog.get(s), 'program state'),
       now = progOf(s);
     // (these change the program or the sorting: a new compile)
     const dirty =
@@ -136,8 +137,8 @@ function restore({ swaps, stripped, made, prog }: Held): void {
   for (const { mesh, index, from } of swaps) {
     if (index === null) {
       mesh.material = from;
-    } else {
-      (mesh.material as Material[])[index] = from;
+    } else if (Array.isArray(mesh.material)) {
+      mesh.material[index] = from;
     }
   }
   for (const [m, was] of stripped) {
@@ -160,7 +161,7 @@ function restore({ swaps, stripped, made, prog }: Held): void {
  * - Basic, shader and other materials stay. A mesh with `userData.standIn` is skipped.
  * Call `sync` after a rebuild of the root adds or removes meshes: what is already cheap is not touched twice.
  */
-export function cheapMaterials(root: threeTypes.Object3D): { sync(): void; undo(): void } {
+export function cheapMaterials(root: threeTypes.Object3D): { sync: () => void; undo: () => void } {
   const held: Held = { swaps: [], stripped: new Map(), made: new Map(), prog: new Map() };
   swapAll(held, root);
   return {

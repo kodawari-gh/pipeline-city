@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import { Container, Graphics } from 'pixi.js';
 import { geoOf } from '../../features/board/render/layout/boardlayout';
 import * as boardLayout from '../../features/board/render/layout/layout';

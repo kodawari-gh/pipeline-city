@@ -59,15 +59,29 @@ void main() {
   gl_FragColor = vec4(k * e * e, 1.0);
 }`;
 
+/** A mix program's uniforms that change from group to group: the map read and `k` (and `sel` for the direct light's). */
+interface MixUniforms {
+  map: { value: threeTypes.Texture | null };
+  k: { value: Vector3 };
+}
+
+const mixUniforms = (): MixUniforms => ({ map: { value: null }, k: { value: new Vector3() } });
+
+/** A lamp group's baked lead intensity; 1 for a group that holds none. */
+const leadOf = ({ lead }: { lead?: number }): number =>
+  lead === undefined || lead === 0 || Number.isNaN(lead) ? 1 : lead;
+
 /** The groups' lightmaps summed by their live levels into one, the receivers' light map (`texture`, on their `uv1`). */
 export class LightmapMix {
   readonly texture: threeTypes.Texture;
-  private rt: WebGLRenderTarget;
-  private scene = new Scene();
-  private cam = new OrthographicCamera();
-  private mat: ShaderMaterial;
-  private directMat: ShaderMaterial;
-  private quad: Mesh;
+  private readonly rt: WebGLRenderTarget;
+  private readonly scene = new Scene();
+  private readonly cam = new OrthographicCamera();
+  private readonly mat: ShaderMaterial;
+  private readonly directMat: ShaderMaterial;
+  private readonly uniforms = mixUniforms();
+  private readonly directUniforms = { ...mixUniforms(), sel: { value: new Vector3() } };
+  private readonly quad: Mesh;
 
   constructor(private readonly bake: Bake) {
     const { width, height } = bake.manifest;
@@ -81,7 +95,7 @@ export class LightmapMix {
     this.texture = this.rt.texture;
     this.texture.channel = 1;
     this.mat = new ShaderMaterial({
-      uniforms: { map: { value: null }, k: { value: new Vector3() } },
+      uniforms: { ...this.uniforms },
       vertexShader: MIX_VERT,
       fragmentShader: MIX_FRAG,
       blending: CustomBlending,
@@ -92,7 +106,7 @@ export class LightmapMix {
       depthWrite: false,
     });
     this.directMat = new ShaderMaterial({
-      uniforms: { map: { value: null }, k: { value: new Vector3() }, sel: { value: new Vector3() } },
+      uniforms: { ...this.directUniforms },
       vertexShader: MIX_VERT,
       fragmentShader: DIRECT_FRAG,
       blending: CustomBlending,
@@ -143,14 +157,14 @@ export class LightmapMix {
     renderer.setClearColor(0x00_00_00, 1);
     renderer.clear(true, false, false);
     renderer.autoClear = false;
-    const k = this.mat.uniforms['k']!.value as Vector3;
+    const k = this.uniforms.k.value;
     for (const g of this.bake.manifest.groups) {
       const l = levels.get(g.id),
         map = this.bake.maps.get(g.id);
       if (l === undefined || !map) {
         continue;
       }
-      const s = g.scale / (g.kind === 'lamp' ? g.lead || 1 : 1);
+      const s = g.scale / (g.kind === 'lamp' ? leadOf(g) : 1);
       if (typeof l === 'number') {
         k.setScalar(l * s);
       } else {
@@ -159,7 +173,7 @@ export class LightmapMix {
       if (Math.max(k.x, k.y, k.z) <= 0) {
         continue;
       }
-      this.mat.uniforms['map']!.value = map;
+      this.uniforms.map.value = map;
       renderer.render(this.scene, this.cam);
     }
     if (direct) {
@@ -173,7 +187,7 @@ export class LightmapMix {
   /** Adds the direct light's maps (a channel of a shared map each) at their `direct` levels, into the target `mix` has set. */
   private mixDirect(renderer: threeTypes.WebGLRenderer, direct: ReadonlyMap<string, number>): void {
     const maps = this.bake.direct,
-      u = this.directMat.uniforms;
+      u = this.directUniforms;
     if (!maps) {
       return;
     }
@@ -184,10 +198,10 @@ export class LightmapMix {
       if (l <= 0 || !map) {
         continue;
       }
-      const s = (l * g.scale) / (g.lead || 1);
-      (u['k']!.value as Vector3).set(g.colour[0] * s, g.colour[1] * s, g.colour[2] * s);
-      (u['sel']!.value as Vector3).set(g.channel === 0 ? 1 : 0, g.channel === 1 ? 1 : 0, g.channel === 2 ? 1 : 0);
-      u['map']!.value = map;
+      const s = (l * g.scale) / leadOf(g);
+      u.k.value.set(g.colour[0] * s, g.colour[1] * s, g.colour[2] * s);
+      u.sel.value.set(g.channel === 0 ? 1 : 0, g.channel === 1 ? 1 : 0, g.channel === 2 ? 1 : 0);
+      u.map.value = map;
       renderer.render(this.scene, this.cam);
     }
     this.quad.material = this.mat;

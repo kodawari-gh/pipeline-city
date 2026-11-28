@@ -2,6 +2,8 @@
 // their length, its bends eased by a stiffness, kept out of the boxes and off the planes it lies on. Each end leaves its plug straight (two points
 // pinned along the plug's direction); an end left free hangs, its plug where it falls. Pure maths, no Three: the same inputs give the same curve.
 
+import { must } from '../must';
+import { num } from './cloth/num';
 import { add, dist, mul, startCurve } from './ropecurve';
 import { pinDown, relax } from './ropesolve';
 import type * as solve from './ropesolve';
@@ -28,16 +30,9 @@ export function hang(s: RopeSpec): V3[] {
   }
   SETTLED.set(key, p);
   if (SETTLED.size > SETTLED_MAX) {
-    SETTLED.delete(SETTLED.keys().next().value!);
+    SETTLED.delete(must(SETTLED.keys().next().value, 'settled cable'));
   }
-  return p.map((q) => [...q] as V3);
-}
-
-/** The Verlet steps (`hang`): a rope stepped until its points come to rest. */
-function settle(s: RopeSpec): V3[] {
-  const rope = new Rope(s);
-  rope.step(ITER);
-  return rope.points();
+  return p.map(([x, y, z]): V3 => [x, y, z]);
 }
 
 /**
@@ -85,7 +80,14 @@ export class Rope {
     this.down = s.down ?? [0, -1, 0];
     this.lead = Math.min(s.lead ?? this.seg, this.length * 0.3);
     const p = startCurve(s, { n, length: this.length, lead: this.lead, down: this.down }, o.start);
-    this.chain = { n, p, prev: p.slice(), kb: new Float64Array(n * 3), pinned: new Uint8Array(n), r: s.r ?? 0 };
+    this.chain = {
+      n,
+      p,
+      prev: new Float64Array(p),
+      kb: new Float64Array(n * 3),
+      pinned: new Uint8Array(n),
+      r: s.r ?? 0,
+    };
     this.weigh();
     // the bend limit: no joint turns more than `maxTurn` (a cable bends round, it never folds), held as a least distance between every other point
     this.bend = Math.cos((0.45 + (1 - this.stiff) * 0.55) / 2);
@@ -147,7 +149,10 @@ export class Rope {
     }
     const moved =
       pins.length !== this.pins.length ||
-      pins.some(([i, q], k) => this.pins[k]![0] !== i || dist(q, this.pins[k]![1]) > 1e-9);
+      pins.some(([i, q], k) => {
+        const [j, was] = must(this.pins[k], 'pin');
+        return j !== i || dist(q, was) > 1e-9;
+      });
     if (!moved) {
       return;
     }
@@ -156,8 +161,13 @@ export class Rope {
       pinned[i] = 1;
     }
     this.pins = pins;
+    const held = (i: number): V3 =>
+      must(
+        pins.find(([j]) => j === i),
+        'pin',
+      )[1];
     this.rest = Array.from({ length: n - 1 }, (_, i) =>
-      pinned[i] && pinned[i + 1] ? dist(pins.find(([j]) => j === i)![1], pins.find(([j]) => j === i + 1)![1]) : 0,
+      pinned[i] === 1 && pinned[i + 1] === 1 ? dist(held(i), held(i + 1)) : 0,
     );
     this.share();
     if (this.live) {
@@ -182,22 +192,25 @@ export class Rope {
       // move: the velocity (damped) and gravity
       let still = true;
       for (let i = 0; i < n; i++) {
-        if (pinned[i]) {
+        if (pinned[i] === 1) {
           continue;
         }
         const o = i * 3,
-          vx = p[o]! - prev[o]!,
-          vy = p[o + 1]! - prev[o + 1]!,
-          vz = p[o + 2]! - prev[o + 2]!;
+          x = num(p, o),
+          y = num(p, o + 1),
+          z = num(p, o + 2),
+          vx = x - num(prev, o),
+          vy = y - num(prev, o + 1),
+          vz = z - num(prev, o + 2);
         if (vx * vx + vy * vy + vz * vz > this.rest2) {
           still = false;
         }
-        prev[o] = p[o]!;
-        prev[o + 1] = p[o + 1]!;
-        prev[o + 2] = p[o + 2]!;
-        p[o] = p[o]! + vx * 0.96 + gx;
-        p[o + 1] = p[o + 1]! + vy * 0.96 + gy;
-        p[o + 2] = p[o + 2]! + vz * 0.96 + gz;
+        prev[o] = x;
+        prev[o + 1] = y;
+        prev[o + 2] = z;
+        p[o] = x + vx * 0.96 + gx;
+        p[o + 1] = y + vy * 0.96 + gy;
+        p[o + 2] = z + vz * 0.96 + gz;
       }
       // at rest: what is left of the steps would move no point by a ten-thousandth of a segment
       if (still && this.age > 40) {
@@ -213,18 +226,18 @@ export class Rope {
   /** The points, from `a`. */
   points(): V3[] {
     const { p } = this.chain;
-    return Array.from({ length: this.n }, (_, i) => [p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!] as V3);
+    return Array.from({ length: this.n }, (_, i) => pointAt(p, i));
   }
 
   /** The last point and the way the cable runs into it (a free end's plug hangs along it). */
   tip(): { at: V3; dir: V3 } {
     const { n } = this,
       { p } = this.chain,
-      o = (n - 1) * 3,
-      q = (n - 2) * 3,
-      d: V3 = [p[o]! - p[q]!, p[o + 1]! - p[q + 1]!, p[o + 2]! - p[q + 2]!],
+      at = pointAt(p, n - 1),
+      [x, y, z] = pointAt(p, n - 2),
+      d: V3 = [at[0] - x, at[1] - y, at[2] - z],
       l = Math.hypot(...d) || 1;
-    return { at: [p[o]!, p[o + 1]!, p[o + 2]!], dir: [d[0] / l, d[1] / l, d[2] / l] };
+    return { at, dir: [d[0] / l, d[1] / l, d[2] / l] };
   }
 
   /** The constraints (`relax`), on the chain as it is held now. */
@@ -232,4 +245,16 @@ export class Rope {
     const { rest, seg, stiff, bend, pins, planes, solids } = this;
     relax(this.chain, { rest, seg, stiff, bend, pins, planes, solids });
   }
+}
+
+/** The Verlet steps (`hang`): a rope stepped until its points come to rest. */
+function settle(s: RopeSpec): V3[] {
+  const rope = new Rope(s);
+  rope.step(ITER);
+  return rope.points();
+}
+
+/** The point `i` of the flat array `p`. */
+function pointAt(p: Float64Array, i: number): V3 {
+  return [num(p, i * 3), num(p, i * 3 + 1), num(p, i * 3 + 2)];
 }

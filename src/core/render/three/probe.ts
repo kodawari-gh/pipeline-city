@@ -6,15 +6,20 @@ import {
   BackSide,
   BoxGeometry,
   CubeCamera,
+  DirectionalLight,
   HalfFloatType,
   Mesh,
+  PointLight,
   Scene,
   ShaderMaterial,
+  SpotLight,
   WebGLCubeRenderTarget,
 } from 'three';
 import type * as threeTypes from 'three';
+import { must } from '../must';
 import { startPrograms } from './compile';
 import type * as compileTypes from './compile';
+import { isCamera, isLight, isMesh, materialsOf } from './nodes';
 
 /** The cube's size: the PMREM's least (256), the same as the studio environment's, so a material keeps its program when it changes to the probe. */
 const SIZE = 256;
@@ -38,13 +43,11 @@ void main() { vec3 c = textureCube(env, vDir).rgb; gl_FragColor = vec4(mix(c, ve
  * again in that draw and in the next frame's (CITY-06: each of a capture's frames took twice a frame's script time). A light at no strength
  * lights as a hidden one does, so the capture is the same picture. A root with no shown light is hidden whole.
  */
-type Lit = threeTypes.Light & { shadow?: threeTypes.LightShadow };
-
 function leaveOut(root: threeTypes.Object3D): () => void {
-  const lights: Lit[] = [];
+  const lights: threeTypes.Light[] = [];
   root.traverseVisible((o) => {
-    if ((o as threeTypes.Light).isLight) {
-      lights.push(o as threeTypes.Light);
+    if (isLight(o)) {
+      lights.push(o);
     }
   });
   if (lights.length === 0) {
@@ -73,7 +76,7 @@ function hideAside(
         continue;
       }
       // an object over a light leaves by its layers: three does not draw it and still walks to its children
-      if (!(c as threeTypes.Light).isLight) {
+      if (!isLight(c)) {
         layers.push([c, c.layers.mask]);
         c.layers.mask = 0;
       }
@@ -87,9 +90,9 @@ function hideAside(
 function restoreOut(s: {
   hidden: threeTypes.Object3D[];
   layers: [threeTypes.Object3D, number][];
-  lights: Lit[];
+  lights: threeTypes.Light[];
   strengths: number[];
-  owed: Lit[];
+  owed: threeTypes.LightShadow[];
 }): void {
   const { hidden, layers, lights, strengths, owed } = s;
   for (const o of hidden) {
@@ -98,15 +101,19 @@ function restoreOut(s: {
   for (const [o, mask] of layers) {
     o.layers.mask = mask;
   }
-  lights.forEach((l, i) => {
-    l.intensity = strengths[i]!;
-  });
-  for (const l of owed) {
-    l.shadow!.needsUpdate = true;
+  for (const [i, l] of lights.entries()) {
+    l.intensity = must(strengths[i], 'light strength');
+  }
+  for (const shadow of owed) {
+    shadow.needsUpdate = true;
   }
 }
 
-function leaveOutLit(root: threeTypes.Object3D, lights: Lit[]): () => void {
+/** A light's shadow, if its kind casts one: a sun, a spot or a bulb. */
+const shadowOf = (l: threeTypes.Light): threeTypes.LightShadow[] =>
+  l instanceof DirectionalLight || l instanceof SpotLight || l instanceof PointLight ? [l.shadow] : [];
+
+function leaveOutLit(root: threeTypes.Object3D, lights: threeTypes.Light[]): () => void {
   // what leads to a light stays in three's walk; the rest is hidden whole
   const kept = new Set<threeTypes.Object3D>();
   for (const l of lights) {
@@ -117,12 +124,12 @@ function leaveOutLit(root: threeTypes.Object3D, lights: Lit[]): () => void {
   const { hidden, layers } = hideAside(root, kept);
   // a shadow map owed is drawn by the next frame, with the root in it
   const strengths = lights.map((l) => l.intensity),
-    owed = lights.filter((l) => l.shadow?.needsUpdate);
+    owed = lights.flatMap((l) => shadowOf(l)).filter((shadow) => shadow.needsUpdate);
   for (const l of lights) {
     l.intensity = 0;
   }
-  for (const l of owed) {
-    l.shadow!.needsUpdate = false;
+  for (const shadow of owed) {
+    shadow.needsUpdate = false;
   }
   return () => {
     restoreOut({ hidden, layers, lights, strengths, owed });
@@ -135,9 +142,15 @@ type Drawer = Pick<
   'getRenderTarget' | 'getActiveCubeFace' | 'getActiveMipmapLevel' | 'setRenderTarget' | 'render' | 'coordinateSystem'
 >;
 
+/** The camera of face `i` of a cube camera. */
+function faceCam(cube: CubeCamera, i: number): threeTypes.Camera {
+  const c = cube.children[i];
+  return must(c && isCamera(c) ? c : null, 'face camera');
+}
+
 export class Probe {
-  private target = new WebGLCubeRenderTarget(SIZE, { type: HalfFloatType });
-  private cam: CubeCamera;
+  private readonly target = new WebGLCubeRenderTarget(SIZE, { type: HalfFloatType });
+  private readonly cam: CubeCamera;
   /** The face the capture draws next; -1 while none is under way. */
   private face = -1;
   /** A capture asked for while one was under way: the next one starts when it ends. */
@@ -146,9 +159,9 @@ export class Probe {
   ready = false;
 
   // the calm pass's own cube, camera and box (none when `calm` is 0)
-  private out: WebGLCubeRenderTarget | null = null;
-  private outCam: CubeCamera | null = null;
-  private wash: Scene | null = null;
+  private readonly out: WebGLCubeRenderTarget | null = null;
+  private readonly outCam: CubeCamera | null = null;
+  private readonly wash: Scene | null = null;
 
   /** `calm`: the share of its colour the light loses (0: none, the capture as it is). */
   constructor(near: number, far: number, calm = 0) {
@@ -173,9 +186,7 @@ export class Probe {
 
   /** Starts linking the calm pass's program (`compile.ts`): the first capture's end would link it then, in a frame of the page. */
   startPrograms(r: threeTypes.WebGLRenderer): compileTypes.Program[] {
-    return this.wash && this.outCam
-      ? startPrograms(r, this.wash, { cam: this.outCam.children[0] as threeTypes.Camera })
-      : [];
+    return this.wash && this.outCam ? startPrograms(r, this.wash, { cam: faceCam(this.outCam, 0) }) : [];
   }
 
   /** The cube a material takes as its `envMap` (once `ready`): three prefilters it again after each capture. */
@@ -220,7 +231,7 @@ export class Probe {
       wasLevel = renderer.getActiveMipmapLevel();
     const back = hide ? leaveOut(hide) : null;
     renderer.setRenderTarget(this.target, this.face);
-    renderer.render(scene, this.cam.children[this.face] as threeTypes.Camera);
+    renderer.render(scene, faceCam(this.cam, this.face));
     renderer.setRenderTarget(was, wasFace, wasLevel);
     back?.();
     if (++this.face < 6) {
@@ -234,7 +245,7 @@ export class Probe {
       }
       for (let i = 0; i < 6; i++) {
         renderer.setRenderTarget(this.out, i);
-        renderer.render(this.wash, this.outCam.children[i] as threeTypes.Camera);
+        renderer.render(this.wash, faceCam(this.outCam, i));
       }
       renderer.setRenderTarget(was, wasFace, wasLevel);
     }
@@ -248,10 +259,12 @@ export class Probe {
   dispose(): void {
     this.target.dispose();
     this.out?.dispose();
-    const box = this.wash?.children[0] as Mesh | undefined;
-    if (box) {
+    // the calm pass's box
+    for (const box of this.wash?.children.filter((o) => isMesh(o)) ?? []) {
       box.geometry.dispose();
-      (box.material as ShaderMaterial).dispose();
+      for (const m of materialsOf(box)) {
+        m.dispose();
+      }
     }
   }
 }

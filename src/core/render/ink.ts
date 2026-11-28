@@ -1,7 +1,10 @@
-import { FillGradient, Graphics, Text } from 'pixi.js';
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
+import { FillGradient, Text } from 'pixi.js';
 import type * as pixiTypes from 'pixi.js';
 
 import { currentTextResolution, registerLabel } from './camera';
+import { must } from './must';
+import { num } from './three/cloth/num';
 
 // Small drawing helpers shared by the art builders.
 
@@ -35,39 +38,46 @@ export interface BoxOpts {
 }
 
 // oxlint-disable-next-line eslint/max-params -- mirrors Pixi's positional `Graphics.roundRect(x, y, w, h, r)`, plus its paint
-export function box(g: Graphics, x: number, y: number, w: number, h: number, r: number, o: BoxOpts): Graphics {
+export function box(
+  g: pixiTypes.Graphics,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  o: BoxOpts,
+): pixiTypes.Graphics {
   g.roundRect(x, y, w, h, r);
-  if (o.fill) {
-    g.fill({ color: o.fill, alpha: o.fa ?? 1 });
+  return paint(g, o);
+}
+
+/** Fills and strokes the shape just drawn with the colours `o` gives (none for a missing or empty one). */
+function paint(g: pixiTypes.Graphics, { fill, stroke, lw, fa, sa }: BoxOpts): pixiTypes.Graphics {
+  if (typeof fill === 'string' && fill !== '') {
+    g.fill({ color: fill, alpha: fa ?? 1 });
   }
-  if (o.stroke) {
-    g.stroke({ width: o.lw ?? 6, color: o.stroke, alpha: o.sa ?? 1 });
+  if (typeof stroke === 'string' && stroke !== '') {
+    g.stroke({ width: lw ?? 6, color: stroke, alpha: sa ?? 1 });
   }
   return g;
 }
 
 // oxlint-disable-next-line eslint/max-params -- mirrors Pixi's positional `Graphics.circle(x, y, r)`, plus its paint
-export function disc(g: Graphics, x: number, y: number, r: number, o: BoxOpts): Graphics {
+export function disc(g: pixiTypes.Graphics, x: number, y: number, r: number, o: BoxOpts): pixiTypes.Graphics {
   g.circle(x, y, r);
-  if (o.fill) {
-    g.fill({ color: o.fill, alpha: o.fa ?? 1 });
-  }
-  if (o.stroke) {
-    g.stroke({ width: o.lw ?? 6, color: o.stroke, alpha: o.sa ?? 1 });
-  }
-  return g;
+  return paint(g, o);
 }
 
 /** A dashed polyline (Pixi Graphics has no line dash). Caller strokes afterwards. */
 export function dashed(
-  g: Graphics,
+  g: pixiTypes.Graphics,
   pts: [number, number][],
   { dash, gap, offset = 0 }: { dash: number; gap: number; offset?: number },
 ): void {
   let carry = -offset;
   for (let i = 1; i < pts.length; i++) {
-    const [x0, y0] = pts[i - 1]!,
-      [x1, y1] = pts[i]!;
+    const [x0, y0] = must(pts[i - 1], 'dash point'),
+      [x1, y1] = must(pts[i], 'dash point');
     const len = Math.hypot(x1 - x0, y1 - y0),
       ux = (x1 - x0) / len,
       uy = (y1 - y0) / len;
@@ -97,16 +107,17 @@ export function label(
     a?: number;
     head?: boolean;
     anchor?: [number, number];
-    weight?: string;
+    weight?: pixiTypes.TextStyleFontWeight;
     align?: 'left' | 'center' | 'right';
     /** The smallest size (px on screen) it is shown at; smaller fades out (6 by default). */ minPx?: number;
   } = {},
 ): Text {
+  const head = o.head === true;
   const style: pixiTypes.TextStyleOptions = {
-    fontFamily: o.head ? HEAD : MONO,
+    fontFamily: head ? HEAD : MONO,
     fontSize: size,
     fill: color,
-    fontWeight: (o.weight ?? (o.head ? '700' : '500')) as NonNullable<pixiTypes.TextStyleOptions['fontWeight']>,
+    fontWeight: o.weight ?? (head ? '700' : '500'),
     align: o.align ?? 'left',
   };
   const t = new Text({ text: str, style, resolution: currentTextResolution() });
@@ -130,7 +141,7 @@ interface GradientSpot {
 }
 
 /** A linear gradient over the shape it fills (local space): `a` at the start, `b` at the end of the line. */
-export const lgrad = (a: string, b: string, { to = [0, 1], from = [0, 0] }: GradientLine = {}) =>
+export const lgrad = (a: string, b: string, { to = [0, 1], from = [0, 0] }: GradientLine = {}): FillGradient =>
   track(
     new FillGradient({
       type: 'linear',
@@ -145,7 +156,11 @@ export const lgrad = (a: string, b: string, { to = [0, 1], from = [0, 0] }: Grad
   );
 
 /** A radial gradient over the shape it fills (local space, stretched to its box): `inner` at the centre, `outer` at the edge. */
-export const rgrad = (inner: string, outer: string, { centre = [0.5, 0.5], radius = 0.5 }: GradientSpot = {}) =>
+export const rgrad = (
+  inner: string,
+  outer: string,
+  { centre = [0.5, 0.5], radius = 0.5 }: GradientSpot = {},
+): FillGradient =>
   track(
     new FillGradient({
       type: 'radial',
@@ -169,16 +184,15 @@ export function mix(a: string, b: string, t: number): string {
     return a;
   }
   const k = Math.max(0, Math.min(1, t));
-  const c = pa.map((v, i) => Math.round(v + (pb[i]! - v) * k));
+  const c = pa.map((v, i) => Math.round(v + (num(pb, i) - v) * k));
   return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 }
 
 function hex(s: string): number[] | null {
-  const m = /^#(?<hex>[0-9a-f]{3}|[0-9a-f]{6})$/iu.exec(s.trim());
-  if (!m) {
+  let h = /^#(?<hex>[0-9a-f]{3}|[0-9a-f]{6})$/iu.exec(s.trim())?.groups?.['hex'];
+  if (h === undefined) {
     return null;
   }
-  let h = m[1]!;
   if (h.length === 3) {
     h = h
       .split('')

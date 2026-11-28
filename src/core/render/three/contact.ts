@@ -3,9 +3,26 @@
 // behind it, flattened where they meet. A taut outline (`Taut`) is where cloth lies over a solid: round its convex hull, never into it. Pure
 // maths on geometry already in place (`bake`); no DOM.
 import type { BufferGeometry, Mesh } from 'three';
+import { must } from '../must';
+import { num } from './cloth/num';
 
 export { DepthMap } from './depthmap';
 export type { V3 } from './depthmap';
+
+/** Point `i` of an outline. */
+const point = (list: readonly [number, number][], i: number): [number, number] => must(list[i], 'outline point');
+
+/** Which point of an outline is nearest `q`. */
+function nearest(list: readonly [number, number][], q: readonly [number, number]): number {
+  let best = 0;
+  for (const [i, p] of list.entries()) {
+    const b = point(list, best);
+    if (Math.hypot(p[0] - q[0], p[1] - q[1]) < Math.hypot(b[0] - q[0], b[1] - q[1])) {
+      best = i;
+    }
+  }
+  return best;
+}
 
 /** A mesh's own transform moved into its geometry: its vertices are then where it stands (the depth maps read them so). */
 export function bake(m: Mesh): BufferGeometry {
@@ -33,27 +50,21 @@ export class Taut {
   ) {
     const { from, to, offset } = walk;
     const hull = convexHull(points);
-    const near = (q: readonly [number, number]) =>
-      hull.reduce(
-        (b, p, i) =>
-          Math.hypot(p[0] - q[0], p[1] - q[1]) < Math.hypot(hull[b]![0] - q[0], hull[b]![1] - q[1]) ? i : b,
-        0,
-      );
     // the hull runs counter-clockwise: walk it backwards
     const n = hull.length,
-      a = near(from),
-      b = near(to),
+      a = nearest(hull, from),
+      b = nearest(hull, to),
       chain: [number, number][] = [];
     for (let i = a; ; i = (i - 1 + n) % n) {
-      chain.push(hull[i]!);
+      chain.push(point(hull, i));
       if (i === b || chain.length > n) {
         break;
       }
     }
     // each point's outward normal: the left of the way on (clockwise round a convex shape), averaged with the way in
     const seg = (i: number): [number, number] => {
-      const p = chain[i]!,
-        q = chain[i + 1]!,
+      const p = point(chain, i),
+        q = point(chain, i + 1),
         l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
       return [-(q[1] - p[1]) / l, (q[0] - p[0]) / l];
     };
@@ -66,9 +77,11 @@ export class Taut {
         l = Math.hypot(nx, ny) || 1,
         cos = Math.max(0.3, (na[0] * nb[0] + na[1] * nb[1] + 1) / 2) ** 0.5;
       // (out far enough at a corner that the offset is the same on both faces)
-      const p: [number, number] = [chain[i]![0] + ((nx / l) * offset) / cos, chain[i]![1] + ((ny / l) * offset) / cos];
+      const on = point(chain, i),
+        p: [number, number] = [on[0] + ((nx / l) * offset) / cos, on[1] + ((ny / l) * offset) / cos];
       if (i > 0) {
-        s += Math.hypot(p[0] - this.pts[i - 1]![0], p[1] - this.pts[i - 1]![1]);
+        const was = point(this.pts, i - 1);
+        s += Math.hypot(p[0] - was[0], p[1] - was[1]);
       }
       this.pts.push(p);
       this.nrm.push([nx / l, ny / l]);
@@ -78,81 +91,88 @@ export class Taut {
 
   /** The length of the walk. */
   get length(): number {
-    return this.len.at(-1)!;
+    return num(this.len, this.len.length - 1);
   }
 
   /** The point `s` along the walk and the outward normal there. */
   at(s: number): { x: number; y: number; nx: number; ny: number } {
     const L = this.len,
       last = L.length - 1;
-    if (s >= L[last]!) {
-      const p = this.pts[last]!,
-        q = this.pts[last - 1]!,
+    if (s >= num(L, last)) {
+      const p = point(this.pts, last),
+        q = point(this.pts, last - 1),
         l = Math.hypot(p[0] - q[0], p[1] - q[1]) || 1,
-        e = s - L[last]!,
-        n = this.nrm[last]!;
+        e = s - num(L, last),
+        n = point(this.nrm, last);
       return { x: p[0] + ((p[0] - q[0]) / l) * e, y: p[1] + ((p[1] - q[1]) / l) * e, nx: n[0], ny: n[1] };
     }
     if (s <= 0) {
-      const p = this.pts[0]!,
-        q = this.pts[1]!,
+      const p = point(this.pts, 0),
+        q = point(this.pts, 1),
         l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1,
-        n = this.nrm[0]!;
+        n = point(this.nrm, 0);
       return { x: p[0] + ((q[0] - p[0]) / l) * s, y: p[1] + ((q[1] - p[1]) / l) * s, nx: n[0], ny: n[1] };
     }
     let lo = 0,
       hi = last;
     while (hi - lo > 1) {
       const m = (lo + hi) >> 1;
-      if (L[m]! <= s) {
+      if (num(L, m) <= s) {
         lo = m;
       } else {
         hi = m;
       }
     }
-    const seg = L[hi]! - L[lo]! || 1,
-      t = (s - L[lo]!) / seg,
-      p = this.pts[lo]!,
-      q = this.pts[hi]!;
+    const atLo = num(L, lo),
+      atHi = num(L, hi),
+      seg = atHi - atLo || 1,
+      t = (s - atLo) / seg,
+      p = point(this.pts, lo),
+      q = point(this.pts, hi);
     // a face's own normal along it, turning to the corner's only near each end (over the length of the face beyond, at most half its own)
-    const own = [-(q[1] - p[1]) / seg, (q[0] - p[0]) / seg],
-      na = this.nrm[lo]!,
-      nb = this.nrm[hi]!;
-    const bLo = Math.min(seg / 2, lo > 0 ? L[lo]! - L[lo - 1]! : seg / 2),
-      bHi = Math.min(seg / 2, hi < last ? L[hi + 1]! - L[hi]! : seg / 2);
-    const wa = Math.max(0, 1 - (s - L[lo]!) / (bLo || 1)),
-      wb = Math.max(0, 1 - (L[hi]! - s) / (bHi || 1));
-    const nx = own[0]! + wa * (na[0] - own[0]!) + wb * (nb[0] - own[0]!),
-      ny = own[1]! + wa * (na[1] - own[1]!) + wb * (nb[1] - own[1]!),
+    const own: [number, number] = [-(q[1] - p[1]) / seg, (q[0] - p[0]) / seg],
+      na = point(this.nrm, lo),
+      nb = point(this.nrm, hi);
+    const bLo = Math.min(seg / 2, lo > 0 ? atLo - num(L, lo - 1) : seg / 2),
+      bHi = Math.min(seg / 2, hi < last ? num(L, hi + 1) - atHi : seg / 2);
+    const wa = Math.max(0, 1 - (s - atLo) / (bLo || 1)),
+      wb = Math.max(0, 1 - (atHi - s) / (bHi || 1));
+    const nx = own[0] + wa * (na[0] - own[0]) + wb * (nb[0] - own[0]),
+      ny = own[1] + wa * (na[1] - own[1]) + wb * (nb[1] - own[1]),
       l = Math.hypot(nx, ny) || 1;
     return { x: p[0] + (q[0] - p[0]) * t, y: p[1] + (q[1] - p[1]) * t, nx: nx / l, ny: ny / l };
   }
 }
 
+/** Does the way along the chain's last two points turn clockwise on to `q`, or run straight on? */
+function bendsBack(chain: readonly [number, number][], q: [number, number]): boolean {
+  const o = point(chain, chain.length - 2),
+    a = point(chain, chain.length - 1);
+  return (a[0] - o[0]) * (q[1] - o[1]) - (a[1] - o[1]) * (q[0] - o[0]) <= 0;
+}
+
 /** The convex hull of points, counter-clockwise (y up), no point on an edge twice. */
 export function convexHull(points: readonly (readonly [number, number])[]): [number, number][] {
-  const p = [...points].map((q) => [q[0], q[1]] as [number, number]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const p = points.map((q): [number, number] => [q[0], q[1]]).toSorted((a, b) => a[0] - b[0] || a[1] - b[1]);
   if (p.length < 3) {
     return p;
   }
-  const cross = (o: [number, number], a: [number, number], b: [number, number]) =>
-    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
   const lower: [number, number][] = [],
     upper: [number, number][] = [];
   for (const q of p) {
-    while (lower.length >= 2 && cross(lower.at(-2)!, lower.at(-1)!, q) <= 0) {
+    while (lower.length >= 2 && bendsBack(lower, q)) {
       lower.pop();
     }
     lower.push(q);
   }
   for (let i = p.length - 1; i >= 0; i--) {
-    const q = p[i]!;
-    while (upper.length >= 2 && cross(upper.at(-2)!, upper.at(-1)!, q) <= 0) {
+    const q = point(p, i);
+    while (upper.length >= 2 && bendsBack(upper, q)) {
       upper.pop();
     }
     upper.push(q);
   }
-  return lower.slice(0, -1).concat(upper.slice(0, -1));
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
 }
 
 /** Points round a quarter (or any part) of a circle, in `n` steps. `sweep`: the angles (radians, counter-clockwise from +x). */

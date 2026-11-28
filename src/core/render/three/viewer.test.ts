@@ -75,7 +75,7 @@ function pmremStandIn(): { dispose: () => void } {
 const isElement = (x: unknown): x is HTMLElement => typeof x === 'object' && x !== null && 'appendChild' in x;
 /** The viewer's host element: one that takes the canvas, 400 by 300. */
 function host(): HTMLElement {
-  const el: unknown = { appendChild: noop, clientWidth: 400, clientHeight: 300 };
+  const el: unknown = { append: noop, appendChild: noop, clientWidth: 400, clientHeight: 300 };
   assert(isElement(el));
   return el;
 }

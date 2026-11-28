@@ -7,7 +7,7 @@ import type * as lodTypes from './lod';
  * The node sits in board space at its own position (scale 1), as the card views place them. Unknown while the node is still empty.
  */
 export class RectCache {
-  private rects = new WeakMap<object, lodTypes.LodRect>();
+  private readonly rects = new WeakMap<object, lodTypes.LodRect>();
 
   /** `near`: read the focus at the node's point nearest the view centre (`deviceLod`). */
   constructor(private readonly near = false) {}

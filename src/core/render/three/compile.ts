@@ -3,38 +3,62 @@
 // driver links them on its own threads (KHR_parallel_shader_compile); the page draws on (the boot screen, the last picture) and asks
 // `linked` each frame, or `whenLinked` waits (linkwait.ts). Without the extension every program is ready at once and links at its first draw,
 // as before.
-import { HalfFloatType, Mesh, OrthographicCamera, PlaneGeometry, Scene, WebGLRenderTarget } from 'three';
+import { HalfFloatType, Material, Mesh, OrthographicCamera, PlaneGeometry, Scene, WebGLRenderTarget } from 'three';
 import type * as threeTypes from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { depthCasters, dropTextures, shadowLights } from './depthcasters';
+import { materialsOf } from './nodes';
 
 /** A program as three keeps it: `isReady` asks the driver whether its link has ended, without waiting; `getUniforms` is its first use (`prime`). */
 export interface Program {
-  isReady(): boolean;
-  getUniforms?(): unknown;
+  isReady: () => boolean;
+  getUniforms?: () => unknown;
 }
 
 /**
  * Has its link ended, or is the program gone? Three sets a destroyed program's `program` to undefined (its material was disposed while it
  * linked: a machine built again, a Lambert of Low dropped). The driver never calls such a program ready, so a wait on it would not end.
  */
-export const gone = (p: Program): boolean => 'program' in p && (p as { program?: unknown }).program === undefined;
+export const gone = (p: Program): boolean => 'program' in p && p.program === undefined;
 export const programDone = (p: Program): boolean => gone(p) || p.isReady();
 
 /** Are they all linked (or gone)? */
 export const linked = (programs: readonly Program[]): boolean => programs.every((p) => programDone(p));
+
+const isMaterial = (m: unknown): m is threeTypes.Material => m instanceof Material;
+
+const isProgram = (p: unknown): p is Program =>
+  typeof p === 'object' &&
+  p !== null &&
+  'isReady' in p &&
+  typeof p.isReady === 'function' &&
+  (!('getUniforms' in p) || p.getUniforms === undefined || typeof p.getUniforms === 'function');
+
+/** Every program a material has made, from what the renderer keeps of it (`properties.get`). */
+function madePrograms(props: unknown): Program[] {
+  if (typeof props !== 'object' || props === null || !('programs' in props) || !(props.programs instanceof Map)) {
+    return [];
+  }
+  const made: unknown[] = [...props.programs.values()];
+  return made.filter((p) => isProgram(p));
+}
+
+/** The program a material was last given, from the same. */
+function currentProgram(props: unknown): Program | null {
+  if (typeof props !== 'object' || props === null || !('currentProgram' in props)) {
+    return null;
+  }
+  return isProgram(props.currentProgram) ? props.currentProgram : null;
+}
 
 /** The opaque materials of the meshes under `fades`: `fadeTree` makes them see-through, another program each. */
 function opaqueUnder(fades: readonly threeTypes.Object3D[]): Set<threeTypes.Material> {
   const flip = new Set<threeTypes.Material>();
   for (const f of fades) {
     f.traverse((x) => {
-      const m = (x as Mesh).material as threeTypes.Material | threeTypes.Material[] | undefined;
-      if (m) {
-        for (const mm of Array.isArray(m) ? m : [m]) {
-          if (!mm.transparent) {
-            flip.add(mm);
-          }
+      for (const m of materialsOf(x)) {
+        if (!m.transparent) {
+          flip.add(m);
         }
       }
     });
@@ -62,7 +86,7 @@ interface StartOptions {
 export function startPrograms(
   r: threeTypes.WebGLRenderer,
   root: threeTypes.Object3D,
-  { cam, scene = root as Scene, fades = [], toCanvas = false }: StartOptions,
+  { cam, scene, fades = [], toCanvas = false }: StartOptions,
 ): Program[] {
   const flip = opaqueUnder(fades);
   const was = r.getRenderTarget(),
@@ -71,12 +95,13 @@ export function startPrograms(
   // (each variant a material has made: a see-through double-sided one makes two, its back and its front)
   const take = (mats: Set<threeTypes.Material>) => {
     for (const m of mats) {
-      const p = r.properties.get(m) as { currentProgram?: Program; programs?: Map<string, Program> };
-      for (const q of p.programs?.values() ?? []) {
+      const props: unknown = r.properties.get(m);
+      for (const q of madePrograms(props)) {
         out.add(q);
       }
-      if (p.currentProgram) {
-        out.add(p.currentProgram);
+      const current = currentProgram(props);
+      if (current) {
+        out.add(current);
       }
     }
   };
@@ -108,18 +133,18 @@ export function startPrograms(
 export function startPassPrograms(r: threeTypes.WebGLRenderer, passes: readonly object[]): Program[] {
   const mats = new Set<threeTypes.Material>();
   const add = (v: unknown) => {
-    if ((v as threeTypes.Material | null)?.isMaterial) {
-      mats.add(v as threeTypes.Material);
-    } else if (v instanceof FullScreenQuad && v.material) {
+    if (isMaterial(v)) {
+      mats.add(v);
+    } else if (v instanceof FullScreenQuad && isMaterial(v.material)) {
+      // (a pass may make its quad with no material: `new FullScreenQuad(null)`)
       mats.add(v.material);
     }
   };
   for (const p of passes) {
     for (const v of Object.values(p)) {
-      if (Array.isArray(v)) {
-        v.forEach(add);
-      } else {
-        add(v);
+      const held: unknown[] = Array.isArray(v) ? v : [v];
+      for (const one of held) {
+        add(one);
       }
     }
   }
@@ -173,15 +198,11 @@ export function startShadowPrograms(
 function programsOf(r: threeTypes.WebGLRenderer, root: threeTypes.Object3D): Program[] {
   const out = new Set<Program>();
   root.traverse((x) => {
-    const m = (x as threeTypes.Mesh).material as threeTypes.Material | threeTypes.Material[] | undefined;
-    if (!m) {
-      return;
-    }
-    for (const mm of Array.isArray(m) ? m : [m]) {
-      if (!r.properties.has(mm)) {
+    for (const m of materialsOf(x)) {
+      if (!r.properties.has(m)) {
         continue;
       }
-      for (const q of (r.properties.get(mm) as { programs?: Map<string, Program> }).programs?.values() ?? []) {
+      for (const q of madePrograms(r.properties.get(m))) {
         out.add(q);
       }
     }

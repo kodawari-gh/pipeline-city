@@ -74,8 +74,8 @@ export function writeGlb(name: string, prims: readonly GlbPrimitive[]): Uint8Arr
 
 /** The smallest and largest value of each of `k` components of `a`. */
 function boundsOf(a: Float32Array, k: number): { min: number[]; max: number[] } {
-  const min = Array<number>(k).fill(Infinity),
-    max = Array<number>(k).fill(-Infinity);
+  const min = Array.from({ length: k }, () => Infinity),
+    max = Array.from({ length: k }, () => -Infinity);
   for (const [i, v] of a.entries()) {
     const c = i % k;
     min[c] = Math.min(min[c] ?? Infinity, v);

@@ -6,6 +6,8 @@
  * - `TierBudget` limits how many devices sit in their top tier at once and how many tier rises (the costly redraws) happen per frame.
  */
 
+import { must } from '../must';
+
 /** Smoothstep from 0 at `a` to 1 at `b` (`a > b` runs it backwards). */
 export const smooth = (a: number, b: number, v: number): number => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
@@ -144,10 +146,10 @@ export interface FrameOpts {
  * leads it by more than `margin`, so two cards at equal distance do not swap on every frame. A tier that is not wanted is dropped at once.
  */
 export class TierBudget {
-  private top = new Set<string>();
+  private readonly top = new Set<string>();
   constructor(
-    private max = 2,
-    private margin = 0.15,
+    private readonly max = 2,
+    private readonly margin = 0.15,
   ) {}
 
   assign(wants: readonly Candidate[]): ReadonlySet<string> {
@@ -157,7 +159,7 @@ export class TierBudget {
         this.top.delete(id);
       }
     }
-    const order = [...wants].sort((a, b) => b.focus - a.focus);
+    const order = wants.toSorted((a, b) => b.focus - a.focus);
     for (const w of order) {
       if (this.top.has(w.id)) {
         continue;
@@ -169,7 +171,7 @@ export class TierBudget {
       let weakest = '',
         f = Infinity;
       for (const id of this.top) {
-        const v = focus.get(id)!;
+        const v = must(focus.get(id), 'focus of a detailed part');
         if (v < f) {
           f = v;
           weakest = id;

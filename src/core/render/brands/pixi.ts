@@ -51,7 +51,7 @@ export function brandSprite(id: kitTypes.BrandId, o: BrandSpriteOpts): Sprite {
       return s;
     }
     drawLockup(l.c, id, { ...o, x: pad, y: pad + px / 2, h: px, align: 'left' });
-    tex = Texture.from(l.cv as HTMLCanvasElement);
+    tex = Texture.from(l.cv);
     cache.set(key, tex);
   }
   const shift = { left: 0, center: w / 2, right: w };

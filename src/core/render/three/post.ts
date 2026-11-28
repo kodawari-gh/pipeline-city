@@ -8,10 +8,9 @@
 // The passes are in `postpasses.ts`, the order and the look in `postchain.ts`, the light meter in `postmeter.ts`, the still view in `poststill.ts`.
 import { HalfFloatType, Vector2, WebGLRenderTarget } from 'three';
 import type * as threeTypes from 'three';
-import type { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import type { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { pixelRatio } from '@/app/graphics';
 import type * as graphicsTypes from '@/app/graphics';
+import { must } from '../must';
 import { BASE_EXPOSURE } from './init';
 import { startPassPrograms } from './compile';
 import type * as compileTypes from './compile';
@@ -45,24 +44,25 @@ export interface PostScreen {
 const BOARD_EYE = 0.5;
 
 export class Post {
-  private renderer: threeTypes.WebGLRenderer;
-  private scene: ScenePass;
-  private outline: PickOutline;
-  private ao: GTAOPass;
-  private bloom: UnrealBloomPass;
+  private readonly renderer: threeTypes.WebGLRenderer;
+  private readonly scene: ScenePass;
+  private readonly outline: PickOutline;
+  private readonly ao: postpassesTypes.Passes['ao'];
+  private readonly bloom: postpassesTypes.Passes['bloom'];
+  private readonly aoSize: { value: Vector2 };
   /** The blend's uniform for the camera's near and far planes (the camera moves them with the distance), and the camera it reads. */
-  private nearFar: { value: Vector2 };
-  private camera: threeTypes.PerspectiveCamera;
-  private look = grade();
-  private local: LocalEye;
+  private readonly nearFar: { value: Vector2 };
+  private readonly camera: threeTypes.PerspectiveCamera;
+  private readonly look = grade();
+  private readonly local: LocalEye;
   /** The picture the AO, the outline and the bloom draw on. */
-  private work: WebGLRenderTarget;
+  private readonly work: WebGLRenderTarget;
   private reach = 900;
   private brightness = 1;
   private eye = 1;
-  private light = new LightMeter();
+  private readonly light = new LightMeter();
   /** The still view's refinement (`refine`). */
-  private still: StillMean;
+  private readonly still: StillMean;
 
   constructor(chain: PostScreen & postpassesTypes.ChainFrame) {
     const { renderer, camera, w, h } = chain;
@@ -70,8 +70,8 @@ export class Post {
     this.camera = camera;
     this.scene = new ScenePass(chain);
     this.work = new WebGLRenderTarget(w, h, { type: HalfFloatType, depthBuffer: false });
-    const depth = this.scene.target.depthTexture!;
-    ({ ao: this.ao, nearFar: this.nearFar } = occlusion(chain, depth));
+    const { depth } = this.scene;
+    ({ ao: this.ao, nearFar: this.nearFar, aoSize: this.aoSize } = occlusion(chain, depth));
     this.outline = new PickOutline(new Vector2(w, h), camera, depth);
     this.bloom = emitterBloom(w, h);
     this.local = new LocalEye(w, h, this.look);
@@ -120,7 +120,7 @@ export class Post {
   setReach(height: number): void {
     const k = roomness(height),
       r = Math.round(900 + k * 3100);
-    this.look.uniforms['k']!.value = k;
+    this.look.uniforms.k.value = k;
     this.local.strength = this.dark ? 0 : BOARD_EYE + (1 - BOARD_EYE) * k;
     if (this.reach === r) {
       return;
@@ -131,7 +131,7 @@ export class Post {
     // Uniforms only: the pass rebuilds its shader for a new fall-off (set here straight on the uniform) or a new ring count, and a flight would
     // rebuild it every frame, slow enough for auto-adjust to drop the AO.
     this.ao.updateGtaoMaterial({ radius: r, thickness: 600 + k * 1200, distanceExponent: 1.4 - k * 0.4 });
-    this.ao.gtaoMaterial.uniforms['distanceFallOff']!.value = 1 - k * 0.6;
+    must(this.ao.gtaoMaterial.uniforms['distanceFallOff'], 'fall-off uniform').value = 1 - k * 0.6;
     this.ao.updatePdMaterial({ radius: (4 + k * 16) * AO_SCALE });
   }
 
@@ -186,7 +186,7 @@ export class Post {
     const aw = Math.ceil(pw * AO_SCALE),
       ah = Math.ceil(ph * AO_SCALE);
     this.ao.setSize(aw, ah);
-    (this.ao.blendMaterial.uniforms['aoSize']!.value as Vector2).set(aw, ah);
+    this.aoSize.value.set(aw, ah);
     // the outline's edge is found at half size (the pass's default), so 0.5 texel there is about 1 pixel of the screen
     this.outline.edgeThickness = 0.5 * ratio;
     this.outline.setSize(pw, ph);
@@ -257,6 +257,7 @@ export class Post {
           r.autoClear = auto;
           break;
         }
+        // no default
       }
     }
     r.setRenderTarget(was);

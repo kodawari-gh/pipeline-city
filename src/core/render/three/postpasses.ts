@@ -42,15 +42,18 @@ export function copyMaterial(): { material: ShaderMaterial; source: { value: unk
 /** Draws the scene into a target of its own: the multisampling and the depth stay here, so the screen passes after it pay for neither. */
 export class ScenePass extends RenderPass {
   readonly target: WebGLRenderTarget;
+  /** The target's depth, which the occlusion and the outline read. */
+  readonly depth: DepthTexture;
   private readonly copy: ShaderMaterial;
   private readonly quad: FullScreenQuad;
 
   constructor({ scene, camera, w, h }: ChainFrame) {
     super(scene, camera);
+    this.depth = new DepthTexture(w, h);
     this.target = new WebGLRenderTarget(w, h, {
       type: HalfFloatType,
       samples: 4,
-      depthTexture: new DepthTexture(w, h),
+      depthTexture: this.depth,
     });
     const { material, source } = copyMaterial();
     source.value = this.target.texture;
@@ -116,23 +119,37 @@ const AO_UPSAMPLE = /* glsl */ `
     gl_FragColor = vec4(mix(vec3(1.0), texel.rgb, intensity), texel.a);
   }`;
 
+/** The passes whose levels the graphics settings set. */
+export interface Passes {
+  ao: GTAOPass;
+  bloom: UnrealBloomPass;
+}
+
+/** The occlusion pass and its blend's uniforms that change: the camera's near and far planes, and the occlusion's size. */
+export interface Occlusion {
+  ao: GTAOPass;
+  nearFar: { value: Vector2 };
+  aoSize: { value: Vector2 };
+}
+
 /**
  * The ambient occlusion on the scene's `depth`, blended at full size (`AO_UPSAMPLE`). `nearFar` is the blend's uniform for the camera's near
  * and far planes: the camera moves them with the distance.
  */
-export function occlusion(chain: ChainFrame, depth: DepthTexture): { ao: GTAOPass; nearFar: { value: Vector2 } } {
+export function occlusion(chain: ChainFrame, depth: DepthTexture): Occlusion {
   const { scene, camera, w, h } = chain,
     ao = new GTAOPass(scene, camera, w, h, { depthTexture: depth }); // no normals given: it works them out from the depth, so it draws no scene
   ao.updateGtaoMaterial({ radius: 900, distanceExponent: 1.4, thickness: 600, scale: 1.2 });
   ao.updatePdMaterial({ radius: 4 * AO_SCALE });
   ao.blendIntensity = 0.85;
   const blend = ao.blendMaterial,
-    nearFar = { value: new Vector2(camera.near, camera.far) };
+    nearFar = { value: new Vector2(camera.near, camera.far) },
+    aoSize = { value: new Vector2(1, 1) };
   blend.fragmentShader = AO_UPSAMPLE;
   blend.uniforms['tDepth'] = { value: depth };
-  blend.uniforms['aoSize'] = { value: new Vector2(1, 1) };
+  blend.uniforms['aoSize'] = aoSize;
   blend.uniforms['cameraNearFar'] = nearFar;
-  return { ao, nearFar };
+  return { ao, nearFar, aoSize };
 }
 
 /** The ambient occlusion's samples at each level (0: the pass is off; 16 is the pass's own default). */
@@ -141,10 +158,7 @@ const AO_LEVELS = [0, 8, 16, 32];
 const BLOOM_LEVELS = [0, 0.12, 0.2];
 
 /** Puts the occlusion and the bloom at the graphics settings' levels. */
-export function setLevels(
-  passes: { ao: GTAOPass; bloom: UnrealBloomPass },
-  level: { ao: number; bloom: number },
-): void {
+export function setLevels(passes: Passes, level: { ao: number; bloom: number }): void {
   const { ao, bloom } = passes,
     samples = AO_LEVELS[level.ao] ?? 0;
   ao.enabled = samples > 0;
