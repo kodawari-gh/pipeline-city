@@ -34,9 +34,10 @@ export const GPU_KIND_COLOR: Record<GpuBlockKind, Key> = {
 };
 export const GPU_LINK_COLOR: Record<GpuLinkKind, Key> = { data: 'alu', control: 'mute', mem: 'ld', launch: 'br' };
 
+const ACCENT: Record<GpuPlan['input']['kind'], Key> = { simd: 'alu', warp: 'st', multi: 'mul' };
+
 /** The accent of a card's die rim, by its microarchitecture (the CPU die's rim does the same by tier). */
-export const gpuAccent = (T: Theme, plan: GpuPlan): string =>
-  plan.input.kind === 'multi' ? T.mul : plan.input.kind === 'warp' ? T.st : T.alu;
+export const gpuAccent = (T: Theme, plan: GpuPlan): string => T[ACCENT[plan.input.kind]];
 
 /** The line under the die's name: what the card is made of. */
 export function gpuTitle(plan: GpuPlan): string {
@@ -110,7 +111,9 @@ const GPU_STYLE: dieart.PlanStyle<GpuBlock, GpuLink> = {
   linkColor: (T, l) => T[GPU_LINK_COLOR[l.kind]],
   frame: (b) => b.kind === 'sm',
   symbol: (b) => gpuGlyphArea(b),
-  draw: (g, b, { T, color: c, put }) => gpuGlyph(g, b, { T, c, put }),
+  draw: (g, b, { T, color: c, put }) => {
+    gpuGlyph(g, b, { T, c, put });
+  },
   cells: gpuCells,
 };
 

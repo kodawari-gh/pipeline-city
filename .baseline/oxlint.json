@@ -2096,73 +2096,26 @@
   "typescript(strict-boolean-expressions)": 1
  },
  "src/features/gpu/render/gpuart.ts": {
-  "eslint(no-nested-ternary)": 1,
   "eslint(no-use-before-define)": 1,
-  "typescript(no-confusing-void-expression)": 1,
   "unicorn(no-array-fill-with-reference-type)": 8
  },
  "src/features/gpu/render/gpulayout.ts": {
-  "eslint(max-lines-per-function)": 1,
-  "typescript(no-non-null-assertion)": 7,
+  "typescript(no-non-null-assertion)": 6,
   "typescript(strict-void-return)": 5,
   "unicorn(no-array-callback-reference)": 2,
   "unicorn(no-array-for-each)": 5
  },
  "src/features/gpu/render/gpulensview.ts": {
-  "eslint(max-params)": 2,
   "typescript(no-non-null-assertion)": 1,
   "unicorn(no-array-fill-with-reference-type)": 4,
   "unicorn(no-array-for-each)": 1
  },
- "src/features/gpu/render/gpumem.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 1,
-  "eslint(no-negated-condition)": 1,
-  "eslint(no-nested-ternary)": 6,
-  "eslint(no-shadow)": 1,
-  "import(max-dependencies)": 1,
-  "typescript(explicit-module-boundary-types)": 2,
-  "typescript(no-non-null-assertion)": 5,
-  "typescript(no-unsafe-type-assertion)": 3,
-  "typescript(strict-boolean-expressions)": 4,
-  "typescript(strict-void-return)": 1,
-  "typescript(switch-exhaustiveness-check)": 1,
-  "unicorn(no-array-for-each)": 7,
-  "unicorn(prefer-math-trunc)": 3
- },
  "src/features/gpu/render/gpuview.ts": {
-  "eslint(class-methods-use-this)": 2,
-  "eslint(complexity)": 3,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 4,
-  "eslint(max-params)": 2,
-  "eslint(no-multi-assign)": 8,
   "eslint(no-negated-condition)": 1,
-  "eslint(no-nested-ternary)": 6,
-  "eslint(no-shadow)": 1,
-  "import(max-dependencies)": 1,
-  "oxc(no-map-spread)": 1,
-  "typescript(no-confusing-void-expression)": 2,
-  "typescript(no-non-null-assertion)": 13,
-  "typescript(no-unnecessary-type-assertion)": 4,
-  "typescript(strict-boolean-expressions)": 4,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(no-array-fill-with-reference-type)": 16,
-  "unicorn(no-array-for-each)": 9,
-  "unicorn(no-array-reverse)": 1
+  "import(max-dependencies)": 1
  },
  "src/features/gpu/render/plan/gpuplan.ts": {
   "typescript(switch-exhaustiveness-check)": 1
- },
- "src/features/gpu/render/plan/gpuplans.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 2,
-  "eslint(max-params)": 1,
-  "typescript(no-unsafe-type-assertion)": 2,
-  "typescript(strict-boolean-expressions)": 4,
-  "unicorn(max-nested-calls)": 10
  },
  "src/features/gpu/render/plan/gpuplayer.ts": {
   "eslint(no-negated-condition)": 1,
@@ -2171,7 +2124,6 @@
   "unicorn(no-array-sort)": 2
  },
  "src/features/gpu/render/plan/gpuroute.ts": {
-  "eslint(max-depth)": 1,
   "typescript(no-non-null-assertion)": 2
  },
  "src/features/gpu/sim/engine/engine.ts": {
@@ -2192,16 +2144,7 @@
  },
  "src/features/gpu/sim/engine/warp.ts": {
   "eslint(max-classes-per-file)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 1,
-  "eslint(no-multi-assign)": 3,
-  "eslint(no-nested-ternary)": 2,
-  "typescript(no-confusing-void-expression)": 3,
-  "typescript(no-non-null-assertion)": 13,
-  "typescript(switch-exhaustiveness-check)": 1,
-  "unicorn(no-array-for-each)": 5,
-  "unicorn(no-new-array)": 2,
+  "typescript(no-non-null-assertion)": 7,
   "unicorn(prefer-spread)": 1
  },
  "src/features/gpu/sim/gpucode.ts": {
@@ -2211,19 +2154,11 @@
   "unicorn(prefer-spread)": 1
  },
  "src/features/gpu/sim/gpupicture.ts": {
-  "eslint(default-case)": 3,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 2,
-  "eslint(max-params)": 4,
-  "typescript(consistent-return)": 3,
   "typescript(no-non-null-assertion)": 1,
   "unicorn(prefer-math-trunc)": 5
  },
  "src/features/gpu/sim/isa/asm.ts": {
-  "eslint(default-case)": 1,
-  "eslint(max-lines-per-function)": 2,
   "typescript(no-non-null-assertion)": 6,
-  "typescript(strict-boolean-expressions)": 1,
   "unicorn(catch-error-name)": 1,
   "unicorn(no-array-for-each)": 2
  },
@@ -2236,44 +2171,18 @@
   "unicorn(prefer-math-trunc)": 1
  },
  "src/features/gpu/sim/isa/ref.ts": {
-  "eslint(class-methods-use-this)": 1,
-  "eslint(complexity)": 1,
-  "eslint(default-case)": 1,
   "eslint(max-classes-per-file)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(no-multi-assign)": 3,
-  "eslint(no-nested-ternary)": 4,
-  "typescript(no-non-null-assertion)": 28,
+  "typescript(no-non-null-assertion)": 4,
   "unicorn(custom-error-definition)": 1,
-  "unicorn(prefer-math-trunc)": 5,
-  "unicorn(prefer-spread)": 4
- },
- "src/features/gpu/sim/kernels.ts": {
-  "eslint(max-params)": 1
+  "unicorn(prefer-math-trunc)": 1
  },
  "src/features/gpu/sim/port.ts": {
-  "eslint(complexity)": 1,
-  "eslint(default-case)": 2,
-  "eslint(max-lines)": 1,
-  "eslint(no-multi-assign)": 3,
   "eslint(no-negated-condition)": 1,
-  "typescript(no-non-null-assertion)": 3,
-  "typescript(no-unsafe-assignment)": 1,
-  "unicorn(catch-error-name)": 1,
-  "unicorn(no-new-array)": 1,
-  "unicorn(prefer-math-trunc)": 1,
-  "unicorn(prefer-spread)": 3
+  "typescript(no-non-null-assertion)": 2,
+  "unicorn(catch-error-name)": 1
  },
  "src/features/gpu/ui/gpudesc.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(no-negated-condition)": 2,
-  "eslint(no-nested-ternary)": 1,
-  "typescript(no-non-null-assertion)": 7,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "typescript(prefer-nullish-coalescing)": 1,
-  "typescript(strict-boolean-expressions)": 4
+  "typescript(no-unsafe-type-assertion)": 1
  },
  "src/features/jobs/sim/gen/build.ts": {
   "eslint(no-negated-condition)": 1,

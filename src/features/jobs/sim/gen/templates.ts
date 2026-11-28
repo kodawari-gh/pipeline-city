@@ -300,7 +300,7 @@ function gpuJob(
 function gpuPlan(rng: Prng, jobScale: number, name: kernelsTypes.GpuKernelName) {
   const phase0 = rng.nextInt(64);
   const n = framesOf(jobScale);
-  const frames = Array.from({ length: n }, (_, k) => frameParams(name, phase0, k, n));
+  const frames = Array.from({ length: n }, (_, k) => frameParams(name, phase0, { k, frames: n }));
   const kp: kernelsTypes.GpuKernelParams = { lanes: 1, len: PICTURE_LEN }; // results do not depend on the lane count
   return { len: PICTURE_LEN, kp, frames };
 }

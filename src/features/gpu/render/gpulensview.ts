@@ -23,6 +23,20 @@ const CLASS_KEY: [OpClass, string][] = [
   ['sys', 'SYSTEM'],
 ];
 
+/**
+ * What the magnifier shows: `lens` above the memory block `block`, with a thread line down to `cell` (the touched cell of the memory map, card
+ * coordinates). `fresh` is false once the instruction has moved on (the frame goes dimmer). `color` is the instruction's colour.
+ */
+export interface GpuLensShow {
+  T: Theme;
+  lens: gpumem.GpuLens | null;
+  cell: Rect;
+  block: Rect;
+  zoom: number;
+  color: string;
+  fresh: boolean;
+}
+
 export class GpuLensView {
   readonly root = new pixi.Container();
   /** The panel: its frame and texts in its own units, scaled and placed as a whole (the thread line is in card coordinates beside it). */
@@ -46,19 +60,9 @@ export class GpuLensView {
     this.sig = '';
   }
 
-  /**
-   * Show `lens` above the memory block `block`, with a thread line down to `cell` (the touched cell of the memory map, card coordinates): the die's
-   * other side is the card's edge, and the fans above have room. `fresh` is false once the instruction has moved on (the frame goes dimmer). `color` is the instruction's colour.
-   */
-  set(
-    T: Theme,
-    lens: gpumem.GpuLens | null,
-    cell: Rect,
-    block: Rect,
-    zoom: number,
-    color: string,
-    fresh: boolean,
-  ): void {
+  /** Show the panel above the memory block (the die's other side is the card's edge, and the fans above have room). */
+  set(show: GpuLensShow): void {
+    const { lens, cell, block, zoom, color, fresh } = show;
     const fade = bandAlpha(zoom, onBand(LENS_Z));
     this.root.visible = lens !== null && fade > SHOWN;
     this.root.alpha = fade;
@@ -86,7 +90,7 @@ export class GpuLensView {
       return;
     }
     this.sig = sig;
-    this.draw(T, lens, color, fresh);
+    this.draw({ ...show, lens });
   }
 
   /** The panel's three labels (made on first use): the title, the tag in the instruction's colour, the note under the rows. */
@@ -115,7 +119,7 @@ export class GpuLensView {
     this.note.style.fill = T.mute;
   }
 
-  private draw(T: Theme, lens: gpumem.GpuLens, color: string, fresh: boolean): void {
+  private draw({ T, lens, color, fresh }: GpuLensShow & { lens: gpumem.GpuLens }): void {
     const { g } = this,
       classColor: Record<OpClass, string> = { alu: T.alu, ld: T.ld, st: T.st, mul: T.mul, br: T.br, sys: T.mute };
     g.clear();

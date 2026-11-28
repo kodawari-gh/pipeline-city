@@ -111,7 +111,7 @@ export function gpuKernelProfile(template: string, lanes: number): GpuKernelProf
     memBytes: kernels.KERNEL_LAYOUT.out + 4 * kernels.PICTURE_LEN + 64,
   });
   ref.load(program, kernels.KERNEL_LAYOUT.code);
-  const f = kernels.frameParams(kernel, 0, 0, kernels.framesOf(1));
+  const f = kernels.frameParams(kernel, 0, { k: 0, frames: kernels.framesOf(1) });
   ref.load([f.phase, f.level], kernels.KERNEL_LAYOUT.param);
   ref.reset(0, lanes);
   const counts = new Uint32Array(program.length),

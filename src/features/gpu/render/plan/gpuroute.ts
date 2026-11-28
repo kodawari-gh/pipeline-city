@@ -34,11 +34,7 @@ export function pathBetween<L extends { from: string; to: string }>(
         seen.add(l.to);
         prev.set(l.to, l);
         if (l.to === to) {
-          const out: L[] = [];
-          for (let k = to; k !== from; k = prev.get(k)!.from) {
-            out.unshift(prev.get(k)!);
-          }
-          return out;
+          return walkBack(prev, from, to);
         }
         next.push(l.to);
       }
@@ -46,6 +42,15 @@ export function pathBetween<L extends { from: string; to: string }>(
     frontier = next;
   }
   return null;
+}
+
+/** The links that reached `to`, followed back to `from`. */
+function walkBack<L extends { from: string }>(prev: ReadonlyMap<string, L>, from: string, to: string): L[] {
+  const out: L[] = [];
+  for (let k = to; k !== from; k = prev.get(k)!.from) {
+    out.unshift(prev.get(k)!);
+  }
+  return out;
 }
 
 /** The block ids of SM `sm` on a card (the ids are prefixed `sm<k>.` only when the card has several). */
