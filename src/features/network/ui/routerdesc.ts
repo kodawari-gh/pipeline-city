@@ -28,17 +28,11 @@ const KINDS = new Set([
 ]);
 
 /** Is this one of the router's part ids? */
-export const isRouterId = (id: string): boolean => {
-  const m = ID.exec(id);
-  return m !== null && KINDS.has(m[1]!);
-};
+export const isRouterId = (id: string): boolean => routerKindOf(id) !== null;
 
 function routerKindOf(id: string): string | null {
-  const m = ID.exec(id);
-  if (!m || !KINDS.has(m[1]!)) {
-    return null;
-  }
-  return m[1]!;
+  const kind = ID.exec(id)?.[1];
+  return kind !== undefined && KINDS.has(kind) ? kind : null;
 }
 
 function pcLinked(
@@ -77,7 +71,7 @@ function routerDescCtx(s?: Snapshot | null) {
 /** Describe a router part by its id; null when the id is not one. `s` adds what the router is doing right now. */
 export function describeRouterId(id: string, s?: Snapshot | null): Description | null {
   const kind = routerKindOf(id);
-  if (!kind) {
+  if (kind === null) {
     return null;
   }
   return describeRouterKind(kind, routerDescCtx(s));

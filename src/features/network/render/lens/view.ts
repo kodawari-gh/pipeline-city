@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- the lens view joins the room's layout, tags and veil, the machine and its own parts */
 // The network lens in 3D (docs/render/net.md "The network lens"): the path data takes, lit in the room's own space. The plan's line runs from the wall plate to the router, the
 // real LAN lead from the router to the machine's jack; data that comes in is a cyan comet, results that go out are violet, and the faster the link the faster the comets. The
 // room goes dark under a veil, and the four limits of the link (plan, router, port, drive: the same ladder as the network panel) are pinned to the pieces they belong to as
@@ -52,7 +53,7 @@ export class NetView3D {
     this.group.visible = false;
     scene.add(this.group);
     if (import.meta.env.DEV && typeof window !== 'undefined') {
-      (globalThis as unknown as { __net?: NetView3D }).__net = this;
+      Object.assign(globalThis, { __net: this });
     }
   }
 
@@ -110,8 +111,10 @@ export class NetView3D {
       this.rev = machine.cablesRev;
       this.rebuild(snap, machine);
     }
-    const shape = this.shape!,
-      flows = this.flows!;
+    const { shape, flows } = this;
+    if (!shape || !flows) {
+      return;
+    }
     if (snap !== this.seen) {
       this.seen = snap;
       // (a part fitted or taken out moves the drive's place: the words follow it)
@@ -141,7 +144,9 @@ export class NetView3D {
     this.flows?.dispose();
     this.flows = null;
     this.group.removeFromParent();
-    (this.veil.material as { dispose(): void }).dispose();
+    for (const mat of [this.veil.material].flat()) {
+      mat.dispose();
+    }
     this.veil.geometry.dispose();
     this.tags.dispose();
   }

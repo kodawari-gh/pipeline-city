@@ -36,20 +36,21 @@ export interface NicPlanInput {
 }
 export type NicPlan = netplan.NetPlan<NicBlockKind, NicLinkKind, NicPlanInput>;
 
+const GBE_LINK: NicPlanInput = {
+  visual: 'nic-gbe',
+  chip: 'RL-N210',
+  std: '1000BASE-T',
+  lanes: 1,
+  pairs: 4,
+  ports: 1,
+  port: 'rj45',
+  fifo: NIC_FIFO.nic1,
+  heat: true,
+  host: 'the host link',
+};
 /** The three cards: the chip each carries, its standard, its edge, its jacks, its queues. The 3D card is built the same (`NIC_LANES` in niccopper.ts, `jacksOf` in nic3d.ts, `CTRL` there for the chip). */
 export const NIC_LINK: Record<string, NicPlanInput> = {
-  'nic-gbe': {
-    visual: 'nic-gbe',
-    chip: 'RL-N210',
-    std: '1000BASE-T',
-    lanes: 1,
-    pairs: 4,
-    ports: 1,
-    port: 'rj45',
-    fifo: NIC_FIFO['nic1']!,
-    heat: true,
-    host: 'the host link',
-  },
+  'nic-gbe': GBE_LINK,
   'nic-10g': {
     visual: 'nic-10g',
     chip: 'RL-N510',
@@ -58,7 +59,7 @@ export const NIC_LINK: Record<string, NicPlanInput> = {
     pairs: 4,
     ports: 1,
     port: 'rj45',
-    fifo: NIC_FIFO['nic2']!,
+    fifo: NIC_FIFO.nic2,
     heat: true,
     host: 'the host link',
   },
@@ -71,7 +72,7 @@ export const NIC_LINK: Record<string, NicPlanInput> = {
     pairs: 4,
     ports: 2,
     port: 'qsfp',
-    fifo: NIC_FIFO['nic3']!,
+    fifo: NIC_FIFO.nic3,
     heat: true,
     host: 'the host link',
   },
@@ -90,7 +91,7 @@ export const BOARD_LINK: Record<string, NicPlanInput> = {
     pairs: 2,
     ports: 1,
     port: 'rj45',
-    fifo: NIC_FIFO['board']!,
+    fifo: NIC_FIFO.board,
     heat: false,
     host: 'to the I/O hub',
   },
@@ -102,7 +103,7 @@ export const BOARD_LINK: Record<string, NicPlanInput> = {
     pairs: 4,
     ports: 1,
     port: 'rj45',
-    fifo: NIC_FIFO['board']!,
+    fifo: NIC_FIFO.board,
     heat: false,
     host: 'to the I/O hub',
   },
@@ -111,8 +112,7 @@ export const BOARD_LINK: Record<string, NicPlanInput> = {
 export const BOARD_NIC = 'board';
 /** The look of the onboard chip for a port speed in Mbit/s (a board with a faster port than Fast Ethernet has the Gigabit chip). */
 export const boardLook = (mbps: number): string => (mbps > 100 ? 'board-ge' : 'board-fe');
-export const nicInput = (visual: string): NicPlanInput =>
-  NIC_LINK[visual] ?? BOARD_LINK[visual] ?? NIC_LINK['nic-gbe']!;
+export const nicInput = (visual: string): NicPlanInput => NIC_LINK[visual] ?? BOARD_LINK[visual] ?? GBE_LINK;
 
 /** The die's plan is this big (plan units): square, as a die is. The blocks are sized for it: a symbol fits a block of about 250 by 150. */
 export const NIC_DIE = { w: 680, h: 680 };
@@ -177,11 +177,14 @@ function build(i: NicPlanInput): { tree: N; specs: cpufloor.WireSpec<NicLinkKind
   return { tree, specs: wires(specs) };
 }
 
+const plans = new Map<string, NicPlan>();
+
 /** The floorplan of a card's controller die. */
 export function nicPlan(visual: string): NicPlan {
   const i = nicInput(visual),
     { tree, specs } = build(i);
   return netplan.layPlan<K, NicLinkKind, NicPlanInput>({
+    cache: plans,
     key: `nicdie|${visual}`,
     input: i,
     size: nicDieSize(visual),

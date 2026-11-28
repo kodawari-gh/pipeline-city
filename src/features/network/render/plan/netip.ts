@@ -37,7 +37,7 @@ export const isIp = (s: string): boolean => {
  * The LAN each router makes, by tier: a home router a /24, the faster ones larger (the 10G switch-router a /22, the edge router a /16). The router takes the first address, the
  * DHCP pool starts at 100.
  */
-export const LAN: Record<number, { base: number; prefix: number }> = {
+export const LAN: Record<1, { base: number; prefix: number }> & Record<number, { base: number; prefix: number }> = {
   1: { base: ipv4({ a: 192, b: 168, c: 0, d: 0 }), prefix: 24 },
   2: { base: ipv4({ a: 192, b: 168, c: 1, d: 0 }), prefix: 24 },
   3: { base: ipv4({ a: 10, b: 10, c: 0, d: 0 }), prefix: 22 },

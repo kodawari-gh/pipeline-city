@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import { Container, Graphics } from 'pixi.js';
 import { label, mix } from '@/core/render/ink';
 import type { Theme } from '@/core/render/theme';
@@ -46,7 +47,9 @@ function routerStyle(plan: routerplan.RouterPlan): dieart.PlanStyle<routerplan.R
     frame: (b) => Boolean(b.frame),
     symbol: (b) => routerGlyphArea(b),
     // (the rest tuple: `dieart.PlanStyle` sets these positions)
-    draw: (...[g, T, block, , color, put]) => routerGlyph({ g, T, block, color, put, input: plan.input }),
+    draw: (...[g, T, block, , color, put]) => {
+      routerGlyph({ g, T, block, color, put, input: plan.input });
+    },
     cells: () => [],
   };
 }
@@ -71,11 +74,11 @@ function routerNear(T: Theme, plan: routerplan.RouterPlan): dieart.DieArt {
   names.addChild(legend);
   const widths = ROUTER_LEGEND.map((e) => 14 + e.text.length * 7.4 + 14);
   let lx = D.x + D.w - 14 - widths.reduce((n, w) => n + w, 0) + 8;
-  ROUTER_LEGEND.forEach((e, k) => {
+  for (const [k, e] of ROUTER_LEGEND.entries()) {
     legend.roundRect(lx, sy - 4, 9, 9, 2).fill({ color: T[e.key] });
     names.addChild(label(e.text, lx + 14, sy, 11, T.mute, { a: 0.9 }));
-    lx += widths[k]!;
-  });
+    lx += widths[k] ?? 0;
+  }
   return art;
 }
 

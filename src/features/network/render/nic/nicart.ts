@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import { Container, Graphics } from 'pixi.js';
 import { label, mix } from '@/core/render/ink';
 import type { Theme } from '@/core/render/theme';
@@ -49,7 +50,9 @@ function nicStyle(plan: NicPlan): dieart.PlanStyle<NicBlock, NicLink> {
     frame: (b) => Boolean(b.frame),
     symbol: (b) => nicGlyphArea(b),
     // (the rest tuple: `dieart.PlanStyle` sets these positions)
-    draw: (...[g, T, block, , color, put]) => nicGlyph({ g, T, block, color, put, input: plan.input }),
+    draw: (...[g, T, block, , color, put]) => {
+      nicGlyph({ g, T, block, color, put, input: plan.input });
+    },
     cells: () => [],
   };
 }
@@ -76,11 +79,11 @@ function nicNear(T: Theme, plan: NicPlan): dieart.DieArt {
   const items = NIC_LEGEND.filter((e) => e.key !== 'bad' || plan.input.heat),
     widths = items.map((e) => 14 + e.text.length * 7.4 + 14);
   let lx = D.x + D.w - 14 - widths.reduce((n, w) => n + w, 0) + 8;
-  items.forEach((e, k) => {
+  for (const [k, e] of items.entries()) {
     legend.roundRect(lx, sy - 4, 9, 9, 2).fill({ color: T[e.key] });
     names.addChild(label(e.text, lx + 14, sy, 11, T.mute, { a: 0.9 }));
-    lx += widths[k]!;
-  });
+    lx += widths[k] ?? 0;
+  }
   return art;
 }
 

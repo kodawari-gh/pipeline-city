@@ -84,32 +84,38 @@ interface Port {
   loadW: number;
 }
 
-/** The port of the card in header slot `slot` (`BOARD_NIC`: the chip on the motherboard, which has no heat of its own in the sim) or null when the snapshot has none. */
+/** The port of the chip on the motherboard (it has no heat of its own in the sim), or null when the board has none. */
+function boardPortOf(s: Snapshot): Port | null {
+  const rated = s.board.features.ethernetMbps;
+  return rated > 0
+    ? {
+        plugged: s.net?.port.kind === 'board',
+        rated,
+        burnt: s.board.burnt,
+        hot: false,
+        tempC: 0,
+        throttleC: 0,
+        unstableC: 0,
+        damageC: 0,
+        powerW: 0,
+        idleW: 0,
+        loadW: 0,
+      }
+    : null;
+}
+
+/** The port of the card in header slot `slot` (`BOARD_NIC`: the chip on the motherboard) or null when the snapshot has none. */
 function portOf(s: Snapshot, slot: string): Port | null {
-  const { net } = s;
   if (slot === BOARD_NIC) {
-    const rated = s.board.features.ethernetMbps;
-    return rated > 0
-      ? {
-          plugged: net?.port.kind === 'board',
-          rated,
-          burnt: s.board.burnt,
-          hot: false,
-          tempC: 0,
-          throttleC: 0,
-          unstableC: 0,
-          damageC: 0,
-          powerW: 0,
-          idleW: 0,
-          loadW: 0,
-        }
-      : null;
+    return boardPortOf(s);
   }
+  const { net } = s;
   const dev = s.devices.find((d) => d.slot === slot && d.kind === 'nic');
   if (!dev) {
     return null;
   }
-  const spec = specs.getSpec(dev.spec) as specs.NicSpec | undefined;
+  const found = specs.getSpec(dev.spec),
+    spec = found?.kind === 'nic' ? found : undefined;
   return {
     plugged: net?.port.kind === 'nic' && net.port.deviceId === dev.id,
     rated: spec?.mbps ?? 0,
@@ -256,7 +262,7 @@ function nicShowOf(opts: {
   const { net } = s,
     { plugged } = p,
     link = plugged && linkOf(s).pc;
-  const mbps = link ? net!.port.mbps : 0,
+  const mbps = link ? net.port.mbps : 0,
     line = netmeter.lineFrames(mbps),
     rx = link ? meter.rx : 0,
     tx = link ? meter.tx : 0;

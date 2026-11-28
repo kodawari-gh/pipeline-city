@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import type { Graphics } from 'pixi.js';
 import type { Theme } from '@/core/render/theme';
 import * as blockart from '../../../cpu/render/die/blockart';
@@ -72,10 +73,10 @@ function routerGlyphWanmac(ctx: RouterGlyphCtx): void {
   const { g, put, a, solid, soft, line, rect } = ctx;
 
   const q = wanGeom(a);
-  q.fields.forEach((r, k) => {
+  for (const [k, r] of q.fields.entries()) {
     rect(r.x, r.y, r.w, r.h, k % 2 ? solid : soft);
-    put(nicglyph.FRAME_FIELDS[k]![0], r.x + r.w / 2, r.y + r.h / 2, Math.min(LAB - 2, r.w * 0.3, r.h * 0.45));
-  });
+    put(nicglyph.FRAME_FIELDS[k]?.[0] ?? '', r.x + r.w / 2, r.y + r.h / 2, Math.min(LAB - 2, r.w * 0.3, r.h * 0.45));
+  }
   for (const [r, t] of [
     [q.rx, 'rx'],
     [q.tx, 'tx'],
@@ -89,21 +90,21 @@ function routerGlyphCpu(ctx: RouterGlyphCtx): void {
   const { g, put, input, a, solid, soft, line, rect } = ctx;
 
   const q = cpuGeom(a, input.cores);
-  q.cores.forEach((r, k) => {
+  for (const [k, r] of q.cores.entries()) {
     rect(r.x, r.y, r.w, r.h, k % 2 ? solid : soft);
     glyphOutline({ g, line, r });
     put(`C${k}`, r.x + r.w / 2, r.y + r.h / 2, Math.min(LAB, r.h * 0.45, r.w * 0.3));
-  });
+  }
 }
 function routerGlyphMem(ctx: RouterGlyphCtx): void {
   const { g, put, input, a, solid, soft, line, rect } = ctx;
 
   const q = memGeom(a, input.dram.chips);
-  q.chips.forEach((r, k) => {
+  for (const [k, r] of q.chips.entries()) {
     rect(r.x, r.y, r.w, r.h, solid);
     glyphOutline({ g, line, r });
     put(`CH${k}`, r.x + r.w / 2, r.y + r.h / 2, Math.min(LAB, r.h * 0.45, r.w * 0.3));
-  });
+  }
   for (const r of q.cells) {
     rect(r.x, r.y, r.w, r.h, soft);
   }
@@ -113,14 +114,15 @@ function routerGlyphPkt(ctx: RouterGlyphCtx): void {
   const { g, put, input, a, solid, soft, line, rect, stub } = ctx;
 
   const q = pktGeom(a, routerSlots(input));
-  q.stages.forEach((r, k) => {
+  for (const [k, r] of q.stages.entries()) {
     rect(r.x, r.y, r.w, r.h, k % 2 ? solid : soft);
     glyphOutline({ g, line, r });
-    put(PKT_STAGES[k]!, r.x + r.w / 2, r.y + r.h / 2, Math.min(LAB, r.h * 0.4, r.w * 0.17));
-    if (k < 3) {
-      glyphArrow({ g, stub, line, x0: r.x + r.w + 1, y: r.y + r.h / 2, x1: q.stages[k + 1]!.x - 1 });
+    put(PKT_STAGES[k] ?? '', r.x + r.w / 2, r.y + r.h / 2, Math.min(LAB, r.h * 0.4, r.w * 0.17));
+    const next = q.stages[k + 1];
+    if (k < 3 && next) {
+      glyphArrow({ g, stub, line, x0: r.x + r.w + 1, y: r.y + r.h / 2, x1: next.x - 1 });
     }
-  });
+  }
   for (const r of q.cells) {
     rect(r.x, r.y, r.w, r.h, soft);
   }
@@ -143,7 +145,7 @@ function routerGlyphSw(ctx: RouterGlyphCtx): void {
   rect(q.up.x, q.up.y, q.up.w, q.up.h, solid);
   glyphOutline({ g, line, r: q.up });
   put('UP', q.up.x + q.up.w / 2, q.up.y + q.up.h / 2, LAB);
-  q.ports.forEach((r) => {
+  for (const r of q.ports) {
     rect(r.x, r.y, r.w, r.h, soft);
     glyphOutline({ g, line, r });
     // the fabric: a line from the uplink to each port, bent at the middle of the gap
@@ -153,7 +155,7 @@ function routerGlyphSw(ctx: RouterGlyphCtx): void {
       ym = r.y + r.h / 2,
       xm = x0 + (x1 - x0) * 0.5;
     g.moveTo(x0, y0).lineTo(xm, y0).lineTo(xm, ym).lineTo(x1, ym).stroke({ width: 1.1, color: line, alpha: 0.7 });
-  });
+  }
 }
 function routerGlyphStat(ctx: RouterGlyphCtx): void {
   const { g, put, a, soft, line, rect } = ctx;

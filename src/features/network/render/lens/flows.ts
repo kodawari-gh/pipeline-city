@@ -4,6 +4,7 @@
 // the link up and nothing moving, a faint slow trickle shows it lives. A line that is out (the lead unplugged, the link down) pulses red and does not move. The lines are
 // drawn with the depth test, lifted a little toward the eye (a cable is seen where it runs, and goes behind what stands in front of it).
 import * as THREE from 'three';
+import { NO_RAY } from '@/core/render/three/pick';
 import { seedOf } from '@/features/board/render/three/power/flows';
 import type { NetDraw, NetShape } from './shape';
 
@@ -36,15 +37,18 @@ function netStrips(shape: NetShape): NetStrips {
     first = new Int32Array(lines.length),
     count = new Int32Array(lines.length);
   let k = 0;
-  lines.forEach((l, i) => {
+  for (const [i, l] of lines.entries()) {
     first[i] = k;
     // (each strand of a lead has its own place in its gap: the strands of one cable do not pulse as one)
     const seed = seedOf(`${l.id}${i}`);
     let s = 0;
     for (let j = 1; j < l.pts.length; j++) {
-      const p = l.pts[j - 1]!,
-        q = l.pts[j]!,
-        len = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
+      const p = l.pts[j - 1],
+        q = l.pts[j];
+      if (!p || !q) {
+        continue;
+      }
+      const len = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]);
       if (!(len > 1e-3)) {
         continue;
       }
@@ -54,8 +58,8 @@ function netStrips(shape: NetShape): NetStrips {
       s += len;
       k++;
     }
-    count[i] = k - first[i]!;
-  });
+    count[i] = k - first[i];
+  }
   return { a, b, look, n: k, first, count };
 }
 
@@ -136,6 +140,13 @@ export class NetFlows {
   readonly mesh: THREE.Mesh;
   private readonly geo = new THREE.InstancedBufferGeometry();
   private readonly mat: THREE.ShaderMaterial;
+  /** The material holds this object: a frame writes the values here. */
+  private readonly uniforms = {
+    uPixel: { value: 0.002 },
+    uT: { value: 0 },
+    uClock: { value: 0 },
+    uStrength: { value: STRENGTH },
+  };
   private readonly state: Float32Array;
   private readonly attr: THREE.InstancedBufferAttribute;
   private readonly s: NetStrips;
@@ -166,25 +177,25 @@ export class NetFlows {
       blending: THREE.AdditiveBlending,
       toneMapped: false,
       side: THREE.DoubleSide,
-      uniforms: { uPixel: { value: 0.002 }, uT: { value: 0 }, uClock: { value: 0 }, uStrength: { value: STRENGTH } },
+      uniforms: this.uniforms,
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1002;
-    this.mesh.raycast = () => {};
+    this.mesh.raycast = NO_RAY;
     this.mesh.visible = s.n > 0;
   }
 
   /** A new snapshot: each strip's pace and state. */
   set(draw: NetDraw): void {
     const { state: st, s } = this;
-    this.shape.lines.forEach((_, i) => {
-      for (let k = s.first[i]!, e = k + s.count[i]!; k < e; k++) {
-        st[3 * k] = draw.down[i]!;
-        st[3 * k + 1] = draw.up[i]!;
-        st[3 * k + 2] = draw.state[i]!;
+    for (const i of this.shape.lines.keys()) {
+      for (let k = s.first[i] ?? 0, e = k + (s.count[i] ?? 0); k < e; k++) {
+        st[3 * k] = draw.down[i] ?? 0;
+        st[3 * k + 1] = draw.up[i] ?? 0;
+        st[3 * k + 2] = draw.state[i] ?? 0;
       }
-    });
+    }
     this.attr.needsUpdate = true;
   }
 
@@ -192,10 +203,10 @@ export class NetFlows {
   frame(opts: { cam: THREE.PerspectiveCamera; pxHeight: number; dt: number; clock: number }): void {
     const { cam, pxHeight, dt, clock } = opts;
     this.t = (this.t + dt) % 10_000;
-    const u = this.mat.uniforms;
-    u['uPixel']!.value = 2 / (cam.projectionMatrix.elements[5]! * Math.max(1, pxHeight));
-    u['uT']!.value = this.t;
-    u['uClock']!.value = clock % 1000;
+    const u = this.uniforms;
+    u.uPixel.value = 2 / (cam.projectionMatrix.elements[5] * Math.max(1, pxHeight));
+    u.uT.value = this.t;
+    u.uClock.value = clock % 1000;
   }
 
   /** How many strips are drawn, for the check tool. */

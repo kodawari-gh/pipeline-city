@@ -60,26 +60,16 @@ export interface RouterShow {
   ms: number;
 }
 
+const LIMITERS: Record<specs.Binding, string> = {
+  router: 'the router',
+  isp: 'the plan',
+  disk: 'the drive',
+  port: "the PC's port",
+};
+
 /** What limits the speed now, in words: the router's own, the plan's, the drive's or the port's. */
 export function limitWords(s: Pick<RouterShow, 'binding' | 'limitMbps'>): string {
-  const sp = netmeter.fmtSpeed(s.limitMbps);
-  switch (s.binding) {
-    case 'router': {
-      return `the router, ${sp}`;
-    }
-    case 'isp': {
-      return `the plan, ${sp}`;
-    }
-    case 'disk': {
-      return `the drive, ${sp}`;
-    }
-    case 'port': {
-      return `the PC's port, ${sp}`;
-    }
-    default: {
-      return 'none';
-    }
-  }
+  return s.binding === null ? 'none' : `${LIMITERS[s.binding]}, ${netmeter.fmtSpeed(s.limitMbps)}`;
 }
 
 /** The router in the snapshot as the view shows it, or null when no router stands. */

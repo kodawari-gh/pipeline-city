@@ -1,3 +1,5 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
+/* oxlint-disable import/max-dependencies -- the live view joins the plan, the layout, the route, the show, the painter and the die's shared tools */
 import { Container, Graphics } from 'pixi.js';
 import type { Snapshot } from '@/worker/protocol';
 import type { Theme } from '@/core/render/theme';
@@ -178,7 +180,7 @@ export class RouterView {
         total = 1500 - 700 * a,
         sp = (total * 0.9) / route.length,
         dur = Math.max(sp * 1.1, 220);
-      route.forEach((h, i) => {
+      for (const [i, h] of route.entries()) {
         const { packet, trail } = diepulse.packetOn(
           { id: h.link.id, lanes: h.link.lanes, pts: h.link.pts },
           h.reverse,
@@ -188,7 +190,7 @@ export class RouterView {
         );
         c.packets.push(packet);
         c.trails.set(`${h.link.id}:${dir}`, trail);
-      });
+      }
     }
   }
 }

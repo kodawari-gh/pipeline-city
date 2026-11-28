@@ -6,11 +6,10 @@ import type { Snapshot } from '@/worker/game/game';
 import { getIspSpec, getRouterSpec } from '../sim/specs';
 import * as netaddr from '../render/plan/netaddr';
 import type { Description } from '@/core/ui/regions';
-import { fmtMbit } from './fmt';
 import { describeNicId } from './nicdesc';
 import { describeRouterId } from './routerdesc';
 
-export { fmtMbit };
+export { fmtMbit } from './fmt';
 
 /** The nerd line every network description ends with: what bandwidth is and how the effective speed is found. */
 export const BANDWIDTH_NERD =
@@ -19,11 +18,14 @@ export const BANDWIDTH_NERD =
 /** The jack ids: `eth0` is the board's, `eth1`.. are network cards in PCIe slot order. */
 export const isJackId = (id: string): boolean => /^eth\d+$/u.test(id);
 
+const slotNum = (slot: string): number => Number(/(?<num>\d+)$/u.exec(slot)?.[1] ?? 0);
+
 /** The network cards in PCIe slot order (the lowest slot is `eth1`). */
-export function nicsInOrder(s: Snapshot) {
-  const num = (slot: string) => Number(/(?<num>\d+)$/u.exec(slot)?.[1] ?? 0);
-  return s.devices.filter((d) => d.kind === 'nic').sort((a, b) => num(a.slot) - num(b.slot));
+export function nicsInOrder(s: Snapshot): Snapshot['devices'] {
+  return s.devices.filter((d) => d.kind === 'nic').toSorted((a, b) => slotNum(a.slot) - slotNum(b.slot));
 }
+
+/** The number at the end of a slot id (`pcie2`: 2). */
 
 /** The `connectCable("lan", port)` argument for a jack id (`board` or the card's device id), or null for an unknown jack. */
 export function jackPort(
@@ -43,8 +45,8 @@ export function jackPort(
   if (!d) {
     return null;
   }
-  const spec = boardSpecs.getSpec(d.spec) as boardSpecs.NicSpec | undefined;
-  return { port: d.id, mbps: spec?.mbps ?? 0, label: `${d.name} jack`, burnt: d.burnt };
+  const spec = boardSpecs.getSpec(d.spec);
+  return { port: d.id, mbps: spec?.kind === 'nic' ? spec.mbps : 0, label: `${d.name} jack`, burnt: d.burnt };
 }
 
 const PLAN_NOTE = 'You buy a plan once, there is no bill. A better plan replaces it (no refund).';

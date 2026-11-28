@@ -5,7 +5,7 @@
 import type { Grid, Pt, Rect } from '../../../cpu/render/core/cpuplan';
 import * as cpufloor from '../../../cpu/render/core/cpufloor';
 
-export type { Rect };
+export type { Rect } from '../../../cpu/render/core/cpuplan';
 
 /** One block of a plan. A `frame` is the container drawn behind its children (the controller round its blocks). */
 export interface NetBlock<K extends string = string> {
@@ -46,17 +46,15 @@ export interface Margins {
   bottom: number;
 }
 
-const cache = new Map<string, NetPlan<string, string>>();
-
 /** The block of a placed leaf or frame. The rest tuple: `cpufloor.Maker` sets these positions. */
 function makeBlock<K extends string>(
   ...[s, r, parent, , frame]: Parameters<cpufloor.Maker<K, NetBlock<K>>>
 ): NetBlock<K> {
   const b: NetBlock<K> = { id: s.id, kind: s.kind, label: s.label, rect: { ...r } };
-  if (s.sub) {
+  if (s.sub !== undefined && s.sub !== '') {
     b.sub = s.sub;
   }
-  if (parent) {
+  if (parent !== undefined && parent !== null && parent !== '') {
     b.parent = parent;
   }
   if (frame) {
@@ -67,9 +65,10 @@ function makeBlock<K extends string>(
 
 /**
  * Lay `tree` out in a `size` area inside the margins, route `specs` through the gutters and return the plan. `extra` adds wires the router does not
- * find (a bus that runs along the margin, off the blocks); it sees the placed blocks. The result is cached by `key`.
+ * find (a bus that runs along the margin, off the blocks); it sees the placed blocks. The result is cached by `key` in the caller's `cache`.
  */
 export function layPlan<K extends string, L extends string, I>(opts: {
+  cache: Map<string, NetPlan<K, L, I>>;
   key: string;
   input: I;
   size: { w: number; h: number };
@@ -79,10 +78,10 @@ export function layPlan<K extends string, L extends string, I>(opts: {
   tag: string;
   extra?: (blocks: NetBlock<K>[]) => NetLink<L>[];
 }): NetPlan<K, L, I> {
-  const { key, input, size, margins: m, tree, specs, tag, extra } = opts;
+  const { cache, key, input, size, margins: m, tree, specs, tag, extra } = opts;
   const hit = cache.get(key);
   if (hit) {
-    return hit as NetPlan<K, L, I>;
+    return hit;
   }
   const die: Rect = { x: 0, y: 0, w: size.w, h: size.h },
     blocks: NetBlock<K>[] = [];
@@ -92,14 +91,11 @@ export function layPlan<K extends string, L extends string, I>(opts: {
     blocks,
     makeBlock,
   );
-  const links: NetLink<L>[] = cpufloor.routeWires<NetBlock<K>, L>(die, blocks, specs, undefined, tag).map((w) => ({
-    ...w,
-    lanes: w.lanes as 1 | 2 | 3 | 4,
-  }));
+  const links: NetLink<L>[] = cpufloor.routeWires<NetBlock<K>, L>(die, blocks, specs, undefined, tag);
   if (extra) {
     links.push(...extra(blocks));
   }
   const plan: NetPlan<K, L, I> = { input, die, blocks, links };
-  cache.set(key, plan as NetPlan<string, string>);
+  cache.set(key, plan);
   return plan;
 }

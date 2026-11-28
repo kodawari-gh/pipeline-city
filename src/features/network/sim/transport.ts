@@ -14,26 +14,16 @@
 //   give up    a segment sent more than `maxRetries` times beyond the first fails the transfer.
 //   loss       `lossRoll({ seed, transfer, seq, attempt })`: a hash to [0,1), compared with the segment's loss probability. No state: the same game, transfer and segment always roll the same.
 
-/** Placeholder numbers for the balance pass. */
-export const TRANSPORT = {
-  /** A segment that has been sent this many times beyond the first and is still not acknowledged fails the transfer. */
-  maxRetries: 8,
-  /** Before the first round-trip sample the timeout is `max(rtoMin, rtoMul x rtt guess)` ticks; after it, `srtt + rttvarMul x rttvar` (at least `rtoMin`). Each timeout in a row doubles it, at most `rtoMax`. */
-  rtoMin: 3,
-  rtoMul: 3,
-  rttvarMul: 4,
-  rtoMax: 96,
-  /** The most segments a flow has in flight, and the weight of a new round-trip sample in the average (`rttGain`) and in the deviation (`rttvarGain`). */
-  cwndMax: 64,
-  rttGain: 0.125,
-  rttvarGain: 0.25,
-} as const;
+import { RttEstimate, TRANSPORT } from './rtt';
+
+export { RttEstimate, TRANSPORT } from './rtt';
 
 /** The line time left over by float sums that a segment may still be sent on. */
 const EPS = 1e-9;
 
 /** A 32-bit integer mixer (the finaliser of murmur3): a small change in the input changes every bit of the output. */
-function mix32(h: number): number {
+function mix32(x: number): number {
+  let h = x;
   h ^= h >>> 16;
   h = Math.imul(h, 0x85_eb_ca_6b);
   h ^= h >>> 13;
@@ -45,7 +35,7 @@ function mix32(h: number): number {
 /** The roll of one send of one segment: a number in [0,1) that depends only on the game's seed, the transfer, the segment and which send it is. */
 export function lossRoll(opts: { seed: number; transfer: number; seq: number; attempt: number }): number {
   let h = mix32((opts.seed ^ 0x9e_37_79_b9) >>> 0);
-  h = mix32((h + Math.imul(opts.transfer | 0, 0x85_eb_ca_6b)) >>> 0);
+  h = mix32((h + Math.imul(opts.transfer, 0x85_eb_ca_6b)) >>> 0);
   h = mix32((h + Math.imul(opts.seq + 1, 0xc2_b2_ae_35)) >>> 0);
   h = mix32((h + Math.imul(opts.attempt + 1, 0x27_d4_eb_2f)) >>> 0);
   return h / 4_294_967_296;
@@ -56,42 +46,6 @@ export interface Send {
   seq: number;
   attempt: number;
   lost: boolean;
-}
-
-/**
- * What a sender has learned of the round trip to a receiver: the smoothed time and its mean deviation (RFC 6298). Until the first sample it holds a guess. The flows of a link share one, so what
- * the first download learns (a receiver that is slow to answer) is there for the next.
- */
-export class RttEstimate {
-  srtt: number;
-  rttvar: number;
-  /** A round trip has been measured: `srtt` and `rttvar` follow the acknowledgements, not the first guess. */
-  sampled = false;
-
-  constructor(guess: number) {
-    this.srtt = Math.max(1, guess);
-    this.rttvar = this.srtt / 2;
-  }
-
-  /** The timeout this round trip gives, in ticks and before any backoff: a multiple of the guess until the first sample, then `srtt + 4 x rttvar`. */
-  get rto(): number {
-    const base = this.sampled
-      ? Math.ceil(this.srtt + TRANSPORT.rttvarMul * this.rttvar)
-      : Math.ceil(TRANSPORT.rtoMul * this.srtt);
-    return Math.min(TRANSPORT.rtoMax, Math.max(TRANSPORT.rtoMin, base));
-  }
-
-  /** A round trip of `r` ticks: the first sample sets the average and the deviation, later ones move them. */
-  sample(r: number): void {
-    if (!this.sampled) {
-      this.srtt = r;
-      this.rttvar = r / 2;
-      this.sampled = true;
-    } else {
-      this.rttvar += TRANSPORT.rttvarGain * (Math.abs(this.srtt - r) - this.rttvar);
-      this.srtt += TRANSPORT.rttGain * (r - this.srtt);
-    }
-  }
 }
 
 export interface FlowInit {
@@ -147,7 +101,7 @@ export class Flow {
     this.loss = Math.min(1, Math.max(0, init.loss));
     this.est = typeof init.rtt === 'number' ? new RttEstimate(init.rtt) : init.rtt;
     this.cwnd = Math.min(TRANSPORT.cwndMax, Math.max(2, init.cwnd));
-    this.tries = new Array<number>(this.segs).fill(0);
+    this.tries = Array.from({ length: this.segs }, () => 0);
   }
 
   get srtt(): number {
@@ -201,17 +155,8 @@ export class Flow {
     if (this.failed || this.done) {
       return out;
     }
-    if (this.timer >= 0 && now >= this.timer && this.inflight > 0) {
-      this.stats.timeouts++;
-      if (this.tries[this.acked]! > TRANSPORT.maxRetries) {
-        this.failed = true;
-        return out;
-      }
-      this.ssthresh = Math.max(2, Math.floor(this.cwnd / 2));
-      this.cwnd = 1;
-      this.backoff = Math.min(this.backoff * 2, TRANSPORT.rtoMax);
-      this.resend = true;
-      this.timer = -1;
+    if (this.timer >= 0 && now >= this.timer && this.inflight > 0 && !this.timeOut()) {
+      return out;
     }
     if (this.segMB > 0 && this.moving) {
       this.earned = Math.min(Math.max(0, shareMB), this.need);
@@ -228,7 +173,8 @@ export class Flow {
       } else {
         seq = this.next++;
       }
-      const attempt = this.tries[seq]!++;
+      const attempt = this.tries[seq] ?? 0;
+      this.tries[seq] = attempt + 1;
       this.credit = Math.max(0, this.credit - this.segMB);
       const lost = this.loss > 0 && lossRoll({ seed: this.seed, transfer: this.id, seq, attempt }) < this.loss;
       this.stats.sent++;
@@ -266,5 +212,20 @@ export class Flow {
     }
     this.resend = false; // the segment that was to go again is in the receiver's hands; if the next one is lost, its own timeout comes
     this.timer = this.inflight > 0 ? now + this.rto : -1;
+  }
+
+  /** The oldest unacknowledged segment timed out: it must go again, from a window of one. False: it was sent too often and the transfer has failed. */
+  private timeOut(): boolean {
+    this.stats.timeouts++;
+    if ((this.tries[this.acked] ?? 0) > TRANSPORT.maxRetries) {
+      this.failed = true;
+      return false;
+    }
+    this.ssthresh = Math.max(2, Math.floor(this.cwnd / 2));
+    this.cwnd = 1;
+    this.backoff = Math.min(this.backoff * 2, TRANSPORT.rtoMax);
+    this.resend = true;
+    this.timer = -1;
+    return true;
   }
 }

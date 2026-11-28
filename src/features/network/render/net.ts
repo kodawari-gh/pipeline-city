@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import { Container, FillGradient, Graphics } from 'pixi.js';
 import { box, disc, label, mix } from '@/core/render/ink';
 import * as layout from '../../board/render/layout/layout';
@@ -28,13 +29,14 @@ interface Geom {
   h: number;
   nLan: number;
 }
+const HOME_GEOM: Geom = { w: 1050, h: 320, nLan: 2 };
 const GEOM: Record<string, Geom> = {
-  'router-home': { w: 1050, h: 320, nLan: 2 },
+  'router-home': HOME_GEOM,
   'router-gbe': { w: 1250, h: 360, nLan: 4 },
   'router-10g': { w: 1450, h: 400, nLan: 8 },
   'router-core': { w: 1600, h: 300, nLan: 4 },
 };
-const geom = (visual: string): Geom => GEOM[visual] ?? GEOM['router-home']!;
+const geom = (visual: string): Geom => GEOM[visual] ?? HOME_GEOM;
 /** The box a router occupies in design units (right-aligned to the shelf end, standing on the shelf line). */
 const designRect = (visual: string): layout.Rect => {
   const g = geom(visual);
@@ -48,8 +50,14 @@ const dWanX = (visual: string) => designRect(visual).x + 150;
 const dHdrLed = (r: layout.Rect, k: number) => ({ x: r.x + 78 + k * 62, y: r.y + 62 });
 const dSockLed = (x: number) => ({ x, y: layout.SHELF_Y - SOCK_H - 40 });
 
-const BODY: Record<string, { dark: [string, string]; light: [string, string]; rad: number }> = {
-  'router-home': { dark: ['#c9d1e0', '#98a4bb'], light: ['#f6f8fb', '#cbd3e2'], rad: 46 },
+interface Body {
+  dark: [string, string];
+  light: [string, string];
+  rad: number;
+}
+const HOME_BODY: Body = { dark: ['#c9d1e0', '#98a4bb'], light: ['#f6f8fb', '#cbd3e2'], rad: 46 };
+const BODY: Record<string, Body> = {
+  'router-home': HOME_BODY,
   'router-gbe': { dark: ['#2d3752', '#171d30'], light: ['#4a5470', '#2b334a'], rad: 30 },
   'router-10g': { dark: ['#8d99b3', '#5a657d'], light: ['#c7d0e3', '#909cb6'], rad: 20 },
   'router-core': { dark: ['#353e55', '#1a2133'], light: ['#525c78', '#2f3752'], rad: 12 },
@@ -135,7 +143,7 @@ export function routerArt(T: Theme, visual: string, name: string): Container {
   root.position.set(layout.ROUTER_EAST, layout.SHELF_Y);
   root.scale.set(layout.NET_K);
   const r = designRect(visual),
-    tone = BODY[visual] ?? BODY['router-home']!;
+    tone = BODY[visual] ?? HOME_BODY;
   const [hi, lo] = tone.dark;
   const brightBody = visual === 'router-home' || visual === 'router-10g';
   let ink = '#9eacd2';
@@ -206,6 +214,19 @@ function drawNicHeatsink(opts: {
   g.stroke({ width: 6, color: '#000000', alpha: 0.28 });
 }
 
+/** LED wells of a NIC jack (link, activity). */
+const nicLeds = (i: number): Pt2[] => {
+  const j = layout.nicJack(i);
+  return [
+    { x: j.x + 50, y: j.y + j.h + 30 },
+    { x: j.x + 112, y: j.y + j.h + 30 },
+  ];
+};
+interface Pt2 {
+  x: number;
+  y: number;
+}
+
 /** The jacks of a card in the wall, with their LED wells. */
 function drawNicJacks(g: Graphics, T: Theme, { visual, i }: { visual: string; i: number }): void {
   const y = layout.nicY(i),
@@ -263,19 +284,6 @@ export function nicArt(T: Theme, visual: string, i: number): Container {
   );
   void r;
   return root;
-}
-
-/** LED wells of a NIC jack (link, activity). */
-const nicLeds = (i: number): Pt2[] => {
-  const j = layout.nicJack(i);
-  return [
-    { x: j.x + 50, y: j.y + j.h + 30 },
-    { x: j.x + 112, y: j.y + j.h + 30 },
-  ];
-};
-interface Pt2 {
-  x: number;
-  y: number;
 }
 
 export { wallArt } from './wallart';

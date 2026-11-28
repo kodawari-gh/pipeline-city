@@ -60,12 +60,13 @@ export function ispLine(a: NetAnchors): V3[] {
 /** The path of one machine: the plan's line, then the LAN lead's strands (the lead's order is the router's end first, the way the data comes in). */
 export function netShape(a: NetAnchors): NetShape {
   const lines: NetLine[] = [{ id: 'isp', pts: ispLine(a), width: W_ISP, lift: 0 }];
-  if (a.lan) {
-    a.lan.strands.forEach((pts) => {
+  const { lan } = a;
+  if (lan) {
+    for (const pts of lan.strands) {
       if (pts.length > 1) {
-        lines.push({ id: 'lan', pts: pts.map((p) => [...p] as V3), width: W_LAN, lift: a.lan!.r + LIFT_CLEAR });
+        lines.push({ id: 'lan', pts: pts.map(([x, y, z]): V3 => [x, y, z]), width: W_LAN, lift: lan.r + LIFT_CLEAR });
       }
-    });
+    }
   }
   return { lines };
 }

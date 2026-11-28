@@ -1,3 +1,4 @@
+import type { JSX } from 'preact';
 import { snapshot } from '@/app/store';
 import { Icon } from '@/core/ui/kit/Icons';
 import * as netui from './netui';
@@ -36,14 +37,14 @@ function NetPanel() {
 }
 
 /** The dock that hosts the panel: shown while `netOpen` is set and a network exists. */
-export function NetDock() {
+export function NetDock(): JSX.Element | null {
   const s = snapshot.value;
   if (!s || !netui.netPanelShown(netOpen.value, s)) {
     return null;
   }
   return (
     <aside class="dock" aria-label="Network">
-      <button class="close" aria-label="Close network panel" onClick={toggleNet}>
+      <button type="button" class="close" aria-label="Close network panel" onClick={toggleNet}>
         <Icon name="close" size={11} />
       </button>
       <NetPanel />

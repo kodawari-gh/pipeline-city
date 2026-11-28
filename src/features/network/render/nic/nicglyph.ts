@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import type { Graphics } from 'pixi.js';
 import { NIC_RX_SLOTS, NIC_TX_SLOTS } from '@/core/sim/memmap';
 import type { Theme } from '@/core/render/theme';
@@ -87,14 +88,15 @@ function nicGlyphPhy(ctx: NicGlyphCtx): void {
   const q = phyGeom(a, input.pairs, phyNames(input));
   for (const p of q.pairs) {
     glyphLab({ put, t: p.name, lx: a.x, ly: p.cy });
-    p.stages.forEach((r, j) => {
+    for (const [j, r] of p.stages.entries()) {
       rect(r.x, r.y, r.w, r.h, j === 1 ? solid : soft);
       glyphOutline({ g, line, r });
-      put(PHY_STAGES[j]!, r.x + r.w / 2, r.y + r.h / 2, Math.min(LAB, r.h * 0.45, r.w * 0.3));
-      if (j < 2) {
-        glyphArrow({ g, stub, line, x0: r.x + r.w + 1, y: p.cy, x1: p.stages[j + 1]!.x - 1 });
+      put(PHY_STAGES[j] ?? '', r.x + r.w / 2, r.y + r.h / 2, Math.min(LAB, r.h * 0.45, r.w * 0.3));
+      const next = p.stages[j + 1];
+      if (next) {
+        glyphArrow({ g, stub, line, x0: r.x + r.w + 1, y: p.cy, x1: next.x - 1 });
       }
-    });
+    }
   }
   rect(q.gauge.x, q.gauge.y, q.gauge.w, q.gauge.h, soft);
   glyphOutline({ g, line, r: q.gauge });
@@ -103,10 +105,10 @@ function nicGlyphMac(ctx: NicGlyphCtx): void {
   const { g, put, a, solid, soft, line, rect } = ctx;
 
   const q = macGeom(a);
-  q.fields.forEach((r, k) => {
+  for (const [k, r] of q.fields.entries()) {
     rect(r.x, r.y, r.w, r.h, k % 2 ? solid : soft);
-    put(FRAME_FIELDS[k]![0], r.x + r.w / 2, r.y + r.h / 2, Math.min(LAB, r.w * 0.3, r.h * 0.45));
-  });
+    put(FRAME_FIELDS[k]?.[0] ?? '', r.x + r.w / 2, r.y + r.h / 2, Math.min(LAB, r.w * 0.3, r.h * 0.45));
+  }
   for (const [r, t] of [
     [q.rx, 'rx'],
     [q.tx, 'tx'],

@@ -61,7 +61,7 @@ export interface Wan {
   mask: string;
   mac: string;
   gateway: Neighbour;
-  dns: string[];
+  dns: [string, ...string[]];
 }
 
 /**

@@ -34,21 +34,21 @@ const HTTPS: Service = { proto: 'TCP', port: 443, name: 'HTTPS' };
 export const serviceOf = (label: string): Service =>
   SERVICES[/^#\d+\s+(?<name>\S+)/u.exec(label)?.groups?.['name'] ?? ''] ?? HTTPS;
 
+/** The number at the end of a slot id (`pcie2`: 2). */
+const slotNum = (slot: string): number => Number(/(?<num>\d+)$/u.exec(slot)?.groups?.['num'] ?? 0);
+
 /** The PC's jacks in the order the game numbers them: the board's `eth0` when it has one, then each card in slot order as `eth1`.. (as `jackIds` of the words). */
 function jacksOf(s: Snapshot): { id: string; port: string; mac: string }[] {
-  const num = (slot: string) => Number(/(?<num>\d+)$/u.exec(slot)?.groups?.['num'] ?? 0);
   const out: { id: string; port: string; mac: string }[] = [];
   // (a cable in the board's jack is proof enough that it has one)
   if (s.board.features.ethernetMbps > 0 || s.net?.port.kind === 'board') {
     out.push({ id: 'eth0', port: 'board', mac: boardMac(s.board.tier) });
   }
-  s.devices
-    .filter((d) => d.kind === 'nic')
-    .sort((a, b) => num(a.slot) - num(b.slot))
-    .forEach((d, i) => {
-      const spec = specs.getSpec(d.spec) as specs.NicSpec | undefined;
-      out.push({ id: `eth${i + 1}`, port: d.id, mac: macOf(spec?.visual ?? 'nic-gbe') });
-    });
+  const cards = s.devices.filter((d) => d.kind === 'nic').toSorted((a, b) => slotNum(a.slot) - slotNum(b.slot));
+  for (const [i, d] of cards.entries()) {
+    const spec = specs.getSpec(d.spec);
+    out.push({ id: `eth${i + 1}`, port: d.id, mac: macOf((spec?.kind === 'nic' ? spec.visual : null) ?? 'nic-gbe') });
+  }
   return out;
 }
 
@@ -61,7 +61,7 @@ function idTier(id: string | undefined, specTier: number | undefined, fallback: 
 }
 
 function lanOf(tier: number): Lan {
-  const plan = LAN[tier] ?? LAN[1]!,
+  const plan = LAN[tier] ?? LAN[1],
     mask = maskBits(plan.prefix),
     net = (plan.base & mask) >>> 0;
   return {
@@ -133,7 +133,7 @@ function connOf(opts: { t: NonNullable<Snapshot['net']>['transfers'][number]; ho
   // (a DNS job asks the PC's name server, the router; the router asks the first name server of the plan. Any other job speaks to its own server.)
   const server: Endpoint =
     service.name === 'DNS'
-      ? { ip: wan.dns[0]!, port: service.port }
+      ? { ip: wan.dns[0], port: service.port }
       : { ip: ipStr(SERVER_NET + 2 + (hash32(`srv|${t.jobId}`) % 250)), port: service.port };
   return {
     jobId: t.jobId,

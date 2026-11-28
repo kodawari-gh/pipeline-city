@@ -72,10 +72,15 @@ export const ISP_SPECS: readonly IspSpec[] = [
  * The depth of each port's input FIFO, in segments (the chip's packet buffer; docs/NETSTACK.md 3.2): the key is the card's spec id, `board` is the jack on the motherboard. A deeper one rides out
  * a kernel that is busy running a program (the ring is the kernel's 4 slots, the FIFO is on top of it), so a faster card drops fewer segments when the line outruns the CPU.
  */
-export const NIC_FIFO: Readonly<Record<string, number>> = { board: 2, nic1: 4, nic2: 8, nic3: 16 };
+export const NIC_FIFO: Readonly<Record<'board' | 'nic1' | 'nic2' | 'nic3', number> & Record<string, number>> = {
+  board: 2,
+  nic1: 4,
+  nic2: 8,
+  nic3: 16,
+};
 
 /** The FIFO depth of the port the cable is in: a card by its spec id, the motherboard's jack for `null`. */
-export const fifoSegsOf = (spec: string | null): number => NIC_FIFO[spec ?? 'board'] ?? NIC_FIFO['board']!;
+export const fifoSegsOf = (spec: string | null): number => NIC_FIFO[spec ?? 'board'] ?? NIC_FIFO.board;
 
 export const getRouterSpec = (id: string): RouterSpec | undefined => ROUTER_SPECS.find((r) => r.id === id);
 export const getIspSpec = (id: string): IspSpec | undefined => ISP_SPECS.find((r) => r.id === id);
@@ -100,7 +105,7 @@ export const WEB_SIZES: Readonly<Record<string, { downMB: number; upMB: number }
 
 export function jobSizes(cls: string, type: string, scale: number): { downMB: number; upMB: number } {
   if (cls === 'web' && WEB_SIZES[type]) {
-    return WEB_SIZES[type]!;
+    return WEB_SIZES[type];
   }
   switch (cls) {
     case 'scan': {
@@ -150,13 +155,13 @@ export function bandwidth(opts: {
   if (!router || !isp || portMbps <= 0) {
     return { downMbps: 0, upMbps: 0, clients: 0, binding: null };
   }
-  const lim: [Binding, number][] = [
+  const lim: [[Binding, number], ...[Binding, number][]] = [
     ['port', portMbps],
     ['router', router.mbps],
     ['isp', isp.downMbps],
     ['disk', diskMbps],
   ];
-  let best = lim[0]!;
+  let [best] = lim;
   for (const l of lim) {
     if (l[1] < best[1]) {
       best = l;

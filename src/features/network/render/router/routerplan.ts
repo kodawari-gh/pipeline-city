@@ -40,20 +40,21 @@ export type RouterPlan = netplan.NetPlan<RouterBlockKind, RouterLinkKind, Router
  * words; the game's numbers for a router are its speed and its clients (`NetSnap.router`), which the live view shows as they are. The 3D router has the aerials the radio feeds
  * (tiers 1 and 2) and the rack ears of the edge router (`router3d.ts`); its board carries the rest (`routerboard3d.ts`).
  */
+const HOME_ROUTER: RouterPlanInput = {
+  tier: 1,
+  soc: 'RL-R110',
+  cores: 1,
+  mhz: 400,
+  engine: 'NAT ENGINE',
+  std: '100BASE-TX',
+  lan: 4,
+  dram: { mb: 64, kind: 'DDR2', chips: 1 },
+  flash: { mb: 8, kind: 'SPI NOR' },
+  radio: { bands: '2.4 GHz', aerials: 2 },
+  inlet: 'DC 12 V jack',
+};
 export const ROUTER_PARTS: Record<number, RouterPlanInput> = {
-  1: {
-    tier: 1,
-    soc: 'RL-R110',
-    cores: 1,
-    mhz: 400,
-    engine: 'NAT ENGINE',
-    std: '100BASE-TX',
-    lan: 4,
-    dram: { mb: 64, kind: 'DDR2', chips: 1 },
-    flash: { mb: 8, kind: 'SPI NOR' },
-    radio: { bands: '2.4 GHz', aerials: 2 },
-    inlet: 'DC 12 V jack',
-  },
+  1: HOME_ROUTER,
   2: {
     tier: 2,
     soc: 'RL-R210',
@@ -94,7 +95,7 @@ export const ROUTER_PARTS: Record<number, RouterPlanInput> = {
     inlet: 'mains inlet',
   },
 };
-export const routerInput = (tier: number): RouterPlanInput => ROUTER_PARTS[tier] ?? ROUTER_PARTS[1]!;
+export const routerInput = (tier: number): RouterPlanInput => ROUTER_PARTS[tier] ?? HOME_ROUTER;
 
 /** The die's plan is this big (plan units): square, as a die is. The blocks are sized for it: a symbol fits a block of about 200 by 150. */
 export const ROUTER_DIE = { w: 680, h: 680 };
@@ -152,11 +153,14 @@ function build(i: RouterPlanInput): { tree: N; specs: cpufloor.WireSpec<RouterLi
   return { tree, specs: wires(specs) };
 }
 
+const plans = new Map<string, RouterPlan>();
+
 /** The floorplan of the SoC of the router of `tier`. */
 export function routerPlan(tier: number): RouterPlan {
   const i = routerInput(tier),
     { tree, specs } = build(i);
   return netplan.layPlan<K, RouterLinkKind, RouterPlanInput>({
+    cache: plans,
     key: `routerdie|${i.tier}`,
     input: i,
     size: ROUTER_DIE,
