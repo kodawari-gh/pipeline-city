@@ -317,24 +317,29 @@ describe('gpu floorplans', () => {
   it('the router throws when a link has nowhere to go', () => {
     // a block walled in by two neighbours and the die edge: no gutter reaches it
     const tree = row(
-      [leaf('a', 'pcie', 'A', { px: 60 }), leaf('b', 'pcie', 'B', { px: 60 }), leaf('c', 'pcie', 'C', { px: 60 })],
+      [
+        leaf('a', 'pcie', { label: 'A', px: 60 }),
+        leaf('b', 'pcie', { label: 'B', px: 60 }),
+        leaf('c', 'pcie', { label: 'C', px: 60 }),
+      ],
       { gap: 0 },
     );
     const blocks: gpuplan.GpuBlock[] = [];
-    placeTree(tree, { x: 20, y: 20, w: 180, h: 60 }, blocks, (s, r) => ({
-      id: s.id,
-      kind: 'pcie',
-      label: s.label,
-      rect: { ...r },
-    }));
+    placeTree(
+      tree,
+      { x: 20, y: 20, w: 180, h: 60 },
+      {
+        out: blocks,
+        mk: (s, r) => ({ id: s.id, kind: 'pcie', label: s.label, rect: { ...r } }),
+      },
+    );
     expect(() =>
-      routeWires(
-        { x: 0, y: 0, w: 220, h: 100 },
+      routeWires({
+        die: { x: 0, y: 0, w: 220, h: 100 },
         blocks,
-        [{ id: 'x', kind: 'data', from: 'a', to: 'c' }],
-        undefined,
-        'gpuplan',
-      ),
+        specs: [{ id: 'x', kind: 'data', from: 'a', to: 'c' }],
+        tag: 'gpuplan',
+      }),
     ).toThrow(/gpuplan/u);
   });
 });

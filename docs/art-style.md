@@ -150,7 +150,7 @@ Rules (targets; all values are proposals (J)):
 2. **Fade to `#04060f`:** during the last part of the zoom, surroundings fall to the void colour (vignette or depth fade plus lower exposure), so the die field sits on the same background as the 2D view.
 3. **One motion system:** the 2D pulses, packets and trails (`src/features/cpu/render/die/diepulse.ts`, `TRAIL_MS` 1500) run on the 3D die and board with the same colours and timing. Board bus pulses continue into the die links. "Live dies" is on by default from Medium up.
 4. **Min stroke ≈ 1 screen px:** interior art is baked so strokes never fall below about 1 px at the closest tile density (`artlod.ts` `TILE_PX` 2048).
-5. **Bloom parity:** a glowing block in 3D blooms like the 2D block glow (`dieview.ts:319-325`). The lid fade (`fadeTree`) reveals an already lit die.
+5. **Bloom parity:** a glowing block in 3D blooms like the 2D block glow (`viewlights.ts`). The lid fade (`fadeTree`) reveals an already lit die.
 6. **Same hexes on both sides:** 3D finish, 2D art and UI use §2 only.
 
 ## 6. 2D interior art (die, GPU, NPU, TPM, board, accel)
@@ -158,7 +158,7 @@ Rules (targets; all values are proposals (J)):
 - **Tokens only:** colours come from `Theme` (`T.*`), `makePalette`, or the board skins (`skins.ts`). No hex literals, except `#000000`/`#ffffff` at alpha < 1 for shading. Check: `rg -n "#[0-9a-fA-F]{6}\b" src/features/{cpu,gpu,npu,tpm}/render src/core/render/accelart.ts src/features/board/render/board{Art,Scene,Plate,Copper,Slots,M2,Pch,Io,Socket,Extras,Deco}.ts` lists only the allowed cases (today it lists the deprecated values in §2).
 - The 3D world wears the dark palette (`builtinTheme()`, `theme.ts:33`). There is no light-theme art path.
 - Class colours: ALU cyan `#3be3ff`, MUL violet `#a68bff`, load azure `#9ab8ff`, store lime `#a8ff55`, branch magenta `#ff55dc` (§2). Blocks glow while an instruction is in them; packets leave 1.5 s trails. Changing `--ld` / `--st` (and `theme.ts`) updates token users; tests that hard-code the old amber/green class hexes must follow.
-- Strokes: today 1.2–2.6 layout units in die art (`dieart.ts`, `dieview.ts`, `uncore.ts`); keep the ≥ 1 px rule (§5.4).
+- Strokes: today 1.2–2.6 layout units in die art (`dieart.ts`, `view*.ts`, `uncore.ts`); keep the ≥ 1 px rule (§5.4).
 
 ## 7. UI
 

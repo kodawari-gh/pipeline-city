@@ -113,7 +113,7 @@ function vsReference(run: {
 }) {
   const data = genData(run.seed);
   const ref = runRef(run.src, data);
-  const got = runEngine(run.make(), run.src, data, run.chaos ? { seed: run.seed + 1, p: 0.15 } : undefined);
+  const got = runEngine(run.make(), run.src, { data, chaos: run.chaos ? { seed: run.seed + 1, p: 0.15 } : undefined });
   return {
     got: { regs: got.regs, firstDifferingMemByte: firstMemDiff(got.mem, ref.mem), retired: got.counters[1] },
     want: { regs: ref.regs, firstDifferingMemByte: -1, retired: ref.cycles },
@@ -173,7 +173,7 @@ describe.each(CONFIGS)('correctness vs reference: $name', ({ make }) => {
       const data = genData(seed);
       const ref = runRef(src, data);
       for (const extra of [{ missPenalty: 0 }, { cacheLines: 1, cacheLineBytes: 4, missPenalty: 7 }]) {
-        const got = runEngine(make(extra), src, data, { seed, p: 0.1 });
+        const got = runEngine(make(extra), src, { data, chaos: { seed, p: 0.1 } });
         expect(got.regs).toStrictEqual(ref.regs);
         expect(firstMemDiff(got.mem, ref.mem)).toBe(-1);
       }
@@ -185,7 +185,7 @@ describe('determinism', () => {
   it('same seed gives identical results, cycles and counters; different seeds differ', () => {
     for (const { name, make } of CONFIGS) {
       const run = (seed: number) => {
-        const o = runEngine(make(), genProgram(seed), genData(seed), { seed, p: 0.1 });
+        const o = runEngine(make(), genProgram(seed), { data: genData(seed), chaos: { seed, p: 0.1 } });
         return JSON.stringify([o.regs, [...o.mem], o.cycles, o.counters]);
       };
       expect(run(5), `engine ${name}`).toBe(run(5));

@@ -205,7 +205,8 @@ export class NpuCardView {
     c.sentAt.set(access, now);
     for (const h of npuroute.npuHostRoute(c.geo.plan, access)) {
       const o = { id: h.link.id, lanes: h.link.lanes, pts: h.link.pts as Pt[] };
-      const { packet, trail } = diepulse.packetOn(o, h.reverse, now, 260, store ? T.br : T.alu);
+      const color = store ? T.br : T.alu;
+      const { packet, trail } = diepulse.packetOn(o, { reverse: h.reverse, t0: now, dur: 260, color });
       c.packets.push(packet);
       c.trails.set(h.link.id, trail);
     }
@@ -327,7 +328,7 @@ export class NpuCardView {
       dur = Math.max(sp * 1.1, 200);
     route.forEach((h, i) => {
       const o = { id: h.link.id, lanes: h.link.lanes, pts: h.link.pts as Pt[] };
-      const { packet, trail } = diepulse.packetOn(o, h.reverse, this.now + i * sp, dur, color);
+      const { packet, trail } = diepulse.packetOn(o, { reverse: h.reverse, t0: this.now + i * sp, dur, color });
       c.packets.push(packet);
       c.trails.set(h.link.id, trail);
     });
@@ -409,7 +410,9 @@ export class NpuCardView {
           c.cellTexts.set(b.id, ct);
         }
         used.add(b.id);
-        live.texts.forEach((x, n) => ct!.line(n, x.top, x.rect, x.ink ? T.ink : T.on, x.fit));
+        live.texts.forEach((x, n) =>
+          ct!.line(n, { text: x.top, rect: x.rect, color: x.ink ? T.ink : T.on, fit: x.fit }),
+        );
         ct.hideFrom(live.texts.length);
       }
     }
@@ -445,7 +448,7 @@ export class NpuCardView {
         l.ring ? { stroke: l.color, lw: 1.5, sa: l.a } : { fill: l.color, fa: l.a },
       );
     }
-    diepulse.drawTrails(c.trailG, c.trails, now, 1);
-    c.packets = diepulse.drawPackets(c.packetG, c.packets, now, 1, T.ink);
+    diepulse.drawTrails(c.trailG, c.trails, { now, zoom: 1 });
+    c.packets = diepulse.drawPackets(c.packetG, c.packets, { now, zoom: 1, ink: T.ink });
   }
 }

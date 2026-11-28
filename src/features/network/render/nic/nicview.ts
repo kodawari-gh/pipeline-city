@@ -185,8 +185,8 @@ export class NicView {
     stepGlow(c.glow, wantedNicActs(show));
     paintNicGlow({ card: c, theme: T });
     paintNicLive({ card: c, show, theme: T });
-    diepulse.drawTrails(c.trailG, c.trails, this.now, 1);
-    c.packets = diepulse.drawPackets(c.packetG, c.packets, this.now, 1, T.ink);
+    diepulse.drawTrails(c.trailG, c.trails, { now: this.now, zoom: 1 });
+    c.packets = diepulse.drawPackets(c.packetG, c.packets, { now: this.now, zoom: 1, ink: T.ink });
   }
 
   /**
@@ -217,10 +217,7 @@ export class NicView {
       for (const [i, h] of route.entries()) {
         const { packet, trail } = diepulse.packetOn(
           { id: h.link.id, lanes: h.link.lanes, pts: h.link.pts },
-          h.reverse,
-          this.now + lead + i * sp,
-          dur,
-          dir === 'rx' ? T.alu : T.mul,
+          { reverse: h.reverse, t0: this.now + lead + i * sp, dur, color: dir === 'rx' ? T.alu : T.mul },
         );
         c.packets.push(packet);
         c.trails.set(`${h.link.id}:${dir}`, trail);

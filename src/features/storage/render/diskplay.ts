@@ -63,10 +63,7 @@ export class DiskPlay {
       const color = s.data ? (s.write ? T.ld : T.st) : T.alu;
       const { packet, trail } = diePulse.packetOn(
         { id: l.id, lanes: s.data ? l.lanes : 1, pts: l.pts },
-        s.rev,
-        this.clock,
-        Math.max(120, s.dur * 0.9),
-        color,
+        { reverse: s.rev, t0: this.clock, dur: Math.max(120, s.dur * 0.9), color },
       );
       this.packets.push(packet);
       this.trails.set(`${l.id}${s.rev ? '<' : '>'}`, trail);
@@ -78,8 +75,8 @@ export class DiskPlay {
     if (n) {
       this.glow(g, T, plan, accent, n.script, n.t);
     }
-    diePulse.drawTrails(tg, this.trails, this.clock, 1);
-    this.packets = diePulse.drawPackets(pg, this.packets, this.clock, 1, T.ink);
+    diePulse.drawTrails(tg, this.trails, { now: this.clock, zoom: 1 });
+    this.packets = diePulse.drawPackets(pg, this.packets, { now: this.clock, zoom: 1, ink: T.ink });
     for (const [k, t] of this.trails) {
       if (this.clock - t.t0 > 1600) {
         this.trails.delete(k);

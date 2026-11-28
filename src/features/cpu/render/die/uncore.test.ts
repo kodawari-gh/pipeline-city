@@ -66,7 +66,7 @@ const block = (kind: string, grid?: PlanBlock['grid']): PlanBlock => ({
 describe('uncore state', () => {
   it('lets a hit fade out over its life', () => {
     const fx = new UncoreFx();
-    fx.touch('mc', false, 1000, 64);
+    fx.touch('mc', 1000, { write: false, addr: 64 });
     expect(fx.activity('mc', 1000)).toBeGreaterThan(0);
     expect(fx.activity('mc', 1000 + 5000)).toBe(0);
     expect(fresh({ t: 0, write: false, seed: 0 }, 'mc', 350)).toBeCloseTo(0.5);
@@ -105,7 +105,7 @@ describe('uncore state', () => {
       block('timer'),
     ];
     const g = new Graphics();
-    fx.draw(g, blocks, T, 0);
+    fx.draw(g, blocks, { T, now: 0 });
     fx.set(
       {
         loadW: 80,
@@ -122,7 +122,7 @@ describe('uncore state', () => {
       100,
     );
     for (const u of ['l2', 'mc', 'pcie', 'nvme', 'dmi', 'usb', 'display'] as const) {
-      fx.touch(u, u === 'mc', 200, 12_345);
+      fx.touch(u, 200, { write: u === 'mc', addr: 12_345 });
     }
     fx.set(
       {
@@ -140,7 +140,7 @@ describe('uncore state', () => {
       250,
     );
     expect(() => {
-      fx.draw(g, blocks, T, 300);
+      fx.draw(g, blocks, { T, now: 300 });
     }).not.toThrow();
   });
   it('lights the VRM phases by the load, all alike and steady: the picture does not change with the time (no shimmer, no blink)', () => {
@@ -149,7 +149,7 @@ describe('uncore state', () => {
     // (what was painted: every fill with its colour, its alpha and its shapes)
     const draw = (now: number): string => {
       const g = new Graphics();
-      fx.draw(g, power, T, now);
+      fx.draw(g, power, { T, now });
       return JSON.stringify(g.context.instructions.map((i) => paintOf(i)));
     };
     const on = {

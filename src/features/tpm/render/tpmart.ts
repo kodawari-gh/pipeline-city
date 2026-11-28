@@ -52,7 +52,7 @@ function tpmStyle(plan: TpmPlan): dieart.PlanStyle<TpmBlock, TpmLink> {
     linkColor: (T, l) => T[TPM_LINK_COLOR[l.kind]],
     frame: () => false,
     symbol: (b) => tpmGlyphArea(b),
-    draw: (g, T, b, _a, c, put) => tpmGlyph(g, T, b, c, put, opt),
+    draw: (g, b, { T, color, put }) => tpmGlyph(g, T, b, color, put, opt),
     cells: () => [],
   };
 }
@@ -85,7 +85,7 @@ export function tpmFar(g: Graphics, T: Theme, plan: TpmPlan): void {
     }
     g.fill({ color: T.alu, alpha: 0.8 });
   }
-  dieart.planFar(g, T, plan.blocks, tpmStyle(plan));
+  dieart.planFar(g, T, { blocks: plan.blocks, style: tpmStyle(plan) });
 }
 
 /** Traces, symbols and names of a plan, and the strip under the blocks. */

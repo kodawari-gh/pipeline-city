@@ -2,7 +2,7 @@
 
 Code: `src/features/cpu/sim/engines` (import from `src/features/cpu/sim/engines`). No DOM imports. The timed engines (unpipelined, in-order of width 1 or 2, out-of-order) implement `Engine` from `src/core/sim/engine.ts` (unchanged) and also `PipelineEngine`: `view`, `invalidateCache()`, `flipPredictor(pc?)`.
 
-Shared engine code, one job per file: `contract.ts` (`PipelineEngine`, `EngineSettings`, the stored state), `ops.ts` (opcode flags, ALU, branch condition), `pool.ts` (`InstrPool`: in-flight instructions, fetch and decode), `cache.ts` (`DataCache`), `predictor.ts` (`Predictor`), `events.ts` (`Ev`, `EventLog`). The engines extend one class chain: `EngineRoot` (`root.ts`: shared state, reset, threads, logged writes, miss cost) <- `EngineFetch` (`fetch.ts`: fetch timing, address translation, page faults) <- `EngineBase` (`base.ts`: execute, memory step, atomics, retire).
+Shared engine code, one job per file: `contract.ts` (`PipelineEngine`, `EngineSettings`, the stored state), `ops.ts` (opcode flags, ALU, branch condition), `pool.ts` (`InstrPool`: in-flight instructions, fetch and decode), `cache.ts` (`DataCache`), `predictor.ts` (`Predictor`), `events.ts` (`Ev`, `EventLog`). The engines extend one class chain: `EngineRoot` (`root.ts`: shared state, reset, threads, logged writes, miss cost) <- `EngineFetch` (`fetch.ts`: fetch timing, address translation, page faults) <- `EngineBase` (`base.ts`: execute, memory step, atomics, retire). The out-of-order engine goes on from there, one part of the cycle per class: `ooostate.ts` (state) <- `ooosnapshot.ts` <- `ooosquash.ts` <- `ooocommit.ts` <- `oooexecute.ts` <- `oooload.ts` <- `oooissue.ts` <- `ooodispatch.ts` <- `ooofetch.ts` <- `OooEngine` (`ooo.ts`: threads, reset, the cycle); `ooolane.ts` holds one thread's queues, `ooosettings.ts` the sizes.
 
 ```ts
 import { createEngine } from 'src/features/cpu/sim/engines';
@@ -32,6 +32,8 @@ One instruction at a time: 5 cycles each (F D X M W), plus `missPenalty` extra M
 ## In-order 5-stage (`InOrderEngine`, width 1 or 2)
 
 `InOrderSettings` adds `forwarding` (default true), `sharedPort` (default false) and `width` (1..4, default 1; kind `inorder2` is width 2). The first two live in `engine.options` and may be toggled between steps.
+
+The code is a chain of classes, one part of the cycle each: `engines/inorderstate.ts` (settings, thread state), `inorderthreads.ts`, `inorderback.ts` (WB, MEM, EX), `inorderissue.ts` (ID, shift), `inorderfetch.ts` and `inorder.ts` (the cycle).
 
 - **Register file** is written in WB before that cycle's reads, so a consumer 3 instructions behind a producer never stalls. Operands are read in EX.
 - **Forwarding on**: EX operands are bypassed from the MEM latch (non-loads). The only stall is load-use: 1 bubble (`StallLoad`). **Off**: the consumer waits in ID until the producer has written back: 2 / 1 / 0 bubbles at distance 1 / 2 / 3 (`StallData`).
@@ -76,7 +78,7 @@ Pipeline: fetch queue (F) -> decode (D, up to `width` entries) -> dispatch (rena
 - A `commitWidth` larger than `width` lets the ROB drain the backlog that built up under a long miss; with equal widths the machine cannot exceed `width` IPC overall.
 - `invalidateCache()` and `flipPredictor(pc?)` work as in-order. `sharedPort` / `forwarding` do not apply.
 
-### Out-of-order view (`engine.view` is an `OooView`)
+### Out-of-order view (`engine.view` is an `OooView`, `viewooo.ts`)
 
 Same `counters` and `timeline` as above; the inherited `stage*` arrays are unused (empty). Everything is a live typed array, ids are dynamic instruction ids (-1 = empty), nothing is allocated per step.
 

@@ -82,6 +82,12 @@ const linksOutOfPins = (plan: planTypes.CpuPlan) =>
     return out ? [{ l, from, out }] : [];
   });
 /** Does every segment of the polyline run along an axis? */
+/** A label callback that collects the texts a symbol draws. */
+const collect =
+  (into: string[]) =>
+  (t: string): void => {
+    into.push(t);
+  };
 const square = (pts: planTypes.Pt[]): boolean =>
   pts.slice(1).every((v, k) => v[0] === must(pts[k])[0] || v[1] === must(pts[k])[1]);
 /** The plan of a catalog CPU, with its TLB when it has an MMU. */
@@ -95,9 +101,7 @@ describe('block symbols', () => {
         expect(a, `${i.arch} ${b.id}`).not.toBeNull();
         const texts: string[] = [];
         expect(() => {
-          glyph(new Graphics(), DARK, b, must(a), '#0af', (t) => {
-            texts.push(t);
-          });
+          glyph(new Graphics(), b, { T: DARK, area: must(a), color: '#0af', put: collect(texts) });
         }).not.toThrow();
       }
     }
@@ -108,7 +112,7 @@ describe('block symbols', () => {
     for (const i of INPUTS) {
       for (const b of cpuPlan(i).blocks.filter((x) => hasSymbol(x))) {
         const a = must(glyphArea(b));
-        const l = glyphLive(b, a, items, 0x10_04);
+        const l = glyphLive(b, a, { items, pc: 0x10_04 });
         for (const t of l.texts) {
           expect(inside(t.rect, b.rect), `${i.arch} ${b.id}`).toBe(true);
         }
@@ -126,7 +130,7 @@ describe('block symbols', () => {
     const pcArea = must(glyphArea(pc)),
       fetchArea = must(glyphArea(fetch));
     expect(
-      glyphLive(pc, pcArea, [], 0x1a_bc)
+      glyphLive(pc, pcArea, { items: [], pc: 0x1a_bc })
         .texts.map((t) => t.top)
         .join(''),
     ).toBe('00001abc');
@@ -171,7 +175,7 @@ describe('block symbols', () => {
     expect(inPinFor(npc, 'irq-pc', pins)).toStrictEqual(pins.ins['irq']);
     expect(new Set([must(pins.ins['+4'])[1], must(pins.ins['br'])[1], must(pins.ins['irq'])[1]]).size).toBe(3);
     // a link docks: it runs on from the block's edge to the pin without a diagonal
-    const d = dockLink(npc, npc, 'br-npc', [
+    const d = dockLink({ from: npc, to: npc, id: 'br-npc' }, [
       [npc.rect.x, npc.rect.y + 20],
       [npc.rect.x - 30, npc.rect.y + 20],
     ]);
@@ -189,17 +193,13 @@ describe('block symbols', () => {
         expect(glyphArea(b), `${spec.id} ${b.id}`).not.toBeNull();
         const texts: string[] = [];
         expect(() => {
-          glyph(new Graphics(), DARK, b, must(glyphArea(b)), '#0af', (t) => {
-            texts.push(t);
-          });
+          glyph(new Graphics(), b, { T: DARK, area: must(glyphArea(b)), color: '#0af', put: collect(texts) });
         }).not.toThrow();
-        const live = glyphLive(
-          b,
-          must(glyphArea(b)),
-          [{ op: 'add', text: 'add t4, t1, t2', pc: 0x10_00, word: 0x00_a0_10_83 }],
-          0x10_00,
-          [1],
-        );
+        const live = glyphLive(b, must(glyphArea(b)), {
+          items: [{ op: 'add', text: 'add t4, t1, t2', pc: 0x10_00, word: 0x00_a0_10_83 }],
+          pc: 0x10_00,
+          prog: [1],
+        });
         for (const t of live.texts) {
           expect(t.rect.x + t.rect.w, `${spec.id} ${b.id}`).toBeLessThanOrEqual(b.rect.x + b.rect.w + 4);
         }
@@ -224,10 +224,10 @@ describe('block symbols', () => {
     const item = { op: 'add', text: 'add t0, t1, t2', pc: 0x10_00, word: 1 };
     const hzArea = must(glyphArea(hz)),
       fwArea = must(glyphArea(fw));
-    expect(glyphLive(hz, hzArea, [], undefined, []).lit).toHaveLength(0);
-    expect(glyphLive(hz, hzArea, [item]).lit).toHaveLength(1);
-    expect(glyphLive(fw, fwArea, [{ ...item, flags: 0 }]).lit).toHaveLength(0);
-    expect(glyphLive(fw, fwArea, [{ ...item, flags: 2 }]).lit).toHaveLength(1); // operand B only
-    expect(glyphLive(fw, fwArea, [{ ...item, flags: 3 }]).lit).toHaveLength(2);
+    expect(glyphLive(hz, hzArea, { items: [] }).lit).toHaveLength(0);
+    expect(glyphLive(hz, hzArea, { items: [item] }).lit).toHaveLength(1);
+    expect(glyphLive(fw, fwArea, { items: [{ ...item, flags: 0 }] }).lit).toHaveLength(0);
+    expect(glyphLive(fw, fwArea, { items: [{ ...item, flags: 2 }] }).lit).toHaveLength(1); // operand B only
+    expect(glyphLive(fw, fwArea, { items: [{ ...item, flags: 3 }] }).lit).toHaveLength(2);
   });
 });

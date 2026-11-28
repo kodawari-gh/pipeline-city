@@ -1,7 +1,7 @@
 import { decode, REG_NAMES, SPEC_BY_NAME } from '../../sim/isa';
 
 // What the die shows of one instruction (docs/DIE.md "Instructions on the die"): its address, its own colour, the fields of its word, the
-// registers it reads and writes. Pure, so it is testable; blockart.ts and dieview.ts draw it.
+// registers it reads and writes. Pure, so it is testable; blockart.ts and viewcells.ts draw it.
 
 /** One field of the instruction word, `bits` wide in the encoding. */
 export interface Field {

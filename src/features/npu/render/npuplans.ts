@@ -17,7 +17,7 @@ export const NPU_GAP = 180;
 type K = NpuBlockKind;
 type N = cpufloor.Node<K>;
 type Opt = Partial<cpufloor.Spec<K>> & { f?: number; px?: number };
-const L = (id: string, kind: K, label: string, o: Opt = {}): N => cpufloor.leaf<K>(id, kind, label, o);
+const L = (id: string, kind: K, label: string, o: Opt = {}): N => cpufloor.leaf<K>(id, kind, { label, ...o });
 
 type W = [id: string, kind: NpuLinkKind, from: string, to: string, lanes?: 1 | 2 | 3 | 4];
 const wires = (a: W[]): cpufloor.WireSpec<NpuLinkKind>[] =>
@@ -80,17 +80,12 @@ export function npuPlan(i: NpuPlanInput, size: { w: number; h: number } = npuDie
   const { tree, specs } = build(i);
   const blocks: NpuBlock[] = [];
   const M = DIE_MARGIN;
-  cpufloor.placeTree<K, NpuBlock>(
-    tree,
-    { x: M.x, y: M.top, w: size.w - 2 * M.x, h: size.h - M.top - M.bottom },
-    blocks,
-    (s, r) => make(s, r),
-  );
-  cpufloor.placeTree<K, NpuBlock>(
+  const placing: cpufloor.Placing<K, NpuBlock> = { out: blocks, mk: (s, r) => make(s, r) };
+  cpufloor.placeTree(tree, { x: M.x, y: M.top, w: size.w - 2 * M.x, h: size.h - M.top - M.bottom }, placing);
+  cpufloor.placeTree(
     L('cardmem', 'cardmem', 'CARD MEMORY', { sub: `${Math.round(i.memBytes / 1024)}K, weights and activations` }),
     { x: memory.x + M.x, y: memory.y + M.top, w: memory.w - 2 * M.x, h: memory.h - M.top - M.bottom },
-    blocks,
-    (s, r) => make(s, r),
+    placing,
   );
   const plan: NpuPlan = {
     input: i,
@@ -98,7 +93,7 @@ export function npuPlan(i: NpuPlanInput, size: { w: number; h: number } = npuDie
     core,
     memory,
     blocks,
-    links: cpufloor.routeWires(die, blocks, specs, undefined, 'npuplan'),
+    links: cpufloor.routeWires({ die, blocks, specs, tag: 'npuplan' }),
   };
   cache.set(key, plan);
   return plan;

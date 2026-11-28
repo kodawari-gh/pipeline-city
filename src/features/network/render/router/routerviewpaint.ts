@@ -111,7 +111,8 @@ export function paintRouterLive(opts: { die: RouterPaintDie; show: RouterShow; t
     }
     used.add(b.id);
     for (const [n, x] of live.texts.entries()) {
-      ct.line(n, x.top, x.rect, x.ink === true ? T.ink : T.on, x.fit, TEXT_CAP);
+      const color = x.ink === true ? T.ink : T.on;
+      ct.line(n, { text: x.top, rect: x.rect, color, fit: x.fit, cap: TEXT_CAP });
     }
     ct.hideFrom(live.texts.length);
   }

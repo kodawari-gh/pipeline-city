@@ -14,7 +14,7 @@ export const TPM_DIE = { w: 1500, h: 680 };
 type K = TpmBlockKind;
 type N = cpufloor.Node<K>;
 type Opt = Partial<cpufloor.Spec<K>> & { f?: number; px?: number };
-const L = (id: string, kind: K, label: string, o: Opt = {}): N => cpufloor.leaf<K>(id, kind, label, o);
+const L = (id: string, kind: K, label: string, o: Opt = {}): N => cpufloor.leaf<K>(id, kind, { label, ...o });
 
 type W = [id: string, kind: TpmLinkKind, from: string, to: string, lanes?: 1 | 2 | 3 | 4];
 const wires = (a: W[]): cpufloor.WireSpec<TpmLinkKind>[] =>
@@ -95,10 +95,9 @@ export function tpmPlan(i: TpmPlanInput, size: { w: number; h: number } = TPM_DI
   cpufloor.placeTree<K, TpmBlock>(
     tree,
     { x: M.x, y: M.top, w: size.w - 2 * M.x, h: size.h - M.top - M.bottom },
-    blocks,
-    (s, r) => make(s, r),
+    { out: blocks, mk: (s, r) => make(s, r) },
   );
-  const plan: TpmPlan = { input: i, die, blocks, links: cpufloor.routeWires(die, blocks, specs, undefined, 'tpmplan') };
+  const plan: TpmPlan = { input: i, die, blocks, links: cpufloor.routeWires({ die, blocks, specs, tag: 'tpmplan' }) };
   cache.set(key, plan);
   return plan;
 }

@@ -101,7 +101,7 @@ export function gpuFar(g: Graphics, T: Theme, plan: GpuPlan): void {
       g.fill({ color: T.alu, alpha: 0.8 });
     }
   }
-  dieart.planFar(g, T, plan.blocks, GPU_STYLE);
+  dieart.planFar(g, T, { blocks: plan.blocks, style: GPU_STYLE });
 }
 
 /** How the GPU card is drawn: the CPU die's art (`planFar`, `planNear`) with the card's colours and symbols. */
@@ -110,7 +110,7 @@ const GPU_STYLE: dieart.PlanStyle<GpuBlock, GpuLink> = {
   linkColor: (T, l) => T[GPU_LINK_COLOR[l.kind]],
   frame: (b) => b.kind === 'sm',
   symbol: (b) => gpuGlyphArea(b),
-  draw: (g, T, b, _a, c, put) => gpuGlyph(g, b, { T, c, put }),
+  draw: (g, b, { T, color: c, put }) => gpuGlyph(g, b, { T, c, put }),
   cells: gpuCells,
 };
 

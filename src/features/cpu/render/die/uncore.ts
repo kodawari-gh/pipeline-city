@@ -3,187 +3,82 @@
 // one painter per block; `dieview.ts` owns an `UncoreFx` and paints it over the art each frame.
 
 import type { Graphics } from 'pixi.js';
-import type { Snapshot } from '@/worker/protocol';
 import { box, mix } from '@/core/render/ink';
 import type { Theme } from '@/core/render/theme';
 import * as dieart from './dieart';
+import * as uncorestate from './uncorestate';
 
-/** Where an access of a core goes once it leaves the cores: `l2` the shared cache, `mc` the DIMM bus, `pcie` a card, `nvme` a drive, `dmi` the chipset (and what hangs off it), `usb`, `display`. */
-export type UncoreUnit = 'l2' | 'mc' | 'pcie' | 'nvme' | 'dmi' | 'usb' | 'display';
+export { fresh, uncoreInput, type UncoreInput, type UncoreUnit } from './uncorestate';
 
-/** The machine's readings the painters need, from one snapshot. */
-export interface UncoreInput {
-  /** Power drawn and its budget, whether the machine is off, whether the breaker tripped. */
-  loadW: number;
-  budgetW: number;
-  off: boolean;
-  tripped: boolean;
-  /** The CPU's temperature, whether it throttles. */
-  tempC: number;
-  throttle: boolean;
-  /** The CPU's clock against its top clock (null: fixed). */
-  clock: number;
-  clockMax: number;
-  /** The cores' cumulative counters: lines another core's store dropped, and cycles waited for the shared L2 port. */
-  coherence: number;
-  l2Wait: number;
+/** Where a painter paints: the block, with the colours and the instant (game ms). */
+interface Paint {
+  g: Graphics;
+  b: dieart.PlanBlock;
+  T: Theme;
+  now: number;
 }
 
-export function uncoreInput(s: Snapshot | null): UncoreInput | null {
-  if (!s) {
-    return null;
-  }
-  const cpu = s.devices.find((d) => d.kind === 'cpu');
-  const st = s.cores?.stats ?? [];
-  return {
-    loadW: s.power.totalW,
-    budgetW: Math.max(1, s.power.budgetW),
-    off: s.power.off,
-    tripped: s.power.tripped,
-    tempC: cpu?.tempC ?? 25,
-    throttle: (cpu?.throttle ?? 0) > 0,
-    clock: s.cpuClock?.value ?? 1,
-    clockMax: s.cpuClock?.max ?? 1,
-    coherence: st.reduce((n, c) => n + c.coherence, 0),
-    l2Wait: st.reduce((n, c) => n + c.l2Wait, 0),
-  };
-}
+const { fresh } = uncorestate;
+type UncoreInput = uncorestate.UncoreInput;
 
-interface Hit {
-  t: number;
-  write: boolean;
-  seed: number;
-}
-/** How long a hit stays on the picture (ms). */
-const LIFE: Record<UncoreUnit, number> = {
-  l2: 900,
-  mc: 700,
-  pcie: 900,
-  nvme: 1100,
-  dmi: 900,
-  usb: 1200,
-  display: 1500,
-};
-const MAX_HITS = 24;
-
-/** The share of a hit left (1 at the instant, 0 when it is gone). */
-export const fresh = (h: Hit, unit: UncoreUnit, now: number): number => Math.max(0, 1 - (now - h.t) / LIFE[unit]);
-
-export class UncoreFx {
-  private hits = new Map<UncoreUnit, Hit[]>();
-  private input: UncoreInput | null = null;
-  private coh = -1;
-  private cohAt = -1e9;
-  private wait = -1;
-  private waitAt = -1e9;
-
-  clear(): void {
-    this.hits.clear();
-    this.input = null;
-    this.coh = -1;
-    this.wait = -1;
-    this.cohAt = this.waitAt = -1e9;
-  }
-
-  /** A core's access reached `unit` (game ms `now`); `addr` picks the line or lane it lands on. */
-  touch(unit: UncoreUnit, write: boolean, now: number, addr = 0): void {
-    const l = this.hits.get(unit) ?? [];
-    l.push({ t: now, write, seed: addr >>> 0 });
-    if (l.length > MAX_HITS) {
-      l.shift();
-    }
-    this.hits.set(unit, l);
-  }
-
-  set(input: UncoreInput | null, now: number): void {
-    this.input = input;
-    if (!input) {
-      return;
-    }
-    if (this.coh >= 0 && input.coherence > this.coh) {
-      this.cohAt = now;
-    }
-    if (this.wait >= 0 && input.l2Wait > this.wait) {
-      this.waitAt = now;
-    }
-    this.coh = input.coherence;
-    this.wait = input.l2Wait;
-  }
-
-  /** How busy `unit` is, 0..1: the sum of what its recent hits have left. */
-  activity(unit: UncoreUnit, now: number): number {
-    let a = 0;
-    for (const h of this.hits.get(unit) ?? []) {
-      a += fresh(h, unit, now);
-    }
-    return Math.min(1, a / 3);
-  }
-
-  private live(unit: UncoreUnit, now: number): Hit[] {
-    const l = this.hits.get(unit);
-    if (!l) {
-      return [];
-    }
-    while (l.length > 0 && fresh(l[0]!, unit, now) <= 0) {
-      l.shift();
-    }
-    return l;
-  }
-
+export class UncoreFx extends uncorestate.UncoreState {
   /** Paint every outer block of the plan that is in `blocks`. Returns whether anything is still moving (the caller may skip frames when not). */
-  draw(g: Graphics, blocks: readonly dieart.PlanBlock[], T: Theme, now: number): void {
-    const inp = this.input;
+  draw(g: Graphics, blocks: readonly dieart.PlanBlock[], { T, now }: { T: Theme; now: number }): void {
     for (const b of blocks) {
-      switch (b.kind) {
-        case 'power': {
-          this.power(g, b, T, inp);
-          break;
-        }
-        case 'thermal': {
-          this.thermal(g, b, T, now, inp);
-          break;
-        }
-        case 'clock': {
-          this.clock(g, b, T, now, inp);
-          break;
-        }
-        case 'mc': {
-          this.mc(g, b, T, now);
-          break;
-        }
-        case 'l2': {
-          this.l2(g, b, T, now);
-          break;
-        }
-        case 'pcie': {
-          this.pcie(g, b, T, now);
-          break;
-        }
-        case 'usb': {
-          this.usb(g, b, T, now);
-          break;
-        }
-        case 'display': {
-          this.display(g, b, T, now, inp?.off ?? false);
-          break;
-        }
-        case 'fabric': {
-          this.fabric(g, b, T, now);
-          break;
-        }
-        case 'timer': {
-          this.timer(g, b, T, now, inp?.off ?? false);
-          break;
-        }
-        default: {
-          break;
-        }
+      this.paint({ g, b, T, now }, this.input);
+    }
+  }
+
+  private paint(p: Paint, inp: UncoreInput | null): void {
+    switch (p.b.kind) {
+      case 'power': {
+        this.power(p, inp);
+        break;
+      }
+      case 'thermal': {
+        this.thermal(p, inp);
+        break;
+      }
+      case 'clock': {
+        this.clock(p, inp);
+        break;
+      }
+      case 'mc': {
+        this.mc(p);
+        break;
+      }
+      case 'l2': {
+        this.l2(p);
+        break;
+      }
+      case 'pcie': {
+        this.pcie(p);
+        break;
+      }
+      case 'usb': {
+        this.usb(p);
+        break;
+      }
+      case 'display': {
+        this.display(p, inp?.off ?? false);
+        break;
+      }
+      case 'fabric': {
+        this.fabric(p);
+        break;
+      }
+      case 'timer': {
+        this.timer(p, inp?.off ?? false);
+        break;
+      }
+      default: {
+        break;
       }
     }
   }
 
   /** The VRM phases: each stub is lit by the load, all alike and steady (no shimmer, no blink), red over the budget or on a trip, dark when the machine is off. */
-  private power(g: Graphics, b: dieart.PlanBlock, T: Theme, inp: UncoreInput | null): void {
+  private power({ g, b, T }: Paint, inp: UncoreInput | null): void {
     if (!inp || inp.off) {
       return;
     }
@@ -198,7 +93,7 @@ export class UncoreFx {
   }
 
   /** The thermal sensor: a bar that fills and shifts from cool to hot with the CPU's temperature, a red pulse on the frame while it throttles. */
-  private thermal(g: Graphics, b: dieart.PlanBlock, T: Theme, now: number, inp: UncoreInput | null): void {
+  private thermal({ g, b, T, now }: Paint, inp: UncoreInput | null): void {
     if (!inp || inp.off) {
       return;
     }
@@ -221,7 +116,7 @@ export class UncoreFx {
   }
 
   /** The PLL: a ring with a dot that runs round at a pace that follows the clock. */
-  private clock(g: Graphics, b: dieart.PlanBlock, T: Theme, now: number, inp: UncoreInput | null): void {
+  private clock({ g, b, T, now }: Paint, inp: UncoreInput | null): void {
     if (!inp || inp.off) {
       return;
     }
@@ -240,7 +135,7 @@ export class UncoreFx {
   }
 
   /** The memory controller: a lane (of the six) takes each access, a bright head runs along it out to the DIMM bus, cyan for a read, pink for a write. */
-  private mc(g: Graphics, b: dieart.PlanBlock, T: Theme, now: number): void {
+  private mc({ g, b, T, now }: Paint): void {
     const cells = dieart.cellRects(b);
     if (cells.length === 0) {
       return;
@@ -262,7 +157,7 @@ export class UncoreFx {
   }
 
   /** The shared L2: the line an access lands on flashes; a coherence miss (another core's store dropped a line) sweeps a red bar across the cells, a wait on the port tints the frame. */
-  private l2(g: Graphics, b: dieart.PlanBlock, T: Theme, now: number): void {
+  private l2({ g, b, T, now }: Paint): void {
     const cells = dieart.cellRects(b);
     if (cells.length > 0) {
       for (const h of this.live('l2', now)) {
@@ -285,7 +180,7 @@ export class UncoreFx {
   }
 
   /** PCIe / NVMe / DMI: 12 + 3 + 6 lanes; an access lights two or three lanes of its own group and a head runs along them. */
-  private pcie(g: Graphics, b: dieart.PlanBlock, T: Theme, now: number): void {
+  private pcie({ g, b, T, now }: Paint): void {
     const cells = dieart.cellRects(b);
     if (cells.length === 0) {
       return;
@@ -317,7 +212,7 @@ export class UncoreFx {
   }
 
   /** USB: the lane an access picks blinks green. */
-  private usb(g: Graphics, b: dieart.PlanBlock, T: Theme, now: number): void {
+  private usb({ g, b, T, now }: Paint): void {
     const cells = dieart.cellRects(b);
     for (const h of this.live('usb', now)) {
       const c = cells[h.seed % Math.max(1, cells.length)];
@@ -328,7 +223,7 @@ export class UncoreFx {
   }
 
   /** The display: while the CPU writes the screen the two video pairs light in turn and a scan line sweeps the block; off, nothing. */
-  private display(g: Graphics, b: dieart.PlanBlock, T: Theme, now: number, off: boolean): void {
+  private display({ g, b, T, now }: Paint, off: boolean): void {
     if (off) {
       return;
     }
@@ -348,7 +243,7 @@ export class UncoreFx {
   }
 
   /** The system bus: a glow along it with the traffic to every unit, and marching ticks while it is busy. */
-  private fabric(g: Graphics, b: dieart.PlanBlock, T: Theme, now: number): void {
+  private fabric({ g, b, T, now }: Paint): void {
     const a = Math.max(
       this.activity('mc', now),
       this.activity('pcie', now),
@@ -370,7 +265,7 @@ export class UncoreFx {
   }
 
   /** The timer: a sweep bar that fills and restarts, the counter running. */
-  private timer(g: Graphics, b: dieart.PlanBlock, T: Theme, now: number, off: boolean): void {
+  private timer({ g, b, T, now }: Paint, off: boolean): void {
     if (off) {
       return;
     }

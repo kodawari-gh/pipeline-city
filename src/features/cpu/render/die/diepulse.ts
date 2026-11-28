@@ -36,13 +36,18 @@ export interface Dot {
 const lengthOf = (pts: Pt[]) =>
   pts.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - pts[i - 1]![0], p[1] - pts[i - 1]![1]) : 0), 0);
 
+/** How a packet goes: against the wire's direction or not, when it starts, how long it takes (ms) and its colour. */
+export interface PacketRun {
+  reverse: boolean;
+  t0: number;
+  dur: number;
+  color: string;
+}
+
 /** A packet on a wire (and the trail it will leave, lit from 0.6 of its way on) starting at `t0` ms. */
 export function packetOn(
   link: { id: string; pts: Pt[]; lanes: number },
-  reverse: boolean,
-  t0: number,
-  dur: number,
-  color: string,
+  { reverse, t0, dur, color }: PacketRun,
 ): { packet: Packet; trail: Trail } {
   const pts = reverse ? [...link.pts].reverse() : link.pts;
   const bundle = (p: Pt[]) =>
@@ -53,8 +58,14 @@ export function packetOn(
   };
 }
 
+/** The frame a layer is drawn for: the time (ms) and the zoom. */
+export interface DrawAt {
+  now: number;
+  zoom: number;
+}
+
 /** The wires a packet has gone along stay lit in its colour for a moment: the path an instruction took. */
-export function drawTrails(g: Graphics, trails: Map<string, Trail>, now: number, zoom: number): void {
+export function drawTrails(g: Graphics, trails: Map<string, Trail>, { now, zoom }: DrawAt): void {
   g.clear();
   if (zoom < 0.2) {
     return;
@@ -80,7 +91,7 @@ export function drawTrails(g: Graphics, trails: Map<string, Trail>, now: number,
 }
 
 /** Packets: a bright head with a tail running along each line of the bundle. Returns the ones still on their way. */
-export function drawPackets(g: Graphics, packets: Packet[], now: number, zoom: number, ink: string): Packet[] {
+export function drawPackets(g: Graphics, packets: Packet[], { now, zoom, ink }: DrawAt & { ink: string }): Packet[] {
   g.clear();
   const live = packets.filter((p) => now < p.t0 + p.dur);
   if (zoom < 0.2) {
@@ -119,7 +130,8 @@ export interface PulseAt {
 }
 
 /** One pulse: a dot with a halo and a short tail, fading in and out at the ends of its way. `seen` collects the keys drawn. */
-export function drawPulse(g: Graphics, dots: Map<string, Dot>, seen: Set<string>, p: PulseAt): void {
+export function drawPulse(g: Graphics, drawn: { dots: Map<string, Dot>; seen: Set<string> }, p: PulseAt): void {
+  const { dots, seen } = drawn;
   let d = dots.get(p.key);
   if (!d) {
     d = { px: Number.NaN, py: Number.NaN, hist: [], lastHost: '', env: 1 };
@@ -159,6 +171,31 @@ export function drawPulse(g: Graphics, dots: Map<string, Dot>, seen: Set<string>
   g.circle(x, y, 6).fill({ color: p.core, alpha: env }).stroke({ width: 1.6, color: p.halo, alpha: env });
 }
 
+/** One text of a cell: where it goes, its size and colour. */
+interface TextAt {
+  x: number;
+  y: number;
+  size: number;
+  color: string;
+}
+
+/** A cell of two lines (or one, when `bottom` is empty) in the rect `rect`. */
+export interface CellPair {
+  top: string;
+  bottom: string;
+  rect: Rect;
+  color: string;
+}
+
+/** A cell of one line: `fit` is the character count to size for, `cap` the largest size. */
+export interface CellLine {
+  text: string;
+  rect: Rect;
+  color: string;
+  fit?: number | undefined;
+  cap?: number | undefined;
+}
+
 /** Texts of the cells of a structure: a pool, one or two lines per cell, set only when the string changes. */
 export class CellTexts {
   private a: Text[] = [];
@@ -178,7 +215,7 @@ export class CellTexts {
     }
     return t;
   }
-  private put(t: Text, str: string, x: number, y: number, size: number, color: string) {
+  private put(t: Text, str: string, { x, y, size, color }: TextAt) {
     t.visible = str !== '';
     if (!str) {
       return;
@@ -193,7 +230,7 @@ export class CellTexts {
     t.scale.set(size / 20);
   }
   /** One line (the mnemonic of a queue entry) or two (a name above, a value below) in the cell `r`. */
-  set(i: number, top: string, bottom: string, r: Rect, color: string) {
+  set(i: number, { top, bottom, rect: r, color }: CellPair) {
     const cx = r.x + r.w / 2,
       fit = (s: string, k: number) => Math.min(k, (r.w - 4) / Math.max(1, s.length * 0.62));
     if (r.h < 14 || r.w < 18) {
@@ -201,31 +238,26 @@ export class CellTexts {
       return;
     }
     if (bottom === '') {
-      this.put(this.text(this.a, i, true), top, cx, r.y + r.h / 2, Math.min(fit(top, 20), r.h * 0.6), color);
+      const size = Math.min(fit(top, 20), r.h * 0.6);
+      this.put(this.text(this.a, i, true), top, { x: cx, y: r.y + r.h / 2, size, color });
       if (this.b[i]) {
         this.b[i]!.visible = false;
       }
       return;
     }
     const s = Math.min(r.h * 0.3, 15);
-    this.put(this.text(this.a, i, false), top, cx, r.y + r.h * 0.3, Math.min(fit(top, s), s), color);
-    this.put(
-      this.text(this.b, i, true),
-      bottom,
-      cx,
-      r.y + r.h * 0.68,
-      Math.min(fit(bottom, s * 1.15), s * 1.15),
-      color,
-    );
+    this.put(this.text(this.a, i, false), top, { x: cx, y: r.y + r.h * 0.3, size: Math.min(fit(top, s), s), color });
+    const size = Math.min(fit(bottom, s * 1.15), s * 1.15);
+    this.put(this.text(this.b, i, true), bottom, { x: cx, y: r.y + r.h * 0.68, size, color });
   }
   /** One line in a cell too small for `set`: as large as the cell's height and width allow (up to `cap`), left out below 3 px. */
-  line(i: number, str: string, r: Rect, color: string, fit = str.length, cap = 15) {
+  line(i: number, { text: str, rect: r, color, fit = str.length, cap = 15 }: CellLine) {
     const size = Math.min(r.h * 0.85, (r.w - 1) / Math.max(1, fit * 0.62), cap);
     if (size < 3) {
       this.hide(i);
       return;
     }
-    this.put(this.text(this.a, i, false), str, r.x + r.w / 2, r.y + r.h / 2, size, color);
+    this.put(this.text(this.a, i, false), str, { x: r.x + r.w / 2, y: r.y + r.h / 2, size, color });
     if (this.b[i]) {
       this.b[i]!.visible = false;
     }

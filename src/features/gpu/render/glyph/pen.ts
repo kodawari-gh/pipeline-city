@@ -16,7 +16,7 @@ export function makePen(g: Graphics, b: GpuBlock, ink: GlyphInk): Pen | null {
     return null;
   }
   const { T, c, put } = ink;
-  const kit = glyphKit(g, T, c, put),
+  const kit = glyphKit(g, { T, color: c, put }),
     { line, soft } = kit;
   const pip = (px: number, py: number, r: number) => {
     g.circle(px, py, r).setFillStyle({ color: line }).fill();

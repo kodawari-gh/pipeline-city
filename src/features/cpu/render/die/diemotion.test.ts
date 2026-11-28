@@ -196,8 +196,8 @@ describe.each(CONFIGS)('motion: $name', ({ cfg, plan: pi }) => {
     const H = new Hosts(plan);
     const steps = stepsOf(tr);
     for (const { id, op, a, b } of steps) {
-      const ha = H.host(a, 0, op, id),
-        hb = H.host(b, 0, op, id);
+      const ha = H.host(a, 0, { op, id }),
+        hb = H.host(b, 0, { op, id });
       expect(ha, `${a} host`).not.toBeNull();
       expect(hb, `${b} host`).not.toBeNull();
       const rt = routeBetween(plan, must(ha).block.id, must(hb).block.id);

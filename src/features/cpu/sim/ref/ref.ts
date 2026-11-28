@@ -2,6 +2,7 @@
 // Ground truth for the timed engines.
 
 import { decode, REG_COUNT, REG_SP } from '../isa/isa';
+import { BRANCHES, IMM_OPS, memOp, REG_OPS } from './refops';
 import {
   DISPLAY_BASE,
   DISPLAY_COLS,
@@ -164,6 +165,14 @@ export class RefMemory {
   }
 }
 
+type Instr = NonNullable<ReturnType<typeof decode>>;
+
+/** What an instruction leaves: the value for rd (null: none) and the next PC. */
+interface Outcome {
+  res: number | null;
+  next: number;
+}
+
 export class RefCpu {
   /** Registers as signed 32-bit; x0 is kept at 0. */
   readonly regs = new Int32Array(REG_COUNT);
@@ -223,194 +232,66 @@ export class RefCpu {
     const R = this.regs;
     const a = R[i.rs1]!;
     const b = R[i.rs2]!;
-    let next = (pc + 4) >>> 0;
-    let res: number | null = null; // value to write to rd
+    const regOp = REG_OPS[i.name];
+    const immOp = IMM_OPS[i.name];
+    const taken = BRANCHES[i.name];
+    let out: Outcome = { res: null, next: (pc + 4) >>> 0 };
 
+    if (regOp) {
+      out.res = regOp(a, b);
+    } else if (immOp) {
+      out.res = immOp(a, i.imm);
+    } else if (taken) {
+      out.next = taken(a, b) ? (pc + i.imm) >>> 0 : out.next;
+    } else {
+      const loaded = memOp(this.mem, i, { a, b });
+      if (loaded === undefined) {
+        out = this.jump(i, a, pc);
+      } else {
+        out.res = loaded;
+      }
+    }
+    if (out.res !== null && i.rd !== 0) {
+      R[i.rd] = out.res; // Int32Array wraps to 32 bits
+    }
+    this.pc = out.next;
+  }
+
+  /** The instructions that build an address, move the PC by themselves or stop the machine. */
+  private jump(i: Instr, a: number, pc: number): Outcome {
+    const next = (pc + 4) >>> 0;
     switch (i.name) {
-      case 'add': {
-        res = a + b;
-        break;
-      }
-      case 'sub': {
-        res = a - b;
-        break;
-      }
-      case 'and': {
-        res = a & b;
-        break;
-      }
-      case 'or': {
-        res = a | b;
-        break;
-      }
-      case 'xor': {
-        res = a ^ b;
-        break;
-      }
-      case 'sll': {
-        res = a << (b & 31);
-        break;
-      }
-      case 'srl': {
-        res = a >>> (b & 31);
-        break;
-      }
-      case 'sra': {
-        res = a >> (b & 31);
-        break;
-      }
-      case 'slt': {
-        res = a < b ? 1 : 0;
-        break;
-      }
-      case 'sltu': {
-        res = a >>> 0 < b >>> 0 ? 1 : 0;
-        break;
-      }
-      case 'mul': {
-        res = Math.imul(a, b);
-        break;
-      }
-      case 'addi': {
-        res = a + i.imm;
-        break;
-      }
-      case 'andi': {
-        res = a & i.imm;
-        break;
-      }
-      case 'ori': {
-        res = a | i.imm;
-        break;
-      }
-      case 'xori': {
-        res = a ^ i.imm;
-        break;
-      }
-      case 'slli': {
-        res = a << i.imm;
-        break;
-      }
-      case 'srli': {
-        res = a >>> i.imm;
-        break;
-      }
-      case 'srai': {
-        res = a >> i.imm;
-        break;
-      }
-      case 'slti': {
-        res = a < i.imm ? 1 : 0;
-        break;
-      }
-      case 'sltiu': {
-        res = a >>> 0 < i.imm >>> 0 ? 1 : 0;
-        break;
-      }
-      case 'lw': {
-        res = this.mem.load32((a + i.imm) >>> 0);
-        break;
-      }
-      case 'lb': {
-        res = (this.mem.load8((a + i.imm) >>> 0) << 24) >> 24;
-        break;
-      }
-      case 'lbu': {
-        res = this.mem.load8((a + i.imm) >>> 0);
-        break;
-      }
-      case 'sw': {
-        this.mem.store32((a + i.imm) >>> 0, b);
-        break;
-      }
-      case 'sb': {
-        this.mem.store8((a + i.imm) >>> 0, b);
-        break;
-      }
-      case 'amoadd':
-      case 'amoswap': {
-        const addr = a >>> 0;
-        if (!this.mem.isRamWord(addr)) {
-          throw new RangeError(`${i.name} needs a word-aligned RAM address, got 0x${addr.toString(16)}`);
-        }
-        const old = this.mem.load32(addr) | 0;
-        this.mem.store32(addr, i.name === 'amoadd' ? old + b : b);
-        res = old;
-        break;
-      }
-      case 'beq': {
-        if (a === b) {
-          next = (pc + i.imm) >>> 0;
-        }
-        break;
-      }
-      case 'bne': {
-        if (a !== b) {
-          next = (pc + i.imm) >>> 0;
-        }
-        break;
-      }
-      case 'blt': {
-        if (a < b) {
-          next = (pc + i.imm) >>> 0;
-        }
-        break;
-      }
-      case 'bge': {
-        if (a >= b) {
-          next = (pc + i.imm) >>> 0;
-        }
-        break;
-      }
-      case 'bltu': {
-        if (a >>> 0 < b >>> 0) {
-          next = (pc + i.imm) >>> 0;
-        }
-        break;
-      }
-      case 'bgeu': {
-        if (a >>> 0 >= b >>> 0) {
-          next = (pc + i.imm) >>> 0;
-        }
-        break;
-      }
       case 'lui': {
-        res = i.imm << 11;
-        break;
+        return { res: i.imm << 11, next };
       }
       case 'auipc': {
-        res = pc + (i.imm << 11);
-        break;
+        return { res: pc + (i.imm << 11), next };
       }
       case 'jal': {
-        res = pc + 4;
-        next = (pc + i.imm) >>> 0;
-        break;
+        return { res: pc + 4, next: (pc + i.imm) >>> 0 };
       }
       case 'jalr': {
-        res = pc + 4;
-        next = ((a + i.imm) & ~3) >>> 0;
-        break;
+        return { res: pc + 4, next: ((a + i.imm) & ~3) >>> 0 };
       }
       case 'ecall': {
         this.halted = true;
-        break;
+        return { res: null, next };
       }
       case 'iret': {
-        if (!this.intc) {
-          throw new RefFault(pc, 'iret without an interrupt controller');
-        }
-        next = this.intc.epc >>> 0;
-        this.intc.leave();
-        break;
+        return { res: null, next: this.iret(pc) };
       }
       default: {
         throw new RefFault(pc, `unimplemented '${i.name}'`);
       }
     }
-    if (res !== null && i.rd !== 0) {
-      R[i.rd] = res; // Int32Array wraps to 32 bits
+  }
+
+  private iret(pc: number): number {
+    if (!this.intc) {
+      throw new RefFault(pc, 'iret without an interrupt controller');
     }
-    this.pc = next;
+    const next = this.intc.epc >>> 0;
+    this.intc.leave();
+    return next;
   }
 }

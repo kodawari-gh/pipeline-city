@@ -125,8 +125,7 @@ const M: netplan.Margins = { x: 10, top: 10, bottom: 30 };
 type K = NicBlockKind;
 type N = cpufloor.Node<K>;
 type Opt = Partial<cpufloor.Spec<K>> & { f?: number; px?: number };
-const L = (opts: { id: string; kind: K; label: string } & Opt): N =>
-  cpufloor.leaf<K>(opts.id, opts.kind, opts.label, opts);
+const L = (opts: { id: string; kind: K; label: string } & Opt): N => cpufloor.leaf<K>(opts.id, opts.kind, opts);
 
 type W = [id: string, kind: NicLinkKind, from: string, to: string, lanes?: 1 | 2 | 3 | 4];
 const wires = (a: W[]): cpufloor.WireSpec<NicLinkKind>[] =>

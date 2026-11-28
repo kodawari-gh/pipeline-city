@@ -62,10 +62,7 @@ function drawPicker(p: Pen, s: Sched): void {
     my = y + headH + (rows * rh - mh) / 2,
     xm = x + gut + sw + 14;
   p.kit.mux(
-    mx,
-    my,
-    mw,
-    mh,
+    { x: mx, y: my, w: mw, h: mh },
     Array.from({ length: rows }, () => ''),
   );
   for (let r = 0; r < rows; r++) {

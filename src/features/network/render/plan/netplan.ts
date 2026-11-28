@@ -46,15 +46,17 @@ export interface Margins {
   bottom: number;
 }
 
-/** The block of a placed leaf or frame. The rest tuple: `cpufloor.Maker` sets these positions. */
+/** The block of a placed leaf or frame, as `cpufloor.placeTree` asks for it. */
 function makeBlock<K extends string>(
-  ...[s, r, parent, , frame]: Parameters<cpufloor.Maker<K, NetBlock<K>>>
+  s: cpufloor.Spec<K>,
+  r: Rect,
+  { parent, frame }: Parameters<cpufloor.Placing<K, NetBlock<K>>['mk']>[2],
 ): NetBlock<K> {
   const b: NetBlock<K> = { id: s.id, kind: s.kind, label: s.label, rect: { ...r } };
   if (s.sub !== undefined && s.sub !== '') {
     b.sub = s.sub;
   }
-  if (parent !== undefined && parent !== null && parent !== '') {
+  if (parent !== undefined && parent !== '') {
     b.parent = parent;
   }
   if (frame) {
@@ -88,10 +90,9 @@ export function layPlan<K extends string, L extends string, I>(opts: {
   cpufloor.placeTree<K, NetBlock<K>>(
     tree,
     { x: m.x, y: m.top, w: size.w - 2 * m.x, h: size.h - m.top - m.bottom },
-    blocks,
-    makeBlock,
+    { out: blocks, mk: makeBlock },
   );
-  const links: NetLink<L>[] = cpufloor.routeWires<NetBlock<K>, L>(die, blocks, specs, undefined, tag);
+  const links: NetLink<L>[] = cpufloor.routeWires<NetBlock<K>, L>({ die, blocks, specs, tag });
   if (extra) {
     links.push(...extra(blocks));
   }

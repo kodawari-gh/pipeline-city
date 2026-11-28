@@ -116,9 +116,10 @@ describe('core tiles', () => {
   });
 
   it('lays the tiles out in a row that fits', () => {
-    const r = tileRect(7, 8, 1000, 10, 200, 60);
+    const row = { w: 1000, gap: 10, maxW: 200, h: 60 };
+    const r = tileRect(7, 8, row);
     expect(r.x + r.w).toBeLessThanOrEqual(1000.0001);
-    expect(tileRect(0, 2, 1000, 10, 200, 60).w).toBe(200);
+    expect(tileRect(0, 2, row).w).toBe(200);
   });
 });
 

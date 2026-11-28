@@ -199,7 +199,7 @@ export function routerGlyph(opts: {
   if (!a) {
     return;
   }
-  const kit = blockart.glyphKit(g, T, c, put),
+  const kit = blockart.glyphKit(g, { T, color: c, put }),
     { solid, soft, line, rect, stub } = kit;
   drawRouterGlyph({ kind: b.kind, g, T, b, put, input, a, solid, soft, line, rect, stub });
 }

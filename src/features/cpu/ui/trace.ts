@@ -47,8 +47,20 @@ function tlbText({ a, b, c, d }: { a: number; b: number; c: number; d: number })
     : `TLB miss: walked the table, entry ${b} now maps ${hex(c * 256)} -> ${hex(d * 256)}`;
 }
 
+/** One event of a snapshot's flat list: [cycle, kind, a, b, c, d]. */
+export type EventWords = readonly [cycle: number, kind: number, a: number, b: number, c: number, d: number];
+
+const wordsAt = (flat: readonly number[], k: number): EventWords => [
+  flat[k]!,
+  flat[k + 1]!,
+  flat[k + 2]!,
+  flat[k + 3]!,
+  flat[k + 4]!,
+  flat[k + 5]!,
+];
+
 /** One event as a line, or null for a kind this panel does not know. */
-export function decodeEvent(cycle: number, kind: number, a: number, b: number, c: number, d: number): TraceLine | null {
+export function decodeEvent([cycle, kind, a, b, c, d]: EventWords): TraceLine | null {
   switch (kind) {
     case Ev.Irq: {
       return {
@@ -100,7 +112,7 @@ export function decodeEvent(cycle: number, kind: number, a: number, b: number, c
 export function decodeEvents(flat: readonly number[]): TraceLine[] {
   const out: TraceLine[] = [];
   for (let k = 0; k + 5 < flat.length; k += 6) {
-    const l = decodeEvent(flat[k]!, flat[k + 1]!, flat[k + 2]!, flat[k + 3]!, flat[k + 4]!, flat[k + 5]!);
+    const l = decodeEvent(wordsAt(flat, k));
     if (l) {
       out.push(l);
     }
@@ -130,7 +142,7 @@ export class TraceBuffer {
       if (this.seen.has(key)) {
         continue;
       }
-      const l = decodeEvent(flat[k]!, flat[k + 1]!, flat[k + 2]!, flat[k + 3]!, flat[k + 4]!, flat[k + 5]!);
+      const l = decodeEvent(wordsAt(flat, k));
       if (!l) {
         continue;
       }

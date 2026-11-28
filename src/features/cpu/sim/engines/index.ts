@@ -1,4 +1,5 @@
 export * from './view';
+export * from './viewooo';
 export { type PipelineEngine } from './contract';
 export { UnpipelinedEngine } from './unpipelined';
 export { InOrderEngine, type InOrderSettings } from './inorder';

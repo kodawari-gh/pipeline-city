@@ -81,7 +81,7 @@ function drawTagCompare(p: Pen, s: CacheSpan): void {
     const mx = x + w * 0.66,
       mw = 16;
     stub(cx + r + 34, cy, mx - 7, cy);
-    mux(mx, cy - fh / 2, mw, fh, ['']);
+    mux({ x: mx, y: cy - fh / 2, w: mw, h: fh }, ['']);
     p.lab('data', [mx + mw + 10, cy], 6);
   }
 }

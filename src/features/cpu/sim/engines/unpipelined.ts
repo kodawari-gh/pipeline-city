@@ -6,7 +6,7 @@ import { EngineBase } from './base';
 import type { EngineSettings } from './contract';
 import { F, OPF, OP_ECALL } from './ops';
 import { POOL_MASK } from './pool';
-import { Cause, Counter, Fate, SlotKind, Stage, StageCode } from './view';
+import { Counter, Fate, Stage, StageCode } from './view';
 
 export class UnpipelinedEngine extends EngineBase {
   private active = false;
@@ -55,7 +55,7 @@ export class UnpipelinedEngine extends EngineBase {
       v.clearStage(s);
     }
     const s = this.stage;
-    v.setStage(s, SlotKind.Instr, this.curId, this.pool.pc[this.curId & POOL_MASK]!, Cause.None);
+    v.setInstr(s, this.curId, this.pool.pc[this.curId & POOL_MASK]!);
     if (s === Stage.MEM && !this.memDone) {
       v.stageStalled[s] = 1;
     }

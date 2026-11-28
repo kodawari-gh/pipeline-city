@@ -302,7 +302,7 @@ export function npuGlyph(
   if (!a) {
     return;
   }
-  const kit = blockart.glyphKit(g, T, c, put);
+  const kit = blockart.glyphKit(g, { T, color: c, put });
   const { solid, soft, line, rect, stub } = kit;
   const lab = (t: string, lx: number, ly: number, size = 7.5) => put(t, lx + (t.length * size * 0.6) / 2, ly, size);
   const outline = (r: Rect) => {
@@ -407,7 +407,7 @@ export function npuGlyph(
         }
       }
       arrow(q.inRow.box.x + q.inRow.box.w, q.cy, q.add.cx - q.add.r - 1, q.cy);
-      kit.adder(q.add.cx, q.add.cy, q.add.r, []);
+      kit.adder(q.add, []);
       lab('bias', q.add.cx - 9, q.cy - q.h / 2 - 5, 7);
       arrow(q.add.cx + q.add.r + 7, q.cy, q.relu.x - 1, q.cy);
       rect(q.relu.x, q.relu.y, q.relu.w, q.relu.h, solid);

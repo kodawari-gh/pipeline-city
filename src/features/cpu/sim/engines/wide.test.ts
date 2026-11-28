@@ -142,7 +142,7 @@ function vsReference(run: {
 }) {
   const data = genData(run.seed);
   const ref = runRef(run.src, data);
-  const got = runEngine(run.make(), run.src, data, run.chaos ? { seed: run.seed + 1, p: 0.15 } : undefined);
+  const got = runEngine(run.make(), run.src, { data, chaos: run.chaos ? { seed: run.seed + 1, p: 0.15 } : undefined });
   return {
     got: { regs: got.regs, firstDifferingMemByte: firstMemDiff(got.mem, ref.mem), retired: got.counters[1] },
     want: { regs: ref.regs, firstDifferingMemByte: -1, retired: ref.cycles },
@@ -195,7 +195,7 @@ describe.each(WIDE_CONFIGS)('wide correctness vs reference: $name', ({ make }) =
       const data = genData(seed);
       const ref = runRef(src, data);
       for (const extra of [{ missPenalty: 0 }, { cacheLines: 1, cacheLineBytes: 4, missPenalty: 7 }]) {
-        const got = runEngine(make(extra), src, data, { seed, p: 0.1 });
+        const got = runEngine(make(extra), src, { data, chaos: { seed, p: 0.1 } });
         expect(got.regs).toStrictEqual(ref.regs);
         expect(firstMemDiff(got.mem, ref.mem)).toBe(-1);
       }
@@ -225,7 +225,7 @@ describe.each(WIDE_CONFIGS)('wide correctness vs reference: $name', ({ make }) =
       for (let s = 0; s < 4; s++) {
         const g = generate(t, s * 13 + 2, { scale: 2 });
         const ref = runReference(g);
-        const m = runProgram(make(), g.program, { seed: s + 1, p: 0.1 });
+        const m = runProgram(make(), g.program, { chaos: { seed: s + 1, p: 0.1 } });
         expect([...m.regs], `${t} #${s} regs`).toStrictEqual([...ref.cpu.regs]);
         expect(firstMemDiff(m.ram, ref.cpu.mem.ram.bytes), `${t} #${s} ram`).toBe(-1);
         expect(m.display.text()).toBe(ref.text);

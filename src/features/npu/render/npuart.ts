@@ -45,7 +45,7 @@ function npuStyle(plan: NpuPlan): dieart.PlanStyle<NpuBlock, NpuLink> {
     linkColor: (T, l) => T[NPU_LINK_COLOR[l.kind]],
     frame: () => false,
     symbol: (b) => npuGlyphArea(b),
-    draw: (g, T, b, _a, c, put) => npuGlyph(g, T, b, c, put, opt),
+    draw: (g, b, { T, color, put }) => npuGlyph(g, T, b, color, put, opt),
     cells: () => [],
   };
 }
@@ -88,7 +88,7 @@ export function npuFar(g: Graphics, T: Theme, plan: NpuPlan): void {
     }
     g.fill({ color: T.alu, alpha: 0.8 });
   }
-  dieart.planFar(g, T, plan.blocks, npuStyle(plan));
+  dieart.planFar(g, T, { blocks: plan.blocks, style: npuStyle(plan) });
 }
 
 /** Traces, symbols and names of a plan, and the strip under the blocks. */

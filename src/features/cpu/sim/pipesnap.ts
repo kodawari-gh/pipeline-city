@@ -3,7 +3,8 @@
 // instant (36 or more CPU cycles apart), so these are states, not streams; the renderer adds event counts by diffing `counters`.
 
 import type { PipelineEngine } from './engines';
-import type { EngineView, OooView, TimelineView } from './engines/view';
+import type { EngineView, TimelineView } from './engines/view';
+import type { OooView } from './engines/viewooo';
 import { disassemble, OPS } from './isa';
 import type { StageSnap } from '@/worker/game/game';
 import type { RamRegion } from '../../memory/sim/ramregions';

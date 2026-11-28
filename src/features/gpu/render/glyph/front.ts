@@ -55,7 +55,7 @@ function drawPcTarget(p: Pen, n: NextPc): void {
   p.dot(ox + 1, loopY);
   p.wire(ox + 1, loopY, p.a.x + p.a.w - 6, loopY);
   p.lab('to fetch', [ox + 10, loopY - 5], 6);
-  adder(cx, ry, r, ['', '']);
+  adder({ cx, cy: ry, r }, ['', '']);
   p.wire(end + 9, cy, end + 9, ry - 0.55 * r);
   rect(end - 30, ry - 6, 24, 12, soft);
   p.outline({ x: end - 30, y: ry - 6, w: 24, h: 12 });
@@ -92,11 +92,11 @@ export function drawPc(p: Pen): void {
     n = nextPcGeom(pa),
     { cy, r, end, cx, mx, mw, mh, my, ox } = n;
   stub(end, cy, end + 9, cy);
-  adder(cx, cy, r, ['', '']);
+  adder({ cx, cy, r }, ['', '']);
   stub(end + 9, cy, cx - r - 7, cy);
   p.dot(end + 9, cy);
   stub(cx + r + 7, cy, mx - 7, cy);
-  mux(mx, my, mw, mh, ['seq', 'tgt']);
+  mux({ x: mx, y: my, w: mw, h: mh }, ['seq', 'tgt']);
   p.put('+1', cx, cy - r - 5, 5.5);
   if (p.a.h < 50) {
     stub(mx + mw, my + mh / 2, ox, my + mh / 2);
@@ -118,7 +118,7 @@ function drawFetchSide(p: Pen, s: Rect, row: Rect): void {
   rect(s.x, cy + 0.55 * r - 3.5, 30, 7, solid);
   p.put('base', s.x + 15, cy + 0.55 * r, 5);
   stub(s.x + 30, cy + 0.55 * r, cx - r - 7, cy + 0.55 * r);
-  adder(cx, cy, r, ['', '']);
+  adder({ cx, cy, r }, ['', '']);
   stub(cx + r + 7, cy, s.x + 98, cy);
   rect(s.x + 98, s.y, 32, s.h, soft);
   p.outline({ x: s.x + 98, y: s.y, w: 32, h: s.h });
@@ -147,7 +147,7 @@ export function drawFetch(p: Pen): void {
       p.lab(k ? `+${k}` : 'pc', [x, r.y + r.h / 2], 6.5);
     }
     if (k === 0) {
-      word(r.x, r.y, r.w, r.h, r.h >= 9);
+      word(r, r.h >= 9);
       continue;
     }
     for (const fr of fieldRects(r)) {
@@ -188,7 +188,7 @@ function drawLines(p: Pen, lines: Rect[], busY?: number): void {
 export function drawDecode(p: Pen): void {
   const { rect, stub, soft, solid, word } = p.kit;
   const d = decodeGeom(p.a);
-  word(d.word.x, d.word.y, d.word.w, d.word.h);
+  word(d.word);
   if (!d.rich) {
     drawLines(p, d.lines);
     return;

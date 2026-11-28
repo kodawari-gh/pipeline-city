@@ -14,15 +14,15 @@ function must<T>(value: T): NonNullable<T> {
 
 describe('trace decoding', () => {
   it('says what the OS and the MMU did in words', () => {
-    const irq = must(decodeEvent(10, Ev.Irq, 0, 0x10_54, 0xc2_a0, 0));
+    const irq = must(decodeEvent([10, Ev.Irq, 0, 0x10_54, 0xc2_a0, 0]));
     expect(irq.group).toBe('os');
     expect(irq.text).toMatch(/interrupt timer.*0x1054.*0xc2a0/u);
-    expect(must(decodeEvent(11, Ev.Iret, 0x10_54, 0, 0, 0)).text).toMatch(/iret: back to 0x1054/u);
-    expect(must(decodeEvent(12, Ev.Space, 0xb0_00, 0, 0, 0)).text).toMatch(/new address space.*0xb000/u);
-    expect(must(decodeEvent(13, Ev.Tlb, 2, 0, 0x40, 1)).text).toMatch(/page fault at 0x4000: no page/u);
-    expect(must(decodeEvent(14, Ev.Tlb, 1, 3, 0x10, 0x20)).text).toMatch(/TLB miss.*entry 3.*0x1000 -> 0x2000/u);
-    expect(must(decodeEvent(15, Ev.Row, 2, 7, 5, RowOutcome.Conflict)).text).toMatch(/bank 2, row 7: row conflict/u);
-    expect(decodeEvent(16, 99, 0, 0, 0, 0)).toBeNull();
+    expect(must(decodeEvent([11, Ev.Iret, 0x10_54, 0, 0, 0])).text).toMatch(/iret: back to 0x1054/u);
+    expect(must(decodeEvent([12, Ev.Space, 0xb0_00, 0, 0, 0])).text).toMatch(/new address space.*0xb000/u);
+    expect(must(decodeEvent([13, Ev.Tlb, 2, 0, 0x40, 1])).text).toMatch(/page fault at 0x4000: no page/u);
+    expect(must(decodeEvent([14, Ev.Tlb, 1, 3, 0x10, 0x20])).text).toMatch(/TLB miss.*entry 3.*0x1000 -> 0x2000/u);
+    expect(must(decodeEvent([15, Ev.Row, 2, 7, 5, RowOutcome.Conflict])).text).toMatch(/bank 2, row 7: row conflict/u);
+    expect(decodeEvent([16, 99, 0, 0, 0, 0])).toBeNull();
   });
 
   it('keeps a rolling buffer that skips what overlapping windows repeat', () => {

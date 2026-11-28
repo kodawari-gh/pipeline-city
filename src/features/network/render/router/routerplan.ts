@@ -104,7 +104,7 @@ const M: netplan.Margins = { x: 10, top: 10, bottom: 30 };
 type K = RouterBlockKind;
 type N = cpufloor.Node<K>;
 type Opt = Partial<cpufloor.Spec<K>> & { f?: number; px?: number };
-const L = (id: K, label: string, o: Opt = {}): N => cpufloor.leaf<K>(id, id, label, o);
+const L = (id: K, label: string, o: Opt = {}): N => cpufloor.leaf<K>(id, id, { label, ...o });
 
 type W = [id: string, kind: RouterLinkKind, from: string, to: string, lanes?: 1 | 2 | 3 | 4];
 const wires = (a: W[]): cpufloor.WireSpec<RouterLinkKind>[] =>

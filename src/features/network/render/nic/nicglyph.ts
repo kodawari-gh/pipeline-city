@@ -240,7 +240,7 @@ export function nicGlyph(opts: {
   if (!a) {
     return;
   }
-  const kit = blockart.glyphKit(g, T, c, put);
+  const kit = blockart.glyphKit(g, { T, color: c, put });
   const { solid, soft, line, rect, stub } = kit;
   drawNicGlyph({ kind: b.kind, g, T, b, put, input, a, solid, soft, line, rect, stub });
 }

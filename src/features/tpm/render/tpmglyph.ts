@@ -282,7 +282,7 @@ export function tpmGlyph(
   if (!a) {
     return;
   }
-  const kit = blockart.glyphKit(g, T, c, put);
+  const kit = blockart.glyphKit(g, { T, color: c, put });
   const { solid, soft, line, rect, stub } = kit;
   const lab = (t: string, lx: number, ly: number, size = 7.5) => put(t, lx + (t.length * size * 0.6) / 2, ly, size);
   const outline = (r: Rect) => {

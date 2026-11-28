@@ -52,19 +52,20 @@ export function runRef(src: string, data?: Uint8Array): Outcome {
   };
 }
 
-export interface Chaos {
+interface Chaos {
   seed: number;
   /** Per-cycle probability of a cache invalidation / predictor flip. */
   p: number;
 }
 
-export function runEngine(
-  engine: PipelineEngine,
-  src: string,
-  data?: Uint8Array,
-  chaos?: Chaos,
-  maxCycles = 500_000,
-): Outcome & { machine: Machine } {
+export interface RunOptions {
+  data?: Uint8Array | undefined;
+  chaos?: Chaos | undefined;
+  maxCycles?: number;
+}
+
+export function runEngine(engine: PipelineEngine, src: string, opts: RunOptions = {}): Outcome & { machine: Machine } {
+  const { data, chaos, maxCycles = 500_000 } = opts;
   const machine = new Machine();
   machine.attach(engine, assemble(src).program);
   if (data) {
@@ -192,7 +193,8 @@ export const WIDE_CONFIGS: WideConfig[] = [
 ];
 
 /** Run a program on the engine to halt; returns the machine (regs, ram, display) and the engine. */
-export function runProgram(engine: PipelineEngine, program: Uint32Array, chaos?: Chaos, maxCycles = 400_000): Machine {
+export function runProgram(engine: PipelineEngine, program: Uint32Array, opts: RunOptions = {}): Machine {
+  const { chaos, maxCycles = 400_000 } = opts;
   const m = new Machine({ ramSize: 1024 * 1024 }); // as much as the reference interpreter has: the big-heap jobs reach 0x10000 up
   m.attach(engine, program);
   const r = chaos ? new Prng(chaos.seed) : null;

@@ -49,8 +49,7 @@ function nicStyle(plan: NicPlan): dieart.PlanStyle<NicBlock, NicLink> {
     linkColor: (T, l) => T[NIC_LINK_COLOR[l.kind]],
     frame: (b) => Boolean(b.frame),
     symbol: (b) => nicGlyphArea(b),
-    // (the rest tuple: `dieart.PlanStyle` sets these positions)
-    draw: (...[g, T, block, , color, put]) => {
+    draw: (g, block, { T, color, put }) => {
       nicGlyph({ g, T, block, color, put, input: plan.input });
     },
     cells: () => [],
@@ -63,7 +62,7 @@ function nicFar(g: Graphics, T: Theme, plan: NicPlan): void {
   g.roundRect(D.x, D.y, D.w, D.h, 8)
     .fill({ color: mix(T.die, '#000000', 0.3) })
     .stroke({ width: 2.5, color: mix(T.line, T.alu, 0.5) });
-  dieart.planFar(g, T, plan.blocks, nicStyle(plan));
+  dieart.planFar(g, T, { blocks: plan.blocks, style: nicStyle(plan) });
 }
 
 /** Traces, symbols and names of a plan, and the strip under the blocks. */

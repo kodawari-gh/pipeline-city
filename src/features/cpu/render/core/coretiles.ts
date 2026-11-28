@@ -69,7 +69,7 @@ export function coreColor(core: number): string {
 }
 
 /** One structure of the out-of-order engine as a gauge: `used` of `cap` slots (each the class of the instruction in it, `done` when it has finished), and why it made no progress this cycle. */
-interface OooGauge {
+export interface OooGauge {
   name: string;
   used: number;
   cap: number;
@@ -78,7 +78,7 @@ interface OooGauge {
 }
 
 /** An execution unit: the class of the instruction in it and how far through its latency it is (0..1). */
-interface OooUnit {
+export interface OooUnit {
   name: string;
   cls: TileCell;
   progress: number;
@@ -168,6 +168,8 @@ export function pipeCells(p: PipeSnap | undefined): { cells: TileCell[]; fill: n
   return { cells: p.stages.map((s) => (s.kind === SlotKind.Instr && s.op ? diemotion.opClass(s.op) : null)), fill: 0 };
 }
 
+const idleSub = (parked: boolean) => (parked ? 'parked' : 'kernel');
+
 /** The tiles of a multicore snapshot, in core order. `rates` are the hardware cores' rates (corestats.ts), by hardware core. */
 export function tileModels(c: CoresSnap, rates: readonly CoreRate[] = []): TileModel[] {
   return c.live.map((l) => {
@@ -190,7 +192,7 @@ export function tileModels(c: CoresSnap, rates: readonly CoreRate[] = []): TileM
       fill,
       ooo: c.tiles[l.hw]?.ooo && !asleep ? oooStages(c.tiles[l.hw]!.ooo!) : null,
       label: `C${l.core}`,
-      sub: running ? `T${l.thread}` : l.parked ? 'parked' : 'kernel',
+      sub: running ? `T${l.thread}` : idleSub(l.parked),
     };
   });
 }
@@ -199,10 +201,7 @@ export function tileModels(c: CoresSnap, rates: readonly CoreRate[] = []): TileM
 export function tileRect(
   k: number,
   n: number,
-  w: number,
-  gap: number,
-  maxW: number,
-  h: number,
+  { w, gap, maxW, h }: { w: number; gap: number; maxW: number; h: number },
 ): { x: number; y: number; w: number; h: number } {
   const tw = Math.min(maxW, (w - gap * (n - 1)) / n);
   return { x: k * (tw + gap), y: 0, w: tw, h };

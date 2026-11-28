@@ -335,7 +335,7 @@ describe('determinism', () => {
     ];
     for (const make of makers) {
       const go = (seed: number) => {
-        const o = runEngine(make(), genProgram(seed), genData(seed), { seed, p: 0.1 });
+        const o = runEngine(make(), genProgram(seed), { data: genData(seed), chaos: { seed, p: 0.1 } });
         return JSON.stringify([o.regs, [...o.mem], o.cycles, o.counters]);
       };
       expect(go(5)).toBe(go(5));

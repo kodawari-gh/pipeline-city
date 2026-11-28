@@ -93,7 +93,7 @@ export function diskStatic(T: Theme, kind: DriveKind, plan: DiskPlan): StaticArt
     }
   }
   const blocks = new Graphics();
-  planFar(blocks, T, plan.blocks, STYLE);
+  planFar(blocks, T, { blocks: plan.blocks, style: STYLE });
   return { far: g, blocks, near: planNear(T, plan, STYLE) };
 }
 

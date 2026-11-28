@@ -486,11 +486,11 @@ describe('slicing layout', () => {
   });
   it('places a tree edge to edge, a frame before its children', () => {
     const out: planTypes.Block[] = [];
-    const framed = col([leaf('a', 'pc', 'A'), leaf('b', 'pc', 'B', { px: 40 })], {
+    const framed = col([leaf('a', 'pc', { label: 'A' }), leaf('b', 'pc', { label: 'B', px: 40 })], {
       frame: { id: 'f', kind: 'stage', label: 'F' },
       f: 1,
     });
-    place(row([framed, leaf('c', 'pc', 'C', { px: 100 })]), { x: 0, y: 0, w: 400, h: 300 }, out);
+    place(row([framed, leaf('c', 'pc', { label: 'C', px: 100 })]), { x: 0, y: 0, w: 400, h: 300 }, out);
     expect(out.map((b) => b.id)).toStrictEqual(['f', 'a', 'b', 'c']);
     expect(must(out.find((b) => b.id === 'c')).rect).toStrictEqual({ x: 300, y: 0, w: 100, h: 300 });
     expect(must(out.find((b) => b.id === 'a')).parent).toBe('f');

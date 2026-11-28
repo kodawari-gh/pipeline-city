@@ -266,7 +266,7 @@ export class TpmView {
       dur = Math.max(sp * 1.1, 200);
     route.forEach((h, i) => {
       const o = { id: h.link.id, lanes: h.link.lanes, pts: h.link.pts as Pt[] };
-      const { packet, trail } = diepulse.packetOn(o, h.reverse, this.now + i * sp, dur, color);
+      const { packet, trail } = diepulse.packetOn(o, { reverse: h.reverse, t0: this.now + i * sp, dur, color });
       m.packets.push(packet);
       m.trails.set(h.link.id, trail);
     });
@@ -335,7 +335,9 @@ export class TpmView {
           m.cellTexts.set(b.id, ct);
         }
         used.add(b.id);
-        live.texts.forEach((x, n) => ct!.line(n, x.top, x.rect, x.ink ? T.ink : T.on, x.fit));
+        live.texts.forEach((x, n) =>
+          ct!.line(n, { text: x.top, rect: x.rect, color: x.ink ? T.ink : T.on, fit: x.fit }),
+        );
         ct.hideFrom(live.texts.length);
       }
     }
@@ -363,8 +365,8 @@ export class TpmView {
     for (const l of lit) {
       box(m.litG, l.rect.x, l.rect.y, l.rect.w, l.rect.h, 1.5, { fill: l.color, fa: l.a });
     }
-    diepulse.drawTrails(m.trailG, m.trails, now, 1);
-    m.packets = diepulse.drawPackets(m.packetG, m.packets, now, 1, T.ink);
+    diepulse.drawTrails(m.trailG, m.trails, { now, zoom: 1 });
+    m.packets = diepulse.drawPackets(m.packetG, m.packets, { now, zoom: 1, ink: T.ink });
   }
 
   /** The padlock of the range guard, in the die: closed over the window while protected mode is on. */

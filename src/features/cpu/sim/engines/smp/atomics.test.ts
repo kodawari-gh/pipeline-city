@@ -82,7 +82,7 @@ describe.each(ALL)('atomics vs reference: $name', ({ make }) => {
       const src = genProgram(seed, 40, true);
       const data = genData(seed);
       const ref = runRef(src, data);
-      const got = runEngine(make(), src, data);
+      const got = runEngine(make(), src, { data });
       expect(got.regs, `seed ${seed} regs`).toStrictEqual(ref.regs);
       expect(firstMemDiff(got.mem, ref.mem), `seed ${seed} mem`).toBe(-1);
       expect(got.counters[1], `seed ${seed} retired`).toBe(ref.cycles);
@@ -94,7 +94,7 @@ describe.each(ALL)('atomics vs reference: $name', ({ make }) => {
       const src = genProgram(seed, 45, true);
       const data = genData(seed);
       const ref = runRef(src, data);
-      const got = runEngine(make(), src, data, { seed: seed + 1, p: 0.15 });
+      const got = runEngine(make(), src, { data, chaos: { seed: seed + 1, p: 0.15 } });
       expect(got.regs, `seed ${seed} regs`).toStrictEqual(ref.regs);
       expect(firstMemDiff(got.mem, ref.mem), `seed ${seed} mem`).toBe(-1);
     }

@@ -121,10 +121,7 @@ function drawAluUnits(p: Pen, { r, k, u }: Lane): void {
     }
   }
   mux(
-    u.mux.x,
-    u.mux.y,
-    u.mux.w,
-    u.mux.h,
+    u.mux,
     ALU_UNITS.map(() => ''),
   );
   const rx = u.mux.x + u.mux.w + 7,
@@ -143,7 +140,7 @@ function drawAluUnits(p: Pen, { r, k, u }: Lane): void {
  */
 export function drawLanes(p: Pen): void {
   for (const [k, r] of p.cells.entries()) {
-    p.kit.poly(aluPoly(r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3));
+    p.kit.poly(aluPoly({ x: r.x + 1.5, y: r.y + 1.5, w: r.w - 3, h: r.h - 3 }));
     const u = laneUnits(r);
     if (u) {
       drawAluUnits(p, { r, k, u });

@@ -193,7 +193,7 @@ describe.each(KINDS)('with a DRAM, programs stay correct: $name', ({ cfg }) => {
       const src = genProgram(seed, 40),
         data = genData(seed),
         ref = runRef(src, data);
-      const got = runEngine(make(cfg), src, data, { seed: seed + 1, p: 0.1 });
+      const got = runEngine(make(cfg), src, { data, chaos: { seed: seed + 1, p: 0.1 } });
       expect(got.regs, `seed ${seed}`).toStrictEqual(ref.regs);
       expect(firstMemDiff(got.mem, ref.mem), `seed ${seed}`).toBe(-1);
     }
@@ -201,7 +201,7 @@ describe.each(KINDS)('with a DRAM, programs stay correct: $name', ({ cfg }) => {
 
   it('every miss that reaches RAM is exactly one row hit, one activate or one conflict, and the open rows follow the log', () => {
     const e = make(cfg);
-    runEngine(e, genProgram(7, 60), genData(7));
+    runEngine(e, genProgram(7, 60), { data: genData(7) });
     const c = e.view.counters;
     const reach = must(c[Counter.RowHits]) + must(c[Counter.RowEmpty]) + must(c[Counter.RowConflicts]);
     expect(reach).toBeGreaterThan(0);

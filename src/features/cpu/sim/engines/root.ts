@@ -279,10 +279,10 @@ export abstract class EngineRoot implements PipelineEngine {
     w[2] = c;
   }
 
-  /** Count one more of `counter` in the view's counters. */
-  protected bump(counter: number): void {
+  /** Count `by` more of `counter` in the view's counters. */
+  protected bump(counter: number, by = 1): void {
     const c = this.v.counters;
-    c[counter] = (c[counter] ?? 0) + 1;
+    c[counter] = (c[counter] ?? 0) + by;
   }
 
   /** Cycles a miss of an L1 cache costs: the L2's hit time if the line is in it, else the full RAM penalty (and the line goes into the L2). */

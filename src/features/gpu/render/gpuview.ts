@@ -418,7 +418,7 @@ export class GpuView {
     route.forEach((h, i) => {
       const link = this.hopLink(c, h),
         t0 = this.now + i * sp,
-        { packet, trail } = diepulse.packetOn(link, h.reverse, t0, dur, color);
+        { packet, trail } = diepulse.packetOn(link, { reverse: h.reverse, t0, dur, color });
       c.packets.push(packet);
       c.trails.set(link.id, trail);
       c.flights.push({ to: h.reverse ? h.link.from : h.link.to, t0, dur, color });
@@ -445,7 +445,8 @@ export class GpuView {
         }
         for (const h of gpuroute.gpuRoute(plan.die, sm.step, sm.sm)) {
           const link = this.hopLink(c, h);
-          const { trail } = diepulse.packetOn(link, h.reverse, now, 1, kindColor(T, sm.step.kind));
+          const color = kindColor(T, sm.step.kind);
+          const { trail } = diepulse.packetOn(link, { reverse: h.reverse, t0: now, dur: 1, color });
           c.trails.set(link.id, { ...trail, t0: now - 250 });
         }
       }
@@ -525,7 +526,7 @@ export class GpuView {
         c.cellTexts.set(b.id, ct);
       }
       used.add(b.id);
-      live.texts.forEach((x, n) => ct!.set(n, x.top, x.bottom, x.rect, T.on));
+      live.texts.forEach((x, n) => ct!.set(n, { top: x.top, bottom: x.bottom, rect: x.rect, color: T.on }));
       ct.hideFrom(live.texts.length);
     }
     // the host side: the link and the launch registers move while a launch crosses the link and the kernel runs
@@ -547,7 +548,7 @@ export class GpuView {
         c.cellTexts.set(b.id, ct);
       }
       used.add(b.id);
-      live.texts.forEach((x, n) => ct!.set(n, x.top, x.bottom, x.rect, T.on));
+      live.texts.forEach((x, n) => ct!.set(n, { top: x.top, bottom: x.bottom, rect: x.rect, color: T.on }));
       ct.hideFrom(live.texts.length);
     }
     // the memory parts: what the instruction moves through them, in them
@@ -611,10 +612,11 @@ export class GpuView {
         }
         used.add(b.id);
         live.texts.forEach((x, n) => {
+          const color = x.ink ? T.ink : T.on;
           if (x.small) {
-            ct!.line(n, x.top, x.rect, x.ink ? T.ink : T.on, x.fit);
+            ct!.line(n, { text: x.top, rect: x.rect, color, fit: x.fit });
           } else {
-            ct!.set(n, x.top, x.bottom, x.rect, x.ink ? T.ink : T.on);
+            ct!.set(n, { top: x.top, bottom: x.bottom, rect: x.rect, color });
           }
         });
         ct.hideFrom(live.texts.length);
@@ -650,8 +652,8 @@ export class GpuView {
     for (const l of lit) {
       box(c.litG, l.rect.x, l.rect.y, l.rect.w, l.rect.h, 1.5, { fill: l.color, fa: l.a });
     }
-    diepulse.drawTrails(c.trailG, c.trails, now, 1);
-    c.packets = diepulse.drawPackets(c.packetG, c.packets, now, 1, T.ink);
+    diepulse.drawTrails(c.trailG, c.trails, { now, zoom: 1 });
+    c.packets = diepulse.drawPackets(c.packetG, c.packets, { now, zoom: 1, ink: T.ink });
   }
 
   private draw(T: Theme, c: CardView): void {

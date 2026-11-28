@@ -64,7 +64,7 @@ export function gpuCells(b: GpuBlock): cpuplan.Rect[] {
 type K = GpuBlockKind;
 type N = cpufloor.Node<K>;
 type Opt = Partial<cpufloor.Spec<K>> & { f?: number; px?: number };
-const L = (id: string, kind: K, label: string, o: Opt = {}): N => cpufloor.leaf<K>(id, kind, label, o);
+const L = (id: string, kind: K, label: string, o: Opt = {}): N => cpufloor.leaf<K>(id, kind, { label, ...o });
 
 type W = [id: string, kind: GpuLinkKind, from: string, to: string, lanes?: 1 | 2 | 3 | 4];
 const wires = (a: W[]): cpufloor.WireSpec<GpuLinkKind>[] =>
@@ -344,17 +344,12 @@ export function gpuPlan(i: GpuPlanInput, size: { w: number; h: number } = GPU_DI
   const { tree, specs } = build(i);
   const blocks: GpuBlock[] = [];
   const M = DIE_MARGIN;
-  cpufloor.placeTree<K, GpuBlock>(
-    tree,
-    { x: M.x, y: M.top, w: size.w - 2 * M.x, h: size.h - M.top - M.bottom },
-    blocks,
-    (s, r, parent) => make(s, r, parent),
-  );
-  cpufloor.placeTree<K, GpuBlock>(
+  const placing: cpufloor.Placing<K, GpuBlock> = { out: blocks, mk: (s, r, { parent }) => make(s, r, parent) };
+  cpufloor.placeTree(tree, { x: M.x, y: M.top, w: size.w - 2 * M.x, h: size.h - M.top - M.bottom }, placing);
+  cpufloor.placeTree(
     L('dram', 'dram', 'CARD MEMORY', { sub: kb(i.memBytes) }),
     { x: memory.x + M.x, y: memory.y + M.top, w: memory.w - 2 * M.x, h: memory.h - M.top - M.bottom },
-    blocks,
-    (s, r, parent) => make(s, r, parent),
+    placing,
   );
   const byId = new Map(blocks.map((b) => [b.id, b]));
   const dram = byId.get('dram');
@@ -372,7 +367,7 @@ export function gpuPlan(i: GpuPlanInput, size: { w: number; h: number } = GPU_DI
     core,
     memory,
     blocks,
-    links: cpufloor.routeWires(die, blocks, specs, undefined, 'gpuplan'),
+    links: cpufloor.routeWires({ die, blocks, specs, tag: 'gpuplan' }),
   };
   cache.set(key, plan);
   return plan;

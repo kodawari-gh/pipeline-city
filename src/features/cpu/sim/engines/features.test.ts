@@ -48,7 +48,7 @@ describe.each(KINDS)('features stay correct vs the reference: $name', ({ cfg }) 
         data = genData(seed),
         ref = runRef(src, data);
       for (const chaos of [undefined, { seed: seed + 1, p: 0.12 }]) {
-        const got = runEngine(make(cfg), src, data, chaos);
+        const got = runEngine(make(cfg), src, { data, chaos });
         expect(got.regs, `seed ${seed}`).toStrictEqual(ref.regs);
         expect(firstMemDiff(got.mem, ref.mem), `seed ${seed}`).toBe(-1);
         expect(got.counters[Counter.Retired], `seed ${seed} retired`).toBe(ref.cycles);
@@ -65,7 +65,7 @@ describe.each(KINDS)('features stay correct vs the reference: $name', ({ cfg }) 
         { missPenalty: 0, l2Penalty: 0 },
         { cacheLines: 2, ways: 2, icacheLines: 1, l2Lines: 2, missPenalty: 6 },
       ]) {
-        const got = runEngine(make(cfg, extra), src, data, { seed, p: 0.1 });
+        const got = runEngine(make(cfg, extra), src, { data, chaos: { seed, p: 0.1 } });
         expect(got.regs).toStrictEqual(ref.regs);
         expect(firstMemDiff(got.mem, ref.mem)).toBe(-1);
       }

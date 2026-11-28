@@ -46,8 +46,7 @@ function routerStyle(plan: routerplan.RouterPlan): dieart.PlanStyle<routerplan.R
     linkColor: (T, l) => T[ROUTER_LINK_COLOR[l.kind]],
     frame: (b) => Boolean(b.frame),
     symbol: (b) => routerGlyphArea(b),
-    // (the rest tuple: `dieart.PlanStyle` sets these positions)
-    draw: (...[g, T, block, , color, put]) => {
+    draw: (g, block, { T, color, put }) => {
       routerGlyph({ g, T, block, color, put, input: plan.input });
     },
     cells: () => [],
@@ -60,7 +59,7 @@ function routerFar(g: Graphics, T: Theme, plan: routerplan.RouterPlan): void {
   g.roundRect(D.x, D.y, D.w, D.h, 8)
     .fill({ color: mix(T.die, '#000000', 0.3) })
     .stroke({ width: 2.5, color: mix(T.line, T.alu, 0.5) });
-  dieart.planFar(g, T, plan.blocks, routerStyle(plan));
+  dieart.planFar(g, T, { blocks: plan.blocks, style: routerStyle(plan) });
 }
 
 /** Traces, symbols and names of a plan, and the strip under the blocks. */
