@@ -64,7 +64,7 @@ export function tube(g: Graphics, T: Theme, { pts, tint }: { pts: Pt[]; tint: st
   layer(g, pts, { offset: [10, 18], width: TUBE_W + 2, color: '#000000', alpha: 0.32 });
   layer(g, pts, { width: TUBE_W, color: '#0c1226', alpha: 1 });
   layer(g, pts, { width: TUBE_W * 0.72, color: mix('#0c1226', tint, 0.38), alpha: 1 });
-  dashed(g, pts, 5, 9);
+  dashed(g, pts, { dash: 5, gap: 9 });
   g.stroke({ width: TUBE_W * 0.93, color: '#ffffff', alpha: 0.07 });
   layer(g, pts, { offset: [-TUBE_W * 0.15, -TUBE_W * 0.15], width: 11, color: '#ffffff', alpha: 0.2 });
   clamp(g, T, [pointAt(pts, 0), pointAt(pts, 1)]);

@@ -350,7 +350,7 @@ export function routerModel(tier: number, o: RouterOpts = {}): RouterModel {
   g.add(softBox(lay(-w + 70, -70, FOOT, ROUTER_FLOOR), -D + 90, -70, plinth, 30));
   for (const x of [-170, -w + 170]) {
     for (const z of [-200, -D + 200]) {
-      g.add(post(x, 0, z, 70, FOOT, rubber, SEG.smallDisc));
+      g.add(post({ x, y: 0, z, r: 70, h: FOOT, sides: SEG.smallDisc }, rubber));
     }
   }
 
@@ -390,7 +390,7 @@ export function routerModel(tier: number, o: RouterOpts = {}): RouterModel {
   sh.add(softBox(lay(xStart - 150, xEnd + 150, ly0, ly1), -10, 8, lens, 28));
   for (const y of rows) {
     for (const x of xs) {
-      sh.add(drum(x, -y, 2, 12, t === 4 ? 22 : 26, led, SEG.part));
+      sh.add(drum({ x, y: -y, z0: 2, z1: 12, r: t === 4 ? 22 : 26, sides: SEG.part }, led));
     }
   }
   // (the wider tiers have room west of the WAN jack: slots that breathe)
@@ -448,8 +448,8 @@ export function routerModel(tier: number, o: RouterOpts = {}): RouterModel {
       sh.add(
         softBox(lay(ax - 150, ax + 150, h - 30, h + 70), -D + 110, -D + 380, boot, 24),
         knuckle,
-        rod(b, tip, rad, aerial, SEG.rod),
-        rod(b, along(b, tip, 340), rad * 1.45, aerial, SEG.rod),
+        rod({ a: b, b: tip, r: rad, sides: SEG.rod }, aerial),
+        rod({ a: b, b: along(b, tip, 340), r: rad * 1.45, sides: SEG.rod }, aerial),
         cap,
       );
     }
@@ -492,12 +492,16 @@ function rearPanel(g: Group, t: number, w: number, D: number, m: RearMats): void
   const z = -D,
     y = 320;
   // the DC input: a barrel with its bore
-  g.add(drum(-420, -y, z - 30, z + 6, 66, m.plinth, SEG.part), drum(-420, -y, z - 31, z - 29, 40, m.dark, SEG.part));
+  const { part } = SEG;
+  g.add(
+    drum({ x: -420, y: -y, z0: z - 30, z1: z + 6, r: 66, sides: part }, m.plinth),
+    drum({ x: -420, y: -y, z0: z - 31, z1: z - 29, r: 40, sides: part }, m.dark),
+  );
   // the power button (a ring and its cap) and the reset pinhole
   g.add(
-    drum(-w + 520, -y, z - 24, z + 6, 74, m.plinth, SEG.part),
-    drum(-w + 520, -y, z - 28, z - 20, 46, m.steel, SEG.part),
-    drum(-w + 840, -y, z - 3, z + 2, 16, m.dark, 6),
+    drum({ x: -w + 520, y: -y, z0: z - 24, z1: z + 6, r: 74, sides: part }, m.plinth),
+    drum({ x: -w + 520, y: -y, z0: z - 28, z1: z - 20, r: 46, sides: part }, m.steel),
+    drum({ x: -w + 840, y: -y, z0: z - 3, z1: z + 2, r: 16, sides: 6 }, m.dark),
   );
   if (t >= 3) {
     // the console port and two cages: each a steel frame round a dark mouth (the body's back is solid: a jack's insert would have nothing to sit in)

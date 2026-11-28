@@ -72,14 +72,14 @@ function panel({ x, y, w, h }: Box, fill: string, label?: string) {
 /** A lockup fitted into a box: the mark at most `h` tall and the whole at most `w` wide, centred. */
 function fit(id: brands.BrandId, { cx, cy, w, h, ink, o = {} }: FitAt) {
   const m = Math.min(h, (h * w) / brands.lockupWidth(id, h, o));
-  brands.drawLockup(c, id, cx, cy, m, ink, { ...o, align: 'center' });
+  brands.drawLockup(c, id, { ...o, x: cx, y: cy, h: m, ink, align: 'center' });
 }
 
 /** The title (the name in its own type, what it makes and what its mark means), the primary lockup on its plate, the mark on a construction grid. */
 function primary(id: brands.BrandId, W: number) {
   const b = brands.BRANDS[id],
     k = b.colors;
-  brands.drawWord(c, id, 40, 52, 34, INK);
+  brands.drawWord(c, id, { x: 40, y: 52, cap: 34, ink: INK });
   text(`${b.makes}  ·  ${b.idea}`, { x: 40, y: 104, px: 18 });
   text(`brands/${id}.ts`, { x: W - 40, y: 60, px: 15, align: 'right' });
   panel({ x: 40, y: 130, w: 1000, h: 380 }, k.plate, 'Primary lockup, on its plate');
@@ -104,7 +104,7 @@ function primary(id: brands.BrandId, W: number) {
     c.lineTo(x, my + mh);
     c.stroke();
   }
-  brands.drawMark(c, id, mx, my, mh, k.light);
+  brands.drawMark(c, id, { x: mx, y: my, h: mh, ink: k.light });
 }
 
 /** The scheme: each colour's swatch, its name, its hex and its use. */
@@ -148,10 +148,10 @@ function prints(id: brands.BrandId) {
   panel({ x: 1195, y, w: 365, h }, k.plate, 'Small: 48, 24, 12 px; 20 px lockup');
   let x = 1215;
   for (const s of [48, 24, 12]) {
-    brands.drawMark(c, id, x, y + 30 + (48 - s) / 2, s, k.light);
+    brands.drawMark(c, id, { x, y: y + 30 + (48 - s) / 2, h: s, ink: k.light });
     x += s * b.aspect + 22;
   }
-  brands.drawLockup(c, id, 1215, y + 128, 20, k.light);
+  brands.drawLockup(c, id, { x: 1215, y: y + 128, h: 20, ink: k.light });
 }
 
 /** The type: the brand's cut of the family. */
@@ -165,18 +165,20 @@ function typeCut(id: brands.BrandId) {
   );
   const lower = b.word !== b.word.toUpperCase(),
     st = { ...b.type, track: Math.min(b.type.track, 0.12) };
-  setType(c, lower ? 'abcdefghijklmnopqrstuvwxyz' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', st, 70, 1000, 44, INK);
-  setType(
-    c,
-    lower ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' : '0123456789 -/.+×',
-    st,
-    70,
-    lower ? 1074 : 1090,
-    lower ? 30 : 44,
-    MUTE,
-  );
+  const at = { st, x: 70, ink: MUTE };
+  setType(c, lower ? 'abcdefghijklmnopqrstuvwxyz' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', {
+    ...at,
+    y: 1000,
+    cap: 44,
+    ink: INK,
+  });
+  setType(c, lower ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' : '0123456789 -/.+×', {
+    ...at,
+    y: lower ? 1074 : 1090,
+    cap: lower ? 30 : 44,
+  });
   if (lower) {
-    setType(c, '0123456789 -/.+×', st, 70, 1124, 30, MUTE);
+    setType(c, '0123456789 -/.+×', { ...at, y: 1124, cap: 30 });
   }
 }
 

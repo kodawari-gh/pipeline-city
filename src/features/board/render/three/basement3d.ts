@@ -129,13 +129,14 @@ export function shroud(
   );
   const W = 1024,
     H = Math.max(64, Math.round((W * west.h) / west.w));
-  const print = paintLow(W, H, (c) => {
+  const print = paintLow({ w: W, h: H }, (c) => {
     c.fillStyle = bg;
     c.fillRect(0, 0, W, H);
     c.fillStyle = 'rgba(255,255,255,0.05)';
     c.fillRect(0, 0, W, 6);
     // the case maker's lockup (`core/render/brands`), in the print's one ink
-    drawLockup(c, 'hako', W * 0.36, H / 2, Math.min(H * 0.36, W * 0.07), look.ink, { acc: null, align: 'center' });
+    const h = Math.min(H * 0.36, W * 0.07);
+    drawLockup(c, 'hako', { x: W * 0.36, y: H / 2, h, ink: look.ink, acc: null, align: 'center' });
   });
   const face = new Mesh(
     new PlaneGeometry(west.w, west.h),

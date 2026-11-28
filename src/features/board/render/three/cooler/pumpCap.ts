@@ -29,7 +29,8 @@ function capWindow(g: Group, polished: Material) {
   const { top } = PUMP,
     WIN = 500;
   g.add(band3([WIN + 26, WIN], [top, top + 10], polished));
-  g.add(drum(0, 0, top + 2, top + 7, WIN, mat(0x05_06_08, { metalness: 0, roughness: 0.06 }), PUMP_SIDES));
+  const glass = mat(0x05_06_08, { metalness: 0, roughness: 0.06 });
+  g.add(drum({ x: 0, y: 0, z0: top + 2, z1: top + 7, r: WIN, sides: PUMP_SIDES }, glass));
   const mark = capMark();
   if (mark) {
     g.add(
@@ -50,7 +51,7 @@ export function pumpBody(g: Group, spins: Spin[], black: Material): MeshStandard
   const side = mat(0x2a_2d_32, { metalness: 0.45, roughness: 0.4 }),
     z1 = top - 126;
   g.add(band3([R0, R], [L + 250, z1], side));
-  g.add(drum(0, 0, L + 250, L + 262, R0 + 6, black, PUMP_SIDES));
+  g.add(drum({ x: 0, y: 0, z0: L + 250, z1: L + 262, r: R0 + 6, sides: PUMP_SIDES }, black));
   // a thin light ring under the cap, set a little in: smoked when off (a dark line between the body and the cap), lit in the case's colour with
   // the fans
   const ringM = glowMat(0xff_ff_ff, 0x14_16_1b);
@@ -62,7 +63,7 @@ export function pumpBody(g: Group, spins: Spin[], black: Material): MeshStandard
   const polished = mat(0xb9_ba_bf, { metalness: 0.95, roughness: 0.14 });
   g.add(band3([R, R], [z1 + 46, top - 34], side));
   g.add(band3([R, R - 40], [top - 34, top], polished));
-  g.add(drum(0, 0, top - 4, top, R - 40, capMat(), PUMP_SIDES));
+  g.add(drum({ x: 0, y: 0, z0: top - 4, z1: top, r: R - 40, sides: PUMP_SIDES }, capMat()));
   capWindow(g, polished);
   return side;
 }

@@ -51,7 +51,7 @@ export function succulent([x, y, z]: V3, r: number): Group {
     [r * 0.95, r * 1.12],
   ] as const;
   g.add(lathePot([x, y, z], profile, { m: stoneware(), ribs: 12, from: r * 0.1, to: r * 1.05 }));
-  g.add(post(x, y - r * 1.1, z, r * 0.96, r * 0.04, soil(), SEG.post));
+  g.add(post({ x, y: y - r * 1.1, z, r: r * 0.96, h: r * 0.04, sides: SEG.post }, soil()));
   const tex = leafTex('#86a893', '#a9c4b0', {
     veins: 0,
     extra: (c, w, h) => {
@@ -115,7 +115,7 @@ export function aloe(x: number, y: number, z: number): Group {
     [972, 1350],
   ] as const;
   g.add(lathePot([x, y, z], profile, { m: stoneware() }));
-  g.add(post(x, y - 1280, z, 970, 40, soil(), SEG.disc));
+  g.add(post({ x, y: y - 1280, z, r: 970, h: 40, sides: SEG.disc }, soil()));
   const tex = leafTex('#5c9656', '#8fbf7f', { veins: 0, extra: spots });
   aloeBlades(g, new Vector3(x, -y + 1320, z), leafMats(tex, 0.45));
   return g;

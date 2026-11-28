@@ -1,7 +1,8 @@
 // The shader programs of the first picture and of a model that joins late (docs/render/load.md "Build my PC's first open").
 import type { Group } from 'three';
-import { ProgramGate, startPrograms } from '@/core/render/three/compile';
+import { startPrograms } from '@/core/render/three/compile';
 import { warmLateModels } from '@/core/render/three/gltf';
+import { ProgramGate } from '@/core/render/three/linkwait';
 import { StageGame } from './gamelink';
 
 export abstract class StagePrograms extends StageGame {
@@ -16,7 +17,8 @@ export abstract class StagePrograms extends StageGame {
     const { scene, camera, renderer } = this.ctx;
     this.warm = false; // (the fades' programs are in that batch)
     return [
-      ...startPrograms(renderer, scene, camera, {
+      ...startPrograms(renderer, scene, {
+        cam: camera,
         fades: [this.machine.root, ...(this.monitor ? [this.monitor] : [])],
       }),
       ...this.post.startPrograms(renderer),
@@ -28,7 +30,7 @@ export abstract class StagePrograms extends StageGame {
     const { scene, camera, renderer } = this.ctx;
     // (a model that joins after the first picture's programs have started, a slow network, links its own while it is hidden: `joinModel`; its parts fade)
     warmLateModels(scene, (model) =>
-      this.programs.started ? startPrograms(renderer, model, camera, { scene, fades: [model] }) : null,
+      this.programs.started ? startPrograms(renderer, model, { cam: camera, scene, fades: [model] }) : null,
     );
   }
 }

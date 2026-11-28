@@ -30,7 +30,10 @@ export function stock(g: Group, spins: Spin[], fans: readonly FanFit[]): MeshSta
     cu = copper();
   mount(g, {});
   // the copper core on the lid, a ring of sixty swept vanes round it
-  g.add(drum(0, 0, L, L + 40, 360, cu, SEG.wideDisc), drum(0, 0, L + 40, z0, 300, cu, SEG.wideDisc));
+  g.add(
+    drum({ x: 0, y: 0, z0: L, z1: L + 40, r: 360, sides: SEG.wideDisc }, cu),
+    drum({ x: 0, y: 0, z0: L + 40, z1: z0, r: 300, sides: SEG.wideDisc }, cu),
+  );
   const blades = extrude(vaneShape(290, 1020, { t: 16, sweep: 0.45 }), { depth: z0 - L - 40, bevelEnabled: false });
   g.add(
     instanced(

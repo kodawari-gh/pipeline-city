@@ -195,7 +195,7 @@ export function hubSticker(brand: brandsTypes.BrandId): ReturnType<typeof tex> {
     c.arc(w / 2, h / 2, w * 0.42, 0, Math.PI * 2);
     c.stroke();
     const mh = Math.min(w * 0.42, (w * 0.56) / BRANDS[brand].aspect);
-    drawMark(c, brand, (w - mh * BRANDS[brand].aspect) / 2, (h - mh) / 2, mh, '#c9d0da');
+    drawMark(c, brand, { x: (w - mh * BRANDS[brand].aspect) / 2, y: (h - mh) / 2, h: mh, ink: '#c9d0da' });
   });
 }
 
@@ -218,7 +218,7 @@ function gpuFan(r: number, depth: number, blades: number, rim: boolean): { root:
   motor(body, r, depth, 4);
   const bladeM = mat(0x1d_1e_22, { roughness: 0.42, metalness: 0.05, side: DoubleSide }),
     hubM = mat(0x1d_1e_22, { roughness: 0.45, side: DoubleSide });
-  const rotor = fanRotor(r * 0.97, blades, bladeM, hubM, { chord: blades > 9 ? 0.5 : 0.6, pitch: 0.72 });
+  const rotor = fanRotor(r * 0.97, blades, { blade: bladeM, hub: hubM, chord: blades > 9 ? 0.5 : 0.6, pitch: 0.72 });
   // (a thin fan: the blades and the hub stay inside the duct's depth)
   rotor.scale.z = Math.min(1, (depth * 0.44) / (r * 0.22));
   // (the sticker's rim merges with the hub; its printed face is one draw)
@@ -432,7 +432,7 @@ export function gpuCooler(
       [x, -yBot, zMid],
       [botEnd, -yBot, zMid],
     ];
-    g.add(tube(rounded(pts, 9 * MM, SEG.cornerMid), PR, pipeM, SEG.pipe));
+    g.add(tube(rounded(pts, 9 * MM, SEG.cornerMid), { r: PR, sides: SEG.pipe }, pipeM));
     // the sealed, crimped ends
     for (const [ex, ey] of [
       [topEnd, yTop],
@@ -617,7 +617,7 @@ export function dieBack(
       { x: die.x, y: -die.y, z: Z + 1.4 * MM, sx: 2 * arm + 4 * MM, sy: 3.6 * MM, sz: 0.8 * MM, rz: -Math.PI / 4 },
     ]),
   );
-  g.add(drum(die.x, die.y, Z + MM, Z + 1.9 * MM, 4 * MM, spring, SEG.drum));
+  g.add(drum({ x: die.x, y: die.y, z0: Z + MM, z1: Z + 1.9 * MM, r: 4 * MM, sides: SEG.drum }, spring));
   const coil = mat(0x95_9a_a3, { metalness: 0.75, roughness: 0.35 }),
     xs: casekit3dTypes.Spot[] = [];
   for (const [sx, sy] of [
@@ -628,7 +628,7 @@ export function dieBack(
   ] as const) {
     const x = die.x + sx * at,
       y = die.y + sy * at;
-    g.add(drum(x, y, Z + 1.8 * MM, Z + 3.4 * MM, 1.9 * MM, coil, SEG.chipRound));
+    g.add(drum({ x, y, z0: Z + 1.8 * MM, z1: Z + 3.4 * MM, r: 1.9 * MM, sides: SEG.chipRound }, coil));
     xs.push({ x, y: -y, z: Z + 3.4 * MM });
   }
   g.add(screws(xs, 'z+', 2.6 * MM, mat(0xb9_ba_bf, { metalness: 0.85, roughness: 0.3 })));

@@ -22,10 +22,10 @@ export abstract class StageScenery extends StageRun {
   protected override frameView(): OrbitView {
     // the machine fills the free window the tabs leave, and its middle sits at the window's middle (`frameMachine`, `core/render/three/buildframe.ts`)
     const c = CASE_RECT;
-    return frameMachine({ x: 0, y: 0, w: this.W, h: this.H }, this.tabs, {
-      centre: { x: c.x + c.w / 2, y: -(c.y + c.h / 2), z: BOARD_Z },
-      size: { x: c.w, y: c.h, z: 0 },
-    });
+    return frameMachine(
+      { stage: { x: 0, y: 0, w: this.W, h: this.H }, tabs: this.tabs },
+      { centre: { x: c.x + c.w / 2, y: -(c.y + c.h / 2), z: BOARD_Z }, size: { x: c.w, y: c.h, z: 0 } },
+    );
   }
 
   /** The tab boxes the UI measured (CSS px in the stage): the machine is framed in the free window they leave. A drag in progress holds the framing until it ends. */
@@ -54,13 +54,11 @@ export abstract class StageScenery extends StageRun {
     const f = (this.wall?.plan ?? wallPlanNow()).frame,
       h = f.y1 - f.y0,
       w = f.x1 - f.x0;
-    return fitRect(
-      { x: f.x0 - WALL_SHIFT / 3, y: -f.y1, w, h },
-      WALL_FOCUS_Z,
-      this.W / this.H,
-      { yaw: 0.2, pitch: 0.1, fov: 30 },
-      0.54,
-    );
+    return fitRect({ x: f.x0 - WALL_SHIFT / 3, y: -f.y1, w, h }, WALL_FOCUS_Z, {
+      aspect: this.W / this.H,
+      from: { yaw: 0.2, pitch: 0.1, fov: 30 },
+      margin: 0.54,
+    });
   }
 
   /** The studio's wall as the case and the game's network have it: built, moved when the case's size moves it, its router, lights and lead set. */

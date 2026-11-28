@@ -130,8 +130,8 @@ export function glazeMaps(profile: Profile): {
   map: ReturnType<typeof paint>;
   roughnessMap: ReturnType<typeof paint>;
 } {
-  const map = paint(512, 256, glazePainter(profile, false)),
-    roughnessMap = paint(512, 256, glazePainter(profile, true));
+  const map = paint({ w: 512, h: 256 }, glazePainter(profile, false)),
+    roughnessMap = paint({ w: 512, h: 256 }, glazePainter(profile, true));
   if (roughnessMap) {
     roughnessMap.colorSpace = NoColorSpace;
   }

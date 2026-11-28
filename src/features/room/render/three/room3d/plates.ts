@@ -24,7 +24,7 @@ function letterbox({ room, chrome, dark }: Build): Group {
   const name = mat(PAPER, { roughness: 0.6 });
   box.add(softBox({ x: ob.x + 260, y: ob.y + 260, w: ob.w - 520, h: 130 }, 730, 742, name, 10));
   box.add(
-    drum(ob.x + ob.w - 200, ob.y + ob.h - 220, 730, 760, 55, chrome, SEG.part),
+    drum({ x: ob.x + ob.w - 200, y: ob.y + ob.h - 220, z0: 730, z1: 760, r: 55, sides: SEG.part }, chrome),
     rectBox({ x: ob.x + ob.w - 212, y: ob.y + ob.h - 250, w: 24, h: 60 }, 760, 764, dark),
   );
   mergeWithin(box, { twin: room.envTwin });
@@ -50,15 +50,8 @@ function socketPlate({ room, g, graphite }: Build): Group {
 function ispDots({ room, R }: Build, plate: Rect): void {
   for (let k = 0; k < 5; k++) {
     const m = new MeshStandardMaterial({ color: 0x13_15_18, emissive: new Color(NEON), emissiveIntensity: 0 });
-    const d = drum(
-      plate.x + plate.w * (0.14 + k * 0.18),
-      plate.y + plate.h * 0.8,
-      80,
-      96,
-      plate.w * 0.04,
-      m,
-      SEG.smallDisc,
-    );
+    const at = { x: plate.x + plate.w * (0.14 + k * 0.18), y: plate.y + plate.h * 0.8 };
+    const d = drum({ ...at, z0: 80, z1: 96, r: plate.w * 0.04, sides: SEG.smallDisc }, m);
     room.ispDots.push(m);
     d.name = `isp dot ${k}`;
     R.add(d);
@@ -98,6 +91,6 @@ export function buildPlates(b: Build): void {
   R.add(socket, plateBox);
   // the letterbox's light: on while an upload waits or goes out
   const mailM = new MeshStandardMaterial({ color: 0x13_15_18, emissive: new Color(0xff_b3_47), emissiveIntensity: 0 });
-  box.add(drum(OUTBOX.x + 180, OUTBOX.y + 215, 730, 750, 28, mailM, SEG.midRound));
+  box.add(drum({ x: OUTBOX.x + 180, y: OUTBOX.y + 215, z0: 730, z1: 750, r: 28, sides: SEG.midRound }, mailM));
   room.mailLed = mailM;
 }

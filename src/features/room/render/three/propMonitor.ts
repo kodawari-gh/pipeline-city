@@ -39,7 +39,7 @@ export class Monitor {
       this.canvas.width = 1280;
       this.canvas.height = 720;
       this.tex = rawSrgb(this.canvas);
-      this.tex.anisotropy = anisotropy;
+      this.tex.anisotropy = anisotropy();
     }
     this.faceMat = Object.assign(new MeshBasicMaterial({ map: this.tex, toneMapped: false }), {
       defines: { ...DECODE_SRGB },

@@ -50,7 +50,7 @@ export class ArtSet {
     levels: readonly number[],
     finish: artlodTypes.Finish = FINISH.board,
   ): ArtSurface {
-    const s = new ArtSurface(r, z, bake, this.q, { levels, finish });
+    const s = new ArtSurface(r, z, { bake, queue: this.q, levels, finish });
     this.surfaces.push(s);
     parent.add(s.root);
     return s;
@@ -114,8 +114,9 @@ export class ArtSet {
 
   /** Each face asks for the tiles the camera needs (`H`: the view's height in device pixels). */
   update(cam: threeTypes.PerspectiveCamera, frustum: Frustum, H: number, dpr: number, now: number): void {
+    const view = { cam, frustum, H, dpr, now };
     for (const s of this.surfaces) {
-      s.update(cam, frustum, H, dpr, now);
+      s.update(view);
     }
   }
 

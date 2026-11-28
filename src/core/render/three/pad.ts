@@ -1,52 +1,15 @@
 // The pointers of a stage, read the same on every stage (docs/render/interact.md "Camera"): the game's board, Build my PC, the Gallery's viewer.
-// `PadCore` is the recogniser (pure: events in, calls on the host out, tested in `pad.test.ts`); `attachPad` feeds it from an element's DOM events.
+// `PadCore` is the recogniser (pure: events in, calls on the host out, tested in `pad.test.ts`); `attachPad` (paddom.ts) feeds it from an element's
+// DOM events; the host's side of it is `PadHost` (padhost.ts).
 //   mouse   drag pans · right-drag, shift-drag turn · middle-drag pans · the wheel zooms at the pointer · double-click focuses
 //   touch   one finger pans · hold on a part, then drag, lifts it · two fingers: pinch zooms (they drag the view along; a twist turns it), swipe turns · double-tap focuses
 // What a drag that starts on a part means (lift it, or pan) is the host's call (`press`): a part it hands out as `eager` lifts as the pointer moves,
 // any other lifts after a hold (a part too big on the screen to be a thing to carry, a machine that runs: a drag there pans, as on the empty board).
 import { twoMove, twoStart, wheelZoom } from './gesture';
 import type * as gestureTypes from './gesture';
+import type { Grab, PadHost, Ptr } from './padhost';
 
-/** What a press may lift. `lift` takes the pointer over (a drag of the host's own) and says so; false: refused (it said why), the press goes on as it was. */
-export interface Grab {
-  eager: boolean;
-  lift(e: PointerEvent): boolean;
-}
-
-type PadKind = 'pan' | 'turn' | 'pinch';
-
-export interface PadHost {
-  /** The first pointer went down at `at` (client px). What a drag from here may lift, or null. */
-  press?(at: gestureTypes.Pt, e: PointerEvent): Grab | null;
-  /** A gesture starts about `at` (the press for a pan or a turn, the fingers' middle for a pinch or a swipe): where the surface that follows the pointers is. */
-  begin?(kind: PadKind, at: gestureTypes.Pt): void;
-  /** The content follows the pointer by (dx, dy) px: one finger, the left or the middle button, and a pinch's middle. */
-  pan(dx: number, dy: number): void;
-  /** The view turns by (dx, dy) px of drag: the right button, shift, two fingers' swipe. */
-  turn(dx: number, dy: number): void;
-  /** Zoom by the factor `k` on the height shown (under 1 closer), toward the client point `at`: a wheel notch, a trackpad's pinch, two fingers. */
-  zoom(k: number, at: gestureTypes.Pt): void;
-  /** Two fingers twisted by `rad` (clockwise positive) about `at`. */
-  twist?(rad: number, at: gestureTypes.Pt): void;
-  /** The gesture is over (the last pointer is up): the host settles the view. */
-  end?(): void;
-  /** A press that did not move: a click or a tap. */
-  tap?(at: gestureTypes.Pt, e: PointerEvent): void;
-  /** A second tap, near and soon after the first (a double click). */
-  focus?(at: gestureTypes.Pt, e: PointerEvent): void;
-}
-
-/** One pointer event, as the recogniser reads it. */
-export interface Ptr {
-  id: number;
-  touch: boolean;
-  x: number;
-  y: number;
-  button: number;
-  shift: boolean;
-  t: number;
-  ev: PointerEvent;
-}
+export type { Grab, PadHost, Ptr } from './padhost';
 
 export const SLOP_MOUSE = 5,
   SLOP_TOUCH = 10;
@@ -183,7 +146,7 @@ export class PadCore {
     const [a, b] = this.fingers() as [gestureTypes.Pt, gestureTypes.Pt],
       was = two.kind,
       who = [...this.ptrs.keys()].indexOf(q.id) === 0 ? 0 : 1,
-      r = twoMove(two, a, b, who);
+      r = twoMove(two, { a, b, who });
     this.two = r.two;
     const m = r.move;
     if (!m.kind) {
@@ -312,77 +275,4 @@ export class PadCore {
     this.tapped = { x: at.x, y: at.y, t };
     this.host.tap?.(at, ev);
   }
-}
-
-/** The pad on an element: its pointer events, wheel and context menu go to a `PadCore`; the browser leaves the element its fingers (no scroll, no page zoom, no text selection). */
-export function attachPad(el: HTMLElement, host: PadHost): { core: PadCore; dispose(): void } {
-  const core = new PadCore(host);
-  const read = (e: PointerEvent): Ptr => ({
-    id: e.pointerId,
-    touch: e.pointerType !== 'mouse',
-    x: e.clientX,
-    y: e.clientY,
-    button: e.button,
-    shift: e.shiftKey,
-    t: e.timeStamp,
-    ev: e,
-  });
-  const down = (e: PointerEvent) => {
-    if (!core.down(read(e))) {
-      return;
-    }
-    // (a pointer that is already gone, as a synthetic one in a test, cannot be captured)
-    try {
-      el.setPointerCapture(e.pointerId);
-    } catch {
-      /* not capturable */
-    }
-  };
-  const move = (e: PointerEvent) => core.move(read(e));
-  // (the up and the cancel come to the window: a pointer the host took over may be captured by another element, and its end must not be lost)
-  const up = (e: PointerEvent) => {
-    core.up(read(e));
-    try {
-      el.releasePointerCapture(e.pointerId);
-    } catch {
-      /* already released */
-    }
-  };
-  const cancel = (e: PointerEvent) => core.up(read(e), true);
-  const wheel = (e: WheelEvent) => {
-    e.preventDefault();
-    core.wheel(e);
-  };
-  const menu = (e: Event) => e.preventDefault();
-  const blur = () => core.cancel();
-  // (the element's own window: a pop-out or a frame has its own. A test's stand-in element has no window and no style, and takes its own events alone)
-  const win = el.ownerDocument?.defaultView ?? null,
-    s = el.style as CSSStyleDeclaration | undefined;
-  if (s) {
-    s.touchAction = 'none';
-    s.userSelect = 'none';
-    s.setProperty('-webkit-user-select', 'none');
-    s.setProperty('-webkit-touch-callout', 'none');
-    s.setProperty('-webkit-tap-highlight-color', 'transparent');
-  }
-  el.addEventListener('pointerdown', down);
-  el.addEventListener('pointermove', move);
-  el.addEventListener('wheel', wheel, { passive: false });
-  el.addEventListener('contextmenu', menu);
-  win?.addEventListener('pointerup', up);
-  win?.addEventListener('pointercancel', cancel);
-  win?.addEventListener('blur', blur);
-  return {
-    core,
-    dispose() {
-      el.removeEventListener('pointerdown', down);
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('wheel', wheel);
-      el.removeEventListener('contextmenu', menu);
-      win?.removeEventListener('pointerup', up);
-      win?.removeEventListener('pointercancel', cancel);
-      win?.removeEventListener('blur', blur);
-      core.cancel();
-    },
-  };
 }

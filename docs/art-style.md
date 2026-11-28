@@ -106,8 +106,8 @@ Light-theme tokens (the whole `:root` default palette and the `LIGHT` object) ar
 
   Steel, stoneware, the charcoal rug and the duvet already sit in this family and stay. The terracotta runner (`RUNNER #7a4434`, `palette.ts:19`) may remain as a small warm practical, inside the 20 % warm-pixel budget. `LANTERN = kelvin(2700)` stays for practical bulbs only.
 
-- **Glow and bloom:** glow belongs to emitters only (LEDs, strips, rings, screens, lit traces, die blocks). Bloom today: strength 0.5, radius 0.4, threshold 1.2 (`src/core/render/three/post.ts`). Rule: an "active" part glow and the die-class colours must visibly bloom at the default exposure. Check it with `npm run shot -- out.png --view cpu --preset Medium`. Today's active glow (0.4, `materials.ts:32`) likely stays under the threshold (J).
-- **Grade: one small function, no 3D LUT (decided 2026-11-16, GFX-02).** The finish pass takes the room's grade from one function, `grade()` in `post.ts`: a lens fall-off (a vignette, 0.34 at the corners) and a warm lift of the shadows (`vec3(1.07, 1.0, 0.9)` toward 1 by luminance), both faded out by `roomness` toward the board view. Every tier runs it (the finish pass of `LocalEye` carries it, with the eye on or off), so every tier already has the same grade. A LUT would hold only the warm lift (the vignette is spatial and cannot live in a colour table), adding a 3D texture fetch to the finish for no change in the picture. So: no LUT now; the owner's reference for a graded look, if one is ever supplied, is the moment to bake one (a 32-cube, the same fetch in the finish, `bench:3d` to check it).
+- **Glow and bloom:** glow belongs to emitters only (LEDs, strips, rings, screens, lit traces, die blocks). Bloom today: strength 0.5, radius 0.4, threshold 1.2 (`src/core/render/three/postpasses.ts`). Rule: an "active" part glow and the die-class colours must visibly bloom at the default exposure. Check it with `npm run shot -- out.png --view cpu --preset Medium`. Today's active glow (0.4, `materials.ts:32`) likely stays under the threshold (J).
+- **Grade: one small function, no 3D LUT (decided 2026-11-16, GFX-02).** The finish pass takes the room's grade from one function, `grade()` in `postchain.ts`: a lens fall-off (a vignette, 0.34 at the corners) and a warm lift of the shadows (`vec3(1.07, 1.0, 0.9)` toward 1 by luminance), both faded out by `roomness` toward the board view. Every tier runs it (the finish pass of `LocalEye` carries it, with the eye on or off), so every tier already has the same grade. A LUT would hold only the warm lift (the vignette is spatial and cannot live in a colour table), adding a 3D texture fetch to the finish for no change in the picture. So: no LUT now; the owner's reference for a graded look, if one is ever supplied, is the moment to bake one (a 32-cube, the same fetch in the finish, `bench:3d` to check it).
 - Room and city shadows and the lamp-cap mechanics are unchanged by this direction (`src/features/room/light.md` "The lamp cap"; the bedside lantern always casts, `ALWAYS_CASTS`, `roomlights.ts:30`).
 
 ## 4. Parts
@@ -166,12 +166,12 @@ Rules (targets; all values are proposals (J)):
 - Glass panels (the panels not yet on edge tabs, ADR 0001): `--panel rgba(8,12,30,.52)`, 1px `--glass-line rgba(150,170,255,.16)`, radius 1rem, `blur(1.1rem) saturate(130%)`, shadow `0 1.2rem 2.6rem rgba(0,0,0,.32)` (`ui.css`). `docs/UI.md` "Glass" still lists the older values (0.67rem, no shadow).
 - Type: `--ui` `system-ui, 'Segoe UI', sans-serif`; `--mono` `ui-monospace, 'Cascadia Mono', Consolas, monospace` for numbers and code only. Root `1rem = clamp(15px, min(0.85vw, 1.5vmin), 64px) × --ui-scale`. Body 0.8rem/1.35; labels 0.667rem uppercase, 650 weight, 0.18em tracking; titles 1rem; page titles 1.2rem/750.
 - Icons: 16×16 viewBox, stroke 1.5, round caps and joins, `currentColor`, line style (`src/core/ui/kit/Icons.tsx`).
-- Selection outline `#ffff00` / hidden `#8a7a00`, thickness 1.5, strength 4 (`post.ts:200-203`).
+- Selection outline `#ffff00` / hidden `#8a7a00`, thickness 1.5, strength 4 (`postoutline.ts`).
 
 ## 8. Shape, scale, framing, still format (unchanged)
 
 - Stills: 480×336 RGBA webp, q 0.9, transparent background, no ground shadow, no outline, via `npm run stills` (`tools/stills.mjs`, `renderStill`). Name = part id (`<kind><tier>[variant]`).
-- Camera: FOV 28°, yaw 0.6, pitch 0.4 rad; the box corners fill 90 % (`STILL_FILL`, `viewer.ts`). Measured silhouette fill 0.66–0.86, median 0.81; bbox centre within ±30 px x, ±40 px y.
+- Camera: FOV 28°, yaw 0.6, pitch 0.4 rad; the box corners fill 90 % (`STILL_FILL`, `viewframe.ts`). Measured silhouette fill 0.66–0.86, median 0.81; bbox centre within ±30 px x, ±40 px y.
 - Scale: machine 23 units/mm (`layout.ts:151`), room 18.7 units/mm (`src/features/room/render/three/chair3d.ts:16`, `propUnits.ts:4`); imported models in mm (`public/models/hoodie.glb`).
 
 ## 9. References ([art/references.png](art/references.png))
@@ -205,8 +205,8 @@ S ≈ hours, M ≈ days, L ≈ a week or more (J). The rework stays on hold unti
 3. **Instruction-class hues (S).** `--ld #9ab8ff` and `--st #a8ff55` in `ui.css` and `theme.ts`; update tests that hard-code the old amber/green class colours. Live die and pipeline art follow the tokens. Refresh `docs/art/cpu2-die-crop.png` once a die still exists with the new hues.
 4. **Dark / anodised variants of the light parts (M).** `case0`, `hdd0`, `ram1`, `cooler1` to the material specs in §4; re-render their stills; they must meet C2's dark default (40–100). _Touches:_ `case3d.ts` `LOOKS.oem`, `exterior.ts` `STYLES[0]`, `casedetail3d.ts` beige button, `drive3d.ts` `hddModel`, `ram3d.ts` `'low'` plate, `cooler3d.ts` `tower` fins.
 5. **Stills relight (S code + M re-render).** Cool key and neon rim in `viewer.ts` `studio`; `npm run stills` for all 71; check C1 and C2.
-6. **Emissive on parts and powered-idle stills (M–L).** LEDs, strips and rings where real parts have them; a state hook in `renderStill`. _Touches:_ `src/features/board/render/three/*3d.ts`, `viewer.ts`, stills.
-7. **Zoom glow and motion (M).** `artlod.ts` FINISH and shader, `post.ts` bloom, presets (live dies), 2D motion on 3D (§5).
+6. **Emissive on parts and powered-idle stills (M–L).** LEDs, strips and rings where real parts have them; a state hook in `renderStill`. _Touches:_ `src/features/board/render/three/*3d.ts`, `still.ts`, stills.
+7. **Zoom glow and motion (M).** `artlod.ts` FINISH and shader, `postpasses.ts` bloom, presets (live dies), 2D motion on 3D (§5).
 8. **Hard-coded colours (S).** Apply the deprecated-values table (§2), including `#8b5cff`→`#a68bff` in `fans3d.ts:106` and `machine/core.ts:51,56,61`.
 9. **Radiators `rad1-3` (S–M, decided earlier).** To 60–100 mean L.
 10. **`display1.webp` duplicate of `display0.webp` (M, decided earlier).** Needs its own model look ("monitor-gfx") and a re-rendered still.

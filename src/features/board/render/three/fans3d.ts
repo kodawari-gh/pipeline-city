@@ -131,8 +131,8 @@ function housing(d: number, depth: number, sides: number, small: number, steps =
   }
   venturi.push([wall, -inner]);
   const parts = [
-    fanFlange(d, t, d, sides, steps < 10).translate(0, 0, half - t / 2),
-    fanFlange(d, t, d, sides, steps < 10).translate(0, 0, -half + t / 2),
+    fanFlange(d, t, { sides, low: steps < 10 }).translate(0, 0, half - t / 2),
+    fanFlange(d, t, { sides, low: steps < 10 }).translate(0, 0, -half + t / 2),
     lathe(venturi, sides),
   ];
   const postR = d * 0.05,
@@ -230,7 +230,7 @@ export function labelDisc(
  * `ringSide` (+1 the +z face); the 40 mm fan has none.
  * `level` (LOD-01, docs/render/lod.md): 0 the full part. 1 and 2 are the same builder with fewer sides (`fanLodSides`), a venturi of fewer
  * steps and a flatter hub dome; their still parts (the housing and the motor) are one mesh. The full part's housing carries the level 1
- * housing (`lowOf`, merge.ts): the machine's overview stand-in draws that one, at no added draw.
+ * housing (`lowOf`, palettemesh.ts): the machine's overview stand-in draws that one, at no added draw.
  */
 export function fanPart(
   spec: Pick<FanSpec, 'size' | 'tier'>,
@@ -277,7 +277,9 @@ export function fanPart(
     motor(root, d * 0.47, depth, 4, small);
   }
   const hub = hubM();
-  const rotor = fanRotor(R, fast ? 9 : 7, blades(fast ? 0x3a_3c_46 : 0x2c_2e_34), hub, {
+  const rotor = fanRotor(R, fast ? 9 : 7, {
+    blade: blades(fast ? 0x3a_3c_46 : 0x2c_2e_34),
+    hub,
     ...(fast ? { chord: 0.6, pitch: 0.85 } : { chord: 0.66 }),
     ...(level ? { sides, rings: level === 1 ? 4 : 2 } : {}),
   });

@@ -1,7 +1,7 @@
 // The pad (`core/render/three/pad.ts`) on the game's canvas (board3d.ts), and the hover: the name and the outline of what the mouse is over
 // (nothing while a press runs or a part is carried).
 import { hover } from '@/app/hover';
-import { attachPad } from '@/core/render/three/pad';
+import { attachPad } from '@/core/render/three/paddom';
 import type { Drag3D } from '../drag3d';
 import { gestures } from './gestures';
 import { idAt } from './pointer';

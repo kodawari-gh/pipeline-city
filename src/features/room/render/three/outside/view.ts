@@ -265,9 +265,9 @@ export class OutsideView extends CityDraw {
   startPrograms(r: threeTypes.WebGLRenderer, room?: threeTypes.Scene): compileTypes.Program[] {
     this.env.stand(r, this.scene);
     return [
-      ...startPrograms(r, this.scene, this.cam),
-      ...startShadowPrograms(r, this.scene, this.cam),
-      ...startPrograms(r, this.env.scene, this.cam),
+      ...startPrograms(r, this.scene, { cam: this.cam }),
+      ...startShadowPrograms(r, this.scene, { cam: this.cam }),
+      ...startPrograms(r, this.env.scene, { cam: this.cam }),
       ...(room ? this.glass.startPrograms(r, room) : []),
     ];
   }

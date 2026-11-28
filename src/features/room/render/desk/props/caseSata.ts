@@ -65,7 +65,7 @@ export function sataLinkArt(T: Theme, i: number): Container {
     w = SATA_CABLE_W;
   paintCable(g, pts, { w, accent: T.mul });
   for (const t of tiePoints(pts, 1700, 500)) {
-    paintTie(g, t.at, t.dir, w, T.mul);
+    paintTie(g, t, { w, accent: T.mul });
   }
   plugBox(g, { x: c.x - 82, y: c.y + link(i).plug - 34, w: 76, h: 68 }, T.mul); // drive end
   const e = pts.at(-1);
@@ -100,7 +100,7 @@ export function sataPowerArt(T: Theme, cells: number[]): Container {
   const path = routes.roundedPath(trunk, 60, 30);
   paintCable(g, path, { w: 38, accent: T.ld });
   for (const t of tiePoints(path, 1500, 400)) {
-    paintTie(g, t.at, t.dir, 38, T.ld);
+    paintTie(g, t, { w: 38, accent: T.ld });
   }
   for (const i of cells) {
     const c = cell(i),

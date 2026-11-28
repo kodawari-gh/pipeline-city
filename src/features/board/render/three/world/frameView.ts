@@ -4,7 +4,8 @@ import { cameraRev } from '@/app/interaction';
 import { hover, viewInset } from '@/app/hover';
 import { snapshot } from '@/app/store';
 import type { Snapshot } from '@/worker/protocol';
-import { applyView, keepWhole, settled, stepView } from '@/core/render/three/camera';
+import { applyView, settled, stepView } from '@/core/render/three/camera';
+import { keepWhole } from '@/core/render/three/sight';
 import { eyeRoom } from '@/features/room/render/three/roomplan';
 import { flyToRoom } from './flights';
 import { aspect, inRoom, keeping, menuView, overview } from './view';
@@ -36,7 +37,7 @@ const ease = (s: Scope, dt: number): void => {
   const eased = stepView(view, goal, dt);
   view =
     intro && atOverview && !(import.meta.env.DEV && cam.unclamped)
-      ? keepWhole(eased, eyeRoom(), keeping(s, false), 0.6, goal.y)
+      ? keepWhole(eased, eyeRoom(), keeping(s, false, goal.y))
       : inRoom(s, eased, false);
   cam.view = view;
   if (cam.intro && settled(view, goal)) {

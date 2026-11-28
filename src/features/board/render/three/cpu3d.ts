@@ -76,7 +76,7 @@ function etching(spec: CpuSpec, w: number, h: number): threeTypes.Texture | null
       model = spec.name.split(' (')[0]!.toUpperCase(),
       cores = spec.cores ?? 1,
       n = hash(spec.id);
-    drawLockup(c, 'axiom', m, m + W * 0.05, W * 0.1, ink, { acc: null });
+    drawLockup(c, 'axiom', { x: m, y: m + W * 0.05, h: W * 0.1, ink, acc: null });
     c.fillStyle = ink;
     c.textBaseline = 'alphabetic';
     c.font = `600 ${Math.round(W * 0.062)}px sans-serif`;

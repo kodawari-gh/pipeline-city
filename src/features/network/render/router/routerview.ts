@@ -144,7 +144,7 @@ export class RouterView {
       return;
     }
     const z = seenZoom(sight?.zoom ?? 1, pl.focus),
-      { showText, ta } = cardText(z, undefined, 'router', TEXT_Z, DEVICE_LOD.router.detail);
+      { showText, ta } = cardText(z, { textZ: TEXT_Z, detailZ: DEVICE_LOD.router.detail });
     c.texts.visible = showText;
     c.texts.alpha = ta;
     const show = routerShow(this.snap, this.meter, this.now);

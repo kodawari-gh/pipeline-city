@@ -85,7 +85,7 @@ function figLeaf(f: Foliage, p: Vector3, { rise, size }: { rise: number; size: n
       .addScaledVector(out, 260)
       .addScaledVector(UP, 60 + 90 * rise);
   const path = [p, bend, stalkEnd].map((q) => [q.x, q.y, q.z] as V3);
-  const petiole = taperTube(path, 58, 26, SEG.branch);
+  const petiole = taperTube(path, { r0: 58, r1: 26 }, { sides: SEG.branch });
   f.g.add(place(new Mesh(petiole, f.stalk)));
   const node = place(new Mesh(f.knob, f.bark));
   node.position.copy(p);
@@ -121,10 +121,10 @@ export function floorPlant(x: number, z: number): Group {
   const top = figPot(g, x, z);
   const bark = mat(BARK, { roughness: 0.85 });
   const [trunk, fork, limb] = figStems(x, top, z);
-  const trunkTube = taperTube(trunk, 280, 90, SEG.trunk);
+  const trunkTube = taperTube(trunk, { r0: 280, r1: 90 }, { sides: SEG.trunk });
   g.add(place(new Mesh(trunkTube, bark)));
   for (const b of [fork, limb]) {
-    const tube = taperTube(b, 150, 60, SEG.branch);
+    const tube = taperTube(b, { r0: 150, r1: 60 }, { sides: SEG.branch });
     g.add(place(new Mesh(tube, bark)));
   }
   // the leaves: on short thick petioles round each stem by the golden angle, the low ones big and drooping, the top ones small and upright

@@ -7,22 +7,19 @@ import {
   fitHeight,
   fitRect,
   heightAt,
-  keepInside,
-  keepWhole,
   lowerInBand,
   orbitBy,
   panBy,
-  reach,
   retarget,
   settled,
-  sight,
   stepView,
   zoomAt,
-  turnReach,
   zoomAbout,
   zoomOn,
 } from './camera';
 import type * as cameraTypes from './camera';
+import { keepInside, keepWhole, reach, sight } from './sight';
+import { turnReach } from './turnreach';
 
 /** Returns `value`, or fails the test with a clear message when it is missing. */
 function must<T>(value: T): NonNullable<T> {
@@ -90,12 +87,12 @@ describe('3D camera', () => {
   });
 
   it('fits by the tighter of width and height', () => {
-    expect(fitHeight(1000, 100, 2, 1)).toBe(500);
-    expect(fitHeight(100, 1000, 2, 1)).toBe(1000);
+    expect(fitHeight({ w: 1000, h: 100 }, 2, 1)).toBe(500);
+    expect(fitHeight({ w: 100, h: 1000 }, 2, 1)).toBe(1000);
   });
 
   it('maps a layout rect (y down) to a world target (y up)', () => {
-    const v = fitRect({ x: 0, y: 100, w: 200, h: 100 }, 50, 2, V, 1);
+    const v = fitRect({ x: 0, y: 100, w: 200, h: 100 }, 50, { aspect: 2, from: V, margin: 1 });
     expect([v.x, v.y, v.z]).toStrictEqual([100, -150, 50]);
   });
 
@@ -112,7 +109,7 @@ describe('3D camera', () => {
     const aspect = 2,
       nx = 0.5,
       ny = -0.25,
-      z = zoomAt(V, 0.5, nx, ny, aspect);
+      z = zoomAt(V, 0.5, { nx, ny, aspect });
     expect(z.height).toBe(500);
     // the world point under the pointer, before and after
     expect(V.x + nx * (V.height / 2) * aspect).toBeCloseTo(z.x + nx * (z.height / 2) * aspect);
@@ -181,7 +178,7 @@ describe('3D camera', () => {
     it('keeps the point under the pointer where it is, from any side', () => {
       for (const yaw of [0, 0.9, 2.2, -3, 4.5]) {
         const v = { ...W, yaw },
-          z = zoomAbout(v, P, 0.5, LIM),
+          z = zoomAbout(v, P, { k: 0.5, lim: LIM }),
           a = seen(v, P),
           b = seen(z, P);
         expect(b.x).toBeCloseTo(a.x, 6);
@@ -192,16 +189,20 @@ describe('3D camera', () => {
     });
 
     it('brings the target onto the plane through the point that faces the eye', () => {
-      const z = zoomAbout({ ...W, yaw: 1.7 }, P, 0.6, LIM);
+      const z = zoomAbout({ ...W, yaw: 1.7 }, P, { k: 0.6, lim: LIM });
       expect(seen(z, { x: z.x, y: z.y, z: z.z }).depth).toBeCloseTo(seen(z, P).depth, 6);
     });
 
     it('never goes against the way asked, whatever side of the surface the limit lies', () => {
       // the target sits at the closest height; a point in front of its plane is closer than the limit: a zoom in holds, it does not back off
-      const near = zoomAbout({ ...W, height: LIM.min }, { x: W.x, y: W.y, z: W.z + 10 }, 0.8, LIM);
+      const near = zoomAbout({ ...W, height: LIM.min }, { x: W.x, y: W.y, z: W.z + 10 }, { k: 0.8, lim: LIM });
       expect(near.height).toBeLessThanOrEqual(LIM.min + 1e-9);
       // and a point behind the target's plane, at the widest height: a zoom out holds, it does not close in
-      const far = zoomAbout({ ...W, yaw: 0, pitch: 0, height: LIM.max }, { x: W.x, y: W.y, z: W.z - 50 }, 1.25, LIM);
+      const far = zoomAbout(
+        { ...W, yaw: 0, pitch: 0, height: LIM.max },
+        { x: W.x, y: W.y, z: W.z - 50 },
+        { k: 1.25, lim: LIM },
+      );
       expect(far.height).toBeGreaterThanOrEqual(LIM.max - 1e-9);
       // (the same for the board's camera)
       const board = { ...V, height: LIMITS.heightMin },
@@ -212,11 +213,11 @@ describe('3D camera', () => {
     it('stops at its limits, at the surface under the pointer', () => {
       let z = { ...W, yaw: 2.6 };
       for (let i = 0; i < 80; i++) {
-        z = zoomAbout(z, P, 0.8, LIM);
+        z = zoomAbout(z, P, { k: 0.8, lim: LIM });
       }
       expect(seen(z, P).depth * 2 * Math.tan((W.fov * Math.PI) / 360)).toBeCloseTo(LIM.min, 6);
       for (let i = 0; i < 80; i++) {
-        z = zoomAbout(z, P, 1.25, LIM);
+        z = zoomAbout(z, P, { k: 1.25, lim: LIM });
       }
       expect(z.height).toBeCloseTo(LIM.max, 6);
     });
@@ -277,7 +278,7 @@ describe('3D camera', () => {
 
     it('stops the eye short of a block on its line of sight', () => {
       const v = { ...V, x: 0, y: -5000, z: 2000, height: 20_000, fov: 26 };
-      const t = reach(v, R, [B]);
+      const t = reach(v, R, { blocks: [B] });
       expect(t).toBeLessThan(8000);
       expect(t).toBeGreaterThan(7000);
       const k = keepInside(v, R, { blocks: [B], restore: true });
@@ -287,21 +288,21 @@ describe('3D camera', () => {
 
     it('lets the eye pass over a block it clears, with room for the near plane', () => {
       const v = { ...V, x: 0, y: 2000, z: 2000, pitch: 0.2, height: 8000, fov: 26 };
-      expect(reach(v, R, [B])).toBeCloseTo(reach(v, R));
+      expect(reach(v, R, { blocks: [B] })).toBeCloseTo(reach(v, R));
       // a line of sight that grazes the top: the near plane's lower edge would come down to it
       const graze = { ...v, y: 200, pitch: 0 };
-      expect(reach(graze, R, [B])).toBeLessThan(reach(graze, R));
+      expect(reach(graze, R, { blocks: [B] })).toBeLessThan(reach(graze, R));
     });
 
     it('lets the eye off a block the target is at, but not into it', () => {
       // the target on the cupboard's top, the eye above it
       const top = { ...V, x: 0, y: 0, z: 12_000, pitch: 0.4, height: 8000, fov: 26 };
-      expect(sight(top, R, [B])).toStrictEqual([0, reach(top, R)]);
+      expect(sight(top, R, { blocks: [B] })).toStrictEqual([0, reach(top, R)]);
       // the target just this side of it, or in it: the eye that would go into it goes on through and out of the far side, a close look
       // backs out
       for (const z of [9950, 12_000]) {
         const at = { ...V, x: 0, y: -5000, z, height: 1000, fov: 26 },
-          [n, f] = sight(at, R, [B]);
+          [n, f] = sight(at, R, { blocks: [B] });
         expect(f).toBeCloseTo(reach(at, R));
         expect(n).toBeGreaterThan(14_150 - z);
         expect(n).toBeLessThan(14_150 - z + 400);
@@ -314,8 +315,8 @@ describe('3D camera', () => {
       // where the room ends first, it stops short of the face (from inside: it backs out to the wall)
       const short = { ...R, z1: 13_000 },
         back = { ...V, x: 0, y: -5000, z: 9950, height: 8000, fov: 26 };
-      expect(sight(back, short, [B])).toStrictEqual([0, expect.closeTo(50)]);
-      expect(sight({ ...back, z: 12_000 }, short, [B])).toStrictEqual([1000, 1000]);
+      expect(sight(back, short, { blocks: [B] })).toStrictEqual([0, expect.closeTo(50)]);
+      expect(sight({ ...back, z: 12_000 }, short, { blocks: [B] })).toStrictEqual([1000, 1000]);
     });
 
     describe('a turn that the room stops', () => {
@@ -323,10 +324,8 @@ describe('3D camera', () => {
 
       it('goes all the way when the room leaves the eye its place', () => {
         const base = { ...V, x: 0, y: 0, z: 4000, height: 1000, fov: 26 };
-        expect(turnReach(base, { yaw: 0, pitch: 0 }, { yaw: 0.5, pitch: 0.3 }, fit(walled))).toStrictEqual({
-          yaw: 0.5,
-          pitch: 0.3,
-        });
+        const got = turnReach(base, { from: { yaw: 0, pitch: 0 }, to: { yaw: 0.5, pitch: 0.3 } }, { fit: fit(walled) });
+        expect(got).toStrictEqual({ yaw: 0.5, pitch: 0.3 });
       });
 
       it('stops at a wall the target is at, not shrinking the view into it', () => {
@@ -334,22 +333,23 @@ describe('3D camera', () => {
         const base = { ...V, x: -4500, y: 0, z: 4000, height: 1000, fov: 26 },
           f = fit(walled),
           ref = f(base).height;
-        const got = turnReach(base, { yaw: 0, pitch: 0 }, { yaw: -1, pitch: 0 }, f, ref);
+        const got = turnReach(base, { from: { yaw: 0, pitch: 0 }, to: { yaw: -1, pitch: 0 } }, { fit: f, ref });
         expect(got.yaw).toBeGreaterThan(-0.6);
         expect(got.yaw).toBeLessThan(-0.2);
         const k = f({ ...base, ...got });
         expect(k.height).toBeGreaterThan(ref * 0.79);
         expect(k.height).toBeLessThan(ref * 1.26);
         // the other way is free
-        expect(turnReach(base, { yaw: 0, pitch: 0 }, { yaw: 1, pitch: 0 }, f, ref).yaw).toBe(1);
+        const free = turnReach(base, { from: { yaw: 0, pitch: 0 }, to: { yaw: 1, pitch: 0 } }, { fit: f, ref });
+        expect(free.yaw).toBe(1);
       });
 
       it('slides along the stop: the pitch goes on when the yaw cannot', () => {
         const base = { ...V, x: -4500, y: 0, z: 4000, height: 1000, fov: 26 },
           f = fit(walled),
           ref = f(base).height;
-        const stop = turnReach(base, { yaw: 0, pitch: 0 }, { yaw: -1, pitch: 0 }, f, ref);
-        const got = turnReach(base, stop, { yaw: stop.yaw - 0.5, pitch: 0.4 }, f, ref);
+        const stop = turnReach(base, { from: { yaw: 0, pitch: 0 }, to: { yaw: -1, pitch: 0 } }, { fit: f, ref });
+        const got = turnReach(base, { from: stop, to: { yaw: stop.yaw - 0.5, pitch: 0.4 } }, { fit: f, ref });
         expect(got.pitch).toBeGreaterThan(0.2);
         expect(got.yaw).toBeGreaterThan(stop.yaw - 0.05);
       });
@@ -361,7 +361,7 @@ describe('3D camera', () => {
           f = fit(wide, [B]),
           ref = f(base).height;
         for (const yaw of [-1.1, -0.5, 0.5, 1.1]) {
-          const got = turnReach(base, { yaw: 0, pitch: 0 }, { yaw, pitch: 0 }, f, ref),
+          const got = turnReach(base, { from: { yaw: 0, pitch: 0 }, to: { yaw, pitch: 0 } }, { fit: f, ref }),
             k = f({ ...base, ...got });
           expect(k.height).toBeGreaterThan(ref * 0.79);
           expect(k.height).toBeLessThan(ref * 1.26);
@@ -373,7 +373,7 @@ describe('3D camera', () => {
       // beside a tall block, looking along its face: the wider the fov, the sooner its near plane would reach the face
       const tall: cameraTypes.Room = { ...B, y1: 20_000 },
         v = { ...V, x: 2400, y: 0, z: 2000, height: 8000, fov: 26 };
-      expect(reach(v, R, [tall], 40)).toBeLessThan(reach(v, R, [tall], 26));
+      expect(reach(v, R, { blocks: [tall], fov: 40 })).toBeLessThan(reach(v, R, { blocks: [tall], fov: 26 }));
     });
 
     describe('a view placed by fitting', () => {
@@ -396,8 +396,8 @@ describe('3D camera', () => {
       it('slides toward the y a flight goes to, so a view on its way is not held back above the block', () => {
         // the slab's shadow reaches from 250 above the target to 450 below it: the shortest slide is up, a flight that goes down crosses it
         const shortest = keepWhole(under, R, opts),
-          down = keepWhole(under, R, opts, 0.6, -5000),
-          up = keepWhole(under, R, opts, 0.6, 5000);
+          down = keepWhole(under, R, { ...opts, toward: -5000 }),
+          up = keepWhole(under, R, { ...opts, toward: 5000 });
         expect(shortest.y).toBeGreaterThan(under.y);
         expect(down.y).toBeLessThan(under.y - 400);
         expect(up.y).toBeGreaterThan(under.y);
@@ -442,26 +442,26 @@ describe('3D camera', () => {
     it('goes to the middle of the screen when the band reaches it, not to the middle of the band', () => {
       const inset = { top: 55, bottom: 340 }; // the card takes the bottom third: the band is 55 to 560, its middle 307
       expect(screenY(framed(inset), keyY)).toBeCloseTo(307.5, 5);
-      const lowered = lowerInBand(framed(inset), inset, 900, 400);
+      const lowered = lowerInBand(framed(inset), inset, { screen: 900, h: 400 });
       expect(screenY(lowered, keyY)).toBeCloseTo(450, 5);
     });
 
     it('stays at the lowest the band allows when the band ends above the middle', () => {
       const inset = { top: 55, bottom: 600 }; // the band is 55 to 300
       // the target's bottom edge (half its height plus the margin) rests on the band's bottom edge
-      const lowered = lowerInBand(framed(inset), inset, 900, 400);
+      const lowered = lowerInBand(framed(inset), inset, { screen: 900, h: 400 });
       expect(screenY(lowered, keyY)).toBeCloseTo(300 - (400 / 10 / 2 + 24), 5);
     });
 
     it('does not move a view the HUD leaves alone', () => {
       const inset = { top: 0, bottom: 0 };
-      expect(lowerInBand(framed(inset), inset, 900, 400)).toStrictEqual(framed(inset));
+      expect(lowerInBand(framed(inset), inset, { screen: 900, h: 400 })).toStrictEqual(framed(inset));
     });
 
     it('rests a target taller than the band on the band bottom', () => {
       const inset = { top: 55, bottom: 600 },
         half = 6000 / 10 / 2 + 24; // 600 px tall: no band holds it
-      const lowered = lowerInBand(framed(inset), inset, 900, 6000);
+      const lowered = lowerInBand(framed(inset), inset, { screen: 900, h: 6000 });
       expect(screenY(lowered, keyY) + half).toBeCloseTo(300, 5);
     });
   });

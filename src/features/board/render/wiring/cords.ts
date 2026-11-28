@@ -1,5 +1,6 @@
 import * as layout from '../layout/layout';
 import * as cable from '@/core/render/cable';
+import { hangCable } from '@/core/render/hanging';
 import type { RoomGeo } from '@/features/room/render/shell/room';
 import { deskGeo } from '@/features/room/render/shell/persp';
 
@@ -113,9 +114,10 @@ function cordDrape(plan: CordPlan, at: Pt, seated: boolean): { path: Pt[]; clips
   return {
     path: [
       ...head.path,
-      ...cable
-        .hangCable(a, [(a[0] - b[0]) / l, (a[1] - b[1]) / l], boot, { len: cordSlack(plan), stub: 160, n: 36 })
-        .slice(1),
+      ...hangCable(
+        { anchor: a, dir: [(a[0] - b[0]) / l, (a[1] - b[1]) / l], tip: boot },
+        { len: cordSlack(plan), stub: 160, n: 36 },
+      ).slice(1),
     ],
     clips: head.clips,
   };

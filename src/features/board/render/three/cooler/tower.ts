@@ -15,12 +15,12 @@ function spring(g: Group, px: number, m: Material) {
   const z0 = BOARD_Z + 264,
     z1 = L + 296,
     k = byDetail(7 * 16, 48);
-  g.add(drum(px, 0, BOARD_Z + 260, L + 340, 24, m, SEG.part));
+  g.add(drum({ x: px, y: 0, z0: BOARD_Z + 260, z1: L + 340, r: 24, sides: SEG.part }, m));
   const coil = Array.from({ length: k + 1 }, (_, i): [number, number, number] => {
     const a = (i / k) * 7 * Math.PI * 2;
     return [px + Math.cos(a) * 54, Math.sin(a) * 54, z0 + ((z1 - z0) * i) / k];
   });
-  g.add(tube(coil, 10, m, SEG.cord, byDetail(339, 48)));
+  g.add(tube(coil, { r: 10, sides: SEG.cord, segs: byDetail(339, 48) }, m));
 }
 
 /**
@@ -70,7 +70,7 @@ function heatPipes(g: Group, cu: Material) {
     );
     g.add(pipe(path, 69, cu));
     for (const py of [s, -s]) {
-      g.add(drum(px, py, FIN1 + 40, tip, 72, cu, SEG.disc));
+      g.add(drum({ x: px, y: py, z0: FIN1 + 40, z1: tip, r: 72, sides: SEG.disc }, cu));
     }
   }
 }

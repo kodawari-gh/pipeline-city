@@ -68,7 +68,7 @@ function addStockFan({ T, g, accent }: sinks.CoolerSketch, root: Container): dev
   hub.position.set(x, y);
   hub
     .circle(0, 0, 74)
-    .fill(rgrad(m.hi, m.lo, [0.4, 0.35], 0.75))
+    .fill(rgrad(m.hi, m.lo, { centre: [0.4, 0.35], radius: 0.75 }))
     .stroke({ width: 7, color: accent });
   disc(hub, 0, 0, 22, { fill: accent });
   root.addChild(hub);
@@ -140,7 +140,7 @@ export function fanKitArt(T: Theme, spec: FanSpec): Container {
   const ring = { n: spec.tier > 0 ? 9 : 7, r0: r * 0.26, r1: r * 0.95 };
   devices.blades(g, ring, { fill: T.tile, edge: accent, edgeW: 4 });
   g.circle(0, 0, r * 0.3)
-    .fill(rgrad(m.hi, m.lo, [0.4, 0.35], 0.75))
+    .fill(rgrad(m.hi, m.lo, { centre: [0.4, 0.35], radius: 0.75 }))
     .stroke({ width: 6, color: accent });
   holder.addChild(g);
   return holder;

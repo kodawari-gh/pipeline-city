@@ -63,7 +63,7 @@ function chataku(): Mesh {
 
 /** The steam: thin wisps, faint (tea, not a boiling kettle). */
 function steamWisps(g: Group): Sprite[] {
-  const wispTex = paint(32, 96, (c, w, h) => {
+  const wispTex = paint({ w: 32, h: 96 }, (c, w, h) => {
     const gr = c.createRadialGradient(w / 2, h / 2, 1, w / 2, h / 2, w / 2);
     gr.addColorStop(0, 'rgba(255,255,255,0.7)');
     gr.addColorStop(1, 'rgba(255,255,255,0)');

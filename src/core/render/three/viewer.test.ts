@@ -142,7 +142,7 @@ describe('mountViewer, the first picture of a part', () => {
     expect(rig.render).toHaveBeenCalledOnce();
     expect(rig.started).toHaveBeenCalledOnce();
     // (the viewer draws to the canvas, tone mapped: the programs are made for that, or the draw would link its own)
-    expect(must(rig.started.mock.calls[0])[3]).toStrictEqual({ toCanvas: true });
+    expect(must(rig.started.mock.calls[0])[2]).toMatchObject({ toCanvas: true });
   });
 
   it('waits for the depth programs of the shadows too, started with the same scene (the key light casts)', () => {

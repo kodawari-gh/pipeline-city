@@ -16,8 +16,7 @@ import type { At } from './types';
  * take hold of what is seen (at the plate's depth the board would move slower than the pointer, and a zoom would stop at the glass).
  */
 export const anchor = (s: Scope, e: At): Vector3 | null => {
-  const { nx, ny } = ndc(s, e),
-    p = pickPoint(roots(s), s.stage.camera, nx, ny, (o) => idOf(o) === 'case.side'),
+  const p = pickPoint(roots(s), s.stage.camera, { ...ndc(s, e), skip: (o) => idOf(o) === 'case.side' }),
     r = eyeRoom();
   return p && p.z >= TARGET_Z0 && p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1 ? p : null;
 };
@@ -81,7 +80,7 @@ const looseNear = (s: Scope, at: { x: number; y: number }, maxPx = GRAB_PX): str
 export const idAt = (s: Scope, e: At, how: { raw?: boolean; grab?: boolean } = {}): string | null => {
   const { raw = false, grab = false } = how,
     { nx, ny } = ndc(s, e),
-    hit = s.live.chips.hitAt(s.stage.camera, s.stage.H, nx, ny) ?? idOf(pick(roots(s), s.stage.camera, nx, ny)),
+    hit = s.live.chips.hitAt(s.stage.camera, s.stage.H, nx, ny) ?? idOf(pick(roots(s), s.stage.camera, { nx, ny })),
     id = s.held.machine ? s.held.machine.pickId(hit) : hit;
   // a loose plug is small and lies among parts: one within a thumb's reach of the pointer is the one meant (not for a drop's raw id)
   // on a cable hit the nearest seat still wins: fan headers lie 11 px apart, the ray may hit the neighbour

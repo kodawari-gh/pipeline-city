@@ -175,7 +175,7 @@ export class NicView {
       return;
     }
     const z = lod.seenZoom(sight?.zoom ?? 1, pl.focus),
-      { showText, ta } = cardText(z, undefined, `nic:${c.slot}`, TEXT_Z, lod.DEVICE_LOD.nic.detail);
+      { showText, ta } = cardText(z, { textZ: TEXT_Z, detailZ: lod.DEVICE_LOD.nic.detail });
     c.texts.visible = showText;
     c.texts.alpha = ta;
     if (!show) {

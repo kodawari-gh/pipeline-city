@@ -25,12 +25,10 @@ export abstract class StagePointer extends StageCamera {
   /** The id under a client point, from the board's own pieces (the case is left out: it hides what is inside). */
   protected hitId(x: number, y: number): string | null {
     const r = this.ctx.renderer.domElement.getBoundingClientRect();
-    const o = pick(
-      this.machine.boardRoots(),
-      this.ctx.camera,
-      ((x - r.left) / r.width) * 2 - 1,
-      -(((y - r.top) / r.height) * 2 - 1),
-    );
+    const o = pick(this.machine.boardRoots(), this.ctx.camera, {
+      nx: ((x - r.left) / r.width) * 2 - 1,
+      ny: -(((y - r.top) / r.height) * 2 - 1),
+    });
     return idOf(o);
   }
 
@@ -57,12 +55,10 @@ export abstract class StagePointer extends StageCamera {
     const m = this.machine,
       r = this.ctx.renderer.domElement.getBoundingClientRect();
     return idOf(
-      pick(
-        m.doorOpen ? [...m.boardRoots(), ...m.cableRoots()] : [...m.caseRoots, ...m.cableRoots()],
-        this.ctx.camera,
-        ((x - r.left) / r.width) * 2 - 1,
-        -(((y - r.top) / r.height) * 2 - 1),
-      ),
+      pick(m.doorOpen ? [...m.boardRoots(), ...m.cableRoots()] : [...m.caseRoots, ...m.cableRoots()], this.ctx.camera, {
+        nx: ((x - r.left) / r.width) * 2 - 1,
+        ny: -(((y - r.top) / r.height) * 2 - 1),
+      }),
     );
   }
 
@@ -129,12 +125,10 @@ export abstract class StagePointer extends StageCamera {
     const r = this.ctx.renderer.domElement.getBoundingClientRect();
     return (
       idOf(
-        pick(
-          this.machine.caseRoots,
-          this.ctx.camera,
-          ((x - r.left) / r.width) * 2 - 1,
-          -(((y - r.top) / r.height) * 2 - 1),
-        ),
+        pick(this.machine.caseRoots, this.ctx.camera, {
+          nx: ((x - r.left) / r.width) * 2 - 1,
+          ny: -(((y - r.top) / r.height) * 2 - 1),
+        }),
       ) === 'power'
     );
   }
@@ -219,12 +213,10 @@ export abstract class StagePointer extends StageCamera {
     }
     const r = this.ctx.renderer.domElement.getBoundingClientRect();
     return idOf(
-      pick(
-        [this.machine.root, ...(this.wall ? [this.wall.root] : [])],
-        this.ctx.camera,
-        ((x - r.left) / r.width) * 2 - 1,
-        -(((y - r.top) / r.height) * 2 - 1),
-      ),
+      pick([this.machine.root, ...(this.wall ? [this.wall.root] : [])], this.ctx.camera, {
+        nx: ((x - r.left) / r.width) * 2 - 1,
+        ny: -(((y - r.top) / r.height) * 2 - 1),
+      }),
     );
   }
 }

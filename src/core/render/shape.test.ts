@@ -70,9 +70,11 @@ const disc = (cx: number, cy: number, r: number): shapeTypes.Shape => {
     size = 40;
   const f = must(
     fieldShape(
-      pixels(size, size, (x, y) => Math.hypot((x + 0.5) * cell - cx, (y + 0.5) * cell - cy) <= r),
-      size,
-      size,
+      {
+        rgba: pixels(size, size, (x, y) => Math.hypot((x + 0.5) * cell - cx, (y + 0.5) * cell - cy) <= r),
+        w: size,
+        h: size,
+      },
       { x: 0, y: 0, w: size * cell, h: size * cell },
     ),
   );
@@ -107,7 +109,7 @@ describe('rectangles and discs', () => {
     }
   });
   it('a shape drawn small and scaled into place answers at the scaled size (the monitor)', () => {
-    const s = movedShape(discShape(0, 0, 40), 500, 200, 3);
+    const s = movedShape(discShape(0, 0, 40), { dx: 500, dy: 200, k: 3 });
     expect(s.dist(500, 200)).toBe(0);
     expect(s.dist(500 + 120, 200)).toBe(0);
     expect(s.dist(500 + 150, 200)).toBeCloseTo(30, 9);
@@ -117,7 +119,7 @@ describe('rectangles and discs', () => {
     }
   });
   it('a moved shape answers at the new place', () => {
-    const s = movedShape(discShape(0, 0, 40), 500, 200);
+    const s = movedShape(discShape(0, 0, 40), { dx: 500, dy: 200 });
     expect(s.dist(500, 200)).toBe(0);
     expect(s.dist(560, 200)).toBeCloseTo(20, 9);
     expect(s.bounds).toStrictEqual({ x: 460, y: 160, w: 80, h: 80 });
@@ -161,7 +163,7 @@ describe('a silhouette read from pixels', () => {
   it('follows a shape that is not a box: an L leaves its inner corner out', () => {
     const cell = 10,
       size = 40;
-    const s = must(fieldShape(pixels(size, size, lCells), size, size, { x: 0, y: 0, w: 400, h: 400 }));
+    const s = must(fieldShape({ rgba: pixels(size, size, lCells), w: size, h: size }, { x: 0, y: 0, w: 400, h: 400 }));
     expect(s.dist(70, 150)).toBe(0); // the upright
     expect(s.dist(200, 330)).toBe(0); // the foot
     expect(s.dist(200, 150)).toBeGreaterThan(90); // the empty corner of the box round them: 100 from the upright
@@ -172,7 +174,7 @@ describe('a silhouette read from pixels', () => {
     const w = 30,
       h = 30,
       p = columns(w, h, edgeAlpha);
-    const s = must(fieldShape(p, w, h, { x: 0, y: 0, w: 300, h: 300 }, { threshold: 128 }));
+    const s = must(fieldShape({ rgba: p, w, h }, { x: 0, y: 0, w: 300, h: 300 }, { threshold: 128 }));
     expect(s.dist(105, 150)).toBeLessThan(1.5);
     expect(s.dist(125, 150)).toBeGreaterThan(18);
     expect(s.dist(125, 150)).toBeLessThan(21.5);
@@ -188,29 +190,24 @@ describe('a silhouette read from pixels', () => {
     const w = 60,
       h = 60,
       cell = 10;
-    const stroke = must(fieldShape(pixels(w, h, strokeCells), w, h, { x: 0, y: 0, w: w * cell, h: h * cell }));
+    const stroke = must(
+      fieldShape({ rgba: pixels(w, h, strokeCells), w, h }, { x: 0, y: 0, w: w * cell, h: h * cell }),
+    );
     expect(must(stroke.thickness)).toBeGreaterThan(18);
     expect(must(stroke.thickness)).toBeLessThan(45);
-    const block = must(fieldShape(pixels(w, h, blockCells), w, h, { x: 0, y: 0, w: w * cell, h: h * cell }));
+    const block = must(fieldShape({ rgba: pixels(w, h, blockCells), w, h }, { x: 0, y: 0, w: w * cell, h: h * cell }));
     expect(must(block.thickness)).toBeGreaterThan(must(stroke.thickness) * 3);
-    const speck = must(fieldShape(pixels(w, h, speckCells), w, h, { x: 0, y: 0, w: w * cell, h: h * cell }));
+    const speck = must(fieldShape({ rgba: pixels(w, h, speckCells), w, h }, { x: 0, y: 0, w: w * cell, h: h * cell }));
     expect(must(speck.outline(0))).toHaveLength(1); // the body only: no ring for the one-cell dot or the one-cell hole
   });
   it('is null for nothing, and far away it is at least the margin', () => {
-    expect(
-      fieldShape(
-        pixels(8, 8, () => false),
-        8,
-        8,
-        { x: 0, y: 0, w: 80, h: 80 },
-      ),
-    ).toBeNull();
+    expect(fieldShape({ rgba: pixels(8, 8, () => false), w: 8, h: 8 }, { x: 0, y: 0, w: 80, h: 80 })).toBeNull();
     const s = disc(200, 200, 100);
     expect(s.dist(5000, 200)).toBeGreaterThan(SHAPE_PAD);
   });
   it('ignores faint pixels: the soft shadow under a thing is not the thing', () => {
     const p = columns(20, 20, shadowAlpha);
-    const s = must(fieldShape(p, 20, 20, { x: 0, y: 0, w: 200, h: 200 }));
+    const s = must(fieldShape({ rgba: p, w: 20, h: 20 }, { x: 0, y: 0, w: 200, h: 200 }));
     expect(s.dist(50, 100)).toBe(0);
     expect(s.dist(150, 100)).toBeGreaterThan(30);
   });
@@ -237,59 +234,59 @@ describe('picking', () => {
   const back: shapeTypes.Pickable = { id: 'back', rect: { x: -5000, y: -5000, w: 20_000, h: 20_000 }, base: true };
 
   it('a hit on a target wins, the front one first', () => {
-    expect(pick([tiny, big, back], 3000, 3000, 0.1)).toBe('big');
-    expect(pick([tiny, big, back], 1050, 1050, 0.1)).toBe('tiny');
-    expect(pick([big, tiny, back], 1050, 1050, 0.1)).toBe('big');
+    expect(pick([tiny, big, back], { x: 3000, y: 3000, z: 0.1 })).toBe('big');
+    expect(pick([tiny, big, back], { x: 1050, y: 1050, z: 0.1 })).toBe('tiny');
+    expect(pick([big, tiny, back], { x: 1050, y: 1050, z: 0.1 })).toBe('big');
     const a: shapeTypes.Pickable = { id: 'a', rect: { x: 0, y: 0, w: 4000, h: 4000 } },
       c: shapeTypes.Pickable = { id: 'c', rect: { x: 100, y: 100, w: 3000, h: 3000 } };
-    expect(pick([a, c, back], 500, 500, 0.1)).toBe('a');
-    expect(pick([c, a, back], 500, 500, 0.1)).toBe('c');
+    expect(pick([a, c, back], { x: 500, y: 500, z: 0.1 })).toBe('a');
+    expect(pick([c, a, back], { x: 500, y: 500, z: 0.1 })).toBe('c');
   });
   it('a small target found from a little way off beats the target under the pointer that it sits on and in front of (a key beside the rack it hangs on)', () => {
-    expect(pick([tiny, big], 1170, 1050, 0.1)).toBe('tiny'); // 70 units off: inside its reach (10 px wide, grown to 30: 100 units each side)
-    expect(pick([tiny, big], 1300, 1050, 0.1)).toBe('big'); // 200 off: out of reach
-    expect(pick([big, tiny], 1170, 1050, 0.1)).toBe('big'); // behind the large one: it does not come through
+    expect(pick([tiny, big], { x: 1170, y: 1050, z: 0.1 })).toBe('tiny'); // 70 units off: inside its reach (10 px wide, grown to 30: 100 units each side)
+    expect(pick([tiny, big], { x: 1300, y: 1050, z: 0.1 })).toBe('big'); // 200 off: out of reach
+    expect(pick([big, tiny], { x: 1170, y: 1050, z: 0.1 })).toBe('big'); // behind the large one: it does not come through
     const beside: shapeTypes.Pickable = { id: 'beside', rect: { x: 5000, y: 1000, w: 100, h: 100 } };
-    expect(pick([beside, big, back], 3500, 1050, 0.1)).toBe('big'); // not on the large one: the large one answers
+    expect(pick([beside, big, back], { x: 3500, y: 1050, z: 0.1 })).toBe('big'); // not on the large one: the large one answers
   });
   it('a small target the pointer is on beats a nearer-looking miss on another small one', () => {
     const a: shapeTypes.Pickable = { id: 'a', rect: { x: 0, y: 0, w: 100, h: 100 } },
       b: shapeTypes.Pickable = { id: 'b', rect: { x: 130, y: 0, w: 100, h: 100 } };
-    expect(pick([a, b], 140, 50, 0.1)).toBe('b');
-    expect(pick([a, b], 90, 50, 0.1)).toBe('a');
+    expect(pick([a, b], { x: 140, y: 50, z: 0.1 })).toBe('b');
+    expect(pick([a, b], { x: 90, y: 50, z: 0.1 })).toBe('a');
   });
   it('a small target is found from a little way off, and the more it shrinks on screen the more it is grown', () => {
     // 100 units wide is 10 px at this zoom: grown to 30 px, so 100 units on each side
     expect(pickReach(tiny, 0.1)).toBeCloseTo(100, 9);
-    expect(pick([tiny, back], 1170, 1050, 0.1)).toBe('tiny'); // 70 units off
-    expect(pick([tiny, back], 1250, 1050, 0.1)).toBe('back'); // 150 units off
+    expect(pick([tiny, back], { x: 1170, y: 1050, z: 0.1 })).toBe('tiny'); // 70 units off
+    expect(pick([tiny, back], { x: 1250, y: 1050, z: 0.1 })).toBe('back'); // 150 units off
     expect(pickReach(tiny, 0.1)).toBeGreaterThan(pickReach(tiny, 0.2));
     expect(pickReach(big, 0.1)).toBe(0);
   });
   it('is not found from beyond its reach', () => {
-    expect(pick([tiny, back], 1300, 1050, 0.1)).toBe('back');
-    expect(pick([tiny], 1300, 1050, 0.1)).toBeNull();
+    expect(pick([tiny, back], { x: 1300, y: 1050, z: 0.1 })).toBe('back');
+    expect(pick([tiny], { x: 1300, y: 1050, z: 0.1 })).toBeNull();
   });
   it('the nearest of two small targets within reach wins', () => {
     const a: shapeTypes.Pickable = { id: 'a', rect: { x: 0, y: 0, w: 100, h: 100 } },
       b: shapeTypes.Pickable = { id: 'b', rect: { x: 300, y: 0, w: 100, h: 100 } };
-    expect(pick([a, b], 160, 50, 0.1)).toBe('a'); // 60 from a, 140 from b (out of its reach)
-    expect(pick([a, b], 240, 50, 0.1)).toBe('b'); // 60 from b
-    expect(pick([a, b], 200, 50, 0.1)).toBe('a'); // 100 from both: the front one
-    expect(pick([b, a], 200, 50, 0.1)).toBe('b');
+    expect(pick([a, b], { x: 160, y: 50, z: 0.1 })).toBe('a'); // 60 from a, 140 from b (out of its reach)
+    expect(pick([a, b], { x: 240, y: 50, z: 0.1 })).toBe('b'); // 60 from b
+    expect(pick([a, b], { x: 200, y: 50, z: 0.1 })).toBe('a'); // 100 from both: the front one
+    expect(pick([b, a], { x: 200, y: 50, z: 0.1 })).toBe('b');
   });
   it('a near miss on a small target beats the backdrop it sits on, but being on the backdrop beats nothing', () => {
-    expect(pick([tiny, back], 1150, 1050, 0.1)).toBe('tiny');
-    expect(pick([tiny, back], 900, -3000, 0.1)).toBe('back');
+    expect(pick([tiny, back], { x: 1150, y: 1050, z: 0.1 })).toBe('tiny');
+    expect(pick([tiny, back], { x: 900, y: -3000, z: 0.1 })).toBe('back');
   });
   it('skips what does not count now', () => {
-    expect(pick([tiny, back], 1050, 1050, 0.1, (h) => h.id === 'tiny')).toBe('back');
+    expect(pick([tiny, back], { x: 1050, y: 1050, z: 0.1 }, (h) => h.id === 'tiny')).toBe('back');
   });
   it('picks by silhouette: the empty corner of a lamp-shaped box is not the lamp', () => {
-    const L = must(fieldShape(pixels(40, 40, lCells), 40, 40, { x: 0, y: 0, w: 4000, h: 4000 }));
+    const L = must(fieldShape({ rgba: pixels(40, 40, lCells), w: 40, h: 40 }, { x: 0, y: 0, w: 4000, h: 4000 }));
     const lamp: shapeTypes.Pickable = { id: 'lamp', rect: { x: 0, y: 0, w: 4000, h: 4000 }, shape: L };
-    expect(pick([lamp, back], 750, 1500, 0.1)).toBe('lamp');
-    expect(pick([lamp, back], 2500, 1500, 0.1)).toBe('back');
+    expect(pick([lamp, back], { x: 750, y: 1500, z: 0.1 })).toBe('lamp');
+    expect(pick([lamp, back], { x: 2500, y: 1500, z: 0.1 })).toBe('back');
   });
 });
 

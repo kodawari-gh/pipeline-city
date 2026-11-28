@@ -96,8 +96,15 @@ export interface Placement {
   focus: number;
 }
 
-/** `near`: the focus is read at the device's point nearest the view centre, not at its middle (3D: a long card is read where the view is on it). */
-export function deviceLod(rect: LodRect, view: LodRect, pad = 0.1, near = false): Placement {
+/** How `deviceLod` reads a device. */
+export interface LodRead {
+  /** The margin round the view, as a part of its size, within which a device still counts as on screen. */
+  pad?: number;
+  /** The focus is read at the device's point nearest the view centre, not at its middle (3D: a long card is read where the view is on it). */
+  near?: boolean;
+}
+
+export function deviceLod(rect: LodRect, view: LodRect, { pad = 0.1, near = false }: LodRead = {}): Placement {
   const px = view.w * pad,
     py = view.h * pad;
   const onScreen =
@@ -184,7 +191,15 @@ const SLOW_FROM = 0.3,
 const DEEP_CYCLE_S = 1;
 
 /** What the game speed gives the visual clock (`zoomSlow`'s `scale`): 0 paused, then 1, 2 or 3 (the fast speeds would only blur the replay). */
-export const worldPace = (speed: number): number => (speed <= 0 ? 0 : speed >= 16 ? 3 : speed >= 4 ? 2 : 1);
+export const worldPace = (speed: number): number => {
+  if (speed <= 0) {
+    return 0;
+  }
+  if (speed >= 16) {
+    return 3;
+  }
+  return speed >= 4 ? 2 : 1;
+};
 
 /**
  * The multiplier of the visual clock. `scale` is what the game speed gives (0 paused); zoomed out the clock runs at `scale`, and zooming in eases it

@@ -331,6 +331,11 @@ const AUTO_PULL_S = 0.3,
 const V = (p: ropeTypes.V3) => new Vector3(p[0], p[1], p[2]);
 const T = (v: Vector3): ropeTypes.V3 => [v.x, v.y, v.z];
 const ID = new Quaternion();
+/** The sleeve of a held or reeled cable: its segments along, and its sides (a plain jacket takes fewer). */
+const sleeveSize = (rig: cablerig3dTypes.CableRig) => ({
+  samples: samplesFor(rig.n),
+  radial: rig.look.accent ? 14 : 10,
+});
 
 export class PlugHand {
   readonly root = new Group();
@@ -435,7 +440,7 @@ export class PlugHand {
         end = { at: [...l.rest.pose.at], q: l.rest.pose.q.clone() };
       }
       const len = path.reduce((s, p) => s + lengthOf(p), 0) / Math.max(1, path.length);
-      const sleeve = new Sleeve(path.length, rig.look.r, samplesFor(rig.n), rig.look.accent ? 14 : 10);
+      const sleeve = new Sleeve(path.length, rig.look.r, sleeveSize(rig));
       const mesh = seeThrough(place(new Mesh(sleeve.geometry, sleeveMat(rig.look.base, rig.look.accent))));
       mesh.userData['live'] = true;
       const pivot = pivotOf(rig.seat, model.root, end);
@@ -519,7 +524,7 @@ export class PlugHand {
           { live: true, start: resample(start[i]!, rig.n) },
         ),
     );
-    const sleeve = new Sleeve(ropes.length, rig.look.r, samplesFor(rig.n), rig.look.accent ? 14 : 10);
+    const sleeve = new Sleeve(ropes.length, rig.look.r, sleeveSize(rig));
     const mesh = seeThrough(place(new Mesh(sleeve.geometry, sleeveMat(rig.look.base, rig.look.accent))));
     mesh.userData['live'] = true;
     sleeve.update(ropes.map((r) => r.points()));

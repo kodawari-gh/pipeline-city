@@ -2,7 +2,7 @@
 
 import { effective } from '@/app/graphics';
 import { LightmapMix, applyLightmap, loadBake, loadDirect } from '@/core/render/three/lightmapmix';
-import { shareMaterials } from '@/core/render/three/materials';
+import { shareMaterials } from '@/core/render/three/sharing';
 import { mergePalette } from '@/core/render/three/merge';
 import { M } from '../outside/plan';
 import { PALETTE_CELL } from './consts';
@@ -72,7 +72,8 @@ export function takeBake(room: RoomParts, b: Bake): void {
     blinds = new Set<Object3D>(room.blinds);
   // (the bake is of the first board in the first case: there each mesh has its hash. With another tier the desk and what stands on it
   // move, and those meshes are found by their count of corners, `loose`; a mesh with no pair keeps the probe's light)
-  applyLightmap(room.root, b, mix.texture, {
+  applyLightmap(room.root, b, {
+    map: mix.texture,
     metre: M,
     skip: (o) => blinds.has(o),
     twin: (src, c) => {

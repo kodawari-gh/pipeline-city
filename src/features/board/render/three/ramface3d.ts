@@ -170,7 +170,7 @@ export function ramFace(color: string, a: FaceIn, marks: readonly string[]): Tex
     copper = lift(color, 0.2),
     shade = 'rgba(0,0,0,0.38)',
     silk = 'rgba(236,240,244,0.55)';
-  const t = paintLow(W, H, (c) => {
+  const t = paintLow({ w: W, h: H }, (c) => {
     c.fillStyle = color;
     c.fillRect(0, 0, W, H);
     c.lineJoin = 'round';
@@ -307,7 +307,7 @@ export function plateFace(a: PlateIn): Texture | null {
   if (plates.has(key)) {
     return plates.get(key)!;
   }
-  const t = paintLow(W, H, (c) => {
+  const t = paintLow({ w: W, h: H }, (c) => {
     if (a.flip) {
       c.translate(W, 0);
       c.scale(-1, 1);
@@ -342,7 +342,7 @@ export function plateFace(a: PlateIn): Texture | null {
         y = py(402),
         lw = lockupWidth('kaiju', mh);
       c.save();
-      drawLockup(c, 'kaiju', x0, y, mh, a.textInk);
+      drawLockup(c, 'kaiju', { x: x0, y, h: mh, ink: a.textInk });
       c.fillStyle = a.textInk;
       c.textAlign = 'left';
       c.textBaseline = 'middle';

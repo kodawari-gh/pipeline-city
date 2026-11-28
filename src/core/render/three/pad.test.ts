@@ -1,6 +1,7 @@
 import { assert, describe, expect, it, vi } from 'vitest';
-import { DOUBLE_MS, PadCore, SLOP_MOUSE, SLOP_TOUCH, attachPad } from './pad';
+import { DOUBLE_MS, PadCore, SLOP_MOUSE, SLOP_TOUCH } from './pad';
 import type * as padTypes from './pad';
+import { attachPad } from './paddom';
 
 /** Returns `value`, or fails the test with a clear message when it is missing. */
 function must<T>(value: T): NonNullable<T> {

@@ -29,8 +29,14 @@ export function bedPillows(g: Group, { mattress, duvet, mw }: { mattress: Mesh; 
     x1 = x + w,
     cx = x + w / 2,
     mTop = BED.top;
-  const down = new DepthMap(1, 1, [x, 0, z0], [x1, 0, z1], 200).add(bake(mattress)).add(duvet.geometry);
-  const back = new DepthMap(2, 1, [x, -fl, 0], [x1, -headTop, 0], 120).face(z0 + hd, [x, -fl, 0], [x1, -headTop, 0]);
+  const down = new DepthMap({ axis: 1, side: 1, min: [x, 0, z0], max: [x1, 0, z1], cell: 200 })
+    .add(bake(mattress))
+    .add(duvet.geometry);
+  const back = new DepthMap({ axis: 2, side: 1, min: [x, -fl, 0], max: [x1, -headTop, 0], cell: 120 }).face(
+    z0 + hd,
+    [x, -fl, 0],
+    [x1, -headTop, 0],
+  );
   const press = { down: 260, back: 320, soft: 140 };
   const lay = (geo: BufferGeometry, m: Material, p: PillowPose): Mesh => {
     const o = place(new Mesh(geo, m));

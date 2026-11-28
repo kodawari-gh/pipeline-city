@@ -14,12 +14,12 @@ export function ceilingLight(x: number, y: number, z: number): { root: Group; gl
   const g = new Group(),
     r = 5000;
   const line = mat(0x13_15_18, { roughness: 0.9 });
-  g.add(place(post(x, y + 250, z, r - 300, 250, line, SEG.fineDisc), false));
+  g.add(place(post({ x, y: y + 250, z, r: r - 300, h: 250, sides: SEG.fineDisc }, line), false));
   const body = mat(0x2a_2d_32, { roughness: 0.5 });
-  g.add(place(post(x, y + 900, z, r, 650, body, SEG.fineDisc), false));
+  g.add(place(post({ x, y: y + 900, z, r, h: 650, sides: SEG.fineDisc }, body), false));
 
   const glow = mat(OPAL, { roughness: 0.5, emissive: new Color(0xff_e6_c4), emissiveIntensity: 0 });
-  g.add(place(post(x, y + 940, z, r - 250, 40, glow, SEG.fineDisc), false));
+  g.add(place(post({ x, y: y + 940, z, r: r - 250, h: 40, sides: SEG.fineDisc }, glow), false));
   return { root: g, glow };
 }
 
@@ -36,7 +36,7 @@ export function print(r: { x: number; y: number; w: number; h: number }, z: numb
 
 /** The print's ink-wash scene on warm paper: misty ridges, a small vermilion sun, a red seal. */
 function inkWash(): Texture | null {
-  return paint(512, 360, (c, w, h) => {
+  return paint({ w: 512, h: 360 }, (c, w, h) => {
     c.fillStyle = '#bdb5a3';
     c.fillRect(0, 0, w, h);
     for (let k = 0; k < 500; k++) {

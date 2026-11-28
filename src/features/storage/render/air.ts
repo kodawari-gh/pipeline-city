@@ -15,7 +15,13 @@ export const storageAir: airSource.AirSource = {
   id: 'storage',
   kinds: ['storage'],
   heat: (c) => [
-    ...airSource.deviceHeat(['storage'], 'storage.cage', 'DRIVE', c, false, inCage),
-    ...airSource.deviceHeat(['storage'], 'storage', 'DRIVE', c, true, (s) => !inCage(s)),
+    ...airSource.deviceHeat(c, { kinds: ['storage'], id: 'storage.cage', label: 'DRIVE', only: inCage }),
+    ...airSource.deviceHeat(c, {
+      kinds: ['storage'],
+      id: 'storage',
+      label: 'DRIVE',
+      flat: true,
+      only: (s) => !inCage(s),
+    }),
   ],
 };

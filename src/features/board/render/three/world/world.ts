@@ -2,7 +2,7 @@
 // (`Hands`), and the frame's clock (`Clock`). Each module takes the parts it reads.
 import type { OrbitView } from '@/core/render/three/camera';
 import type { FrameGate, FrameMeter, SlowWatch, TierWatch } from '@/app/graphics';
-import type { attachPad } from '@/core/render/three/pad';
+import type { attachPad } from '@/core/render/three/paddom';
 import type { PlugHand } from '../plughand3d';
 import type { Drag3D } from '../drag3d';
 import type { Cues3D } from '../cues3d';

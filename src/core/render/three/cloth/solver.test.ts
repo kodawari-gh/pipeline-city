@@ -80,7 +80,7 @@ describe('cloth solver', () => {
       { pieces: [square('a', 400, (x, y) => [x - 200, 120, y - 200])], seams: [], materials: ['c'] },
       20,
     );
-    const ball = sphere(0, 0, 0, 100),
+    const ball = sphere([0, 0, 0], 100),
       c = new Cloth(m, PARAMS);
     c.run({ time: 1.5, gravity: 9810, solid: ball, sew: Infinity, keep: 0.2 });
     c.run({ time: 0.5, gravity: 9810, solid: ball, sew: Infinity, keep: 0.01 });

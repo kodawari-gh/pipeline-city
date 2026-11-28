@@ -17,9 +17,12 @@ export const TURN = 4;
 const WHEEL_K = 0.0018,
   PINCH_K = 0.006;
 
+/** The pixels one step of a wheel event counts for, by `deltaMode` (1 a line, 2 a page; 0 is pixels). */
+const WHEEL_PX: Record<number, number> = { 1: 40, 2: 800 };
+
 /** The zoom a wheel event asks for, as a factor on the height shown (under 1: closer). A line or a page of a wheel that counts them is about 40 or 800 pixels. */
 export function wheelZoom(e: { deltaY: number; deltaMode: number; ctrlKey: boolean }): number {
-  const px = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1);
+  const px = e.deltaY * (WHEEL_PX[e.deltaMode] ?? 1);
   return Math.exp(clamp(px, -300, 300) * (e.ctrlKey ? PINCH_K : WHEEL_K));
 }
 
@@ -59,16 +62,28 @@ export interface TwoMove {
 const span = (a: Pt, b: Pt): number => Math.hypot(b.x - a.x, b.y - a.y) || 1;
 const mid = (a: Pt, b: Pt): Pt => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 /** The turn from angle `a` to angle `b` (rad), the short way round. */
-const wrap = (a: number): number => (a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a);
+const wrap = (a: number): number => {
+  if (a > Math.PI) {
+    return a - 2 * Math.PI;
+  }
+  return a < -Math.PI ? a + 2 * Math.PI : a;
+};
 const heading = (a: Pt, b: Pt): number => Math.atan2(b.y - a.y, b.x - a.x);
 
+/** Where the two fingers are now (`who`: the event is only that one finger's, 0 or 1; none: both's). */
+interface Fingers {
+  a: Pt;
+  b: Pt;
+  who?: 0 | 1;
+}
+
 /**
- * The fingers moved to `a` and `b` (`who`: only that one finger's event, 0 or 1; none: both). Until a finger has travelled `LOCK_PX` the gesture is
- * undecided and nothing moves; then it is decided once: the fingers going the same way (the middle's travel beats half the change of what lies
- * between them) is a swipe, anything else a pinch. The first move carries all that travel, so the view does not lag behind the fingers. A swipe
- * ignores the span from then on (a hand's tremor is no zoom), a pinch carries the middle along.
+ * The fingers moved to `a` and `b`. Until a finger has travelled `LOCK_PX` the gesture is undecided and nothing moves; then it is decided once: the
+ * fingers going the same way (the middle's travel beats half the change of what lies between them) is a swipe, anything else a pinch. The first move
+ * carries all that travel, so the view does not lag behind the fingers. A swipe ignores the span from then on (a hand's tremor is no zoom), a pinch
+ * carries the middle along.
  */
-export function twoMove(s: Two, a: Pt, b: Pt, who?: 0 | 1): { two: Two; move: TwoMove } {
+export function twoMove(s: Two, { a, b, who }: Fingers): { two: Two; move: TwoMove } {
   const na = s.na + (who === 1 ? 0 : 1),
     nb = s.nb + (who === 0 ? 0 : 1);
   let { kind } = s;

@@ -462,7 +462,7 @@ export function caseModel(kind: casedecorTypes.CaseKind, T: themeTypes.Theme): C
     const foot = mat(0x2a_2d_32, { roughness: 0.9 });
     for (const x of [C.x + 400, ex - 400]) {
       for (const z of [CASE_Z + 420, FRONT - 420]) {
-        root.add(post(x, bottom + FOOT, z, 110, FOOT, foot, SEG.disc, 95));
+        root.add(post({ x, y: bottom + FOOT, z, r: 110, h: FOOT, sides: SEG.disc, rTop: 95 }, foot));
       }
     }
   }

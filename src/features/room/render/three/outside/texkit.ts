@@ -56,7 +56,7 @@ function dress(t: threeTypes.Texture, metres: readonly [number, number]): threeT
   t.wrapS = RepeatWrapping;
   t.wrapT = RepeatWrapping;
   t.repeat.set(1 / metres[0], 1 / metres[1]);
-  t.anisotropy = anisotropy;
+  t.anisotropy = anisotropy();
   return shareTex(t);
 }
 

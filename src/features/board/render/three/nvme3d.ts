@@ -472,7 +472,7 @@ function labelTex(look: NvmeLook): threeTypes.Texture | null {
     stripe(u(2.3));
     stripe(h - u(2.5));
     // the maker's mark and the drive's kind
-    const mw = drawLockup(c, 'kura', u(1.6), u(6.2), u(2.8), '#f2f4f7') + u(1.4);
+    const mw = drawLockup(c, 'kura', { x: u(1.6), y: u(6.2), h: u(2.8), ink: '#f2f4f7' }) + u(1.4);
     c.textBaseline = 'alphabetic';
     c.fillStyle = '#9aa1ab';
     c.font = `600 ${u(0.95)}px ${FONT}`;
@@ -557,7 +557,7 @@ function insertTex(look: NvmeLook, wm: number, hm: number): threeTypes.Texture |
         [2, 'rgba(255,255,255,0.55)'],
         [0, '#4a5059'],
       ] as const) {
-        drawLockup(c, 'kura', w / 2, h * 0.24 + dy, u(2.9), ink, { acc: null, align: 'center' });
+        drawLockup(c, 'kura', { x: w / 2, y: h * 0.24 + dy, h: u(2.9), ink, acc: null, align: 'center' });
       }
       c.textAlign = 'center';
       c.textBaseline = 'middle';
@@ -585,7 +585,7 @@ function stickerTex(look: NvmeLook): threeTypes.Texture | null {
     roundRect(c, 0, 0, w, h, u(0.6));
     c.fillStyle = '#c9cdd3';
     c.fill();
-    drawLockup(c, 'kura', u(1.6), u(2.3), u(2), '#111317');
+    drawLockup(c, 'kura', { x: u(1.6), y: u(2.3), h: u(2), ink: '#111317' });
     c.fillStyle = '#111317';
     c.textBaseline = 'alphabetic';
     c.font = `600 ${u(1)}px ${FONT}`;

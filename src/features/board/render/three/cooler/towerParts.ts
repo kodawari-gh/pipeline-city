@@ -65,7 +65,7 @@ function wireClips(g: Group, at: { face: number; notch: number }, m: MeshStandar
       30,
       SEG.cornerTight,
     );
-    g.add(tube(path, 12, m, SEG.frameBar));
+    g.add(tube(path, { r: 12, sides: SEG.frameBar }, m));
   }
 }
 

@@ -57,7 +57,7 @@ export function drawPlate({ T, g, accent }: CoolerSketch): void {
     m = metals(T);
   box(g, c.x + 14, c.y + 22, c.w, c.h, 60, { fill: '#000000', fa: 0.32 });
   g.roundRect(c.x, c.y, c.w, c.h, 60)
-    .fill(lgrad(mix(m.metal, '#ffffff', 0.08), mix(m.lo, '#000000', 0.2), [1, 1]))
+    .fill(lgrad(mix(m.metal, '#ffffff', 0.08), mix(m.lo, '#000000', 0.2), { to: [1, 1] }))
     .stroke({ width: 10, color: mix(T.line, accent, 0.6) });
   g.rect(c.x + 60, c.y + 12, c.w - 120, 8).fill(LIT);
 }
@@ -102,7 +102,7 @@ function drawFins({ T, g }: CoolerSketch, fin: layout.Rect): void {
   for (let y = fin.y + 14; y + rail < fin.y + fin.h - 8; y += pitch) {
     g.roundRect(fin.x + 12, y, fin.w - 24, rail, 6);
   }
-  g.fill(lgrad(m.hi, m.metal, [0, 1]));
+  g.fill(lgrad(m.hi, m.metal, { to: [0, 1] }));
   for (let y = fin.y + 14; y + rail < fin.y + fin.h - 8; y += pitch) {
     g.moveTo(fin.x + 20, y + 4).lineTo(fin.x + fin.w - 20, y + 4);
   }
@@ -140,8 +140,8 @@ function drawPumpCap({ g, accent }: CoolerSketch): void {
   g.circle(cx, cy, 548)
     .fill('#3a3f48')
     .stroke({ width: 8, color: mix('#14161b', accent, 0.35) });
-  g.circle(cx, cy, 528).fill(lgrad('#dfe3e8', '#8a9099', [1, 1]));
-  g.circle(cx, cy, 500).fill(rgrad('#a3a8b1', '#4e535c', [0.38, 0.32], 0.75));
+  g.circle(cx, cy, 528).fill(lgrad('#dfe3e8', '#8a9099', { to: [1, 1] }));
+  g.circle(cx, cy, 500).fill(rgrad('#a3a8b1', '#4e535c', { centre: [0.38, 0.32], radius: 0.75 }));
   for (const rr of [440, 380, 310, 190, 140]) {
     g.circle(cx, cy, rr);
   }

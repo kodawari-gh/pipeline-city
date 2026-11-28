@@ -24,7 +24,7 @@ let screwTex: Texture | null = null,
 /** A screw head seen from above: a lit dome and its slot. */
 export const screwHead = (): Texture | null =>
   (screwTex ??= shareTex(
-    paint(64, 64, (c, w, h) => {
+    paint({ w: 64, h: 64 }, (c, w, h) => {
       const g = c.createRadialGradient(w * 0.38, h * 0.35, 2, w / 2, h / 2, w / 2);
       g.addColorStop(0, '#9aa6c8');
       g.addColorStop(1, '#2a3248');
@@ -44,7 +44,7 @@ export const screwHead = (): Texture | null =>
 const brushed = () =>
   (brushedTex ??= shareTex(
     bakedTex('cooler-brushed') ??
-      paint(512, 512, (c, w, h) => {
+      paint({ w: 512, h: 512 }, (c, w, h) => {
         const g = c.createRadialGradient(w * 0.38, h * 0.32, 10, w / 2, h / 2, w / 2);
         g.addColorStop(0, '#a3a8b1');
         g.addColorStop(1, '#4e535c');
@@ -67,8 +67,8 @@ export const capMark = (): Texture | null =>
     c.clearRect(0, 0, w, h);
     const ink = '#c3c8d0',
       m = h * 0.34;
-    drawMark(c, 'fujin', (w - m) / 2, h * 0.2, m, ink, null);
-    drawLockup(c, 'fujin', w / 2, h * 0.72, 64, ink, { mark: false, cap: 0.75, align: 'center' });
+    drawMark(c, 'fujin', { x: (w - m) / 2, y: h * 0.2, h: m, ink, acc: null });
+    drawLockup(c, 'fujin', { x: w / 2, y: h * 0.72, h: 64, ink, mark: false, cap: 0.75, align: 'center' });
   });
 /** The pump cap's metal: the brushed face, polished (the same at Low, which keeps the machine's materials). */
 export const capMat = (): MeshStandardMaterial => mat(0xff_ff_ff, { map: brushed(), metalness: 0.8, roughness: 0.3 });

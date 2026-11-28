@@ -562,7 +562,7 @@ function hddLabel(
     c.fillRect(0, 0, w, u(14));
     c.fillStyle = '#c9ced5';
     c.fillRect(0, u(14), w, u(0.6));
-    drawLockup(c, 'kura', u(4), u(7), u(7.4), '#f2f4f7');
+    drawLockup(c, 'kura', { x: u(4), y: u(7), h: u(7.4), ink: '#f2f4f7' });
     c.textBaseline = 'alphabetic';
     c.fillStyle = '#a3aab4';
     c.font = `600 ${u(2)}px ${FONT}`;
@@ -674,7 +674,7 @@ function ssdLabel(look: DriveLook, wm: number, hm: number): threeTypes.Texture |
     gr.addColorStop(1, 'rgba(214,219,226,0.15)');
     c.fillStyle = gr;
     c.fillRect(u(4), u(19), w - u(8), u(0.5));
-    drawLockup(c, 'kura', u(4), u(11.8), u(7), '#f2f4f7');
+    drawLockup(c, 'kura', { x: u(4), y: u(11.8), h: u(7), ink: '#f2f4f7' });
     c.textBaseline = 'alphabetic';
     c.fillStyle = '#9aa1ab';
     c.font = `600 ${u(2.1)}px ${FONT}`;

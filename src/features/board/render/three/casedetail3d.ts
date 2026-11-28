@@ -262,7 +262,7 @@ export function fanMountPlates(m: threeTypes.Material): Group {
     const r = fan.rect,
       top = fan.side === 'top',
       d = Math.min(top ? r.w : r.h, FAN_MAX);
-    const o = place(new Mesh(fanFlange(d, T, d * 1.02), m));
+    const o = place(new Mesh(fanFlange(d, T, { w: d * 1.02 }), m));
     if (top) {
       o.rotation.x = Math.PI / 2;
       o.position.set(r.x + r.w / 2, -(r.y - T / 2 - 2), FAN_ZC);
@@ -875,15 +875,19 @@ export function controls(f: Frame, ex: number, cap: number): Controls {
   }
   // the button and its light ring
   if (k === 'matte') {
-    power.add(post(ix, py, zb, 100, 14, mat(0x1d_1e_22, { roughness: 0.7 }), SEG.ring));
+    const m = mat(0x1d_1e_22, { roughness: 0.7 });
+    power.add(post({ x: ix, y: py, z: zb, r: 100, h: 14, sides: SEG.ring }, m));
   } else if (k === 'gamer') {
-    power.add(post(ix, py, zb, 120, 34, mat(0x1d_1e_22, { metalness: 0.6, roughness: 0.35 }), SEG.hexNut));
-    power.add(post(ix, py - 34, zb, 70, 6, mat(0x2a_2d_32, { metalness: 0.6, roughness: 0.3 }), SEG.hexNut));
+    const body = mat(0x1d_1e_22, { metalness: 0.6, roughness: 0.35 }),
+      knob = mat(0x2a_2d_32, { metalness: 0.6, roughness: 0.3 });
+    power.add(post({ x: ix, y: py, z: zb, r: 120, h: 34, sides: SEG.hexNut }, body));
+    power.add(post({ x: ix, y: py - 34, z: zb, r: 70, h: 6, sides: SEG.hexNut }, knob));
   } else {
     const alu = mat(0xb9_ba_bf, { map: tiled(brushed(), 2, 1), metalness: 0.8, roughness: 0.28 });
+    const base = mat(0x95_9a_a3, { metalness: 0.8, roughness: 0.4 });
     power.add(
-      post(ix, py, zb, 128, 22, mat(0x95_9a_a3, { metalness: 0.8, roughness: 0.4 }), SEG.fineDisc),
-      post(ix, py - 22, zb, 118, 26, alu, SEG.fineDisc),
+      post({ x: ix, y: py, z: zb, r: 128, h: 22, sides: SEG.fineDisc }, base),
+      post({ x: ix, y: py - 22, z: zb, r: 118, h: 26, sides: SEG.fineDisc }, alu),
     );
   }
   power.add(hitPlate(ix, py, zb));
@@ -899,8 +903,8 @@ export function controls(f: Frame, ex: number, cap: number): Controls {
   ringM.position.set(ix, -py + 4, zb);
   root.add(power, seeThrough(ringM));
   root.add(
-    seeThrough(post(ix, py, zb - 230, 16, 6, err, SEG.part)),
-    seeThrough(post(ix, py, zb - 300, 16, 6, disk, SEG.part)),
+    seeThrough(post({ x: ix, y: py, z: zb - 230, r: 16, h: 6, sides: SEG.part }, err)),
+    seeThrough(post({ x: ix, y: py, z: zb - 300, r: 16, h: 6, sides: SEG.part }, disk)),
   );
   // the ports, front to back
   let z = zb - 430;
@@ -924,10 +928,14 @@ export function controls(f: Frame, ex: number, cap: number): Controls {
       );
       z -= 160;
     } else if (p === 'audio') {
-      root.add(post(ix, py, z, 32, 3, steel(), SEG.disc), post(ix, py - 3, z, 18, 3, black(), SEG.post));
+      root.add(
+        post({ x: ix, y: py, z, r: 32, h: 3, sides: SEG.disc }, steel()),
+        post({ x: ix, y: py - 3, z, r: 18, h: 3, sides: SEG.post }, black()),
+      );
       z -= 130;
     } else {
-      root.add(post(ix, py, z, 40, 10, mat(0x2a_2d_32, { roughness: 0.5 }), SEG.disc));
+      const jack = mat(0x2a_2d_32, { roughness: 0.5 });
+      root.add(post({ x: ix, y: py, z, r: 40, h: 10, sides: SEG.disc }, jack));
       z -= 130;
     }
   }

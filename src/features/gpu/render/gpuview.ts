@@ -76,7 +76,11 @@ function replayTick(c: CardView, dt: number, paused: boolean): boolean {
 
 /** Names and counters fade in over a short band (no pop). */
 function fadeTexts(c: CardView, z: number, lod: lodApi.CardLod | undefined) {
-  const { ta, da, showText, showDetail } = cardText(z, lod, `gpu:${c.slot}`, TEXT_Z, DETAIL_Z);
+  const { ta, da, showText, showDetail } = cardText(
+    z,
+    { textZ: TEXT_Z, detailZ: DETAIL_Z },
+    { lod, id: `gpu:${c.slot}` },
+  );
   for (const n of [c.names, c.linkText, c.texts]) {
     n.visible = showText;
     n.alpha = ta;
@@ -154,7 +158,10 @@ export class GpuView {
 
   /** The cards in view that want their counters, for the detail budget (live.ts). */
   candidates(view: lodApi.LodRect): lodApi.Candidate[] {
-    return cardCandidates('gpu', this.cards, this.rects, view, this.zoom, DETAIL_Z);
+    return cardCandidates(
+      { kind: 'gpu', cards: this.cards, rects: this.rects },
+      { view, zoom: this.zoom, detailZ: DETAIL_Z },
+    );
   }
 
   /** Per frame. `inner` is false while the case's exterior covers the board (nothing to draw). `lod`: the view, and who may show counters; a card out of view is not drawn (its fans stop with it). */

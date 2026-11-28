@@ -173,7 +173,9 @@ export class Probe {
 
   /** Starts linking the calm pass's program (`compile.ts`): the first capture's end would link it then, in a frame of the page. */
   startPrograms(r: threeTypes.WebGLRenderer): compileTypes.Program[] {
-    return this.wash && this.outCam ? startPrograms(r, this.wash, this.outCam.children[0] as threeTypes.Camera) : [];
+    return this.wash && this.outCam
+      ? startPrograms(r, this.wash, { cam: this.outCam.children[0] as threeTypes.Camera })
+      : [];
   }
 
   /** The cube a material takes as its `envMap` (once `ready`): three prefilters it again after each capture. */

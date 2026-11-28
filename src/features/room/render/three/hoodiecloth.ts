@@ -4,8 +4,8 @@
 // hood and the chest hang over the back's front (the seat side) and the sleeves fall to the sides. The chair's stand-in solids are in
 // `hoodiechair.ts`. Millimetres in the chair's frame (y up from the floor, the sitter facing -z).
 import type { ClothBake } from '@/core/render/three/cloth/bake';
-import { curve, curve3, pointAt, polyLength } from '@/core/render/three/cloth/pattern';
 import type * as patternTypes from '@/core/render/three/cloth/pattern';
+import { curve, curve3, pointAt, polyLength } from '@/core/render/three/cloth/polyline';
 import { CHAIR } from './hoodiechair';
 import { BAND, F, HW, NK, PIT, R, SHO, TOP, cut, edgeOf, rib, smooth } from './hoodiecut';
 import type * as cutTypes from './hoodiecut';
@@ -104,7 +104,17 @@ function hood(name: string, sx: -1 | 1, bodies: sleeveTypes.Bodies): cutTypes.Cu
             [nb, 12],
           ],
         },
-        { name: 'crown', pts: curve3([nb, 12], [278, 175], [255, 362], [70, 368]) },
+        {
+          name: 'crown',
+          pts: curve3(
+            [nb, 12],
+            [
+              [278, 175],
+              [255, 362],
+            ],
+            [70, 368],
+          ),
+        },
         { name: 'face', pts: curve([70, 368], [24, 190], [0, 0]) },
       ],
     },

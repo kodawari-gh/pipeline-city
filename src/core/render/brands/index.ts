@@ -62,17 +62,27 @@ export const MAKER = {
 /** The font for small print next to a brand (specs, model numbers) and for a text the brand type has no glyph for. */
 export const BRAND_FONT = 'Bahnschrift, "DIN Alternate", "Segoe UI", "Helvetica Neue", Arial, sans-serif';
 
+/** The fallback font's weight for a brand stroke under each limit (heavier strokes take 800). */
+const WEIGHTS: readonly (readonly [stroke: number, weight: number])[] = [
+  [0.08, 300],
+  [0.11, 400],
+  [0.14, 500],
+  [0.18, 600],
+  [0.21, 700],
+];
+
 /** The fallback font at `cap` px of cap height, its weight near the brand's. */
 function brandFont(id: kitTypes.BrandId, cap: number): string {
   const { s } = BRANDS[id].type,
-    weight = s < 0.08 ? 300 : s < 0.11 ? 400 : s < 0.14 ? 500 : s < 0.18 ? 600 : s < 0.21 ? 700 : 800;
+    weight = WEIGHTS.find(([limit]) => s < limit)?.[1] ?? 800;
   return `${weight} ${Math.round(cap / 0.7)}px ${BRAND_FONT}`;
 }
 
 let measureCtx: kitTypes.Ctx | null = null;
 const fallbackWidth = (id: kitTypes.BrandId, cap: number, text: string): number => {
   try {
-    const c = (measureCtx ??= layer(1, 1).c);
+    measureCtx ??= layer(1, 1).c;
+    const c = measureCtx;
     c.font = brandFont(id, cap);
     const w = c.measureText(text).width;
     if (typeof w === 'number') {
@@ -89,19 +99,24 @@ export function wordWidth(id: kitTypes.BrandId, cap: number, text = BRANDS[id].w
   return hasGlyphs(text) ? typeWidth(text, BRANDS[id].type) * cap : fallbackWidth(id, cap, text);
 }
 
-/** The wordmark (or `text` in the brand's type), its left end at x and its cap height `cap` centred on y. `acc` null: no lit letters. */
-export function drawWord(
-  c: kitTypes.Ctx,
-  id: kitTypes.BrandId,
-  x: number,
-  y: number,
-  cap: number,
-  ink: string,
-  o: { acc?: string | null; text?: string | undefined } = {},
-): number {
+/** A wordmark's place: its left end at x, its cap height `cap` centred on y, in `ink`. */
+export interface WordAt {
+  x: number;
+  y: number;
+  cap: number;
+  ink: string;
+  /** The lit letters' accent, or null for no lit letters. Default: the brand's. */
+  acc?: string | null;
+  /** A text in the brand's type in place of its word. */
+  text?: string | undefined;
+}
+
+/** The wordmark (or `text` in the brand's type) at `at`. Returns its width. */
+export function drawWord(c: kitTypes.Ctx, id: kitTypes.BrandId, at: WordAt): number {
   const b = BRANDS[id],
-    text = o.text ?? b.word,
-    acc = o.acc === undefined ? b.colors.accent : o.acc;
+    { x, y, cap, ink } = at,
+    text = at.text ?? b.word,
+    acc = at.acc === undefined ? b.colors.accent : at.acc;
   if (!hasGlyphs(text)) {
     c.save();
     c.font = brandFont(id, cap);
@@ -117,11 +132,8 @@ export function drawWord(
     return fallbackWidth(id, cap, text);
   }
   const own = text === b.word;
-  return setType(c, text, b.type, x, y, cap, ink, {
-    acc,
-    lit: own ? b.type.lit : undefined,
-    litDots: own && b.type.litDots,
-  });
+  const lit = own ? b.type.lit : undefined;
+  return setType(c, text, { st: b.type, x, y, cap, ink, acc, lit, litDots: own && b.type.litDots });
 }
 
 /** The size of a device pixel in the context's units (the layer a mark is drawn in matches it); 1 for a test's stub context. */
@@ -133,17 +145,21 @@ function pxScale(c: kitTypes.Ctx): number {
   return Math.max(1e-3, Math.hypot(t.a, t.b), Math.hypot(t.c, t.d));
 }
 
-/** The mark alone, `h` tall, its box's top left at (x, y). `acc` null prints it in the ink alone. Returns its width. */
-export function drawMark(
-  c: kitTypes.Ctx,
-  id: kitTypes.BrandId,
-  x: number,
-  y: number,
-  h: number,
-  ink: string,
-  acc: string | null = BRANDS[id].colors.accent,
-): number {
+/** A mark's place: its box's top left at (x, y), `h` tall, in `ink`. */
+export interface MarkAt {
+  x: number;
+  y: number;
+  h: number;
+  ink: string;
+  /** The accent, or null to print the mark in the ink alone. Default: the brand's. */
+  acc?: string | null;
+}
+
+/** The mark alone at `at`. Returns its width. */
+export function drawMark(c: kitTypes.Ctx, id: kitTypes.BrandId, at: MarkAt): number {
   const b = BRANDS[id],
+    { x, y, h, ink } = at,
+    acc = at.acc === undefined ? b.colors.accent : at.acc,
     w = h * b.aspect;
   // (the mark is drawn in its own layer: its gaps are cut out of it, not out of what is under it)
   const k = Math.min(pxScale(c), 4096 / Math.max(w, h)),
@@ -180,29 +196,31 @@ export function lockupWidth(id: kitTypes.BrandId, h: number, o: LockupOpts = {})
   return (mark ? h * b.aspect : 0) + (mark && word ? h * b.lockup.gap : 0) + (word ? wordWidth(id, cap, o.text) : 0);
 }
 
-/** The mark and the word side by side, the mark `h` tall, both centred on y. Returns the width. */
-export function drawLockup(
-  c: kitTypes.Ctx,
-  id: kitTypes.BrandId,
-  x: number,
-  y: number,
-  h: number,
-  ink: string,
-  o: LockupOpts = {},
-): number {
+/** A lockup's place and look: x as `align` says, the mark `h` tall and both centred on y, in `ink`. */
+export interface LockupAt extends LockupOpts {
+  x: number;
+  y: number;
+  h: number;
+  ink: string;
+}
+
+/** The mark and the word side by side at `at`. Returns the width. */
+export function drawLockup(c: kitTypes.Ctx, id: kitTypes.BrandId, at: LockupAt): number {
   const b = BRANDS[id],
-    mark = o.mark !== false,
-    word = o.word !== false,
-    cap = h * (o.cap ?? b.lockup.cap);
-  const acc = o.acc === undefined ? b.colors.accent : o.acc,
-    w = lockupWidth(id, h, o);
-  let x0 = o.align === 'center' ? x - w / 2 : o.align === 'right' ? x - w : x;
+    { x, y, h, ink } = at,
+    mark = at.mark !== false,
+    word = at.word !== false,
+    cap = h * (at.cap ?? b.lockup.cap);
+  const acc = at.acc === undefined ? b.colors.accent : at.acc,
+    w = lockupWidth(id, h, at);
+  const shift = { left: 0, center: w / 2, right: w };
+  let x0 = x - shift[at.align ?? 'left'];
   if (mark) {
-    drawMark(c, id, x0, y - h / 2, h, ink, acc);
+    drawMark(c, id, { x: x0, y: y - h / 2, h, ink, acc });
     x0 += h * b.aspect + (word ? h * b.lockup.gap : 0);
   }
   if (word) {
-    drawWord(c, id, x0, y, cap, ink, { acc, text: o.text });
+    drawWord(c, id, { x: x0, y, cap, ink, acc, text: at.text });
   }
   return w;
 }

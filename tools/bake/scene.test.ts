@@ -163,7 +163,8 @@ describe('exportRoom', () => {
         uvs: new Uint16Array(4 * corners),
       };
     expect(
-      applyLightmap(root, bake, new Texture(), {
+      applyLightmap(root, bake, {
+        map: new Texture(),
         metre: M,
         twin: (src, c) => {
           envs.twin(src, c);

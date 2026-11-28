@@ -2,15 +2,9 @@ import { CatmullRomCurve3, Vector3 } from 'three';
 
 /** The four coefficients of one axis of a piece (x, y or z), written to `c` from `o`: three's `CubicPoly.initNonuniformCatmullRom`, step for step. */
 function axis(
-  c: Float64Array,
-  o: number,
-  x0: number,
-  x1: number,
-  x2: number,
-  x3: number,
-  dt0: number,
-  dt1: number,
-  dt2: number,
+  { c, o }: { c: Float64Array; o: number },
+  [x0, x1, x2, x3]: readonly [number, number, number, number],
+  [dt0, dt1, dt2]: readonly [number, number, number],
 ): void {
   let t1 = (x1 - x0) / dt0 - (x2 - x0) / (dt0 + dt1) + (x2 - x1) / dt1;
   let t2 = (x2 - x1) / dt1 - (x3 - x1) / (dt1 + dt2) + (x3 - x2) / dt2;
@@ -42,9 +36,10 @@ function piece(pts: readonly Vector3[], at: number): Float64Array {
     dt2 = dt1;
   }
   const c = new Float64Array(12);
-  axis(c, 0, p0.x, p1.x, p2.x, p3.x, dt0, dt1, dt2);
-  axis(c, 4, p0.y, p1.y, p2.y, p3.y, dt0, dt1, dt2);
-  axis(c, 8, p0.z, p1.z, p2.z, p3.z, dt0, dt1, dt2);
+  const dt = [dt0, dt1, dt2] as const;
+  axis({ c, o: 0 }, [p0.x, p1.x, p2.x, p3.x], dt);
+  axis({ c, o: 4 }, [p0.y, p1.y, p2.y, p3.y], dt);
+  axis({ c, o: 8 }, [p0.z, p1.z, p2.z, p3.z], dt);
   return c;
 }
 
@@ -74,9 +69,10 @@ export class Spline extends CatmullRomCurve3 {
     if (!(at >= 0 && at < l - 1)) {
       return super.getPoint(t, target);
     }
-    const c = (this.coef[at] ??= piece(pts, at)),
+    const c = this.coef[at] ?? piece(pts, at),
       w2 = w * w,
       w3 = w2 * w;
+    this.coef[at] = c;
     return target.set(
       c[0]! + c[1]! * w + c[2]! * w2 + c[3]! * w3,
       c[4]! + c[5]! * w + c[6]! * w2 + c[7]! * w3,

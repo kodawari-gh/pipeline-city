@@ -14,7 +14,7 @@ export const hako: kitTypes.Brand = {
   mark: (c, ink, acc) => {
     const cx = 0.44,
       cy = 0.5,
-      v = Array.from({ length: 6 }, (_, k) => at(cx, cy, 0.5, -Math.PI / 2 + (k * Math.PI) / 3));
+      v = Array.from({ length: 6 }, (_, k) => at({ cx, cy, r: 0.5, a: -Math.PI / 2 + (k * Math.PI) / 3 }));
     const [t, ur, lr, bt, ll, ul] = v as [number, number][];
     // the side faces, then the vents cut into the right one, then the gaps between the faces
     poly(c, [...ul!, cx, cy, ...bt!, ...ll!]);

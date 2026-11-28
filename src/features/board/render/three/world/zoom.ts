@@ -57,9 +57,10 @@ export function zoomToward(
   // the zoom goes toward the surface under the pointer, which stays under it (`zoomOn`): each notch takes the same share of the way to it
   const p = at === undefined ? anchor(s, e) : at,
     base = p ? retarget(s.cam.goal, p.z) : s.cam.goal;
-  const toward = (f: number) => (p ? zoomOn(base, p, f) : zoomAt(base, f, nx, ny, a));
+  const toward = (f: number) => (p ? zoomOn(base, p, f) : zoomAt(base, f, { nx, ny, aspect: a }));
   // out against a wall the zoom stops, and in against a piece of furniture it goes as far as the room lets the eye. Where it can go no further toward the
   // pointer (a piece stands between), it goes on about the middle of the view, so the view is never held where it is, and never thrown back out
-  s.cam.goal = zoomHeld(s, toward, k) ?? zoomHeld(s, (f) => zoomAt(s.cam.goal, f, 0, 0, a), k) ?? s.cam.goal;
+  const middle = (f: number) => zoomAt(s.cam.goal, f, { nx: 0, ny: 0, aspect: a });
+  s.cam.goal = zoomHeld(s, toward, k) ?? zoomHeld(s, middle, k) ?? s.cam.goal;
   settle(s);
 }

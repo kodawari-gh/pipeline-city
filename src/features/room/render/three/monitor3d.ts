@@ -125,8 +125,8 @@ function front(
     glassBot = screen.y + screen.h + 30;
   R.add(rectBox({ x: m.x + F, y: m.y + F, w: m.w - 2 * F, h: glassBot - (m.y + F) }, z0 + 176, z0 + 181, black));
   // the maker's lockup on the chin (`brands/hikari.ts`), in one grey
-  const name = paint(512, 64, (c, w, h) => {
-    drawLockup(c, 'hikari', w / 2, h / 2, h * 0.72, '#9aa1a9', { acc: null, align: 'center' });
+  const name = paint({ w: 512, h: 64 }, (c, w, h) => {
+    drawLockup(c, 'hikari', { x: w / 2, y: h / 2, h: h * 0.72, ink: '#9aa1a9', acc: null, align: 'center' });
   });
   const logo = new Mesh(
     new PlaneGeometry(1400, 175),

@@ -25,11 +25,11 @@ export function notebook({ x, deskY, z }: DeskSpot, a: number): Group {
     barrel = mat(ink, { roughness: 0.35 }),
     steel = mat(0xb9_ba_bf, { metalness: 0.85, roughness: 0.25 });
   g.add(
-    rod([-700, 490, -1500], [500, 490, 900], 85, barrel, SEG.arm),
-    rod([500, 490, 900], [760, 490, 1420], 92, steel, SEG.arm),
-    rod([-700, 490, -1500], [-790, 490, -1680], 50, steel, SEG.frameBar),
+    rod({ a: [-700, 490, -1500], b: [500, 490, 900], r: 85, sides: SEG.arm }, barrel),
+    rod({ a: [500, 490, 900], b: [760, 490, 1420], r: 92, sides: SEG.arm }, steel),
+    rod({ a: [-700, 490, -1500], b: [-790, 490, -1680], r: 50, sides: SEG.frameBar }, steel),
   );
-  g.add(rod([560, 590, 980], [760, 590, 1380], 22, steel, SEG.thinTube));
+  g.add(rod({ a: [560, 590, 980], b: [760, 590, 1380], r: 22, sides: SEG.thinTube }, steel));
   g.position.set(x, -deskY, z);
   g.rotation.y = a;
   return g;

@@ -26,7 +26,7 @@ function pumpBase(g: Group, black: Material, bracket: Material) {
       arm = place(new Mesh(new BoxGeometry(len - 600, 170, 44), bracket));
     arm.position.set(hx * k, -hy * k, L + 84);
     arm.rotation.z = Math.atan2(-hy, hx);
-    g.add(arm, drum(hx, hy, L + 62, L + 108, 120, bracket, SEG.bigDisc));
+    g.add(arm, drum({ x: hx, y: hy, z0: L + 62, z1: L + 108, r: 120, sides: SEG.bigDisc }, bracket));
   }
 }
 

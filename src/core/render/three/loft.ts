@@ -16,8 +16,7 @@ export type ProfilePt = readonly [inset: number, z: number];
  * mitres while a curved profile shades smooth. `cap` closes the innermost rect (a raised panel's field). u runs along a side, v along the profile.
  */
 export function frameLoft(
-  w: number,
-  h: number,
+  { w, h }: { w: number; h: number },
   profile: readonly ProfilePt[],
   o: { cap?: boolean } = {},
 ): BufferGeometry {
@@ -76,11 +75,10 @@ function strip(pos: number[], uv: number[], idx: number[]): BufferGeometry {
 /** A tube through 3D points that tapers from radius `r0` at the first point to `r1` at the last (a trunk, a branch, a stem). */
 export function taperTube(
   points: readonly V3[],
-  r0: number,
-  r1: number,
-  sides: number = SEG.frameBar,
-  segs = Math.max(8, points.length * 4),
+  { r0, r1 }: { r0: number; r1: number },
+  o: { sides?: number; segs?: number } = {},
 ): BufferGeometry {
+  const { sides = SEG.frameBar, segs = Math.max(8, points.length * 4) } = o;
   const curve = new Spline(points.map((p) => new Vector3(...p)));
   const g = new TubeGeometry(curve, segs, 1, sides, false),
     p = g.attributes['position']!,

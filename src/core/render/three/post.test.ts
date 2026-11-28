@@ -176,8 +176,8 @@ describe('the post chain', () => {
 
   it('follows the settings, the pick and the view', () => {
     const r = stubRenderer();
-    const post = new Post(r, new Scene(), new PerspectiveCamera(), 400, 300);
-    post.apply(LOW, r, 400, 300);
+    const post = new Post({ renderer: r, scene: new Scene(), camera: new PerspectiveCamera(), w: 400, h: 300 });
+    post.apply(LOW, { renderer: r, w: 400, h: 300 });
     expect(r.getPixelRatio()).toBe(0.6);
     expect(post.steps()).toStrictEqual(['scene', 'eye', 'finish']);
     const pick = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
@@ -190,14 +190,14 @@ describe('the post chain', () => {
     post.setReach(0);
     expect(post.steps()).toStrictEqual(['scene', 'eye', 'finish']);
     post.setReach(40_000);
-    post.apply(HIGH, r, 400, 300);
+    post.apply(HIGH, { renderer: r, w: 400, h: 300 });
     expect(post.steps()).toStrictEqual(['scene', 'ao', 'bloom', 'eye', 'finish']);
   });
 
   it('puts the local eye out while a lens darkens the picture on purpose, and back when it ends', () => {
     const r = stubRenderer();
-    const post = new Post(r, new Scene(), new PerspectiveCamera(), 400, 300);
-    post.apply(LOW, r, 400, 300);
+    const post = new Post({ renderer: r, scene: new Scene(), camera: new PerspectiveCamera(), w: 400, h: 300 });
+    post.apply(LOW, { renderer: r, w: 400, h: 300 });
     post.setReach(0);
     expect(post.steps()).toContain('eye');
     // (the host sets it before the frame's `setReach`, which holds it at 0)
@@ -216,7 +216,7 @@ describe('the post chain', () => {
       scene = new Scene(),
       box = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
     scene.add(box);
-    const post = new Post(r, scene, new PerspectiveCamera(), 400, 300);
+    const post = new Post({ renderer: r, scene, camera: new PerspectiveCamera(), w: 400, h: 300 });
     // every target, texture and shader the chain holds, a few fields deep (the passes keep theirs in fields and arrays)
     const owned = ownedBy(post, r);
     expect([...owned].filter((x) => x instanceof RenderTarget).length).toBeGreaterThanOrEqual(8);
@@ -274,7 +274,7 @@ describe('the light meter', () => {
 
   it('starts a read every fourth frame, never two at once, and gives each reading once when it has come', async () => {
     const { r, reads } = meterRenderer();
-    const post = new Post(r, new Scene(), new PerspectiveCamera(), 400, 300);
+    const post = new Post({ renderer: r, scene: new Scene(), camera: new PerspectiveCamera(), w: 400, h: 300 });
     for (let i = 0; i < 3; i++) {
       expect(post.meter()).toBeNull();
     }
@@ -298,7 +298,7 @@ describe('the light meter', () => {
 
   it('goes on after a read that failed, and drops a reading that comes after the close', async () => {
     const { r, reads } = meterRenderer();
-    const post = new Post(r, new Scene(), new PerspectiveCamera(), 400, 300);
+    const post = new Post({ renderer: r, scene: new Scene(), camera: new PerspectiveCamera(), w: 400, h: 300 });
     for (let i = 0; i < 4; i++) {
       post.meter();
     }

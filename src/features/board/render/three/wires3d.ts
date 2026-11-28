@@ -39,7 +39,7 @@ export function cableMesh(pts: readonly ropeTypes.V3[] | readonly ropeTypes.V3[]
   const steps = samplesFor(Math.max(...paths.map((p) => p.length))),
     sides = look.accent ? 14 : 10;
   const sleeve = (n: number, k: number) => {
-    const s = new Sleeve(paths.length, look.r, n, k);
+    const s = new Sleeve(paths.length, look.r, { samples: n, radial: k });
     s.update(paths);
     return s.geometry;
   };
@@ -91,7 +91,7 @@ export function hangPts(
     handle = o.handle ?? 1,
     lead = o.lead ?? look.r * 2.5;
   const length = o.natural
-    ? naturalLength(a, b, handle, lead) * (o.slack ?? 1.03) + (o.extra ?? 0)
+    ? naturalLength(a, b, { handle, lead }) * (o.slack ?? 1.03) + (o.extra ?? 0)
     : gap * (o.slack ?? 1.15) + (o.extra ?? 120);
   return hang({
     a,

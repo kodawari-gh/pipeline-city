@@ -1,12 +1,13 @@
 // The views (board3d.ts): the eye kept in the room and out of the furniture, a rect fitted in the part of the screen the HUD leaves free,
 // and the overview, the title's sway, the board's and the die's views.
 import { viewInset } from '@/app/hover';
-import { fitRect, keepInside, keepWhole, panBy } from '@/core/render/three/camera';
+import { fitRect, panBy } from '@/core/render/three/camera';
+import { keepInside, keepWhole } from '@/core/render/three/sight';
 import { BOARD_Z, VIEW_TOP, WINDOW, eyeRoom } from '@/features/room/render/three/roomplan';
 import { CASE, CASE_IN, DIE, ROUTER_SPOT, TRAY } from '../../layout/layout';
 import { FLAT, LOOK_Z, MENU_S, ROOM_ANGLE, TARGET_Z0 } from './consts';
 import type { Scope } from './world';
-import type { Box, KeepOpts, OrbitView } from './types';
+import type { Box, OrbitView, WholeOpts } from './types';
 
 export const aspect = ({ stage }: Scope): number => stage.W / stage.H;
 /** The reference's framing: front on, a little from above, from the glass west of the desk to the drawers, from the old window head to the desk's drawers. */
@@ -21,13 +22,14 @@ const roomRect = ({ held }: Scope): Box => {
 };
 /**
  * A view with its eye in the room (the walls hide all outside it) and out of the furniture: a goal may narrow its fov back (`restore`), the
- * eased view only widens.
+ * eased view only widens. `toward`: the y a flight goes to (`keepWhole`).
  */
-export const keeping = (s: Scope, restore: boolean): KeepOpts => ({
+export const keeping = (s: Scope, restore: boolean, toward?: number): WholeOpts => ({
   targetZ0: TARGET_Z0,
   fovBase: ROOM_ANGLE.fov,
   restore,
   blocks: s.held.blocks,
+  toward,
 });
 export const inRoom = (s: Scope, v: OrbitView, restore = true): OrbitView =>
   import.meta.env.DEV && s.cam.unclamped ? v : keepInside(v, eyeRoom(), keeping(s, restore));
@@ -59,7 +61,7 @@ export const inFree = ({ stage }: Scope, r: Box, fit: Fit): OrbitView => {
     i = viewInset.peek(),
     fw = Math.max(50, W - i.left - i.right),
     fh = Math.max(50, H - i.top - i.bottom);
-  const v = fitRect(r, fit.z, fw / fh, fit.from, fit.margin),
+  const v = fitRect(r, fit.z, { aspect: fw / fh, from: fit.from, margin: fit.margin }),
     height = (v.height * H) / fh,
     k = height / H;
   return panBy({ ...v, height }, (-(i.left - i.right) / 2) * k, ((i.top - i.bottom) / 2) * k);

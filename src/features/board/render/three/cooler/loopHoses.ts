@@ -77,8 +77,11 @@ export class LoopHoses {
         steps = samplesFor(seat.length);
       this.skins.push(look);
       // (the lower level: half the steps, 6 sides; the same skin, so it fits the full one; both follow every pose)
-      const hi = new Sleeve(1, HOSE_R, steps, SEG.sleeve),
-        lo = new Sleeve(1, HOSE_R, Math.max(SEG.sleeveStepsLow, Math.ceil(steps / 2)), SEG.sleeveLow);
+      const hi = new Sleeve(1, HOSE_R, { samples: steps, radial: SEG.sleeve }),
+        lo = new Sleeve(1, HOSE_R, {
+          samples: Math.max(SEG.sleeveStepsLow, Math.ceil(steps / 2)),
+          radial: SEG.sleeveLow,
+        });
       const ferrules = [place(new Mesh(ring, ferrule)), place(new Mesh(ring, ferrule))] as const;
       const skin = place(
         new Mesh(

@@ -39,14 +39,14 @@ describe("the eye's local adaptation", () => {
     expect(lift(Math.log2(MID / 2), 4)).toBeLessThan(0);
     // a night key four times lower: the same dark wall is lifted two stops' worth less
     const wall = Math.log2(MID / 2.2) - 8;
-    expect(lift(wall, 2.2) - lift(wall, 2.2, MID / 4)).toBeCloseTo(2 * (1 - SHADOW_C));
+    expect(lift(wall, 2.2) - lift(wall, 2.2, { key: MID / 4 })).toBeCloseTo(2 * (1 - SHADOW_C));
   });
 
   it('keeps more of the bright with a higher share (the night), and the dark as it was', () => {
     const mid = Math.log2(MID / 2.2);
-    expect(lift(mid + 3, 2.2, MID, 0.8)).toBeCloseTo(-3 * 0.2);
-    expect(lift(mid + 3, 2.2, MID, 0.8)).toBeGreaterThan(lift(mid + 3, 2.2));
-    expect(lift(mid - 3, 2.2, MID, 0.8)).toBeCloseTo(lift(mid - 3, 2.2));
+    expect(lift(mid + 3, 2.2, { high: 0.8 })).toBeCloseTo(-3 * 0.2);
+    expect(lift(mid + 3, 2.2, { high: 0.8 })).toBeGreaterThan(lift(mid + 3, 2.2));
+    expect(lift(mid - 3, 2.2, { high: 0.8 })).toBeCloseTo(lift(mid - 3, 2.2));
   });
 
   it('sizes its grid to the picture, a bin a stop in each cell', () => {

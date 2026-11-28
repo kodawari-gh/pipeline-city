@@ -64,24 +64,19 @@ interface Texel {
 
 /** One map from the height field: `px(x, y, out)` fills a texel's rgb. */
 function field(px: (x: number, y: number, o: Texel) => void): Texture | null {
-  const t = paint(
-    N,
-    N,
-    (c, w, h) => {
-      c.fillStyle = '#000';
-      c.fillRect(0, 0, w, h);
-      const img = c.getImageData(0, 0, w, h),
-        o: Texel = { d: img.data, i: 0 };
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          o.i = (y * w + x) * 4;
-          px(x, y, o);
-        }
+  const t = paint({ w: N, h: N, repeat: [1, 1] }, (c, w, h) => {
+    c.fillStyle = '#000';
+    c.fillRect(0, 0, w, h);
+    const img = c.getImageData(0, 0, w, h),
+      o: Texel = { d: img.data, i: 0 };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        o.i = (y * w + x) * 4;
+        px(x, y, o);
       }
-      c.putImageData(img, 0, 0);
-    },
-    [1, 1],
-  );
+    }
+    c.putImageData(img, 0, 0);
+  });
   if (t) {
     t.colorSpace = NoColorSpace;
   }

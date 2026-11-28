@@ -72,7 +72,10 @@ export abstract class StagePresent extends StageLook {
     // (after the draw: the fades' see-through variants link on the driver's threads while the player looks, not at the first fade)
     if (this.warm) {
       this.warm = false;
-      startPrograms(renderer, scene, camera, { fades: [this.machine.root, ...(this.monitor ? [this.monitor] : [])] });
+      startPrograms(renderer, scene, {
+        cam: camera,
+        fades: [this.machine.root, ...(this.monitor ? [this.monitor] : [])],
+      });
     }
     this.moved.mark(camera, w, h);
     // (a frame with a change may have new materials or programs; the others refresh the ranks now and then)

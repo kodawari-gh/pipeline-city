@@ -28,6 +28,9 @@ const FLYOUT: cameraTypes.Box = { x: 1560, y: 300, w: 280, h: 520 };
 /** The machine: a box round the origin, the size of a small case. */
 const MACHINE = { size: new Vector3(420, 360, 300), centre: new Vector3(0, 0, 0) };
 const PREV: cameraTypes.OrbitView = { x: 0, y: 0, z: 0, yaw: 0.6, pitch: 0.4, height: 2000, fov: 28 };
+/** The framing of the machine on the stage under these tabs, with `PREV` as the held view. */
+const frame = (tabs: cameraTypes.Box[], dragging: boolean): cameraTypes.OrbitView =>
+  buildFrame({ stage: STAGE, tabs }, MACHINE, { view: PREV, dragging });
 
 /** The screen corners (CSS px, y down) of the machine box under a view on a stage of `w` x `h`. */
 function corners(v: cameraTypes.OrbitView, w: number, h: number): { x: number; y: number }[] {
@@ -61,7 +64,7 @@ describe('the Build camera frames the machine in the free area', () => {
 
   it('keeps the machine 30 px clear of the free area at 1920x1080 with the flyout open', () => {
     const free = freeArea(STAGE, [SHELF, FLYOUT, RAIL]);
-    const view = buildFrame(STAGE, [SHELF, FLYOUT, RAIL], MACHINE, PREV, false);
+    const view = frame([SHELF, FLYOUT, RAIL], false);
     for (const p of corners(view, STAGE.w, STAGE.h)) {
       expect(p.x).toBeGreaterThanOrEqual(free.x + 30);
       expect(p.x).toBeLessThanOrEqual(free.x + free.w - 30);
@@ -74,20 +77,20 @@ describe('the Build camera frames the machine in the free area', () => {
     const open = freeArea(STAGE, [SHELF, FLYOUT, RAIL]);
     const shut = freeArea(STAGE, [SHELF, RAIL]);
     expect(shut.w).toBeGreaterThan(open.w);
-    const vOpen = buildFrame(STAGE, [SHELF, FLYOUT, RAIL], MACHINE, PREV, false);
-    const vShut = buildFrame(STAGE, [SHELF, RAIL], MACHINE, PREV, false);
+    const vOpen = frame([SHELF, FLYOUT, RAIL], false);
+    const vShut = frame([SHELF, RAIL], false);
     // a wider free area holds the machine at a smaller height of view, so it is drawn larger
     expect(vShut.height).toBeLessThan(vOpen.height);
   });
 
   it('does not re-frame while a drag is in progress', () => {
-    const during = buildFrame(STAGE, [SHELF, FLYOUT, RAIL], MACHINE, PREV, true);
+    const during = frame([SHELF, FLYOUT, RAIL], true);
     expect(during).toStrictEqual(PREV);
     // the tabs change mid-drag (the flyout opens under the pointer): the framing still does not move
-    const moved = buildFrame(STAGE, [SHELF, RAIL], MACHINE, PREV, true);
+    const moved = frame([SHELF, RAIL], true);
     expect(moved).toStrictEqual(PREV);
     // and once the drag ends the same change does re-frame
-    expect(buildFrame(STAGE, [SHELF, RAIL], MACHINE, PREV, false)).not.toStrictEqual(PREV);
+    expect(frame([SHELF, RAIL], false)).not.toStrictEqual(PREV);
   });
 });
 

@@ -141,5 +141,5 @@ export function brandLockup(
     a = 0.85,
   }: { x: number; y: number; h: number; ink: string; acc?: string | null; a?: number },
 ): void {
-  root.addChild(brandSprite(id, x, y, h, ink, { acc, alpha: a }));
+  root.addChild(brandSprite(id, { x, y, h, ink, acc, alpha: a }));
 }

@@ -15,7 +15,7 @@ function substrate({ g, P }: Scene): void {
   box(g, x + 22, y + 34, w, h, 120, { fill: '#000000', fa: 0.32 });
   // the solder mask: lit from the top left (the lamp's side), a little deeper toward the bottom right
   g.roundRect(x, y, w, h, 120)
-    .fill(lgrad(mix(P.board, '#ffffff', 0.07), mix(P.board, '#000000', 0.26), [1, 1]))
+    .fill(lgrad(mix(P.board, '#ffffff', 0.07), mix(P.board, '#000000', 0.26), { to: [1, 1] }))
     .stroke({ width: 12, color: P.edge });
   box(g, x + 70, y + 70, w - 140, h - 140, 90, { stroke: P.edge, lw: 4, sa: 0.5 });
   // the bevel: a lit edge on the top and west sides, a shaded one on the bottom and east

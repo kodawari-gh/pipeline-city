@@ -39,6 +39,54 @@ interface Slot {
   dead: boolean;
 }
 
+/** Gives each free worker the next job that waits; with no worker left, what waits fails. */
+function pumpPool(slots: Slot[], waiting: Waiting[]): void {
+  for (const s of slots) {
+    if (s.dead || s.at) {
+      continue;
+    }
+    const w = waiting.shift();
+    if (!w) {
+      return;
+    }
+    s.at = w;
+    s.w.post({ id: w.id, job: w.job });
+  }
+  if (slots.every((s) => s.dead)) {
+    for (const w of waiting.splice(0)) {
+      w.fail(new Error('no worker left'));
+    }
+  }
+}
+
+/** What one slot's worker tells the pool. */
+const slotEvents = (s: Slot, pump: () => void): AoEvents => ({
+  answer: (a) => {
+    const w = s.at;
+    if (!w || w.id !== a.id) {
+      return;
+    }
+    s.at = null;
+    if ('error' in a) {
+      w.fail(new Error(a.error));
+    } else {
+      w.done(a.ao);
+    }
+    pump();
+  },
+  fail: () => {
+    if (s.dead) {
+      return;
+    }
+    s.dead = true;
+    s.w.stop();
+    const w = s.at;
+    s.at = null;
+    w?.fail(new Error('worker failed'));
+    pump();
+  },
+});
+
 /**
  * A pool of `size` workers made by `spawn`: a job goes to the first worker that is free and waits for one if none is. A worker that dies fails
  * the job it held and takes no more; with none left, what waits fails.
@@ -49,51 +97,11 @@ export function poolOf(spawn: (on: AoEvents) => AoWorker, size: number): AoPool 
   let next = 0,
     over = false;
   const pump = (): void => {
-    for (const s of slots) {
-      if (s.dead || s.at) {
-        continue;
-      }
-      const w = waiting.shift();
-      if (!w) {
-        return;
-      }
-      s.at = w;
-      s.w.post({ id: w.id, job: w.job });
-    }
-    if (slots.every((s) => s.dead)) {
-      for (const w of waiting.splice(0)) {
-        w.fail(new Error('no worker left'));
-      }
-    }
+    pumpPool(slots, waiting);
   };
   for (let i = 0; i < size; i++) {
     const s = { w: null as unknown as AoWorker, at: null, dead: false } as Slot;
-    s.w = spawn({
-      answer: (a) => {
-        const w = s.at;
-        if (!w || w.id !== a.id) {
-          return;
-        }
-        s.at = null;
-        if ('error' in a) {
-          w.fail(new Error(a.error));
-        } else {
-          w.done(a.ao);
-        }
-        pump();
-      },
-      fail: () => {
-        if (s.dead) {
-          return;
-        }
-        s.dead = true;
-        s.w.stop();
-        const w = s.at;
-        s.at = null;
-        w?.fail(new Error('worker failed'));
-        pump();
-      },
-    });
+    s.w = spawn(slotEvents(s, pump));
     slots.push(s);
   }
   return {

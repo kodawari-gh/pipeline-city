@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { distanceOf, eyeOf, keepInside, reach } from '@/core/render/three/camera';
+import { distanceOf, eyeOf } from '@/core/render/three/camera';
+import { keepInside, reach } from '@/core/render/three/sight';
 import type * as cameraTypes from '@/core/render/three/camera';
 import { MONITOR, OUTBOX, ROUTER_SPOT, WALL_PLATE } from '@/features/board/render/layout/layout';
 import { roomGeo } from '../shell/room';

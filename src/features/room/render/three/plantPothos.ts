@@ -60,7 +60,7 @@ function tuft({ g, at: [x, y, z], leaves, stem, heart }: Pothos): void {
       .clone()
       .addScaledVector(out, 500 + (k % 3) * 160)
       .addScaledVector(UP, 700 + (k % 4) * 250);
-    g.add(rod([base.x, base.y, base.z], [tip.x, tip.y, tip.z], 28, stem, SEG.stalk));
+    g.add(rod({ a: [base.x, base.y, base.z], b: [tip.x, tip.y, tip.z], r: 28, sides: SEG.stalk }, stem));
     const dir = out
         .clone()
         .multiplyScalar(0.8)
@@ -82,7 +82,7 @@ function vine({ g, at: [x, y, z], edge, leaves, stem, heart }: Pothos, v: Vine, 
       [edge + 320, -y - v.len, z + v.dz + sway],
     ];
   const curve = new CatmullRomCurve3(pts.map((p) => new Vector3(...p)));
-  const tube = taperTube(pts, 34, 18, SEG.stalk);
+  const tube = taperTube(pts, { r0: 34, r1: 18 }, { sides: SEG.stalk });
   g.add(place(new Mesh(tube, stem)));
   for (let t = 0.1, k = 0; t < 0.98; t += 0.075, k++) {
     const p = curve.getPointAt(t),
@@ -94,7 +94,7 @@ function vine({ g, at: [x, y, z], edge, leaves, stem, heart }: Pothos, v: Vine, 
         .clone()
         .addScaledVector(across, 260)
         .addScaledVector(new Vector3(1, 0, 0), 120);
-    g.add(rod([p.x, p.y, p.z], [stalkEnd.x, stalkEnd.y, stalkEnd.z], 20, stem, SEG.stem));
+    g.add(rod({ a: [p.x, p.y, p.z], b: [stalkEnd.x, stalkEnd.y, stalkEnd.z], r: 20, sides: SEG.stem }, stem));
     const dir = tan.clone().multiplyScalar(0.7).addScaledVector(across, 0.55).addScaledVector(UP, -0.25),
       s = (1250 - t * 450) * (0.9 + rnd() * 0.2);
     const geo = turn(heart, k + i)
@@ -124,7 +124,7 @@ export function pothos(at: V3, { edge, vines }: { edge: number; vines: readonly 
     [900, 1600],
   ] as const;
   g.add(lathePot(at, profile, { m: stoneware() }));
-  g.add(post(x, y - 1560, z, 905, 40, soil(), SEG.disc));
+  g.add(post({ x, y: y - 1560, z, r: 905, h: 40, sides: SEG.disc }, soil()));
   const heart = [0, 1, 2].map((k) =>
     leafBlade('heart', [1, 0.78], { fold: 0.18 + k * 0.08, curl: 0.1 + k * 0.05, wave: 0.2 }),
   );

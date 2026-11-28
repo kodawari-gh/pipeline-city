@@ -204,7 +204,10 @@ export class GlassMirror {
       o.castShadow = true;
       root.add(o);
     }
-    const out = [...startPrograms(r, root, this.cam, { scene }), ...startShadowPrograms(r, scene, this.cam, root)];
+    const out = [
+      ...startPrograms(r, root, { cam: this.cam, scene }),
+      ...startShadowPrograms(r, scene, { cam: this.cam, root }),
+    ];
     g.dispose();
     return out;
   }

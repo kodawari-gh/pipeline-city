@@ -25,45 +25,40 @@ function braid(base: string, tint: string): threeTypes.Texture | null {
     braids.set(
       key,
       shareTex(
-        paint(
-          TILE,
-          TILE,
-          (c, w, h) => {
-            const img = c.createImageData(w, h),
-              band = w / BANDS,
-              rgb = (s: string) => [1, 3, 5].map((i) => Number.parseInt(s.slice(i, i + 2), 16));
-            const gap = rgb(mix(base, '#000000', 0.55)),
-              yarn = rgb(mix(base, tint, 0.14)),
-              accent = rgb(mix(base, tint, 0.62));
-            for (let y = 0; y < h; y++) {
-              for (let x = 0; x < w; x++) {
-                // the two diagonal sets: which yarn (ia, ib) and where across it (fa, fb, 0 to 1); a goes over b on two crossings in four
-                const a = (x + y + 0.5) / band,
-                  b = (x - y + h + 0.5) / band,
-                  ia = Math.floor(a),
-                  ib = Math.floor(b),
-                  fa = a - ia,
-                  fb = b - ib;
-                const overA = ((ia + ib) & 3) < 2,
-                  f = overA ? fa : fb,
-                  along = overA ? fb : fa,
-                  which = overA ? ia : ib + 2;
-                // round across the yarn, a little sunk where it dives under at the run's ends
-                const across = Math.sin(Math.PI * f),
-                  dive = 0.78 + 0.22 * Math.sin(Math.PI * ((along + ((ia + ib) & 1)) / 2)),
-                  lit = across ** 0.6 * dive,
-                  col = (which & 3) === 0 ? accent : yarn,
-                  o = (y * w + x) * 4;
-                for (let k = 0; k < 3; k++) {
-                  img.data[o + k] = Math.round(gap[k]! + (col[k]! - gap[k]!) * Math.min(1, lit * 1.08));
-                }
-                img.data[o + 3] = 255;
+        paint({ w: TILE, h: TILE, repeat: [1, 1] }, (c, w, h) => {
+          const img = c.createImageData(w, h),
+            band = w / BANDS,
+            rgb = (s: string) => [1, 3, 5].map((i) => Number.parseInt(s.slice(i, i + 2), 16));
+          const gap = rgb(mix(base, '#000000', 0.55)),
+            yarn = rgb(mix(base, tint, 0.14)),
+            accent = rgb(mix(base, tint, 0.62));
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              // the two diagonal sets: which yarn (ia, ib) and where across it (fa, fb, 0 to 1); a goes over b on two crossings in four
+              const a = (x + y + 0.5) / band,
+                b = (x - y + h + 0.5) / band,
+                ia = Math.floor(a),
+                ib = Math.floor(b),
+                fa = a - ia,
+                fb = b - ib;
+              const overA = ((ia + ib) & 3) < 2,
+                f = overA ? fa : fb,
+                along = overA ? fb : fa,
+                which = overA ? ia : ib + 2;
+              // round across the yarn, a little sunk where it dives under at the run's ends
+              const across = Math.sin(Math.PI * f),
+                dive = 0.78 + 0.22 * Math.sin(Math.PI * ((along + ((ia + ib) & 1)) / 2)),
+                lit = across ** 0.6 * dive,
+                col = (which & 3) === 0 ? accent : yarn,
+                o = (y * w + x) * 4;
+              for (let k = 0; k < 3; k++) {
+                img.data[o + k] = Math.round(gap[k]! + (col[k]! - gap[k]!) * Math.min(1, lit * 1.08));
               }
+              img.data[o + 3] = 255;
             }
-            c.putImageData(img, 0, 0);
-          },
-          [1, 1],
-        ),
+          }
+          c.putImageData(img, 0, 0);
+        }),
       ),
     );
   }
@@ -91,10 +86,10 @@ export function braidedTube(
 ): { mesh: Mesh; curve: CatmullRomCurve3 } {
   const path = [pts.map((p): V3 => [p.x, p.y, p.z])],
     steps = samplesFor(pts.length);
-  const sl = new Sleeve(1, r, steps, SEG.sleeve);
+  const sl = new Sleeve(1, r, { samples: steps, radial: SEG.sleeve });
   sl.update(path);
   // (the lower level: half the steps, 6 sides; the same skin, so it fits the full one)
-  const low = new Sleeve(1, r, Math.max(SEG.sleeveStepsLow, Math.ceil(steps / 2)), SEG.sleeveLow);
+  const low = new Sleeve(1, r, { samples: Math.max(SEG.sleeveStepsLow, Math.ceil(steps / 2)), radial: SEG.sleeveLow });
   low.update(path);
   return {
     mesh: place(

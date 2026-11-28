@@ -12,7 +12,7 @@ import { COOLER, REAR_FAN } from '@/features/board/render/layout/layout';
 export const cpuAir: airsource.AirSource = {
   id: 'cpu',
   kinds: ['cpu', 'cooler'],
-  heat: (c) => airsource.deviceHeat(['cpu'], 'cpu', 'CPU', c, true),
+  heat: (c) => airsource.deviceHeat(c, { kinds: ['cpu'], id: 'cpu', label: 'CPU', flat: true }),
   fans: (c) =>
     c.s.devices
       .filter((d) => d.kind === 'cooler')

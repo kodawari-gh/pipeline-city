@@ -127,17 +127,12 @@ function plankRow(row: Row, r: number): void {
  */
 function planksTex(): Texture | null {
   const grain = `rgba(${rgbOf(shadeOf(OAK_GRAIN, OAK)).join(',')},`;
-  return paint(
-    1024,
-    1024,
-    (c, w, h) => {
-      const ph = h / ROWS;
-      for (let r = 0; r < ROWS; r++) {
-        plankRow({ c, y0: r * ph, ph, w, grain }, r);
-      }
-    },
-    PLANKS_REPEAT,
-  );
+  return paint({ w: 1024, h: 1024, repeat: PLANKS_REPEAT }, (c, w, h) => {
+    const ph = h / ROWS;
+    for (let r = 0; r < ROWS; r++) {
+      plankRow({ c, y0: r * ph, ph, w, grain }, r);
+    }
+  });
 }
 
 /**

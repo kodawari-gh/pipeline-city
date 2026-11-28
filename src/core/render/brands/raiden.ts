@@ -15,8 +15,8 @@ export const raiden: kitTypes.Brand = {
   aspect: 1,
   lockup: { cap: 0.5, gap: 0.28 },
   mark: (c, ink, acc) => {
-    circle(c, 0.52, 0.5, 0.42);
-    stroke(c, ink, 0.12);
+    circle(c, { x: 0.52, y: 0.5, r: 0.42 });
+    stroke(c, ink, { w: 0.12 });
     knock(c, () => {
       bolt(c);
       c.fill();

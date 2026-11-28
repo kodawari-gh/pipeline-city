@@ -64,7 +64,7 @@ function ratingLabel(visual: string, watts: number): ReturnType<typeof tex> {
     c.fillRect(0, 0, w, h);
     c.fillStyle = '#15161a';
     c.fillRect(0, 0, w, 92);
-    drawLockup(c, 'raiden', 30, 46, 60, '#e9ebee');
+    drawLockup(c, 'raiden', { x: 30, y: 46, h: 60, ink: '#e9ebee' });
     c.fillStyle = '#e9ebee';
     c.textBaseline = 'middle';
     c.textAlign = 'right';
@@ -150,7 +150,7 @@ const RATING: Record<string, (watts: number) => [string, string] | null> = {
 function sideBadge(visual: string, watts: number, wpx: number, hpx: number): ReturnType<typeof tex> {
   return tex(`psu-side:${visual}:${watts}`, wpx, hpx, (c, w, h) => {
     c.clearRect(0, 0, w, h);
-    drawLockup(c, 'raiden', w * 0.09, h * 0.2 + w * 0.0625, w * 0.085, '#e6e8ec');
+    drawLockup(c, 'raiden', { x: w * 0.09, y: h * 0.2 + w * 0.0625, h: w * 0.085, ink: '#e6e8ec' });
     c.fillStyle = '#e6e8ec';
     c.textBaseline = 'middle';
     c.font = `700 ${Math.round(h * 0.2)}px "Segoe UI", system-ui, sans-serif`;
@@ -379,12 +379,10 @@ function underFan(
     mat(0x13_15_18, { roughness: 0.6, side: DoubleSide }),
   );
   frame.position.set(fx, -(yb - cav / 2), fz);
-  const rotor = fanRotor(
-    fr * 0.93,
-    isAtx(F) ? 9 : 7,
-    mat(0x13_15_18, { roughness: 0.5 }),
-    mat(0x13_15_18, { roughness: 0.45 }),
-  );
+  const rotor = fanRotor(fr * 0.93, isAtx(F) ? 9 : 7, {
+    blade: mat(0x13_15_18, { roughness: 0.5 }),
+    hub: mat(0x13_15_18, { roughness: 0.45 }),
+  });
   // (a real one is 25 mm thick, deep inside the housing: its hub flattened here to the cavity's depth)
   rotor.rotation.x = Math.PI / 2;
   rotor.scale.z = 0.5;
@@ -403,7 +401,12 @@ function underFan(
     const a = (k / 4) * Math.PI * 2 + Math.PI / 4,
       c = Math.cos(a),
       s = Math.sin(a);
-    g.add(rod([fx + c * fr * 0.18, gy, fz + s * fr * 0.18], [fx + c * fr, gy, fz + s * fr], wr, wire, SEG.cord));
+    g.add(
+      rod(
+        { a: [fx + c * fr * 0.18, gy, fz + s * fr * 0.18], b: [fx + c * fr, gy, fz + s * fr], r: wr, sides: SEG.cord },
+        wire,
+      ),
+    );
   }
   const disc = new Mesh(new CylinderGeometry(fr * 0.19, fr * 0.19, 1.2 * MM, SEG.drum), wire);
   disc.position.set(fx, gy, fz);

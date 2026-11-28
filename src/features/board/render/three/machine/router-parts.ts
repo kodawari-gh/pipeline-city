@@ -2,7 +2,7 @@
 import { DEVICE_LOD, dieZoom, smooth } from '@/core/render/lod/lod';
 import { disposeTree } from '@/core/render/three/geometry';
 import { mergeSiblings } from '@/core/render/three/merge';
-import { shareMaterials } from '@/core/render/three/materials';
+import { shareMaterials } from '@/core/render/three/sharing';
 import { lowDetail } from '@/core/render/three/detail';
 import { lieAt, revealAt, revealOver } from '../parts';
 import { relist } from './list';

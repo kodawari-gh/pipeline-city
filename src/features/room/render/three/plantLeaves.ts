@@ -112,7 +112,7 @@ export function leafTex(
   o: { veins: number; extra?: (c: CanvasRenderingContext2D, w: number, h: number) => void },
 ): LeafSheets {
   const { veins, extra } = o;
-  const map = paint(128, 256, (c, w, h) => {
+  const map = paint({ w: 128, h: 256 }, (c, w, h) => {
     c.fillStyle = ground;
     c.fillRect(0, 0, w, h);
     // a soft sheen down the middle of each half, the edge a little darker
@@ -127,7 +127,7 @@ export function leafTex(
     ribs(c, [w, h], { col: vein, veins, side: 0.12, mid: 0.25 });
     extra?.(c, w, h);
   });
-  const height = paint(128, 256, (c, w, h) => {
+  const height = paint({ w: 128, h: 256 }, (c, w, h) => {
     c.fillStyle = '#808080';
     c.fillRect(0, 0, w, h);
     ribs(c, [w, h], { col: '#000000', veins, side: 0.45, mid: 0.6 });

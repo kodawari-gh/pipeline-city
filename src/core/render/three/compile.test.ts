@@ -26,18 +26,9 @@ import {
 } from 'three';
 import type * as threeTypes from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import {
-  LINK_MAX_MS,
-  ProgramGate,
-  freeWhenLinked,
-  linked,
-  prime,
-  startPassPrograms,
-  startPrograms,
-  startShadowPrograms,
-  whenLinked,
-} from './compile';
+import { freeWhenLinked, linked, startPassPrograms, startPrograms, startShadowPrograms } from './compile';
 import type * as compileTypes from './compile';
+import { LINK_MAX_MS, ProgramGate, prime, whenLinked } from './linkwait';
 
 /** Returns `value`, or fails the test with a clear message when it is missing. */
 function must<T>(value: T): NonNullable<T> {
@@ -323,28 +314,24 @@ describe('freeWhenLinked', () => {
   it('frees at once when the programs have linked (a material with no program is not asked)', () => {
     const { r, root } = tree([after(0)]);
     let n = 0;
-    freeWhenLinked(
-      r,
-      root,
-      () => {
+    freeWhenLinked(r, root, {
+      free: () => {
         n++;
       },
-      1,
-    );
+      ms: 1,
+    });
     expect(n).toBe(1);
   });
 
   it('waits for a program that still links, then frees once', async () => {
     const { r, root } = tree([after(0), after(3)]);
     let n = 0;
-    freeWhenLinked(
-      r,
-      root,
-      () => {
+    freeWhenLinked(r, root, {
+      free: () => {
         n++;
       },
-      1,
-    );
+      ms: 1,
+    });
     expect(n).toBe(0);
     await new Promise((resolve) => {
       setTimeout(resolve, 40);
@@ -371,7 +358,7 @@ describe('startPrograms', () => {
     assert(isRenderer(r));
     const scene = new Scene();
     scene.add(new Mesh());
-    expect(startPrograms(r, scene, cam)).toStrictEqual([shared]);
+    expect(startPrograms(r, scene, { cam })).toStrictEqual([shared]);
     expect(targets[0]).toHaveProperty('isWebGLRenderTarget', true);
     expect(target).toBe('screen');
   });
@@ -392,7 +379,7 @@ describe('startPrograms', () => {
     assert(isRenderer(r));
     const scene = new Scene();
     scene.add(new Mesh());
-    expect(startPrograms(r, scene, cam, { toCanvas: true })).toStrictEqual([shared]);
+    expect(startPrograms(r, scene, { cam, toCanvas: true })).toStrictEqual([shared]);
     expect(targets).toStrictEqual([null, 'screen']);
   });
 
@@ -401,7 +388,7 @@ describe('startPrograms', () => {
       { r, seen } = fadeRig(lid);
     const root = new Scene();
     root.add(lid);
-    expect(startPrograms(r, root, cam, { fades: [lid] })).toHaveLength(2);
+    expect(startPrograms(r, root, { cam, fades: [lid] })).toHaveLength(2);
     expect(seen).toStrictEqual([false, true]);
     expect(lid.material.transparent).toBe(false);
   });
@@ -414,12 +401,12 @@ describe('startShadowPrograms', () => {
       mesh = caster(),
       on = rig();
     scene.add(light, mesh);
-    expect(startShadowPrograms(rig(false).r, scene, cam)).toStrictEqual([]);
+    expect(startShadowPrograms(rig(false).r, scene, { cam })).toStrictEqual([]);
     light.castShadow = false;
-    expect(startShadowPrograms(on.r, scene, cam)).toStrictEqual([]);
+    expect(startShadowPrograms(on.r, scene, { cam })).toStrictEqual([]);
     light.castShadow = true;
     mesh.castShadow = false;
-    expect(startShadowPrograms(on.r, scene, cam)).toStrictEqual([]);
+    expect(startShadowPrograms(on.r, scene, { cam })).toStrictEqual([]);
     expect(on.seen).toStrictEqual([]);
   });
 
@@ -438,7 +425,7 @@ describe('startShadowPrograms', () => {
       // (a shadow side of its own wins: this one is the back sided one's state again)
       caster(new MeshStandardMaterial({ shadowSide: FrontSide })),
     );
-    expect(startShadowPrograms(r, scene, cam)).toHaveLength(4); // (the stub gives each material a program: the six casters make four depth materials)
+    expect(startShadowPrograms(r, scene, { cam })).toHaveLength(4); // (the stub gives each material a program: the six casters make four depth materials)
     const s = must(seen[0]);
     expect(s.meshes.every((m) => m.material instanceof MeshDepthMaterial)).toBe(true);
     expect(s.meshes.map((m) => mat(m).side)).toStrictEqual([BackSide, FrontSide, DoubleSide, BackSide]);
@@ -455,7 +442,7 @@ describe('startShadowPrograms', () => {
       caster(new MeshStandardMaterial({ map, alphaTest: 0.5 })),
       caster(new MeshStandardMaterial({ alphaToCoverage: true })),
     );
-    startShadowPrograms(r, scene, cam);
+    startShadowPrograms(r, scene, { cam });
     expect(must(seen[0]).meshes.map((m) => mat(m).alphaTest)).toStrictEqual([0, 0.5, 0.5]);
   });
 
@@ -463,7 +450,7 @@ describe('startShadowPrograms', () => {
     const { r, seen } = rig(),
       scene = new Scene();
     scene.add(lamp(), lamp(true), caster());
-    startShadowPrograms(r, scene, cam);
+    startShadowPrograms(r, scene, { cam });
     expect(
       must(seen[0]).meshes.map((m) => [
         m.material instanceof MeshDepthMaterial,
@@ -477,7 +464,7 @@ describe('startShadowPrograms', () => {
       dim = new Scene(),
       cold = new PointLight();
     dim.add(lamp(), cold, caster());
-    startShadowPrograms(only.r, dim, cam);
+    startShadowPrograms(only.r, dim, { cam });
     expect(must(only.seen[0]).meshes).toHaveLength(1);
   });
 
@@ -498,7 +485,7 @@ describe('startShadowPrograms', () => {
       cast(new SkinnedMesh(box, m)),
       bare,
     );
-    startShadowPrograms(r, scene, cam);
+    startShadowPrograms(r, scene, { cam });
     const { meshes } = must(seen[0]);
     expect(meshes.map((o) => kindOf(o))).toStrictEqual([
       [false, false, false],
@@ -523,13 +510,13 @@ describe('startShadowPrograms', () => {
       b = new PointLight();
     scene.add(a);
     root.add(b, caster());
-    startShadowPrograms(r, scene, cam, root);
+    startShadowPrograms(r, scene, { cam, root });
     expect(must(seen[0]).lights).toStrictEqual([a, b]);
     expect([a.parent, b.parent]).toStrictEqual([scene, root]);
     // (the root in the scene already: its lights are the scene's)
     scene.add(root);
     seen.length = 0;
-    startShadowPrograms(r, scene, cam, root);
+    startShadowPrograms(r, scene, { cam, root });
     expect(must(seen[0]).lights).toStrictEqual([a, b]);
   });
 
@@ -539,7 +526,7 @@ describe('startShadowPrograms', () => {
       fog = new Fog(0x00_00_00);
     scene.fog = fog;
     scene.add(lamp(), caster());
-    startShadowPrograms(r, scene, cam);
+    startShadowPrograms(r, scene, { cam });
     expect(must(seen[0]).fog).toBeNull();
     expect(scene.fog).toBe(fog);
   });
@@ -552,7 +539,7 @@ describe('startShadowPrograms', () => {
     shut.visible = false;
     gone.visible = false;
     scene.add(lamp(), shut, caster(gone));
-    startShadowPrograms(r, scene, cam);
+    startShadowPrograms(r, scene, { cam });
     expect(must(seen[0]).meshes.map((m) => mat(m).side)).toStrictEqual([FrontSide]);
   });
 
@@ -561,14 +548,14 @@ describe('startShadowPrograms', () => {
       scene = new Scene(),
       map = new Texture();
     scene.add(lamp(), caster(new MeshStandardMaterial({ map })));
-    startShadowPrograms(r, scene, cam);
-    startShadowPrograms(r, scene, cam);
+    startShadowPrograms(r, scene, { cam });
+    startShadowPrograms(r, scene, { cam });
     expect(must(seen[0]).maps[0]).toBe(map);
     expect(firstMesh(seen, 1).material).toBe(firstMesh(seen).material);
     expect(mat(firstMesh(seen)).map).toBeNull();
     // (another renderer has materials of its own: a pool is per renderer)
     const other = rig();
-    startShadowPrograms(other.r, scene, cam);
+    startShadowPrograms(other.r, scene, { cam });
     expect(firstMesh(other.seen).material).not.toBe(firstMesh(seen).material);
   });
 });

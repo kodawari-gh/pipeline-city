@@ -17,7 +17,7 @@ export function screw(g: Graphics, T: Theme, at: { x: number; y: number; r?: num
     m = metals(T);
   disc(g, x + 4, y + 6, r + 4, { fill: '#000000', fa: 0.25 });
   g.circle(x, y, r)
-    .fill(rgrad(m.hi, m.lo, [0.4, 0.35], 0.75))
+    .fill(rgrad(m.hi, m.lo, { centre: [0.4, 0.35], radius: 0.75 }))
     .stroke({ width: 4, color: mix(T.line, m.metal, 0.5) });
   g.moveTo(x - r * 0.6, y - r * 0.15)
     .lineTo(x + r * 0.6, y + r * 0.15)

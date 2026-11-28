@@ -87,8 +87,12 @@ export const hubHex = (h: number): number => rampHex(HUB, h);
 /** The colour at place `h` (0 to 1) of a source. */
 export const sourceHex = (h: number): number => rampHex(SOURCE, h);
 /** The colour of a role at place `h`. */
-export const roleScaleHex = (role: Role, h: number): number =>
-  role === 'hub' ? hubHex(h) : role === 'source' ? sourceHex(h) : powerHex(h);
+export const roleScaleHex = (role: Role, h: number): number => {
+  if (role === 'hub') {
+    return hubHex(h);
+  }
+  return role === 'source' ? sourceHex(h) : powerHex(h);
+};
 
 const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
 

@@ -5,5 +5,5 @@ import type * as airsourceTypes from '@/core/render/airsource';
 export const memoryAir: airsourceTypes.AirSource = {
   id: 'memory',
   kinds: ['ram'],
-  heat: (c) => deviceHeat(['ram'], 'ram', 'RAM', c),
+  heat: (c) => deviceHeat(c, { kinds: ['ram'], id: 'ram', label: 'RAM' }),
 };

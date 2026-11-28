@@ -32,8 +32,8 @@ interface Faded {
 }
 const faded: Faded[] = [];
 let sweepAt = 256;
-/** Put a label on the list that `sweepLabels` trims. `base`, `size` and `min` are kept for the callers' signature. */
-export function registerLabel(t: FadeNode, _base: number, _size: number, _min = 6): void {
+/** Put a label on the list that `sweepLabels` trims. */
+export function registerLabel(t: FadeNode): void {
   faded.push({ t });
   // no frame drops the destroyed labels: drop them each time the list doubles (PERF12)
   if (faded.length >= sweepAt) {

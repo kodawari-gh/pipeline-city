@@ -45,9 +45,8 @@ function cable(): threeTypes.Object3D {
       [-2620, -15, -3600],
       [KEY_LEAD[0], -15, KEY_LEAD[1]],
     ],
-    45,
+    { r: 45, sides: SEG.cord },
     mat(0x2a_2d_32, { roughness: 0.6 }),
-    SEG.cord,
   );
 }
 

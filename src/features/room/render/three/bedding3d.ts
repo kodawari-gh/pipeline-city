@@ -60,13 +60,13 @@ export class Drape {
     const inset = f.x1 - f.mx1,
       e = -inset - f.r;
     const pts: [number, number][] = [
-      ...arc(e, f.top - f.r, f.r, Math.PI / 2, 0, 12),
+      ...arc({ x: e, y: f.top - f.r, r: f.r }, { from: Math.PI / 2, to: 0 }, 12),
       [0, f.rim],
       [0, f.base],
       [e - 40_000, f.base],
       [e - 40_000, f.top],
     ];
-    this.s = new Taut(pts, [e, f.top], [0, f.base], off);
+    this.s = new Taut(pts, { from: [e, f.top], to: [0, f.base], offset: off });
     this.cx = (f.mx0 + f.mx1) / 2;
     this.a = (f.mx1 - f.mx0) / 2 - f.r;
     this.b = f.mz1 - f.r;

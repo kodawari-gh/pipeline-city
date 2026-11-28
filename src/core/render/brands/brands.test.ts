@@ -111,7 +111,8 @@ describe('the brands', () => {
     for (const id of BRAND_IDS) {
       const b = BRANDS[id],
         { c, fills } = recorder();
-      setType(c, b.word, b.type, 0, 0, 10, '#111111', { acc: '#222222', lit: b.type.lit, litDots: b.type.litDots });
+      const { lit, litDots } = b.type;
+      setType(c, b.word, { st: b.type, x: 0, y: 0, cap: 10, ink: '#111111', acc: '#222222', lit, litDots });
       expect(inkAndAccentOnly(fills), `${id}: inks`).toBe(true);
       expect(fills.includes('#222222'), `${id}: lit`).toBe(lightsLetters(b));
     }

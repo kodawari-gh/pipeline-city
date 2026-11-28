@@ -33,7 +33,7 @@ function envelope(): { env: Group; flap: Mesh; mats: MeshStandardMaterial[] } {
 
 /** A key's label: its lanyard's colour at the top, its name down the stick. */
 function keyLabel(k: KeySnap): Texture | null {
-  return paint(64, 256, (cx, w, h) => {
+  return paint({ w: 64, h: 256 }, (cx, w, h) => {
     cx.fillStyle = '#eceef2';
     cx.fillRect(0, 0, w, h);
     cx.fillStyle = lanyardColour(k);
@@ -75,9 +75,8 @@ function keyOnHook(k: KeySnap, i: number): { g: Group; c: { x: number; y: number
         [hook.x - 20, -(hook.y + 200), 380],
         [c.x, -(c.y - KEY_LEN / 2), 340],
       ],
-      26,
+      { r: 26, sides: SEG.cord },
       lanyard,
-      SEG.cord,
     ),
   );
   return { g, c };

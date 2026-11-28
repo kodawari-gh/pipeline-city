@@ -11,7 +11,7 @@ const cache = new Map<string, Texture>();
 /** The texture's mark height in pixels for a lockup `h` units tall: about two pixels a unit, so a close camera still reads it sharp. */
 const brandPx = (h: number): number => Math.round(Math.min(512, Math.max(96, h * 2)));
 
-export interface BrandSpriteOpts extends brandsTypes.LockupOpts {
+export interface BrandSpriteOpts extends brandsTypes.LockupAt {
   /** The sprite's opacity (default 1). */
   alpha?: number;
   /** The texture's mark height in pixels (default `brandPx(h)`). */
@@ -34,15 +34,9 @@ function canvasFor(w: number, h: number): ReturnType<typeof layer> | null {
   return real ? l : null;
 }
 
-export function brandSprite(
-  id: kitTypes.BrandId,
-  x: number,
-  y: number,
-  h: number,
-  ink: string,
-  o: BrandSpriteOpts = {},
-): Sprite {
-  const px = o.px ?? brandPx(h),
+export function brandSprite(id: kitTypes.BrandId, o: BrandSpriteOpts): Sprite {
+  const { x, y, h, ink } = o,
+    px = o.px ?? brandPx(h),
     pad = 4,
     align = o.align ?? 'center',
     w = lockupWidth(id, px, o);
@@ -56,12 +50,13 @@ export function brandSprite(
       s.position.set(x, y);
       return s;
     }
-    drawLockup(l.c, id, pad, pad + px / 2, px, ink, { ...o, align: 'left' });
+    drawLockup(l.c, id, { ...o, x: pad, y: pad + px / 2, h: px, align: 'left' });
     tex = Texture.from(l.cv as HTMLCanvasElement);
     cache.set(key, tex);
   }
+  const shift = { left: 0, center: w / 2, right: w };
   const s = new Sprite(tex),
-    ax = pad + (align === 'center' ? w / 2 : align === 'right' ? w : 0);
+    ax = pad + shift[align];
   s.anchor.set(ax / tex.width, 0.5);
   s.scale.set(h / px);
   s.position.set(x, y);

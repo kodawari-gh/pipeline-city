@@ -1,4 +1,4 @@
-import { hangCable } from '@/core/render/cable';
+import { hangCable } from '@/core/render/hanging';
 import { IO_X } from '../layout/boardlayout';
 import { GEO, PORT_Y, PSU_PORTS, VIDEO_RUN_Y, VIDEO_SOCKET } from '../layout/layout';
 import { CABLE_HIDE } from './cables';
@@ -47,7 +47,12 @@ function looseVideo(): Loose {
   const end: Pt = [plug.x - plug.l + 8, y],
     d = Math.hypot(end[0] - sx, end[1] - sy);
   return {
-    path: mkLane(hangCable([sx, sy], [0, 1], end, { len: d * 1.1 + 500, stub: 160, n: 48, floor: VIDEO_RUN_Y - 38 })),
+    path: mkLane(
+      hangCable(
+        { anchor: [sx, sy], dir: [0, 1], tip: end },
+        { len: d * 1.1 + 500, stub: 160, n: 48, floor: VIDEO_RUN_Y - 38 },
+      ),
+    ),
     plug,
     anchor: [sx, sy],
     anchorDir: [0, 1],
@@ -86,12 +91,10 @@ export function looseCable(c: Cable): Loose {
   const d = Math.hypot(end[0] - anchor[0], end[1] - anchor[1]);
   return {
     path: mkLane(
-      hangCable(anchor, [0, -1], end, {
-        len: d * 1.18 + 160,
-        stub: 110,
-        n: 40,
-        floor: PORT_Y - LOOSE_FLOOR - c.w * 0.31,
-      }),
+      hangCable(
+        { anchor, dir: [0, -1], tip: end },
+        { len: d * 1.18 + 160, stub: 110, n: 40, floor: PORT_Y - LOOSE_FLOOR - c.w * 0.31 },
+      ),
     ),
     plug,
     anchor,

@@ -137,7 +137,7 @@ describe('deviceLod', () => {
   it('reads a long device where the view is on it when asked (`near`)', () => {
     const card = { x: -200, y: 250, w: 3800, h: 100 };
     expect(deviceLod(card, view).focus).toBe(0); // its middle is far off to the right
-    expect(deviceLod(card, view, 0.1, true).focus).toBe(1);
+    expect(deviceLod(card, view, { near: true }).focus).toBe(1);
   });
 });
 

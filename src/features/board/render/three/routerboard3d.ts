@@ -335,8 +335,8 @@ function dcJack(g: Group, r: geometryTypes.RectLike, h: number): void {
   const c = { x: r.x + r.w / 2, y: r.y + r.h * 0.38 },
     ring = Math.min(r.w, r.h) * 0.3;
   g.add(
-    drum(c.x, c.y, h, h + mm(0.25), ring, dark, SEG.disc),
-    drum(c.x, c.y, h, h + mm(1.4), ring * 0.28, steel, SEG.post),
+    drum({ x: c.x, y: c.y, z0: h, z1: h + mm(0.25), r: ring, sides: SEG.disc }, dark),
+    drum({ x: c.x, y: c.y, z0: h, z1: h + mm(1.4), r: ring * 0.28, sides: SEG.post }, steel),
   );
 }
 
@@ -441,7 +441,10 @@ export function routerBoard(tier: number, stand: router3dTypes.RouterStand, floo
     [mm(2.5), H - mm(2.5)],
     [W - mm(2.5), H - mm(2.5)],
   ] as const) {
-    plate.add(drum(x, y, 0, mm(3), mm(1.3), post, SEG.post), drum(x, y, -THICK - STAND, -THICK, mm(2), post, SEG.post));
+    plate.add(
+      drum({ x, y, z0: 0, z1: mm(3), r: mm(1.3), sides: SEG.post }, post),
+      drum({ x, y, z0: -THICK - STAND, z1: -THICK, r: mm(2), sides: SEG.post }, post),
+    );
   }
 
   // the SoC: a substrate with its die (flip-chip) under a nickel lid that fades as the camera comes in; the die wears the floorplan
@@ -530,8 +533,8 @@ export function routerBoard(tier: number, stand: router3dTypes.RouterStand, floo
     pkg(radio, fit.radio, 0, mm(2), [`RL-W${t}10`, i.radio.bands], { mould: 0x4e_53_60, bevel: 6, dot: false });
     for (const r of fit.ufl) {
       radio.add(
-        drum(r.x + r.w / 2, r.y + r.h / 2, 0, mm(1.2), mm(1.15), can, SEG.part),
-        drum(r.x + r.w / 2, r.y + r.h / 2, mm(1.2), mm(1.3), mm(0.6), hole, SEG.part),
+        drum({ x: r.x + r.w / 2, y: r.y + r.h / 2, z0: 0, z1: mm(1.2), r: mm(1.15), sides: SEG.part }, can),
+        drum({ x: r.x + r.w / 2, y: r.y + r.h / 2, z0: mm(1.2), z1: mm(1.3), r: mm(0.6), sides: SEG.part }, hole),
       );
     }
     own('router.radio', hull([fit.radio, ...fit.ufl]), mm(2));

@@ -66,12 +66,14 @@ function shelfSpeaker(wall: Group): void {
     cx = SHELF.z0 + 7400,
     cz = SHELF.d / 2;
 
+  const mesh = cloth(0x2a_2d_32, { roughness: 0.95 }),
+    top = mat(0x13_15_18, { roughness: 0.35 });
   wall.add(
-    post(cx, sy, cz, 760, 2000, cloth(0x2a_2d_32, { roughness: 0.95 }), SEG.bigDisc),
-    post(cx, sy - 2000, cz, 740, 50, mat(0x13_15_18, { roughness: 0.35 }), SEG.bigDisc),
+    post({ x: cx, y: sy, z: cz, r: 760, h: 2000, sides: SEG.bigDisc }, mesh),
+    post({ x: cx, y: sy - 2000, z: cz, r: 740, h: 50, sides: SEG.bigDisc }, top),
   );
   const led = mat(0x13_15_18, { roughness: 0.4, emissive: new Color(NEON), emissiveIntensity: 0.8 });
-  wall.add(post(cx, sy - 2050, cz, 150, 10, led, SEG.post));
+  wall.add(post({ x: cx, y: sy - 2050, z: cz, r: 150, h: 10, sides: SEG.post }, led));
 }
 
 /** A framed poster above the shelf: a thin cyan circle and a fine grid on a dark ground. */
@@ -87,7 +89,7 @@ function wallPoster(wall: Group): void {
 
 /** The poster's print: a fine grid, a thin cyan circle with a red dot on it, four lines of small type under it. */
 function posterArt(): Texture | null {
-  return paint(384, 480, (c, w, h) => {
+  return paint({ w: 384, h: 480 }, (c, w, h) => {
     c.fillStyle = '#16181d';
     c.fillRect(0, 0, w, h);
     c.strokeStyle = 'rgba(120,130,150,0.12)';

@@ -234,8 +234,11 @@ export function fanHub(): Group {
   for (const x of [h.x + 180, h.x + 290]) {
     const y = my + 80;
     g.add(
-      drum(x, y, z, z + 96, 44, mat(0x13_15_18, { roughness: 0.35, metalness: 0.2 }), SEG.disc),
-      drum(x, y, z + 96, z + 97, 38, mat(0xb9_ba_bf, { metalness: 0.8, roughness: 0.4 }), SEG.disc),
+      drum({ x, y, z0: z, z1: z + 96, r: 44, sides: SEG.disc }, mat(0x13_15_18, { roughness: 0.35, metalness: 0.2 })),
+      drum(
+        { x, y, z0: z + 96, z1: z + 97, r: 38, sides: SEG.disc },
+        mat(0xb9_ba_bf, { metalness: 0.8, roughness: 0.4 }),
+      ),
     );
     g.add(
       rectBox({ x: x - 34, y: y - 2, w: 68, h: 4 }, z + 97, z + 97.5, mat(0x2a_2d_32, { roughness: 0.6 })),

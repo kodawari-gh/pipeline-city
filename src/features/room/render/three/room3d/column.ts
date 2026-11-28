@@ -19,7 +19,7 @@ function hookRows({ g, dark, chrome }: Build, rack: Group): void {
     rack.add(softBox({ x: kr.x + 120, y: y - 110, w: kr.w - 240 + row * 330, h: 220 }, 0, 200, dark, 40));
     for (let col = 0; col < 5; col++) {
       const h = trayHook(row * 5 + col);
-      rack.add(drum(h.x, h.y, 200, 420, 40, chrome, SEG.midRound));
+      rack.add(drum({ x: h.x, y: h.y, z0: 200, z1: 420, r: 40, sides: SEG.midRound }, chrome));
     }
   }
 }

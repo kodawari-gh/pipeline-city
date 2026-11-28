@@ -14,9 +14,11 @@ export function* buildRoomCords(m: MachineParts, s: Snapshot, geo: RoomGeo): Gen
   const o = outsideOf(m, s, geo),
     { dg } = o;
   // the desk's grommet the mains cords drop through, behind the case's west side
+  const rim = mat(0x2a_2d_32, { roughness: 0.6, metalness: 0.3 }),
+    hole = mat(0x05_06_08, { roughness: 0.9 });
   m.wires.add(
-    post(dg.x, geo.ys, dg.z, 150, 14, mat(0x2a_2d_32, { roughness: 0.6, metalness: 0.3 }), SEG.bigDisc),
-    post(dg.x, geo.ys - 1, dg.z, 112, 16, mat(0x05_06_08, { roughness: 0.9 }), SEG.bigDisc),
+    post({ x: dg.x, y: geo.ys, z: dg.z, r: 150, h: 14, sides: SEG.bigDisc }, rim),
+    post({ x: dg.x, y: geo.ys - 1, z: dg.z, r: 112, h: 16, sides: SEG.bigDisc }, hole),
   );
   yield* videoCable(m, o);
   yield* lanLead(m, o);

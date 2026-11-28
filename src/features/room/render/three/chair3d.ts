@@ -34,26 +34,21 @@ interface Arrival {
 
 /** A 1x1 rib knit: raised columns and the valleys between, a tile 12 mm across (the bake's uvs run a tile per `TILE` mm). */
 const ribs = (base: string) =>
-  paint(
-    64,
-    64,
-    (c, w, h) => {
-      c.fillStyle = base;
-      c.fillRect(0, 0, w, h);
-      for (let i = 0; i < 4; i++) {
-        const x = (i * w) / 4,
-          g = c.createLinearGradient(x, 0, x + w / 4, 0);
-        g.addColorStop(0, 'rgba(0,0,0,0.28)');
-        g.addColorStop(0.3, 'rgba(255,255,255,0.1)');
-        g.addColorStop(0.55, 'rgba(255,255,255,0.12)');
-        g.addColorStop(0.85, 'rgba(0,0,0,0.2)');
-        g.addColorStop(1, 'rgba(0,0,0,0.28)');
-        c.fillStyle = g;
-        c.fillRect(x, 0, w / 4, h);
-      }
-    },
-    [TILE / 12, 1],
-  );
+  paint({ w: 64, h: 64, repeat: [TILE / 12, 1] }, (c, w, h) => {
+    c.fillStyle = base;
+    c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 4; i++) {
+      const x = (i * w) / 4,
+        g = c.createLinearGradient(x, 0, x + w / 4, 0);
+      g.addColorStop(0, 'rgba(0,0,0,0.28)');
+      g.addColorStop(0.3, 'rgba(255,255,255,0.1)');
+      g.addColorStop(0.55, 'rgba(255,255,255,0.12)');
+      g.addColorStop(0.85, 'rgba(0,0,0,0.2)');
+      g.addColorStop(1, 'rgba(0,0,0,0.28)');
+      c.fillStyle = g;
+      c.fillRect(x, 0, w / 4, h);
+    }
+  });
 
 /** `m` casts shadows and takes them. */
 function shade(m: Mesh): void {
@@ -106,7 +101,7 @@ const bar = (
   [a, b]: readonly [V3, V3],
   r: number,
   { m, sides = SEG.rod }: { m: threeTypes.Material; sides?: number },
-): Mesh => rod([a[0] * MM, a[1] * MM, a[2] * MM], [b[0] * MM, b[1] * MM, b[2] * MM], r * MM, m, sides);
+): Mesh => rod({ a: [a[0] * MM, a[1] * MM, a[2] * MM], b: [b[0] * MM, b[1] * MM, b[2] * MM], r: r * MM, sides }, m);
 
 /** A cylinder standing on `at`, in millimetres, `axisX` laid along x (a wheel). */
 function can(
@@ -214,7 +209,7 @@ function backRest(c: Group, { black }: Frame): void {
   back.rotation.x = lean;
   const H = 380,
     W = 440;
-  back.add(tube(backRing(W, H), 13 * MM, black, SEG.frameBar));
+  back.add(tube(backRing(W, H), { r: 13 * MM, sides: SEG.frameBar }, black));
   const panel = new Mesh(cushion([(W - 30) * MM, 18 * MM, (H - 30) * MM], 0.5), mesh);
   panel.rotation.x = Math.PI / 2;
   panel.position.set(0, (60 + H / 2) * MM, 8 * MM);

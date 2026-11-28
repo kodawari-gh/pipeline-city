@@ -20,7 +20,7 @@ interface Keys {
 
 /** The felt mat's cloth: a grey felt flecked from the room's stream, its stitched edge. */
 function feltTex(): Texture | null {
-  return paint(512, 192, (c, w, h) => {
+  return paint({ w: 512, h: 192 }, (c, w, h) => {
     c.fillStyle = '#5b6168';
     c.fillRect(0, 0, w, h);
     for (let k = 0; k < 4000; k++) {
@@ -79,8 +79,8 @@ function keyboardAndMouse({ room, R, ys, until }: Build, { kx, kz }: Keys, under
   const grommet = { x: kx + KEY_LEAD[0], z: kz + KEY_LEAD[1] },
     cap = mat(0x13_15_18, { roughness: 0.6 });
   R.add(
-    post(grommet.x, ys, grommet.z, 420, 20, cap, SEG.drum),
-    post(grommet.x, under + 300, grommet.z, 300, 300, cap, SEG.disc),
+    post({ x: grommet.x, y: ys, z: grommet.z, r: 420, h: 20, sides: SEG.drum }, cap),
+    post({ x: grommet.x, y: under + 300, z: grommet.z, r: 300, h: 300, sides: SEG.disc }, cap),
   );
   return grommet;
 }

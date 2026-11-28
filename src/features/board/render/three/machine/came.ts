@@ -1,7 +1,7 @@
 // The parts a patch adds (machine3d.ts, `patch`): each built alone and merged alone, as the build does it, with the boxes the cables go round.
 import { Box3, Group } from 'three';
 import { mergeSiblings } from '@/core/render/three/merge';
-import { shareMaterials } from '@/core/render/three/materials';
+import { shareMaterials } from '@/core/render/three/sharing';
 import { lowDetail } from '@/core/render/three/detail';
 import { slotRects } from '../slots3d';
 import { buildRamMap } from './rammap';

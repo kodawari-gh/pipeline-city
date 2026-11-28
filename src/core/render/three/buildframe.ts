@@ -78,23 +78,25 @@ function screenOf(v: cameraTypes.OrbitView, stage: cameraTypes.Box, pts: Vector3
   });
 }
 
+/** Where a machine is framed: the stage's box and the live boxes of the tabs over it (CSS px). */
+export interface FrameIn {
+  stage: cameraTypes.Box;
+  tabs: cameraTypes.Box[];
+}
+
 /**
  * The machine framed in the free window: its projected corners fill `fill` of the window and sit at the window's middle, seated up by `SEAT_UP`.
  * The view is solved by a few steps, since perspective makes the scale and the middle move with the height and the target.
  */
-export function frameMachine(
-  stage: cameraTypes.Box,
-  tabs: cameraTypes.Box[],
-  machine: Solid,
-  fill = FRAME_FILL,
-): cameraTypes.OrbitView {
+export function frameMachine({ stage, tabs }: FrameIn, machine: Solid, fill = FRAME_FILL): cameraTypes.OrbitView {
   const free = freeArea(stage, tabs);
   const fw = Math.max(50, free.w),
     fh = Math.max(50, free.h);
   const pts = cornersOf(machine);
   const { centre: c, size: s } = machine;
   // the start height: the machine's front rect fits the window
-  let v = clampView(fitRect({ x: c.x - s.x / 2, y: -c.y - s.y / 2, w: s.x, h: s.y }, c.z, fw / fh, BUILD_START, 1));
+  const front = { x: c.x - s.x / 2, y: -c.y - s.y / 2, w: s.x, h: s.y };
+  let v = clampView(fitRect(front, c.z, { aspect: fw / fh, from: BUILD_START, margin: 1 }));
   const tx = free.x + free.w / 2,
     ty = free.y + free.h / 2 - SEAT_UP * stage.h;
   for (let n = 0; n < 16; n++) {
@@ -119,11 +121,9 @@ export function frameMachine(
 
 /** The framing of a Build stage: while a drag is in progress the held view stands; otherwise the machine is framed in the free window. */
 export function buildFrame(
-  stage: cameraTypes.Box,
-  tabs: cameraTypes.Box[],
+  on: FrameIn,
   machine: Solid,
-  held: cameraTypes.OrbitView,
-  dragging: boolean,
+  held: { view: cameraTypes.OrbitView; dragging: boolean },
 ): cameraTypes.OrbitView {
-  return dragging ? held : frameMachine(stage, tabs, machine);
+  return held.dragging ? held.view : frameMachine(on, machine);
 }

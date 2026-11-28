@@ -54,7 +54,7 @@ function cageFrame({ g, T, wall, cav, edge }: CasePaint, b: layout.Rect): void {
   const metal = mix(wall, T.bg, 0.15);
   box(g, b.x + 12, b.y + 22, b.w, b.h, 24, { fill: '#000000', fa: 0.3 });
   g.roundRect(b.x, b.y, b.w, b.h, 24)
-    .fill(lgrad(mix(metal, '#ffffff', 0.1), mix(metal, '#000000', 0.25), [1, 1]))
+    .fill(lgrad(mix(metal, '#ffffff', 0.1), mix(metal, '#000000', 0.25), { to: [1, 1] }))
     .stroke({ width: 6, color: edge, alpha: 0.7 });
   g.moveTo(b.x + 40, b.y + 8)
     .lineTo(b.x + b.w - 40, b.y + 8)

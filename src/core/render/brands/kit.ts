@@ -62,7 +62,7 @@ export type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export const TAU = Math.PI * 2;
 
 /** A point at radius `r`, angle `a`, round (cx, cy). */
-export const at = (cx: number, cy: number, r: number, a: number): [number, number] => [
+export const at = ({ cx, cy, r, a }: { cx: number; cy: number; r: number; a: number }): [number, number] => [
   cx + Math.cos(a) * r,
   cy + Math.sin(a) * r,
 ];
@@ -77,7 +77,7 @@ export function poly(c: Ctx, pts: readonly number[]) {
 }
 
 /** A circle as a sub-path. */
-export function circle(c: Ctx, x: number, y: number, r: number) {
+export function circle(c: Ctx, { x, y, r }: { x: number; y: number; r: number }) {
   c.moveTo(x + r, y);
   c.arc(x, y, r, 0, TAU);
   c.closePath();
@@ -91,7 +91,11 @@ export function fill(c: Ctx, color: string) {
 }
 
 /** Strokes the current path, `w` wide, and starts a new one. */
-export function stroke(c: Ctx, color: string, w: number, cap: CanvasLineCap = 'butt', join: CanvasLineJoin = 'miter') {
+export function stroke(
+  c: Ctx,
+  color: string,
+  { w, cap = 'butt', join = 'miter' }: { w: number; cap?: CanvasLineCap; join?: CanvasLineJoin },
+) {
   c.strokeStyle = color;
   c.lineWidth = w;
   c.lineCap = cap;

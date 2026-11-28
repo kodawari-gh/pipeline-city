@@ -244,17 +244,17 @@ describe('Low keeps a big painted sheet at half its size (PHONE-05)', () => {
   it('paintLow draws a big sheet on a half-size canvas, and the painter still works in w by h', () => {
     const made = fakeDocument();
     let seen: number[] = [];
-    paintLow(1024, 700, (_c, w, h) => {
+    paintLow({ w: 1024, h: 700 }, (_c, w, h) => {
       seen = [w, h];
     });
     expect(made[0]).toMatchObject({ width: 1024, height: 700, scale: null });
     setLowDetail(true);
-    paintLow(1024, 700, (_c, w, h) => {
+    paintLow({ w: 1024, h: 700 }, (_c, w, h) => {
       seen = [w, h];
     });
     expect(made[1]).toMatchObject({ width: 512, height: 350, scale: [0.5, 0.5] });
     expect(seen).toStrictEqual([1024, 700]);
-    paintLow(128, 128, () => {
+    paintLow({ w: 128, h: 128 }, () => {
       /* no-op */
     });
     expect(made[2]).toMatchObject({ width: 128, height: 128, scale: null });

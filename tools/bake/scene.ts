@@ -74,7 +74,7 @@ class MeshList {
     // a palette mesh (`mergePalette`, `mergeSiblings`): the meshes it was merged from, each placed by the palette mesh's own matrix, with its own colour, hash and receiver's right
     if (parts.length > 0) {
       for (const p of parts) {
-        // (a palette mesh takes in only standard materials: `paletteOf` in `merge.ts`)
+        // (a palette mesh takes in only standard materials: `paletteOf` in `palettematerial.ts`)
         const pm: THREE.Material | THREE.Material[] = p.mesh.material;
         if (pm instanceof THREE.MeshStandardMaterial) {
           this.add({

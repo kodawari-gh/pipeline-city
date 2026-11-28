@@ -54,7 +54,7 @@ function primitive([x, y0, z]: V3, shell: threeTypes.Material): Group {
       const zz = a + ((b - a) * k) / 4;
       pts.push([x, top(zz) + 2, z + zz * SZ]);
     }
-    prim.add(tube(pts, 9, dark, SEG.thinTube));
+    prim.add(tube(pts, { r: 9, sides: SEG.thinTube }, dark));
   }
   return prim;
 }

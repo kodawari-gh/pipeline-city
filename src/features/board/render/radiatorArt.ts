@@ -53,7 +53,7 @@ function drawTanks(s: Sketch): void {
     const u0 = first ? -TANK : fr.L,
       tk = fr.rect([u0, v0 - 10], [TANK, v1 - v0 + 20]);
     g.roundRect(tk.x, tk.y, tk.w, tk.h, 26)
-      .fill(lgrad(m.hi, m.lo, [0.4, 1]))
+      .fill(lgrad(m.hi, m.lo, { to: [0.4, 1] }))
       .stroke({ width: 6, color: mix(T.line, m.metal, 0.5) });
     const sh = fr.rect([u0 + 22, v0 - 2], [TANK - 44, 6]);
     g.rect(sh.x, sh.y, sh.w, sh.h).fill({ color: '#ffffff', alpha: 0.18 });

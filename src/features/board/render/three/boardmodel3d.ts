@@ -325,7 +325,8 @@ export function boardModel(
   small.add(buildSolids(solids, !filled.has('cpu0'), sk.capSleeve));
   g.add(small);
   // the lights: power good beside the CPU's controller, and the top board's debug code and RGB strip
-  g.add(drum(GEO.vrmLed.x, GEO.vrmLed.y, BOARD_Z, BOARD_Z + 22, 14, lamp(lights, hexNum(T.st)), SEG.part));
+  const led = { x: GEO.vrmLed.x, y: GEO.vrmLed.y, z0: BOARD_Z, z1: BOARD_Z + 22, r: 14, sides: SEG.part };
+  g.add(drum(led, lamp(lights, hexNum(T.st))));
   if (GEO.dbg) {
     g.add(debugDisplay(GEO.dbg, T, lights));
   }

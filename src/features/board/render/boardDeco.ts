@@ -63,7 +63,8 @@ function modelLines(sc: Scene): void {
   }
   // the board maker's lockup (`core/render/brands`) in the silkscreen's ink, over the model line
   const mx = Math.min(1300, layout.BD.x + layout.BD.w - 1150);
-  labels.addChild(brandSprite('kitsune', mx, south - 290, 64, P.silk, { acc: null, align: 'left', alpha: 0.8 }));
+  const maker = { x: mx, y: south - 290, h: 64, ink: P.silk, acc: null, align: 'left' as const, alpha: 0.8 };
+  labels.addChild(brandSprite('kitsune', maker));
   const name = (BOARD_TIERS[tier]?.name ?? 'BOARD').toUpperCase();
   scene.silkText(sc, `MB-${tier + 1}000 · ${name} · ${geo.form.toUpperCase()} · REV A`, {
     x: mx,

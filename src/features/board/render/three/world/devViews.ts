@@ -58,7 +58,7 @@ export const devViews = (w: World): Record<string, unknown> => ({
   toggleDoor: () => w.held.machine?.toggleDoor(),
   // the whole case from the side, turned by `yaw` and seen from `pitch` above
   caseView: (yaw = 0, pitch = 0.09, margin = 0.85) => {
-    jump(w, fitRect(CASE, CASE_Z + CASE_D / 2, aspect(w), { yaw, pitch, fov: 26 }, margin));
+    jump(w, fitRect(CASE, CASE_Z + CASE_D / 2, { aspect: aspect(w), from: { yaw, pitch, fov: 26 }, margin }));
   },
   // the shot tool's `--view x,y,z`: a layout point and a zoom in screen pixels per unit, seen flat
   camera: {

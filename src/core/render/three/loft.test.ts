@@ -49,21 +49,21 @@ describe('frameLoft', () => {
   ] as const;
 
   it('spans the rect and the profile height', () => {
-    const b = boxOf(frameLoft(1000, 600, profile));
+    const b = boxOf(frameLoft({ w: 1000, h: 600 }, profile));
     expect(b.min.toArray()).toStrictEqual([-500, -300, 0]);
     expect(b.max.toArray()).toStrictEqual([500, 300, 150]);
   });
 
   it('faces out: the top step looks up, the outer wall looks out', () => {
-    const g = frameLoft(1000, 600, profile);
+    const g = frameLoft({ w: 1000, h: 600 }, profile);
     // the bottom side's vertices: the flat top step (z 150) faces +z, the outer wall (inset 0, below the top) faces -y
     expect(upOnTopStep(g)).toBeGreaterThan(0);
     expect(outOnOuterWall(g)).toBeGreaterThan(0);
   });
 
   it('caps the inner rect when asked', () => {
-    const open = frameLoft(1000, 600, profile),
-      shut = frameLoft(1000, 600, profile, { cap: true });
+    const open = frameLoft({ w: 1000, h: 600 }, profile),
+      shut = frameLoft({ w: 1000, h: 600 }, profile, { cap: true });
     expect(must(shut.index).count - must(open.index).count).toBe(6);
   });
 });
@@ -76,9 +76,8 @@ describe('taperTube', () => {
         [0, 500, 0],
         [0, 1000, 0],
       ],
-      100,
-      20,
-      8,
+      { r0: 100, r1: 20 },
+      { sides: 8 },
     );
     expect(radiusAt(g, 0)).toBeCloseTo(100, 0);
     expect(radiusAt(g, 1000)).toBeCloseTo(20, 0);

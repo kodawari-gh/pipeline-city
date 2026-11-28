@@ -28,6 +28,6 @@ export class RectCache {
   /** Where the node is against `view`. Without a view, or while its size is unknown, it counts as on screen (nothing is skipped on a guess). */
   place(key: object, node: Container, view?: lodTypes.LodRect): lodTypes.Placement {
     const r = view ? this.of(key, node) : null;
-    return r && view ? deviceLod(r, view, undefined, this.near) : { onScreen: true, focus: 1 };
+    return r && view ? deviceLod(r, view, { near: this.near }) : { onScreen: true, focus: 1 };
   }
 }

@@ -89,6 +89,16 @@ function hopTime(show: npuglyph.NpuShow): number {
   return show.phase === 'run' ? replayStepMs(show.step!) : REPLAY_HOP_MS;
 }
 
+/** Fades the text tiers of a card on screen. */
+function showTiers(c: CardView, { ta, da, showText, showDetail }: ReturnType<typeof cardText>): void {
+  c.names.visible = showText;
+  c.texts.visible = showText;
+  c.names.alpha = ta;
+  c.texts.alpha = ta;
+  c.subs.visible = showDetail;
+  c.subs.alpha = da;
+}
+
 export class NpuCardView {
   readonly root = new Container();
   /** A route is sent (a launch crossing the host link, a descriptor reaching card memory, the CPU's word into it): the card's slot and the hops, for the copper lit on the PCB. */
@@ -233,7 +243,10 @@ export class NpuCardView {
 
   /** The cards in view that want their counters, for the detail budget (live.ts). */
   candidates(view: lodLib.LodRect): lodLib.Candidate[] {
-    return cardCandidates('npu', this.cards, this.rects, view, this.zoom, DETAIL_Z);
+    return cardCandidates(
+      { kind: 'npu', cards: this.cards, rects: this.rects },
+      { view, zoom: this.zoom, detailZ: DETAIL_Z },
+    );
   }
 
   /** Per frame. `inner` is false while the case's exterior covers the board (nothing to draw). `lod`: the view, and who may show counters; a card out of view is not drawn. */
@@ -263,13 +276,9 @@ export class NpuCardView {
       if (!c.die.visible || !on) {
         continue;
       }
-      const { ta, da, showText, showDetail } = cardText(z, lod, `npu:${c.slot}`, TEXT_Z, DETAIL_Z);
-      c.names.visible = showText;
-      c.texts.visible = showText;
-      c.names.alpha = ta;
-      c.texts.alpha = ta;
-      c.subs.visible = showDetail;
-      c.subs.alpha = da;
+      const text = cardText(z, { textZ: TEXT_Z, detailZ: DETAIL_Z }, { lod, id: `npu:${c.slot}` });
+      showTiers(c, text);
+      const { showText, showDetail } = text;
       // an idle card only needs a redraw when something it shows changes (the clock lane blinks every 160 ms)
       const still =
         !show ||

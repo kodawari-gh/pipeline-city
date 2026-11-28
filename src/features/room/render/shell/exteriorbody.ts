@@ -66,10 +66,10 @@ export function body({ g, c, kind, st, acc }: kitTypes.Art): void {
 
   decor
     .outline(g, { x: c0.x, y: c0.y, w: c0.w, h: c0.h, radius }, bc)
-    .fill(lgrad(c.hi, c.lo, [0.25, 1]))
+    .fill(lgrad(c.hi, c.lo, { to: [0.25, 1] }))
     .stroke({ width: 12, color: c.edge, alpha: 0.9, join: 'miter' });
   const inner = { x: c0.x + 14, y: c0.y + 14, w: c0.w - 28, h: c0.h - 28, radius: radius - 10 };
-  decor.outline(g, inner, bc && decor.growCuts(bc, -8)).fill(lgrad('#ffffff12', '#ffffff00', [1, 0.2]));
+  decor.outline(g, inner, bc && decor.growCuts(bc, -8)).fill(lgrad('#ffffff12', '#ffffff00', { to: [1, 0.2] }));
   if (st.brushed) {
     const area = { x: c0.x + 40, y: c0.y + 40, w: c0.w - 80, h: c0.h - 80 };
     brush(g, area, { cuts: bc && decor.growCuts(bc, -26) });

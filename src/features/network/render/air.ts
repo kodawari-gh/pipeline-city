@@ -4,5 +4,5 @@ import * as airsource from '@/core/render/airsource';
 export const networkAir: airsource.AirSource = {
   id: 'network',
   kinds: ['nic'],
-  heat: (c) => airsource.deviceHeat(['nic'], 'nic', 'NIC', c),
+  heat: (c) => airsource.deviceHeat(c, { kinds: ['nic'], id: 'nic', label: 'NIC' }),
 };

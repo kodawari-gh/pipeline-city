@@ -103,7 +103,7 @@ function cord(
   { r, m, sides = SEG.cord }: { r: number; m: threeTypes.Material; sides?: number },
 ): Mesh {
   const scaled = pts.map(([a, b, c]) => [a * MM, b * MM, c * MM] as const);
-  return tube(scaled, r * MM, m, sides);
+  return tube(scaled, { r: r * MM, sides }, m);
 }
 
 /** A zip along the (t, p) points of a bag, lifted by `dy` and out by `dz`. */
@@ -216,7 +216,7 @@ function strip(g: Group, { sx, base, sz, mid, grommet, under, shell, lead }: Str
       [cx + (grommet.x - cx) * 0.5, -(top - 160), (mid + grommet.z) / 2],
       [grommet.x + (k - 1.5) * 80, -(under + 200), grommet.z],
     ];
-    g.add(tube(up, 60, lead, SEG.cord));
+    g.add(tube(up, { r: 60, sides: SEG.cord }, lead));
   }
 }
 
@@ -241,11 +241,11 @@ function socket(g: Group, { sx, base, mid, under, shell, lead }: Strip): void {
     [wx, sockY - 400, 380],
   ];
   const down = path.map(([x, y, z]) => [x, -y, z] as const);
-  g.add(tube(rounded(down, 250), 70, lead, SEG.cord));
+  g.add(tube(rounded(down, 250), { r: 70, sides: SEG.cord }, lead));
   // the socket: a flat plate on the wall, its outlet, the plug in it
   g.add(
     softBox({ x: wx - 700, y: sockY - 700, w: 1400, h: 1400 }, 0, 80, mat(0x2a_2d_32, { roughness: 0.3 }), 40),
-    drum(wx, sockY, 80, 100, 380, mat(0x13_15_18, { roughness: 0.6 }), SEG.disc),
+    drum({ x: wx, y: sockY, z0: 80, z1: 100, r: 380, sides: SEG.disc }, mat(0x13_15_18, { roughness: 0.6 })),
   );
   g.add(softBox({ x: wx - 300, y: sockY - 400, w: 600, h: 800 }, 100, 660, shell, 100));
 }

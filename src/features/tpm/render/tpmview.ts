@@ -9,7 +9,7 @@ import * as tpmglyph from './tpmglyph';
 import { TpmPlayer, REPLAY_HOP_MS } from './tpmplayer';
 import { tpmRoute } from './tpmroute';
 import type { TpmBlock } from './tpmplan';
-import { tpmCover } from '@/core/render/accelart';
+import { tpmCover } from './moduleArt';
 import * as tpmlayout from './tpmlayout';
 import * as lodMod from '@/core/render/lod/lod';
 import { RectCache } from '@/core/render/lod/lodrect';
@@ -169,7 +169,10 @@ export class TpmView {
 
   /** The modules in view that want their counters, for the detail budget (live.ts). */
   candidates(view: lodMod.LodRect): lodMod.Candidate[] {
-    return cardCandidates('tpm', this.modules, this.rects, view, this.zoom, DETAIL_Z);
+    return cardCandidates(
+      { kind: 'tpm', cards: this.modules, rects: this.rects },
+      { view, zoom: this.zoom, detailZ: DETAIL_Z },
+    );
   }
 
   /** Per frame. `inner` is false while the case's exterior covers the board (nothing to draw). `lod`: the view, and who may show counters; a module out of view is not drawn. */
@@ -202,7 +205,11 @@ export class TpmView {
       if (!m.die.visible || !on) {
         continue;
       }
-      const { ta, da, showText, showDetail } = cardText(z, lod, `tpm:${m.slot}`, TEXT_Z, DETAIL_Z);
+      const { ta, da, showText, showDetail } = cardText(
+        z,
+        { textZ: TEXT_Z, detailZ: DETAIL_Z },
+        { lod, id: `tpm:${m.slot}` },
+      );
       m.names.visible = showText;
       m.texts.visible = showText;
       m.names.alpha = ta;

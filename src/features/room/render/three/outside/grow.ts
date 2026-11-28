@@ -42,7 +42,7 @@ interface Taper {
 
 /** A limb (or a trunk): a tapered tube, its uvs in metres along it and round it, as the bark's repeat is. */
 function limb(pts: V3[], { r0, r1, sides, segs }: Taper): BufferGeometry {
-  const g = taperTube(pts, r0, r1, sides, segs),
+  const g = taperTube(pts, { r0, r1 }, { sides, segs }),
     uv = g.getAttribute('uv');
   let l = 0;
   for (const [i, a] of pts.entries()) {

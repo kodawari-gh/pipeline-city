@@ -29,9 +29,11 @@ export abstract class StageCamera extends StageShot {
     return pickPoint(
       [this.machine.root, ...(this.wall ? [this.wall.root] : []), ...(this.monitor ? [this.monitor] : [])],
       this.ctx.camera,
-      ((x - r.left) / r.width) * 2 - 1,
-      -(((y - r.top) / r.height) * 2 - 1),
-      (o) => idOf(o) === 'case.side',
+      {
+        nx: ((x - r.left) / r.width) * 2 - 1,
+        ny: -(((y - r.top) / r.height) * 2 - 1),
+        skip: (o) => idOf(o) === 'case.side',
+      },
     );
   }
 
@@ -102,13 +104,11 @@ export abstract class StageCamera extends StageShot {
     if (rail?.lie) {
       const l = rail.lie,
         eff = l.d * Math.sin(LIMITS.pitchMax),
-        v = fitRect(
-          { x: rail.rect.x, y: -l.y - eff / 2, w: rail.rect.w, h: eff },
-          rail.z,
+        v = fitRect({ x: rail.rect.x, y: -l.y - eff / 2, w: rail.rect.w, h: eff }, rail.z, {
           aspect,
-          { yaw: 0, pitch: LIMITS.pitchMax, fov: this.goal.fov },
-          FOCUS_FILL,
-        );
+          from: { yaw: 0, pitch: LIMITS.pitchMax, fov: this.goal.fov },
+          margin: FOCUS_FILL,
+        });
       this.fly({ ...v, x: v.x - shiftOf(v.height) });
       return true;
     }

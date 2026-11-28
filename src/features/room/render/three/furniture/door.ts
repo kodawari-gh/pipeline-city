@@ -70,9 +70,10 @@ function doorFloor(g: Group, black: Material): void {
   g.add(
     softBox({ x: xs - 300, y: fl - 120, w: 900, h: 120 }, z0, z1, mat(STEEL, { roughness: 0.4, metalness: 0.5 }), 40),
   );
+  const rubber = mat(0x2a_2d_32, { roughness: 0.9 });
   g.add(
-    post(xs + 12_500, fl, z1 - 1200, 330, 700, black, SEG.disc),
-    post(xs + 12_500, fl - 700, z1 - 1200, 300, 120, mat(0x2a_2d_32, { roughness: 0.9 }), SEG.disc),
+    post({ x: xs + 12_500, y: fl, z: z1 - 1200, r: 330, h: 700, sides: SEG.disc }, black),
+    post({ x: xs + 12_500, y: fl - 700, z: z1 - 1200, r: 300, h: 120, sides: SEG.disc }, rubber),
   );
 }
 

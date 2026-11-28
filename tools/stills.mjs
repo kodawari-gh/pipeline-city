@@ -1,6 +1,6 @@
 // `npm run stills`: the shop's part pictures as 3D stills. It opens the game's page in a headless Chrome on the real GPU (the dev server),
 // builds each part the gallery shows (and each router and plan from its 2D art) (`galleryGroups`, `buildShowcaseModel`), renders it in the showcase's studio on a clear ground
-// (`renderStill`, core/render/three/viewer.ts) and writes `public/stills/`: `<id>.webp` and `manifest.json` (the size, each id's hash).
+// (`renderStill`, core/render/three/still.ts) and writes `public/stills/`: `<id>.webp` and `manifest.json` (the size, each id's hash).
 // `thumbOf` (board/render/thumbs.ts) serves them; an OS (software) keeps its drawn art. Routers and plans are baked from the board's 2D art.
 // Bake again after a change to a part's model: the tiles do not follow the code on their own (`stills.test.ts` checks the list only).
 //   --only a,b    render only these ids again; the others' files stay

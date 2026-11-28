@@ -156,7 +156,8 @@ describe('the baked bounce', () => {
     };
     const map = new Texture(),
       twins: threeTypes.Material[] = [];
-    const lit = applyLightmap(root, bake, map, {
+    const lit = applyLightmap(root, bake, {
+      map,
       metre: 18_700,
       twin: (_, c) => {
         twins.push(c);
@@ -180,7 +181,7 @@ describe('the baked bounce', () => {
     expect(copy.lightMap).toBe(map);
     expect(copy.customProgramCacheKey()).toContain('|lm');
     // lit again (a bake loaded twice): the wall keeps the hash it was found by
-    expect(applyLightmap(root, bake, map, { metre: 18_700 }).meshes).toStrictEqual([wall]);
+    expect(applyLightmap(root, bake, { map, metre: 18_700 }).meshes).toStrictEqual([wall]);
   });
 
   it('a mesh that moved since the bake keeps its baked light: found by its count of corners, in the order of the tree', () => {
@@ -217,7 +218,7 @@ describe('the baked bounce', () => {
     for (const m of moved) {
       m.position.y = 2800;
     }
-    const lit = applyLightmap(root, bake, new Texture(), { metre: 18_700 });
+    const lit = applyLightmap(root, bake, { map: new Texture(), metre: 18_700 });
     expect(lit).toMatchObject({ stale: 0, missing: [], loose: 3 });
     expect(lit.meshes).toStrictEqual(moved);
     expect(matA.userData['bakeHash']).toBe(must(entries[1]).hash);

@@ -116,7 +116,10 @@ export class DiskView {
 
   /** The drives in view that want their counters, for the detail budget (live.ts). */
   candidates(view: lodBands.LodRect): lodBands.Candidate[] {
-    return cardCandidates('disk', this.drives, this.rects, view, this.zoom, DETAIL_Z);
+    return cardCandidates(
+      { kind: 'disk', cards: this.drives, rects: this.rects },
+      { view, zoom: this.zoom, detailZ: DETAIL_Z },
+    );
   }
 
   /** Per frame. `inner` is false while the case's exterior covers the board. A drive out of view is not drawn. */
@@ -151,7 +154,7 @@ export class DiskView {
     if (!on || !s) {
       return;
     }
-    const text = cardText(z, lod, `disk:${d.slot}`, TEXT_Z, DETAIL_Z);
+    const text = cardText(z, { textZ: TEXT_Z, detailZ: DETAIL_Z }, { lod, id: `disk:${d.slot}` });
     showTiers(d, arch, text);
     this.redraw(d, s, { stepMs, detail: text.showDetail, archOn: arch > 0.02 });
   }

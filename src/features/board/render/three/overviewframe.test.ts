@@ -3,6 +3,7 @@
 // (the first frame was a view 1,600 units high, the underside of the desk and the blind, where the room shows 44,000). This runs the real room's furniture and walls.
 import { describe, expect, it } from 'vitest';
 import * as camera from '@/core/render/three/camera';
+import { keepInside, keepWhole } from '@/core/render/three/sight';
 import { roomGeo } from '@/features/room/render/shell/room';
 import { eyeBlocks, eyeRoom } from '@/features/room/render/three/roomplan';
 
@@ -19,13 +20,13 @@ const centred: camera.OrbitView = { ...ROOM_ANGLE, x: -12_165, y: 2070, z: LOOK_
 /** The view with its target moved down by `px` screen pixels of a 1080 px screen: the inset's pan (`inFree`; half of the bottom inset less the top one: 153 px at 1920 x 1080). */
 const moved = (px: number): camera.OrbitView => camera.panBy(centred, 0, (-px * centred.height) / 1080);
 
-const whole = (v: camera.OrbitView) => camera.keepInside(v, room, { ...opts, blocks: [] }).height;
+const whole = (v: camera.OrbitView) => keepInside(v, room, { ...opts, blocks: [] }).height;
 
 describe('the overview under a card at the bottom', () => {
   const sweep = Array.from({ length: 125 }, (_, i) => i * 2); // pans of 0 to 250 px: the tutorial's card gives 153 at 1920 x 1080, 204 at 2560 x 1440
 
   it('has a target the desk shadows: keepInside shrinks the view to a sliver there', () => {
-    const slivers = sweep.filter((px) => camera.keepInside(moved(px), room, opts).height < whole(moved(px)) * 0.2);
+    const slivers = sweep.filter((px) => keepInside(moved(px), room, opts).height < whole(moved(px)) * 0.2);
     expect(
       slivers.length,
       "no pan puts the target in the desk's shadow: the room changed, move this test to where it does",
@@ -35,14 +36,14 @@ describe('the overview under a card at the bottom', () => {
   it('keeps its height whatever the inset moves the target by', () => {
     for (const px of sweep) {
       const v = moved(px);
-      expect(camera.keepWhole(v, room, opts).height, `the target ${px} px down`).toBeGreaterThan(whole(v) * 0.6);
+      expect(keepWhole(v, room, opts).height, `the target ${px} px down`).toBeGreaterThan(whole(v) * 0.6);
     }
   });
 
   it('moves the target a little (under a twentieth of the picture), not into another place', () => {
     for (const px of sweep) {
       const v = moved(px),
-        k = camera.keepWhole(v, room, opts);
+        k = keepWhole(v, room, opts);
       expect(Math.abs(k.y - v.y), `the target ${px} px down`).toBeLessThan(k.height / 20);
       expect([k.x, k.yaw, k.pitch]).toStrictEqual([v.x, v.yaw, v.pitch]);
     }

@@ -17,40 +17,35 @@ export const RIBS = 16;
  * (0 at the paper's foot, 1 at its top) darkens it away from the bulb: the glow of a tall lantern, brightest at the bulb's height.
  */
 export function washiTex(lit?: (v: number) => number, r: () => number = rnd): Texture | null {
-  return paint(
-    256,
-    512,
-    (c, w, h) => {
-      c.fillStyle = '#ddd6c6';
-      c.fillRect(0, 0, w, h);
-      for (let k = 0; k < 900; k++) {
-        c.fillStyle = `rgba(255,255,255,${0.05 + r() * 0.08})`;
-        c.fillRect(r() * w, r() * h, 1, 4 + r() * 14);
-      }
-      for (let k = 0; k < 160; k++) {
-        c.fillStyle = `rgba(120,100,70,${0.03 + r() * 0.04})`;
-        c.fillRect(r() * w, r() * h, 1, 6 + r() * 20);
-      }
-      for (let k = 0; k <= RIBS; k++) {
-        const y = (k * h) / RIBS;
-        c.fillStyle = 'rgba(150,130,100,0.18)';
-        c.fillRect(0, y - 6, w, 12);
-        c.fillStyle = 'rgba(62,50,36,0.6)';
-        c.fillRect(0, y - 1.5, w, 3);
-      }
-      if (!lit) {
-        return;
-      }
-      // (the canvas's top is the paper's top)
-      c.globalCompositeOperation = 'multiply';
-      for (let y = 0; y < h; y++) {
-        const k = Math.round(255 * lit(1 - (y + 0.5) / h));
-        c.fillStyle = `rgb(${k},${k},${k})`;
-        c.fillRect(0, y, w, 1);
-      }
-    },
-    [1, 1],
-  );
+  return paint({ w: 256, h: 512, repeat: [1, 1] }, (c, w, h) => {
+    c.fillStyle = '#ddd6c6';
+    c.fillRect(0, 0, w, h);
+    for (let k = 0; k < 900; k++) {
+      c.fillStyle = `rgba(255,255,255,${0.05 + r() * 0.08})`;
+      c.fillRect(r() * w, r() * h, 1, 4 + r() * 14);
+    }
+    for (let k = 0; k < 160; k++) {
+      c.fillStyle = `rgba(120,100,70,${0.03 + r() * 0.04})`;
+      c.fillRect(r() * w, r() * h, 1, 6 + r() * 20);
+    }
+    for (let k = 0; k <= RIBS; k++) {
+      const y = (k * h) / RIBS;
+      c.fillStyle = 'rgba(150,130,100,0.18)';
+      c.fillRect(0, y - 6, w, 12);
+      c.fillStyle = 'rgba(62,50,36,0.6)';
+      c.fillRect(0, y - 1.5, w, 3);
+    }
+    if (!lit) {
+      return;
+    }
+    // (the canvas's top is the paper's top)
+    c.globalCompositeOperation = 'multiply';
+    for (let y = 0; y < h; y++) {
+      const k = Math.round(255 * lit(1 - (y + 0.5) / h));
+      c.fillStyle = `rgb(${k},${k},${k})`;
+      c.fillRect(0, y, w, 1);
+    }
+  });
 }
 
 /** A lantern's paper (`washiTex`): `map` its look, `lit` its glow (its bulb sets how bright). Seen from inside too. */

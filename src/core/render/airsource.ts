@@ -65,15 +65,17 @@ export const clampHeat = clamp01;
 /** How hot a part is, 0 (cool) to 1 (at the point where it throttles). */
 const heatOf = (tempC: number) => clamp01((tempC - 30) / 55);
 
-/** The usual source of heat: the devices of some kinds (in the slots `only` takes), grouped as one zone (all the RAM sticks together), hot at the hottest. */
-export function deviceHeat(
-  kinds: string[],
-  id: string,
-  label: string,
-  c: AirCtx,
-  flat = false,
-  only?: (slot: string) => boolean,
-): AirHeat[] {
+/** A zone of the usual heat: the devices of `kinds` (in the slots `only` takes), grouped as one (all the RAM sticks together). */
+interface HeatZone {
+  kinds: string[];
+  id: string;
+  label: string;
+  flat?: boolean;
+  only?: (slot: string) => boolean;
+}
+
+/** The usual source of heat: one zone of devices, hot at the hottest. */
+export function deviceHeat(c: AirCtx, { kinds, id, label, flat = false, only }: HeatZone): AirHeat[] {
   const rects: Box[] = [],
     ids: string[] = [];
   let tempC = 0;

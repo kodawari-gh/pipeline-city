@@ -1,6 +1,6 @@
 // The hoodie's sleeves and the caps that sew them onto the armholes (`hoodiecloth.ts`).
-import { curve3, pointAt, polyLength } from '@/core/render/three/cloth/pattern';
 import type * as patternTypes from '@/core/render/three/cloth/pattern';
+import { curve3, pointAt, polyLength } from '@/core/render/three/cloth/polyline';
 import { BIC, CAP, CUFF, CUFF_H, TOP, UA, cut, edgeOf, rib, smooth } from './hoodiecut';
 import type * as cutTypes from './hoodiecut';
 
@@ -11,7 +11,14 @@ export interface Bodies {
 }
 
 /** The sleeve cap's front half, underarm to top (its back half is its mirror); as long as the armhole, so the seam sews flat. */
-const CAP_F = curve3([BIC, UA], [BIC * 0.8, UA + 80], [BIC * 0.53, CAP], [0, CAP]),
+const CAP_F = curve3(
+    [BIC, UA],
+    [
+      [BIC * 0.8, UA + 80],
+      [BIC * 0.53, CAP],
+    ],
+    [0, CAP],
+  ),
   CAP_LEN = polyLength(CAP_F);
 /** On the cap at `ax` off the sleeve's middle: its height, and how far along it from the underarm (0) to the top (1). */
 function capAt(ax: number): { y: number; u: number } {

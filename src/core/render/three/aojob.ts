@@ -28,4 +28,4 @@ const open = (): number => Infinity;
 
 /** The open shares of a job's cast points. */
 export const runAoJob = (j: AoJob): Float32Array =>
-  occlusion(j.pos, j.nrm, j.tris, j.weld, open, AO_RAYS, j.reach, 0, j.cast, j.one);
+  occlusion(j, { solid: open, rays: AO_RAYS, reach: j.reach, cast: j.cast, one: j.one });

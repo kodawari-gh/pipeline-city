@@ -31,7 +31,10 @@ function createLive(stage: Stage, held: Held): Live {
   // a model that joins after those programs have started (a slow network: the mouse, the hoodie, a part's) links its own while it is hidden (`joinModel`)
   warmLateModels(scene, (model) =>
     held.warmed
-      ? [...startPrograms(renderer, model, camera, { scene }), ...startShadowPrograms(renderer, scene, camera, model)]
+      ? [
+          ...startPrograms(renderer, model, { cam: camera, scene }),
+          ...startShadowPrograms(renderer, scene, { cam: camera, root: model }),
+        ]
       : null,
   );
   return { chips, lens, boardLive, fx, leds };

@@ -7,7 +7,7 @@ import { gpuPlan, moveRect } from './gpulayout';
 export const gpuAir: airsource.AirSource = {
   id: 'gpu',
   kinds: ['gpu'],
-  heat: (c) => airsource.deviceHeat(['gpu'], 'gpu', 'GPU', c),
+  heat: (c) => airsource.deviceHeat(c, { kinds: ['gpu'], id: 'gpu', label: 'GPU' }),
   fans: (c) =>
     c.s.devices
       .filter((d) => d.kind === 'gpu')

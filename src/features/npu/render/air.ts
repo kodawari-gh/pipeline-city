@@ -4,5 +4,5 @@ import * as airsource from '@/core/render/airsource';
 export const npuAir: airsource.AirSource = {
   id: 'npu',
   kinds: ['npu'],
-  heat: (c) => airsource.deviceHeat(['npu'], 'npu', 'NPU', c),
+  heat: (c) => airsource.deviceHeat(c, { kinds: ['npu'], id: 'npu', label: 'NPU' }),
 };

@@ -2,8 +2,9 @@ import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Texture } from 'three';
 import type * as threeTypes from 'three';
 import { assert, describe, expect, it } from 'vitest';
 import { boxEnv, boxProjected } from './boxenv';
-import { GLOW, PartSkin, cloth, mat, materialKey, own, partLook, shareMaterials } from './materials';
+import { GLOW, PartSkin, cloth, mat, own, partLook } from './materials';
 import type * as materialsTypes from './materials';
+import { materialKey, shareMaterials } from './sharing';
 
 /** Returns `value`, or fails the test with a clear message when it is missing. */
 function must<T>(value: T): NonNullable<T> {

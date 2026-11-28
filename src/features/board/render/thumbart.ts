@@ -13,7 +13,8 @@ import { drawDriveLive } from '../../storage/render/drivelive';
 import { exteriorArt, exteriorFrame } from '../../room/render/shell/exterior';
 import { LAYOUT_CASE, LAYOUT_TIER, setLayoutTier, BD, RAM_SINK, VRM_SINK } from './layout/layout';
 import { nicArt, routerArt, wallArt } from '../../network/render/net';
-import { cardArt, tpmArt, tpmHeader } from '@/core/render/accelart';
+import { cardArt, tpmHeader } from '@/core/render/accelart';
+import { tpmArt } from '../../tpm/render/moduleArt';
 import type { Theme } from '@/core/render/theme';
 
 // The drawing behind `thumbs.ts`: one part's art, framed on a studio backdrop and rendered to a small canvas. It runs in the thumbnail
@@ -136,7 +137,7 @@ function boardPartArt(T: Theme, spec: Extract<Spec, { kind: BoardPartKind }>): p
     }
     case 'gpu':
     case 'npu': {
-      return [cardArt(T, spec.visual, 0)];
+      return [cardArt(T, spec.visual, { slot: 0 })];
     }
     case 'tpm': {
       const h = tpmHeader(3);

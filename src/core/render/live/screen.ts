@@ -22,9 +22,9 @@ export function buildStandby(s: LiveState, T: Theme): void {
       .fill();
   }
   const mh = 200,
-    mark = brandSprite('pipeline', cx, cy - 40 - mh / 2, mh, T.mute, { word: false, alpha: 0.55 });
+    mark = brandSprite('pipeline', { x: cx, y: cy - 40 - mh / 2, h: mh, ink: T.mute, word: false, alpha: 0.55 });
   s.standbyCap = label('STANDBY', cx, cy + 330, 64, T.mute, { head: true, anchor: [0.5, 0.5], a: 0.65 });
-  const word = brandSprite('pipeline', cx, cy + 100, 92, T.mute, { mark: false, cap: 1, alpha: 0.45 });
+  const word = brandSprite('pipeline', { x: cx, y: cy + 100, h: 92, ink: T.mute, mark: false, cap: 1, alpha: 0.45 });
   s.standby.addChild(g, mark, word, s.standbyCap);
   s.standby.visible = false;
 }

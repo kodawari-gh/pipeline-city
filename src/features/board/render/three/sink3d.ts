@@ -146,9 +146,9 @@ export function sinkBody(g: threeTypes.Group, T: Theme, kind: 'vrm-sink' | 'ram-
       ya = -(p.pipe.y + 20),
       yb = -(p.pipe.y + p.pipe.h - 20);
     g.add(
-      rod([px, ya, Z.root - 20], [px, ya, top + 30], 15, cu, SEG.part),
-      rod([px, ya, top + 30], [px, yb, top + 30], 15, cu, SEG.part),
-      rod([px, yb, top + 30], [px, yb, Z.root - 20], 15, cu, SEG.part),
+      rod({ a: [px, ya, Z.root - 20], b: [px, ya, top + 30], r: 15, sides: SEG.part }, cu),
+      rod({ a: [px, ya, top + 30], b: [px, yb, top + 30], r: 15, sides: SEG.part }, cu),
+      rod({ a: [px, yb, top + 30], b: [px, yb, Z.root - 20], r: 15, sides: SEG.part }, cu),
     );
   }
   // the screws: a boss of the casting on a nylon washer on the board, the shaft through it, a washer and the head behind
@@ -156,13 +156,13 @@ export function sinkBody(g: threeTypes.Group, T: Theme, kind: 'vrm-sink' | 'ram-
     nylon = mat(NYLON, { roughness: 0.7 });
   for (const [x, y] of screwSpots(kind)) {
     g.add(
-      drum(x, y, BOARD_Z, BOARD_Z + 8, 46, nylon, SEG.disc),
-      drum(x, y, BOARD_Z + 8, Z.foot + 2, 38, anod, SEG.disc),
+      drum({ x, y, z0: BOARD_Z, z1: BOARD_Z + 8, r: 46, sides: SEG.disc }, nylon),
+      drum({ x, y, z0: BOARD_Z + 8, z1: Z.foot + 2, r: 38, sides: SEG.disc }, anod),
     );
     g.add(
-      drum(x, y, BOARD_Z - 72, BOARD_Z + 8, 20, steel, SEG.part),
-      drum(x, y, BOARD_Z - 72, BOARD_Z - 64, 50, nylon, SEG.disc),
-      drum(x, y, BOARD_Z - 102, BOARD_Z - 72, 44, steel, SEG.disc),
+      drum({ x, y, z0: BOARD_Z - 72, z1: BOARD_Z + 8, r: 20, sides: SEG.part }, steel),
+      drum({ x, y, z0: BOARD_Z - 72, z1: BOARD_Z - 64, r: 50, sides: SEG.disc }, nylon),
+      drum({ x, y, z0: BOARD_Z - 102, z1: BOARD_Z - 72, r: 44, sides: SEG.disc }, steel),
     );
   }
   // (the casting's material is a skin's, so the palette merge leaves it: its meshes merge here, by that material, into one draw. Plain meshes merge, an
@@ -226,9 +226,10 @@ export function sinkBody(g: threeTypes.Group, T: Theme, kind: 'vrm-sink' | 'ram-
     ),
   );
   g.add(slab(shapeOf(circle(R * 0.64 + 9), [circle(R * 0.64 - 9)]), zg - 8, zg + 8, anod));
+  const boss = mat(0x95_9a_a3, { metalness: 0.8, roughness: 0.3 });
   g.add(
-    drum(cx, cy, zg - 12, HEAD.top + 4, R * 0.3, anod, SEG.ring),
-    drum(cx, cy, HEAD.top + 4, HEAD.top + 7, R * 0.2, mat(0x95_9a_a3, { metalness: 0.8, roughness: 0.3 }), SEG.ring),
+    drum({ x: cx, y: cy, z0: zg - 12, z1: HEAD.top + 4, r: R * 0.3, sides: SEG.ring }, anod),
+    drum({ x: cx, y: cy, z0: HEAD.top + 4, z1: HEAD.top + 7, r: R * 0.2, sides: SEG.ring }, boss),
   );
   return done({ spot, foot: HEAD.fan, top: HEAD.top });
 }

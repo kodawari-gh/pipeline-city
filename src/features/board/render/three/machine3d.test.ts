@@ -520,7 +520,7 @@ const grid = (m: Machine3D, cam: three.PerspectiveCamera): (string | null)[] => 
   const out: (string | null)[] = [];
   for (let y = -0.9; y <= 0.9; y += 0.15) {
     for (let x = -0.9; x <= 0.9; x += 0.15) {
-      const hit = idOf(pick(m.boardRoots(), cam, x, y));
+      const hit = idOf(pick(m.boardRoots(), cam, { nx: x, ny: y }));
       out.push(hit);
     }
   }
@@ -677,7 +677,7 @@ describe('Machine3D distance stand-ins (PERF6)', () => {
     expect(findById(now.root, id)).not.toBeNull();
     for (let y = -0.9; y <= 0.9; y += 0.3) {
       for (let x = -0.9; x <= 0.9; x += 0.3) {
-        expect(pick(now.boardRoots(), far, x, y)?.userData['standIn']).not.toBe(true);
+        expect(pick(now.boardRoots(), far, { nx: x, ny: y })?.userData['standIn']).not.toBe(true);
       }
     }
     now.dispose();
@@ -693,13 +693,11 @@ describe('Machine3D distance stand-ins (PERF6)', () => {
   );
 
   describe('Build my PC zoom', () => {
-    const view = fitRect(
-      { x: CASE_RECT.x, y: CASE_RECT.y, w: CASE_RECT.w, h: CASE_RECT.h },
-      BOARD_Z,
-      16 / 9,
-      { yaw: 0.42, pitch: 0.3, fov: 30 },
-      0.55,
-    );
+    const view = fitRect({ x: CASE_RECT.x, y: CASE_RECT.y, w: CASE_RECT.w, h: CASE_RECT.h }, BOARD_Z, {
+      aspect: 16 / 9,
+      from: { yaw: 0.42, pitch: 0.3, fov: 30 },
+      margin: 0.55,
+    });
     const ceil = (LOD_CEIL * H) / view.height,
       camAt = (height: number) => {
         const c = new three.PerspectiveCamera();
@@ -736,13 +734,11 @@ describe('Machine3D distance stand-ins (PERF6)', () => {
         now = build(s, true, true),
         seen: string[] = [];
       for (const aspect of [0.5, 1, 16 / 9, 2.33]) {
-        const fit = fitRect(
-          { x: CASE_RECT.x, y: CASE_RECT.y, w: CASE_RECT.w, h: CASE_RECT.h },
-          BOARD_Z,
+        const fit = fitRect({ x: CASE_RECT.x, y: CASE_RECT.y, w: CASE_RECT.w, h: CASE_RECT.h }, BOARD_Z, {
           aspect,
-          view,
-          0.55,
-        );
+          from: view,
+          margin: 0.55,
+        });
         const cam = new three.PerspectiveCamera();
         applyView(cam, { ...fit, height: LIMITS.heightMax }, aspect);
         cam.updateMatrixWorld();

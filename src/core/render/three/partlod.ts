@@ -1,65 +1,17 @@
-// The distance LOD of a built model (the machine, PERF6): far away its small parts draw as a few merged stand-ins (`standIns`, merge.ts)
+// The distance LOD of a built model (the machine, PERF6): far away its small parts draw as a few merged stand-ins (`standIns`, standins.ts)
 // in place of hundreds of meshes. A stand-in holds the same triangles with the same materials, so the picture, the shadows and the state
 // looks stay as they are: only the draw count falls. The parts stay in the tree on a layer no camera draws (`UNDRAWN`), so a ray, `findById`
 // and the outline find them as before. No WebGL here: the rule (which meshes, the size classes, the switch) is tested without a renderer.
-// docs/render/lod.md "The machine's stand-ins".
+// The size classes and the hold rule: lodrules.ts. docs/render/lod.md "The machine's stand-ins".
 import { Matrix4 } from 'three';
 import type * as threeTypes from 'three';
+import { BIG, LOD_RADII, farClasses, sizeClass, standInDraws } from './lodrules';
+import type * as lodTypes from './lodrules';
 import { standInKey, standIns } from './merge';
 import { UNDRAWN } from './pick';
 
-/** The size classes: the greatest world radius of each (a screw, a plug, a chip, a small bracket). A greater mesh has no stand-in. */
-export const LOD_RADII = [25, 50, 100, 200, Infinity] as const;
-/**
- * The last class holds every greater mesh (a fan frame, a card, a panel): it draws as stand-ins under this zoom (screen pixels per world unit),
- * which is the room overview (LPC5). There the machine covers a small part of the screen and nobody works on a part.
- */
-export const LOD_OVERVIEW = 0.05;
-/** The overview's class. */
-const BIG = LOD_RADII.length - 1;
-/** The zoom under which the class of greatest radius `r` is far. */
-const farAt = (r: number): number => (r === Infinity ? LOD_OVERVIEW : LOD_PX / r);
-/** A class draws as stand-ins while its greatest radius is under this many pixels on the screen. */
-export const LOD_PX = 8;
-/** The dead band: a class goes back to its parts only over `LOD_PX * (1 + LOD_BAND)`, so a zoom that wobbles at the limit switches nothing. */
-export const LOD_BAND = 0.25;
-
-/** The size class of a mesh of this world radius (an index of `LOD_RADII`), or -1: too large for a stand-in. */
-export const sizeClass = (radius: number): number => LOD_RADII.findIndex((r) => radius <= r);
-
-/**
- * Which classes draw as stand-ins at `zoom` (screen pixels per world unit at the model), given which did (`was`): on under the class's
- * limit, off over the limit plus the dead band, as it was between the two. `ceil`: a zoom from which no class is ever far (a view the
- * player works in, Build my PC's own); the limits and their dead bands stay under it.
- */
-export function farClasses(zoom: number, was: readonly boolean[] = [], ceil = Infinity): boolean[] {
-  return LOD_RADII.map((r, i) => {
-    const at = Math.min(farAt(r), ceil / (1 + LOD_BAND));
-    return zoom < at ? true : zoom >= ceil || zoom > at * (1 + LOD_BAND) ? false : Boolean(was[i]);
-  });
-}
-
-/** Is `o` held in full detail: it, or an object above it, is one of `holds` (a part the player points at, selects or drags, a part a step moves). */
-export function heldBy(o: threeTypes.Object3D, holds: ReadonlySet<threeTypes.Object3D>): boolean {
-  if (holds.size > 0) {
-    for (let p: threeTypes.Object3D | null = o; p; p = p.parent) {
-      if (holds.has(p)) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-/**
- * The hold rule: a stand-in draws only while its class is far and none of the meshes it draws for is held (`heldBy`). One held mesh sends
- * the whole stand-in back to its parts, so a held part is never half merged.
- */
-export const standInDraws = (
-  far: boolean,
-  sources: readonly threeTypes.Object3D[],
-  holds: ReadonlySet<threeTypes.Object3D>,
-): boolean => far && !sources.some((s) => heldBy(s, holds));
+export { LOD_BAND, LOD_OVERVIEW, LOD_PX, LOD_RADII, farClasses, heldBy, sizeClass, standInDraws } from './lodrules';
+export type { LodScope } from './lodrules';
 
 const COPY = new Matrix4();
 
@@ -80,34 +32,17 @@ function worldRadius(m: threeTypes.Mesh): number {
   return m.geometry.boundingSphere!.radius * m.matrixWorld.getMaxScaleOnAxis() * copy;
 }
 
-export interface LodScope {
-  /**
-   * Subtrees that are shown, hidden, faded or moved as a whole after the build (a lid, a cooler, a group shown by zoom, a group built again
-   * alone). The stand-ins of what is inside one are its children: they follow it, and a fade reaches their materials (`fadeTree`).
-   */
-  anchors?: readonly threeTypes.Object3D[];
-  /** Subtrees left out: their meshes move one by one, or are built again alone. An anchor inside one is in again. */
-  skip?: readonly threeTypes.Object3D[];
-}
-
-/** A mesh that goes in a stand-in: its anchor (the nearest above it, else the root) and its size class. */
-export interface Source {
-  mesh: threeTypes.Mesh;
-  anchor: threeTypes.Object3D;
-  cls: number;
-}
-
 /**
  * The meshes under `root` that go in stand-ins. In: a shown mesh of a size class that can join a set (`standInKey`). Out: what is hidden now,
  * under `skip`, a moving subtree (`userData.spin`, `live`: a rotor, a held cable), an anchor that is a mesh itself, and a stand-in. A
  * cable's still rig (`userData.rig`) is in: the hand hides it while it holds the cable (the anchor is built again), and the owner builds
  * the anchor again when it builds the rig again (`Machine3D.setCable`).
  */
-export function lodSources(root: threeTypes.Object3D, o: LodScope = {}): Source[] {
+export function lodSources(root: threeTypes.Object3D, o: lodTypes.LodScope = {}): lodTypes.Source[] {
   root.updateWorldMatrix(true, true);
   const anchors = new Set(o.anchors ?? []),
     skip = new Set(o.skip ?? []),
-    out: Source[] = [];
+    out: lodTypes.Source[] = [];
   const walk = (x: threeTypes.Object3D, anchor: threeTypes.Object3D, off: boolean): void => {
     const u = x.userData;
     if (!x.visible || u['spin'] || u['live'] || u['standIn']) {
@@ -176,7 +111,7 @@ export class PartLod {
   /** `scope`: the anchors and the left-out subtrees as they are now (asked on each build). */
   constructor(
     private readonly root: threeTypes.Object3D,
-    private readonly scope: () => LodScope = () => ({}),
+    private readonly scope: () => lodTypes.LodScope = () => ({}),
   ) {
     this.build();
   }

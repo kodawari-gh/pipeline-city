@@ -95,6 +95,7 @@ export class ViewWatch {
   }
 
   /** The largest screen move, in device pixels, of a point at view depth `near` or `far` (Infinity with no mark or a new size). */
+  // oxlint-disable-next-line eslint/max-params -- runs every frame in the view loops: scalar arguments allocate no object per frame
   shift(camera: threeTypes.Camera, w: number, h: number, near: number, far: number): number {
     if (!this.has || w !== this.w || h !== this.h) {
       return Infinity;

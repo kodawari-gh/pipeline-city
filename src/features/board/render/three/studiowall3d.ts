@@ -302,7 +302,8 @@ export class StudioWall {
     for (let k = 0; k < 5; k++) {
       const lamp = glow(NEON);
       this.dots.push(lamp);
-      R.add(drum(t.x0 + ISP.w * (0.2 + k * 0.15), -(t.y0 + ISP.h * 0.2), t.z - 2, t.z + 14, 0.9 * MM, lamp, SEG.part));
+      const at = { x: t.x0 + ISP.w * (0.2 + k * 0.15), y: -(t.y0 + ISP.h * 0.2) };
+      R.add(drum({ ...at, z0: t.z - 2, z1: t.z + 14, r: 0.9 * MM, sides: SEG.part }, lamp));
     }
     // the shelf under the router: a board on two brackets
     const r = p.router,

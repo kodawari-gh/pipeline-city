@@ -88,10 +88,10 @@ export function along(o: Mesh, s: MonitorSeat, t: number): Mesh {
 export function ratingLabel(): threeTypes.Material {
   const W = 600,
     H = 340;
-  const t = paint(W, H, (c) => {
+  const t = paint({ w: W, h: H }, (c) => {
     c.fillStyle = '#cfd3d7';
     c.fillRect(0, 0, W, H);
-    drawLockup(c, 'hikari', 24, 36, 40, '#1b1d21', { acc: null });
+    drawLockup(c, 'hikari', { x: 24, y: 36, h: 40, ink: '#1b1d21', acc: null });
     c.fillStyle = '#1b1d21';
     c.textBaseline = 'top';
     c.font = '19px system-ui, sans-serif';

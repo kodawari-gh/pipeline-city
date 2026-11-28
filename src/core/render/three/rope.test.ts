@@ -64,7 +64,7 @@ describe('a hanging cable', () => {
     const p = hang({
       a,
       b,
-      length: naturalLength(a, b, 1, 110) * 1.03,
+      length: naturalLength(a, b, { handle: 1, lead: 110 }) * 1.03,
       r: 24,
       stiff: 0.75,
       n: 22,
@@ -75,7 +75,7 @@ describe('a hanging cable', () => {
     // the turn is spread over the arc (a hook turns more than a radian at one point) and the cable keeps its length
     expect(Math.max(...turns(p))).toBeLessThan(0.75);
     expect(Math.min(...p.map((q) => q[1]))).toBeGreaterThan(-1);
-    expect(Math.abs(lengthOf(p) / (naturalLength(a, b, 1, 110) * 1.03) - 1)).toBeLessThan(0.02);
+    expect(Math.abs(lengthOf(p) / (naturalLength(a, b, { handle: 1, lead: 110 }) * 1.03) - 1)).toBeLessThan(0.02);
   });
 
   it('lies on a floor and goes round a box', () => {

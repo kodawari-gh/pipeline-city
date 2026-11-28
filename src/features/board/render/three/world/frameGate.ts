@@ -90,8 +90,8 @@ export const warmStep = (w: World, now: number): boolean => {
   }
   held.warmed = true;
   const linking = [
-    ...startPrograms(renderer, scene, camera, { fades: held.machine?.fades ?? [] }),
-    ...startShadowPrograms(renderer, scene, camera),
+    ...startPrograms(renderer, scene, { cam: camera, fades: held.machine?.fades ?? [] }),
+    ...startShadowPrograms(renderer, scene, { cam: camera }),
     ...(held.room?.startPrograms(renderer, scene) ?? []),
     ...stage.post.startPrograms(renderer),
     ...stage.probe.startPrograms(renderer),

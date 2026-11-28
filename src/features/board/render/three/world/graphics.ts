@@ -44,7 +44,7 @@ const applyGraphics = (c: Core, g: Graphics): void => {
   if (setLowDetail(isLow(g))) {
     rebuild(c);
   }
-  stage.post.apply(g, stage.renderer, stage.W, stage.H);
+  stage.post.apply(g, { renderer: stage.renderer, w: stage.W, h: stage.H });
   applyLooks(c, g);
   // (a shadow map more or less makes every lit program again: the frame links them before it draws)
   held.warmed = false;
@@ -53,7 +53,7 @@ const applyGraphics = (c: Core, g: Graphics): void => {
   live.boardLive.level = level;
   live.chips.live = level;
   live.fx.density = PARTICLE_LEVELS[g.particles] ?? 1;
-  if (g.filtering !== anisotropy) {
+  if (g.filtering !== anisotropy()) {
     refilter(stage.scene, g.filtering);
   }
   stage.demand.ask();

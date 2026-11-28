@@ -15,7 +15,7 @@ import type { Matrix4, Texture } from './types';
  */
 export const SPINES = 4;
 function spineTex(kind: number): Texture | null {
-  return paint(64, 512, (c, w, h) => {
+  return paint({ w: 64, h: 512 }, (c, w, h) => {
     c.fillStyle = '#d2d2d2';
     c.fillRect(0, 0, w, h);
     for (let i = 0; i < 260; i++) {
@@ -111,7 +111,7 @@ function bookCover(low: boolean): BoxGeometry {
 
 /** The page blocks' texture: cream paper, its pages' edges in fine lines. */
 function pagesTex(): Texture | null {
-  return paint(128, 128, (c, w, h) => {
+  return paint({ w: 128, h: 128 }, (c, w, h) => {
     c.fillStyle = '#efe7d4';
     c.fillRect(0, 0, w, h);
     for (let i = 0; i < h; i += 2) {

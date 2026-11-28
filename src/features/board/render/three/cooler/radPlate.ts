@@ -27,7 +27,7 @@ function plateLabel(name: string, along: boolean) {
       H = along ? w : h;
     const o = { acc: '#a68bff', text: name, cap: 0.56, align: 'center' as const },
       mh = Math.min(H * 0.56, (H * 0.56 * W * 0.88) / lockupWidth('fujin', H * 0.56, o));
-    drawLockup(c, 'fujin', W / 2, H / 2, mh, '#c9d0e6', o);
+    drawLockup(c, 'fujin', { ...o, x: W / 2, y: H / 2, h: mh, ink: '#c9d0e6' });
   });
 }
 

@@ -1,6 +1,6 @@
 // The machine's merge and its distance stand-ins (machine3d.ts, PERF22 and PERF6): what merges and shares its materials, and what the distance LOD
 // stands in for.
-import { shareMaterials } from '@/core/render/three/materials';
+import { shareMaterials } from '@/core/render/three/sharing';
 import { lowDetail } from '@/core/render/three/detail';
 import { mergeSiblingsSteps } from '@/core/render/three/merge';
 import type { LodScope, MachineParts, Object3D } from './types';

@@ -8,7 +8,7 @@ export async function installStill() {
     await Promise.all([
       import('/src/features/economy/ui/shop/shopdata.ts'),
       import('/src/features/board/render/three/showcase.ts'),
-      import('/src/core/render/three/viewer.ts'),
+      import('/src/core/render/three/still.ts'),
       import('/src/features/board/render/three/bake.ts'),
       import('/src/features/board/render/thumbart.ts'),
       import('/src/core/render/theme.ts'),

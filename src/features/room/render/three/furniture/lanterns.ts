@@ -69,9 +69,8 @@ function bedsideLantern(g: Group, black: Material): Omit<Lantern, 'root'> {
     const a = (k / 3) * Math.PI * 2 + 0.4,
       c = Math.cos(a),
       s = Math.sin(a);
-    g.add(
-      rod([lx + c * (rb + 260), -top + 20, lz + s * (rb + 260)], [lx + c * rb, yb, lz + s * rb], 24, black, SEG.cord),
-    );
+    const a1: [number, number, number] = [lx + c * (rb + 260), -top + 20, lz + s * (rb + 260)];
+    g.add(rod({ a: a1, b: [lx + c * rb, yb, lz + s * rb], r: 24, sides: SEG.cord }, black));
   }
   const by = y0 + sh / 2;
   const glow = lanternBulb(g, [lx, by, lz]);
@@ -198,11 +197,12 @@ function floorLanternStand(g: Group, black: Material, s: { r0: number; rTop: num
     const a = (k / 3) * Math.PI * 2 + 0.9,
       c = Math.cos(a),
       sn = Math.sin(a);
-    g.add(rod([x + c * (r0 + 500), -fl + 20, z + sn * (r0 + 500)], [x + c * r0, y0, z + sn * r0], 30, black, SEG.cord));
+    const a1: [number, number, number] = [x + c * (r0 + 500), -fl + 20, z + sn * (r0 + 500)];
+    g.add(rod({ a: a1, b: [x + c * r0, y0, z + sn * r0], r: 30, sides: SEG.cord }, black));
   }
   g.add(
-    rod([x - r0, y0, z], [x + r0, y0, z], 22, black, SEG.thinTube),
-    rod([x, y0, z - r0], [x, y0, z + r0], 22, black, SEG.thinTube),
-    rod([x, y0, z], [x, s.by - 400, z], 40, black, SEG.cord),
+    rod({ a: [x - r0, y0, z], b: [x + r0, y0, z], r: 22, sides: SEG.thinTube }, black),
+    rod({ a: [x, y0, z - r0], b: [x, y0, z + r0], r: 22, sides: SEG.thinTube }, black),
+    rod({ a: [x, y0, z], b: [x, s.by - 400, z], r: 40, sides: SEG.cord }, black),
   );
 }

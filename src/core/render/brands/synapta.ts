@@ -21,9 +21,9 @@ export const synapta: kitTypes.Brand = {
     c.closePath();
     fill(c, ink);
     // the signal in the cleft: three lit quanta, the middle one largest
-    circle(c, 0.75, 0.5, 0.07);
-    circle(c, 0.75, 0.27, 0.04);
-    circle(c, 0.75, 0.73, 0.04);
+    circle(c, { x: 0.75, y: 0.5, r: 0.07 });
+    circle(c, { x: 0.75, y: 0.27, r: 0.04 });
+    circle(c, { x: 0.75, y: 0.73, r: 0.04 });
     fill(c, acc);
   },
 };

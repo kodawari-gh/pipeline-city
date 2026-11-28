@@ -1,7 +1,7 @@
 // The pointer and the pads: tap, drag, pan, pinch.
 import { heightAt, LIMITS, panBy, retarget, zoomAt, zoomOn } from '@/core/render/three/camera';
 import { turnOf } from '@/core/render/three/gesture';
-import { attachPad } from '@/core/render/three/pad';
+import { attachPad } from '@/core/render/three/paddom';
 import { deviceFor } from '../buildpick';
 import type { Pt } from '../buildshot';
 import { give, clampTo } from './grip';
@@ -174,6 +174,6 @@ export abstract class StageGestures extends StageCableHand {
       p = g.pinchAt === undefined ? this.surfaceAt(at.x, at.y) : g.pinchAt;
     const nx = ((at.x - r.left) / r.width) * 2 - 1,
       ny = -(((at.y - r.top) / r.height) * 2 - 1);
-    this.goal = this.onStage(p ? zoomOn(this.goal, p, k) : zoomAt(this.goal, k, nx, ny, this.W / this.H));
+    this.goal = this.onStage(p ? zoomOn(this.goal, p, k) : zoomAt(this.goal, k, { nx, ny, aspect: this.W / this.H }));
   }
 }

@@ -42,7 +42,7 @@ const canHeight = (r: number): number => r * (r >= 50 ? 2.5 : 2.1);
 
 /** The vent cross scored in a can's aluminium top, and its polarity mark. */
 function canTop() {
-  return paint(128, 128, (c, w, h) => {
+  return paint({ w: 128, h: 128 }, (c, w, h) => {
     const g = c.createRadialGradient(w * 0.4, h * 0.35, 4, w / 2, h / 2, w / 2);
     g.addColorStop(0, '#e9edf2');
     g.addColorStop(1, '#9aa3ad');
@@ -180,7 +180,7 @@ export function buildSolids(solids: readonly Solid[], socketEmpty: boolean, capS
 
 /** A pan head's top: a lit dome with its cross slot. */
 function screwTop() {
-  return paint(64, 64, (c, w, h) => {
+  return paint({ w: 64, h: 64 }, (c, w, h) => {
     const g = c.createRadialGradient(w * 0.38, h * 0.35, 2, w / 2, h / 2, w / 2);
     g.addColorStop(0, '#d5dbe3');
     g.addColorStop(1, '#6f7884');

@@ -1,6 +1,7 @@
 // The view's moves on the pad (board3d.ts): a gesture's start (a flight in the air is caught where it is; a turn goes about what the player
 // looks at), the pan at the grabbed surface's depth, and the turn the room allows.
-import { LIMITS, heightAt, retarget, turnReach } from '@/core/render/three/camera';
+import { LIMITS, heightAt, retarget } from '@/core/render/three/camera';
+import { turnReach } from '@/core/render/three/turnreach';
 import type { PadHost } from '@/core/render/three/pad';
 import { turnOf } from '@/core/render/three/gesture';
 import { freeRect } from './anchors';
@@ -25,7 +26,7 @@ const turnStep = (s: Scope, t: Turning, d: { yaw: number; pitch: number }): void
     yaw: Math.max(-LIMITS.yaw, Math.min(LIMITS.yaw, t.yaw + d.yaw)),
     pitch: Math.max(LIMITS.pitchMin, Math.min(LIMITS.pitchMax, t.pitch + d.pitch)),
   };
-  const got = turnReach(t.base, t, want, (v) => inRoom(s, v), t.ref);
+  const got = turnReach(t.base, { from: t, to: want }, { fit: (v) => inRoom(s, v), ref: t.ref });
   t.yaw = got.yaw;
   t.pitch = got.pitch;
   s.cam.goal = inRoom(s, { ...t.base, ...got });

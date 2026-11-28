@@ -52,8 +52,9 @@ function deskLegs({ R, g, ys, fl }: Build, steel: MeshStandardMaterial): void {
   const legH = fl - ys - DESK_TOP,
     tx = g.desk.x0 + 1000;
   for (const [j, z] of [1000, DESK_D - 1000].entries()) {
-    const leg = post(tx, fl - 200, z, 280, legH - 200, steel, SEG.drum),
-      foot = post(tx, fl, z, 300, 200, mat(0x13_15_18, { roughness: 0.8 }), SEG.drum);
+    const rubber = mat(0x13_15_18, { roughness: 0.8 });
+    const leg = post({ x: tx, y: fl - 200, z, r: 280, h: legH - 200, sides: SEG.drum }, steel),
+      foot = post({ x: tx, y: fl, z, r: 300, h: 200, sides: SEG.drum }, rubber);
     leg.name = `desk leg ${j}`;
     foot.name = `desk foot ${j}`;
     R.add(leg, foot);

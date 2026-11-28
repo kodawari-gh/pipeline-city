@@ -31,7 +31,7 @@ camera.setViewOffset(
 
 ## Where the default framing lives
 
-- **`BuildStage.frameView()`** in `src/features/board/render/three/buildstage/scenery.ts` — the default / reset orbit. It unions `CASE_RECT` with the wall frame, shifts the target west by `WALL_SHIFT` (1400), and calls `fitRect(..., this.W / this.H, START, 0.55)`. The aspect is the **full canvas**, not the free stage, and the margin (0.55) is a fill factor of that full frame. That is why, today, the case sits around x 798–1542 with its base near y 1020 and overflows the right panel and the run-bar plate.
+- **`BuildStage.frameView()`** in `src/features/board/render/three/buildstage/scenery.ts` — the default / reset orbit. It unions `CASE_RECT` with the wall frame, shifts the target west by `WALL_SHIFT` (1400), and calls `fitRect(..., { aspect: this.W / this.H, from: START, margin: 0.55 })`. The aspect is the **full canvas**, not the free stage, and the margin (0.55) is a fill factor of that full frame. That is why, today, the case sits around x 798–1542 with its base near y 1020 and overflows the right panel and the run-bar plate.
 - **`BuildStage.resetView()` / `preset()`** in the same file reuse `frameView()`.
 - **`applyView(camera, this.view, this.W / this.H)`** in `BuildStage.frame` (same file) applies that orbit every tick (`src/core/render/three/camera.ts`). It sets pose, fov, aspect, near/far, then `updateProjectionMatrix()`. It does **not** call `setViewOffset` or `clearViewOffset`; a live `camera.view` is honoured if you keep it enabled (re-stamping it after `applyView` is the safe option).
 - **`fitRect` / `fitHeight`** in `src/core/render/three/camera.ts` — world box → `OrbitView.height`.
@@ -58,7 +58,7 @@ Then, each layout / resize:
 
    Keep that view offset enabled across `applyView` (or re-apply it at the end of `applyView`).
 
-2. **Fit the machine’s world bounds into that free rect with ≥ ~30 px air.** Use the case `Machine3D.bodyBox()` unioned with the monitor (and the base), not the full-canvas `fitRect(..., this.W / this.H, ..., 0.55)` plus `WALL_SHIFT`. Either:
+2. **Fit the machine’s world bounds into that free rect with ≥ ~30 px air.** Use the case `Machine3D.bodyBox()` unioned with the monitor (and the base), not the full-canvas `fitRect(..., { aspect: this.W / this.H, from: START, margin: 0.55 })` plus `WALL_SHIFT`. Either:
 
    - pass the **free** aspect `freeW / freeH` and a fill/margin into `fitRect` / `fitHeight` so the projected box leaves ≥ 30 px on every side of the free stage, or
    - project the box’s corners (as `BuildStage.capture` and `holdHeight` already do) and scale `OrbitView.height` (and, if needed, the target) until the screen box sits in `x 455+air … 1495-air, y 80+air … 800-air`.

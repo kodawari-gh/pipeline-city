@@ -10,10 +10,10 @@ import {
   CARD_LEN,
   gpuCover,
   headerRect,
-  tpmArt,
   tpmHeader,
   tpmRect,
 } from './accelart';
+import { tpmArt } from '../../features/tpm/render/moduleArt';
 import { CARD_TOP, gpuPlan, GPU_H } from '../../features/gpu/render/gpulayout';
 import { setLayoutTier } from '../../features/board/render/layout/layout';
 import type { Theme } from './theme';
@@ -61,7 +61,7 @@ const DARK: Theme = {
   bad: '#ff5a78',
 };
 /** The drawing instructions of the card's first layer, the one with its fans. */
-const size = (v: string) => instructionsOf(cardArt(DARK, v, 0).children[0]);
+const size = (v: string) => instructionsOf(cardArt(DARK, v, { slot: 0 }).children[0]);
 
 describe('accelerator art', () => {
   it('every card spec has a length, a rectangle on its slot and art in the dark palette', () => {
@@ -72,7 +72,7 @@ describe('accelerator art', () => {
         const r = cardRect(slot, spec.visual);
         expect(r.w).toBeGreaterThan(must(CARD_LEN[spec.visual]));
         expect(r.h).toBeGreaterThan(150);
-        expect(cardArt(DARK, spec.visual, slot).children.length, `${spec.id} ${slot}`).toBeGreaterThan(0);
+        expect(cardArt(DARK, spec.visual, { slot }).children.length, `${spec.id} ${slot}`).toBeGreaterThan(0);
       }
     }
   });
@@ -114,8 +114,8 @@ describe('accelerator art', () => {
       ['gpu-2', 2],
       ['gpu-3', 3],
     ] as const) {
-      const live = cardArt(DARK, v, 1, true),
-        still = cardArt(DARK, v, 1);
+      const live = cardArt(DARK, v, { slot: 1, live: true }),
+        still = cardArt(DARK, v, { slot: 1 });
       expect(still.children.length - live.children.length, `${v}: still parts`).toBe(2 + fans); // the die and its traces, plus one blade set per fan
       const o = cardOrigin(1, v),
         r = cardRect(1, v);

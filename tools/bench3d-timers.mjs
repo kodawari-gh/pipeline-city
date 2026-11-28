@@ -85,7 +85,7 @@ export function installGpu() {
   };
 }
 
-/** In the page: the post chain's steps (`post.ts` `steps`), each labelled by what it draws. */
+/** In the page: the post chain's steps (`postchain.ts` `steps`), each labelled by what it draws. */
 export function installPasses() {
   const { board } = globalThis.__b3;
   if (!board.three) {

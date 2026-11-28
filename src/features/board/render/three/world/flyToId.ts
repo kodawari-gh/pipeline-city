@@ -35,7 +35,7 @@ export const flyToId = (s: Scope, id: string, o: FlyOpts): boolean => {
   // A key and its port are small: the eye moves no further than the HUD forces. Centred in the band the tutorial card leaves (it takes the bottom third),
   // the eye would sit so high that the hoodie on the chair hides the key on its rack, and a press on it would pan instead of lift (`lowerInBand`).
   if (id.startsWith('key:')) {
-    v = lowerInBand(v, viewInset.peek(), H, bh);
+    v = lowerInBand(v, viewInset.peek(), { screen: H, h: bh });
   }
   flyTo(s, v);
   if (o.smooth === false) {

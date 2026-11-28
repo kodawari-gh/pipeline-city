@@ -336,8 +336,8 @@ function polyCap(
     ),
   );
   g.add(
-    drum(x, y, z + 0.5 * MM, z + h - 0.5 * MM, r, M.sleeve, SEG.canister),
-    drum(x, y, z + h - 0.5 * MM, z + h, r * 0.94, M.can, SEG.canister),
+    drum({ x, y, z0: z + 0.5 * MM, z1: z + h - 0.5 * MM, r, sides: SEG.canister }, M.sleeve),
+    drum({ x, y, z0: z + h - 0.5 * MM, z1: z + h, r: r * 0.94, sides: SEG.canister }, M.can),
   );
   g.add(
     instanced(
@@ -355,7 +355,7 @@ export function pinCoil(px: number, py: number, b1: number, m: threeTypes.Materi
     const a = (k / 72) * Math.PI * 2 * 4;
     coil.push([px + Math.cos(a) * 1.6 * MM, py + Math.sin(a) * 1.6 * MM, b1 + 0.2 * MM + (k / 72) * rise]);
   }
-  const o = tube(coil, 0.18 * MM, m, SEG.cord),
+  const o = tube(coil, { r: 0.18 * MM, sides: SEG.cord }, m),
     curve = new CatmullRomCurve3(
       coil.map((p) => new Vector3(p[0], p[1], p[2])),
       false,
@@ -524,8 +524,8 @@ export function nicParts(
       spring = mat(0xb9_ba_bf, { metalness: 0.85, roughness: 0.3 });
     for (const [px, py] of pins) {
       lid.add(
-        drum(px, py, b1, b1 + 0.8 * MM, 1.1 * MM, pinM, SEG.post),
-        drum(px, py, b1 + 0.8 * MM, b1 + 1.1 * MM, 2.3 * MM, pinM, SEG.drum),
+        drum({ x: px, y: py, z0: b1, z1: b1 + 0.8 * MM, r: 1.1 * MM, sides: SEG.post }, pinM),
+        drum({ x: px, y: py, z0: b1 + 0.8 * MM, z1: b1 + 1.1 * MM, r: 2.3 * MM, sides: SEG.drum }, pinM),
       );
       lid.add(pinCoil(px, -py, b1, spring, 0.6 * MM));
     }
@@ -642,7 +642,7 @@ function serialLabel(visual: string): ReturnType<typeof tex> {
       }
       x += bw + 2 + Math.floor(rnd() * 3) * 2;
     }
-    const lw = drawLockup(c, 'relay', 28, 36, 40, '#16181c', { acc: null });
+    const lw = drawLockup(c, 'relay', { x: 28, y: 36, h: 40, ink: '#16181c', acc: null });
     c.fillStyle = '#16181c';
     c.font = '600 30px "Consolas", "DejaVu Sans Mono", monospace';
     c.textBaseline = 'middle';
@@ -711,8 +711,8 @@ export function nicBack(
     const r = h.r - 0.15 * MM,
       t = 1.2 * MM;
     d.add(
-      drum(h.x, -h.y, zd, zd + t, r, pinM, SEG.disc),
-      drum(h.x, -h.y, zd + t, zd + t + 0.4 * MM, r * 0.75, pinM, SEG.disc),
+      drum({ x: h.x, y: -h.y, z0: zd, z1: zd + t, r, sides: SEG.disc }, pinM),
+      drum({ x: h.x, y: -h.y, z0: zd + t, z1: zd + t + 0.4 * MM, r: r * 0.75, sides: SEG.disc }, pinM),
     );
     d.add(
       rectBox(
@@ -737,7 +737,7 @@ export function nicBack(
     const r = h.r - 0.15 * MM,
       t = 0.8 * MM;
     d.add(
-      drum(h.x, -h.y, zd, zd + t, r, peg, SEG.disc),
+      drum({ x: h.x, y: -h.y, z0: zd, z1: zd + t, r, sides: SEG.disc }, peg),
       rectBox(
         U({ x: h.x - r - 0.05 * MM, y: h.y - 0.2 * MM, w: 2 * r + 0.1 * MM, h: 0.4 * MM }),
         zd + 0.2 * MM,

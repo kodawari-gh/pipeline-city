@@ -143,7 +143,7 @@ const mapOf = (o: threeTypes.Object3D): Texture | null => {
 describe('glTF models', () => {
   it('fitModel scales evenly into the rect and the depth, and centres on the rect', () => {
     const o = new Mesh(new BoxGeometry(2, 4, 6), new MeshBasicMaterial());
-    fitModel(o, { x: 0, y: 0, w: 100, h: 100 }, 10, 40);
+    fitModel(o, { r: { x: 0, y: 0, w: 100, h: 100 }, z0: 10, z1: 40 });
     const box = new Box3().setFromObject(o),
       size = box.getSize(new Vector3()),
       mid = box.getCenter(new Vector3());
@@ -157,7 +157,7 @@ describe('glTF models', () => {
 
   it('fitModel with stretch fills the rect in x and y and keeps the height to the smaller', () => {
     const o = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
-    fitModel(o, { x: 0, y: 0, w: 100, h: 40 }, 0, 1000, true);
+    fitModel(o, { r: { x: 0, y: 0, w: 100, h: 40 }, z0: 0, z1: 1000, stretch: true });
     const size = new Box3().setFromObject(o).getSize(new Vector3());
     expect(size.x).toBeCloseTo(100);
     expect(size.y).toBeCloseTo(40);
@@ -166,7 +166,7 @@ describe('glTF models', () => {
 
   it('the loader reads a model and the fit places it', async () => {
     const gltf = await new GLTFLoader().parseAsync(TRIANGLE, '');
-    fitModel(gltf.scene, { x: 10, y: 20, w: 8, h: 8 }, 0, 100);
+    fitModel(gltf.scene, { r: { x: 10, y: 20, w: 8, h: 8 }, z0: 0, z1: 100 });
     const box = new Box3().setFromObject(gltf.scene);
     expect(box.max.y - box.min.y).toBeCloseTo(8);
     expect((box.min.x + box.max.x) / 2).toBeCloseTo(14);

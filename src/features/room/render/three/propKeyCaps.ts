@@ -108,7 +108,7 @@ function keyRowCaps(r: number, parts: threeTypes.BufferGeometry[][], c: CanvasRe
 function legendPlane(sheet: HTMLCanvasElement): threeTypes.Object3D {
   const tex = new CanvasTexture(sheet);
   tex.colorSpace = SRGBColorSpace;
-  tex.anisotropy = anisotropy;
+  tex.anisotropy = anisotropy();
   const legends = new Mesh(
     new PlaneGeometry(KEYS_W, KEYS_D),
     new MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 0.55 }),

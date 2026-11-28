@@ -38,10 +38,10 @@ function arms(
 ): void {
   const [x0, y0, z] = b0;
   for (const dz of [-90, 90]) {
-    g.add(rod([b0[0], b0[1], z + dz], [el[0], el[1], z + dz], 55, coat));
-    g.add(rod([el[0], el[1], z + dz], [hd[0], hd[1], z + dz], 50, coat));
+    g.add(rod({ a: [b0[0], b0[1], z + dz], b: [el[0], el[1], z + dz], r: 55 }, coat));
+    g.add(rod({ a: [el[0], el[1], z + dz], b: [hd[0], hd[1], z + dz], r: 50 }, coat));
   }
-  g.add(rod([x0 + 160, y0 + 250, z], [el[0] + 180, el[1] - 200, z], 22, joint, SEG.cord)); // the spring
+  g.add(rod({ a: [x0 + 160, y0 + 250, z], b: [el[0] + 180, el[1] - 200, z], r: 22, sides: SEG.cord }, joint)); // the spring
   for (const p of [b0, el, hd]) {
     const j = place(new Mesh(new CylinderGeometry(120, 120, 300, SEG.post), joint));
     j.rotation.x = Math.PI / 2;
@@ -92,8 +92,8 @@ export function lamp({ base, elbow, head, mouth, z }: LampPose): Lamp {
   const g = tag(new Group(), 'lamp');
   // (its baked occlusion: the joints between the paired arms, the base under them; `vertexao.ts`)
   g.userData['ao'] = 30 * MM;
-  g.add(post(base.x, base.y, z, 950, 150, coat, SEG.ring, 880));
-  g.add(post(base.x, base.y - 150, z, 230, 280, coat, SEG.disc, 200));
+  g.add(post({ x: base.x, y: base.y, z, r: 950, h: 150, sides: SEG.ring, rTop: 880 }, coat));
+  g.add(post({ x: base.x, y: base.y - 150, z, r: 230, h: 280, sides: SEG.disc, rTop: 200 }, coat));
   const b0: V3 = [base.x, -(base.y - 400), z],
     el: V3 = [elbow.x, -elbow.y, z],
     hd: V3 = [head.x, -head.y, z];

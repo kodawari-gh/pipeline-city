@@ -66,19 +66,14 @@ let stonewareTex: threeTypes.Texture | null = null;
 export const stoneware = perRoom(() =>
   mat(0xff_ff_ff, {
     map: (stonewareTex ??= shareTex(
-      paint(
-        128,
-        64,
-        (c, w, h) => {
-          c.fillStyle = STONEWARE;
-          c.fillRect(0, 0, w, h);
-          for (let k = 0; k < 500; k++) {
-            c.fillStyle = rnd() < 0.7 ? `rgba(${SPECKLE},${0.25 + rnd() * 0.35})` : 'rgba(20,18,16,0.5)';
-            c.fillRect(rnd() * w, rnd() * h, 0.6 + rnd(), 0.6 + rnd());
-          }
-        },
-        [2, 1],
-      ),
+      paint({ w: 128, h: 64, repeat: [2, 1] }, (c, w, h) => {
+        c.fillStyle = STONEWARE;
+        c.fillRect(0, 0, w, h);
+        for (let k = 0; k < 500; k++) {
+          c.fillStyle = rnd() < 0.7 ? `rgba(${SPECKLE},${0.25 + rnd() * 0.35})` : 'rgba(20,18,16,0.5)';
+          c.fillRect(rnd() * w, rnd() * h, 0.6 + rnd(), 0.6 + rnd());
+        }
+      }),
     )),
     roughness: 0.75,
   }),
@@ -88,25 +83,20 @@ let soilTex: threeTypes.Texture | null = null;
 /** Potting soil: dark crumbs, a fleck of perlite. */
 export function soil(): threeTypes.Material {
   soilTex ??= shareTex(
-    paint(
-      128,
-      128,
-      (c, w, h) => {
-        c.fillStyle = '#3a2a1e';
-        c.fillRect(0, 0, w, h);
-        for (let k = 0; k < 900; k++) {
-          c.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.3)' : 'rgba(120,90,60,0.25)';
-          c.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 1 + rnd() * 2);
-        }
-        for (let k = 0; k < 40; k++) {
-          c.fillStyle = 'rgba(235,230,215,0.8)';
-          c.beginPath();
-          c.arc(rnd() * w, rnd() * h, 0.8 + rnd() * 1.2, 0, Math.PI * 2);
-          c.fill();
-        }
-      },
-      [2, 2],
-    ),
+    paint({ w: 128, h: 128, repeat: [2, 2] }, (c, w, h) => {
+      c.fillStyle = '#3a2a1e';
+      c.fillRect(0, 0, w, h);
+      for (let k = 0; k < 900; k++) {
+        c.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.3)' : 'rgba(120,90,60,0.25)';
+        c.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 1 + rnd() * 2);
+      }
+      for (let k = 0; k < 40; k++) {
+        c.fillStyle = 'rgba(235,230,215,0.8)';
+        c.beginPath();
+        c.arc(rnd() * w, rnd() * h, 0.8 + rnd() * 1.2, 0, Math.PI * 2);
+        c.fill();
+      }
+    }),
   );
   return mat(0xff_ff_ff, { map: soilTex, roughness: 1 });
 }
@@ -154,8 +144,14 @@ export function figPot(g: Group, x: number, z: number): number {
     [2200, 4200],
   ] as const;
   g.add(lathePot([x, fl, z], profile, { m: ware, ribs: 24, from: 600, to: 3700 }));
-  g.add(post(x, fl, z, 1950, 200, ware, SEG.bigDisc, 2150), post(x, fl - 200, z, 1980, 60, ware, SEG.bigDisc));
+  g.add(
+    post({ x, y: fl, z, r: 1950, h: 200, sides: SEG.bigDisc, rTop: 2150 }, ware),
+    post({ x, y: fl - 200, z, r: 1980, h: 60, sides: SEG.bigDisc }, ware),
+  );
   const top = -fl + FIG_POT_H - 250;
-  g.add(post(x, fl - FIG_POT_H + 250, z, 2210, 40, soil(), SEG.canister), mulch([x, top + 40, z], 1800, 12));
+  g.add(
+    post({ x, y: fl - FIG_POT_H + 250, z, r: 2210, h: 40, sides: SEG.canister }, soil()),
+    mulch([x, top + 40, z], 1800, 12),
+  );
   return top;
 }

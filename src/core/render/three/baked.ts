@@ -20,7 +20,7 @@ let loading: Promise<void> | null = null;
 export function bakedTex(key: string): Texture | null {
   const t = BAKED.get(key) ?? null;
   if (t) {
-    t.anisotropy = anisotropy;
+    t.anisotropy = anisotropy();
   }
   return t;
 }

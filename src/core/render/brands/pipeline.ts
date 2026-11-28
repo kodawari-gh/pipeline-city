@@ -24,17 +24,17 @@ export const pipeline: kitTypes.Brand = {
     c.lineTo(0.7, 0.46);
     c.lineTo(0.56, vy);
     c.lineTo(vx, vy);
-    stroke(c, ink, w, 'butt', 'miter');
+    stroke(c, ink, { w });
     // the pad at the foot
     poly(c, [0.04, 0.84, 0.28, 0.84, 0.28, 1, 0.04, 1]);
     fill(c, ink);
     // the via: a gap round it, a lit ring, a drilled hole
     knock(c, () => {
-      circle(c, vx, vy, 0.15);
+      circle(c, { x: vx, y: vy, r: 0.15 });
       c.fill();
     });
-    circle(c, vx, vy, 0.105);
-    circle(c, vx, vy, 0.045);
+    circle(c, { x: vx, y: vy, r: 0.105 });
+    circle(c, { x: vx, y: vy, r: 0.045 });
     fill(c, acc);
   },
 };

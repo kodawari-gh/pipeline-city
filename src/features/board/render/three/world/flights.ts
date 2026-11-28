@@ -53,5 +53,5 @@ export const flyToGpu = (s: Scope): void => {
   // a long card's die is a row of SMs: frame its height, at its first third
   const h = b.h + 160,
     w = Math.min(b.w + 160, h * aspect(s));
-  flyTo(s, fitRect({ x: b.x - 80, y: b.y - 80, w, h }, BOARD_Z + 300, aspect(s), FLAT, 0.95));
+  flyTo(s, fitRect({ x: b.x - 80, y: b.y - 80, w, h }, BOARD_Z + 300, { aspect: aspect(s), from: FLAT, margin: 0.95 }));
 };

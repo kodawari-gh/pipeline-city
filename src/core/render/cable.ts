@@ -1,9 +1,9 @@
 import type { Graphics } from 'pixi.js';
 
-// One look and one physics for every cable in the game (PSU leads, drive cables, fan cords, wall cords, the ISP lead, the ethernet and
-// video cables). A cable is a sleeve with a shadow, a faint tint of its accent and a lit streak. A cable that is not routed along the
-// board hangs from its fixed end the way a real one does: a stiff stub, then a catenary of fixed length (`hangCable`). A plug that is let
-// go falls, swings on its tether and settles (`stepFall`). Nothing here is random. docs/render/board.md "Cable look and physics".
+// One look for every cable in the game (PSU leads, drive cables, fan cords, wall cords, the ISP lead, the ethernet and video cables).
+// A cable is a sleeve with a shadow, a faint tint of its accent and a lit streak. A cable that is not routed along the board hangs and
+// falls by the physics in `hanging.ts`. This file paints cables and routes the draped ones. Nothing here is random.
+// docs/render/board.md "Cable look and physics".
 
 export type Pt = [number, number];
 
@@ -26,7 +26,7 @@ export interface CableLook {
   halo?: boolean;
 }
 
-const trace = (g: Graphics, pts: readonly Pt[], dx = 0, dy = 0) => {
+const trace = (g: Graphics, pts: readonly Pt[], [dx, dy]: Pt = [0, 0]) => {
   g.moveTo(pts[0]![0] + dx, pts[0]![1] + dy);
   for (let i = 1; i < pts.length; i++) {
     g.lineTo(pts[i]![0] + dx, pts[i]![1] + dy);
@@ -53,7 +53,7 @@ export function paintCable(g: Graphics, pts: readonly Pt[], look: CableLook) {
   const { w, accent } = look,
     wall = look.wall === true;
   if (look.shadow !== false) {
-    trace(g, pts, w * 0.14, w * 0.2);
+    trace(g, pts, [w * 0.14, w * 0.2]);
     g.stroke({ width: w + Math.max(4, w * 0.08), color: '#000000', alpha: 0.28, cap: 'round', join: 'round' });
   }
   if (wall && look.halo !== false) {
@@ -99,181 +99,10 @@ export function paintCable(g: Graphics, pts: readonly Pt[], look: CableLook) {
 export const pathLen = (pts: readonly Pt[]) =>
   pts.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - pts[i - 1]![0], p[1] - pts[i - 1]![1]) : 0), 0);
 
-// ---------------------------------------------------------------- hanging
-
-/** Chaikin corner cutting that keeps both ends (smooths the join of the stub and the catenary). */
-function smooth(pts: Pt[], rounds: number): Pt[] {
-  let cur = pts;
-  for (let r = 0; r < rounds; r++) {
-    const out: Pt[] = [cur[0]!];
-    for (let i = 0; i < cur.length - 1; i++) {
-      const a = cur[i]!,
-        b = cur[i + 1]!;
-      out.push(
-        [a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25],
-        [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75],
-      );
-    }
-    out.push(cur.at(-1)!);
-    cur = out;
-  }
-  return cur;
-}
-
-/**
- * A hanging cable of length `len` between two points, sagging under gravity (screen down): sampled `n` + 1 points. It is a catenary:
- * the curve a rope takes. A rope no longer than the chord is a straight line. Two points one above the other make the rope hang as a loop
- * to the side, which is what a real cable does there.
- */
-export function catenary(a: Pt, b: Pt, len: number, n = 28): Pt[] {
-  const sign = b[0] >= a[0] ? 1 : -1,
-    dx = Math.abs(b[0] - a[0]),
-    dyu = a[1] - b[1]; // dyu: how far the far end is above the near end
-  const chord = Math.hypot(dx, dyu);
-  const line = (): Pt[] =>
-    Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n] as Pt);
-  if (len <= chord * 1.002) {
-    return line();
-  }
-  if (dx < 6) {
-    // a loop to the side, as wide as the slack needs
-    const dy = b[1] - a[1],
-      bulge = 0.5 * Math.sqrt(Math.max(0, len * len - dy * dy));
-    return Array.from({ length: n + 1 }, (_, i) => {
-      const t = i / n;
-      return [a[0] + (b[0] - a[0]) * t + Math.sin(Math.PI * t) * bulge * (sign || 1), a[1] + dy * t] as Pt;
-    });
-  }
-  const need = Math.sqrt(Math.max(0, len * len - dyu * dyu));
-  // solve 2 k sinh(dx / 2k) = need for the sag parameter k: the left side falls from infinity (slack) to dx (taut) as k grows
-  let lo = dx / 1400,
-    hi = 1e7;
-  for (let i = 0; i < 90; i++) {
-    const k = Math.sqrt(lo * hi);
-    if (2 * k * Math.sinh(dx / (2 * k)) > need) {
-      lo = k;
-    } else {
-      hi = k;
-    }
-  }
-  const k = Math.sqrt(lo * hi),
-    xm = (dx - k * Math.log((len + dyu) / Math.max(1e-6, len - dyu))) / 2;
-  const h = (x: number) => k * Math.cosh((x - xm) / k),
-    h0 = h(0);
-  return Array.from({ length: n + 1 }, (_, i) => {
-    const x = (dx * i) / n;
-    return [a[0] + sign * x, a[1] - (h(x) - h0)] as Pt;
-  });
-}
-
-export interface HangOpts {
-  /** Cable length from the fixed end to the plug tip; default a little more than the distance (a loose, relaxed cable). */
-  len?: number;
-  /** How far the cable runs straight out of the fixed end before it bends (the stiffness of the sleeve). */
-  stub?: number;
-  /** Samples. */
-  n?: number;
-  /** A surface the cable lies on (screen y; the cable cannot go below it): the roof of the PSU, the desk. */
-  floor?: number;
-}
-
-/**
- * A cable hanging from its fixed end `anchor` (leaving it along `dir`) to its plug at `tip`: a short stiff stub, then a catenary. If the
- * cable is shorter than the distance it is pulled taut (a straight line). Use it for every cable that is not routed along the board:
- * the one in the hand, the plugs that lie loose, the PSU leads that hang from their sockets.
- */
-export function hangCable(anchor: Pt, dir: Pt, tip: Pt, o: HangOpts = {}): Pt[] {
-  const d = Math.hypot(tip[0] - anchor[0], tip[1] - anchor[1]);
-  const len = o.len ?? Math.max(d * 1.12, d + 90);
-  const stub = Math.min(o.stub ?? 90, len * 0.3, d * 0.6 + 1);
-  const s1: Pt = [anchor[0] + dir[0] * stub, anchor[1] + dir[1] * stub];
-  const body = catenary(s1, tip, Math.max(0, len - stub), o.n ?? 28);
-  const out = smooth([anchor, ...body], 2);
-  return o.floor === undefined ? out : out.map(([x, y]) => [x, Math.min(y, o.floor!)] as Pt);
-}
-
-// ---------------------------------------------------------------- falling
-
-export interface Fall {
-  /** The plug's centre, and its speed (world units per second). */
-  p: Pt;
-  v: Pt;
-  /** Turn of the plug (radians) and its spin. */
-  rot: number;
-  spin: number;
-  /** The plug has come to rest. */
-  done: boolean;
-}
-
-/** A plug let go at `p`. It keeps the speed the pointer had (`v`). */
-export const startFall = (p: Pt, v: Pt = [0, 0]): Fall => ({
-  p: [p[0], p[1]],
-  v: [v[0], v[1]],
-  rot: 0,
-  spin: v[0] * 0.0006,
-  done: false,
-});
-
-const GRAVITY = 9000,
-  BOUNCE = 0.32,
-  DRAG = 0.8;
-
-/**
- * Advance a falling plug by `dt` seconds. It falls under gravity on the cable's tether (`anchor`, `len`: the cable pulls it back when it
- * goes taut, and the swing follows), lands on the floor level `floorY` (`rest[1]`), bounces a little, slides toward `rest` and stops there.
- */
-export function stepFall(f: Fall, dt: number, anchor: Pt, len: number, rest: Pt, floorY = rest[1]): Fall {
-  if (f.done) {
-    return f;
-  }
-  const h = Math.min(dt, 1 / 30);
-  f.v[1] += GRAVITY * h;
-  f.v[0] *= Math.exp(-DRAG * h);
-  f.v[1] *= Math.exp(-DRAG * 0.3 * h);
-  f.p[0] += f.v[0] * h;
-  f.p[1] += f.v[1] * h;
-  f.rot += f.spin * h;
-  f.spin *= Math.exp(-3 * h);
-  // the tether: past the cable's length the plug is held on a circle round the anchor and loses its outward speed
-  const dx = f.p[0] - anchor[0],
-    dy = f.p[1] - anchor[1],
-    d = Math.hypot(dx, dy);
-  if (d > len && d > 0) {
-    const nx = dx / d,
-      ny = dy / d,
-      vn = f.v[0] * nx + f.v[1] * ny;
-    f.p[0] = anchor[0] + nx * len;
-    f.p[1] = anchor[1] + ny * len;
-    if (vn > 0) {
-      f.v[0] -= nx * vn * 1.3;
-      f.v[1] -= ny * vn * 1.3;
-    }
-  }
-  if (f.p[1] >= floorY) {
-    f.p[1] = floorY;
-    if (f.v[1] > 260) {
-      f.v[1] = -f.v[1] * BOUNCE;
-    } else {
-      f.v[1] = 0;
-    }
-    f.v[0] += (rest[0] - f.p[0]) * 14 * h;
-    f.v[0] *= Math.exp(-9 * h); // slides to where it lies
-    f.spin += (0.3 - f.rot) * 30 * h;
-  }
-  if (f.p[1] >= floorY - 0.5 && Math.abs(f.v[1]) < 1 && Math.abs(f.v[0]) < 4 && Math.abs(rest[0] - f.p[0]) < 6) {
-    f.p = [rest[0], rest[1]];
-    f.v = [0, 0];
-    f.rot = 0.3;
-    f.spin = 0;
-    f.done = true;
-  }
-  return f;
-}
-
 // ---------------------------------------------------------------- management (visual only)
 
 /** A cable tie or a velcro strap round a cable at a point, square to it: a short dark band with a lit edge. */
-export function paintTie(g: Graphics, at: Pt, dir: Pt, w: number, accent: string) {
+export function paintTie(g: Graphics, { at, dir }: { at: Pt; dir: Pt }, { w, accent }: { w: number; accent: string }) {
   const l = Math.hypot(dir[0], dir[1]) || 1,
     tx = dir[0] / l,
     ty = dir[1] / l,
@@ -376,6 +205,27 @@ export interface DrapeOpts {
   clips?: Pt[];
 }
 
+/** How level the line is at each point from `i0` to `i1`: over a wide window and then averaged, so a sag eases in and out round a bend. */
+function easedLevel(line: Pt[], i0: number, i1: number): number[] {
+  const level: number[] = [];
+  for (let i = i0; i <= i1; i++) {
+    const a = line[Math.max(i0, i - 6)]!,
+      b = line[Math.min(i1, i + 6)]!,
+      dx = b[0] - a[0],
+      dy = b[1] - a[1];
+    level.push((dx * dx) / (dx * dx + dy * dy || 1));
+  }
+  return level.map((_, k) => {
+    let sum = 0,
+      n = 0;
+    for (let j = Math.max(0, k - 8); j <= Math.min(level.length - 1, k + 8); j++) {
+      sum += level[j]!;
+      n++;
+    }
+    return (sum / n) ** 2;
+  });
+}
+
 /**
  * A cable that runs along a wall through the waypoints of `route`: its corners are cut into sweeping bends, and every interior waypoint is a clip
  * that pins it to the wall (the cable passes through it). Between two clips a level run hangs in a shallow sag; a plumb run stays plumb. Returns the
@@ -407,24 +257,7 @@ export function drape(route: Pt[], o: DrapeOpts = {}): { path: Pt[]; clips: Clip
       continue;
     }
     const span = Math.hypot(path[i1]![0] - path[i0]![0], path[i1]![1] - path[i0]![1]);
-    // how level the cable is at each point, from the untouched line over a wide window and then averaged, so the sag eases in and out round a bend
-    const level: number[] = [];
-    for (let i = i0; i <= i1; i++) {
-      const a = orig[Math.max(i0, i - 6)]!,
-        b = orig[Math.min(i1, i + 6)]!,
-        dx = b[0] - a[0],
-        dy = b[1] - a[1];
-      level.push((dx * dx) / (dx * dx + dy * dy || 1));
-    }
-    const eased = level.map((_, k) => {
-      let sum = 0,
-        n = 0;
-      for (let j = Math.max(0, k - 8); j <= Math.min(level.length - 1, k + 8); j++) {
-        sum += level[j]!;
-        n++;
-      }
-      return (sum / n) ** 2;
-    });
+    const eased = easedLevel(orig, i0, i1); // from the untouched line
     for (let i = i0 + 1; i < i1; i++) {
       const u = (i - i0) / (i1 - i0),
         y = orig[i]![1] + sag * span * 4 * u * (1 - u) * eased[i - i0]!;

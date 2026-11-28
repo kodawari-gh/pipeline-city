@@ -11,7 +11,7 @@ import {
   Vector3,
 } from 'three';
 import type * as threeTypes from 'three';
-import { DARK_METAL } from './cheapmaterials';
+import { DARK_METAL } from './lambert';
 import { setLowDetail } from './detail';
 import { own } from './materials';
 import {

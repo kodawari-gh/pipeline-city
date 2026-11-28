@@ -75,8 +75,8 @@ export function arcLamp(): { root: Group; shade: MeshStandardMaterial; glow: Mes
   const black = mat(0x1d_1e_22, { metalness: 0.5, roughness: 0.4 }),
     stone = mat(0x2a_2d_32, { roughness: 0.3 });
   g.add(
-    post(x, fl, z, 2600, 800, stone, SEG.wideDisc),
-    post(x, fl - 800, z, 360, 600, black, SEG.disc),
+    post({ x, y: fl, z, r: 2600, h: 800, sides: SEG.wideDisc }, stone),
+    post({ x, y: fl - 800, z, r: 360, h: 600, sides: SEG.disc }, black),
     floorShadow([x, z], [7000, 7000], { k: 0.4, lift: on ? RUG.h + 140 : 140 }),
   );
   // the dome: its mouth, its axis straight down, its crown over it; the arc comes down onto a knuckle over the crown
@@ -115,8 +115,8 @@ function arcStem(g: Group, black: Material, at: { base: Vector3; knuckle: Vector
     arc.push([p.x, p.y, p.z]);
   }
   g.add(
-    tube(arc, 200, black, SEG.arm),
-    rod([knuckle.x, knuckle.y, knuckle.z], [crown.x, crown.y, crown.z], 110, black, SEG.frameBar),
+    tube(arc, { r: 200, sides: SEG.arm }, black),
+    rod({ a: [knuckle.x, knuckle.y, knuckle.z], b: [crown.x, crown.y, crown.z], r: 110, sides: SEG.frameBar }, black),
   );
   const ball = new Mesh(new SphereGeometry(280, SEG.post, SEG.ringsMid), black);
   ball.position.copy(knuckle);

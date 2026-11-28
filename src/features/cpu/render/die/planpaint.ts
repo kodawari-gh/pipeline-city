@@ -97,7 +97,7 @@ function drawWires<B extends PlanBlock, L extends PlanLink>(g: Graphics, links: 
     const c = style.linkColor(T, l);
     for (const line of plangeom.laneLines(l)) {
       if (style.dashed?.(l) === true) {
-        dashed(g, line, 7, 4);
+        dashed(g, line, { dash: 7, gap: 4 });
       } else {
         tracePath(g, line);
       }

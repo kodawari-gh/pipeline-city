@@ -12,6 +12,75 @@ interface Kept {
 
 const OWN = Object3D.prototype.updateMatrixWorld;
 
+/** Whether `o` still stands where it was composed from, with the matrix that came of it (`k`, see `Kept`). */
+function unmoved(o: Object3D, k: Float64Array): boolean {
+  const p = o.position,
+    q = o.quaternion,
+    s = o.scale;
+  const e = o.matrix.elements;
+  // the place it was composed from, and the matrix that came of it: three's own update may have composed another pose between two calls
+  // (a part moved, measured and moved back)
+  let same =
+    k[0] === p.x &&
+    k[1] === p.y &&
+    k[2] === p.z &&
+    k[3] === q.x &&
+    k[4] === q.y &&
+    k[5] === q.z &&
+    k[6] === q.w &&
+    k[7] === s.x &&
+    k[8] === s.y &&
+    k[9] === s.z;
+  for (let i = 0; same && i < 16; i++) {
+    same = k[10 + i] === e[i];
+  }
+  return same;
+}
+
+/** Writes down in `k` where `o` stands and the matrix that came of it. */
+function keepPose(o: Object3D, k: Float64Array): void {
+  const p = o.position,
+    q = o.quaternion,
+    s = o.scale;
+  const e = o.matrix.elements;
+  k[0] = p.x;
+  k[1] = p.y;
+  k[2] = p.z;
+  k[3] = q.x;
+  k[4] = q.y;
+  k[5] = q.z;
+  k[6] = q.w;
+  k[7] = s.x;
+  k[8] = s.y;
+  k[9] = s.z;
+  for (let i = 0; i < 16; i++) {
+    k[10 + i] = e[i]!;
+  }
+}
+
+/** Composes the matrix of `o` again if it moved since the last call. */
+function compose(o: Object3D, kept: Kept): void {
+  let k = kept._trs;
+  if (!k) {
+    k = new Float64Array(26);
+    k[0] = Number.NaN;
+    kept._trs = k;
+  }
+  if (!unmoved(o, k)) {
+    o.updateMatrix(); // (it sets `matrixWorldNeedsUpdate`)
+    keepPose(o, k);
+  }
+}
+
+/** The world matrix of `o` from its parent's. */
+function placeInWorld(o: Object3D): void {
+  if (o.parent === null) {
+    o.matrixWorld.copy(o.matrix);
+  } else {
+    o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+  }
+}
+
 /** Bring the world matrices under `o` up to date. `force`: the parent's world matrix changed. */
 export function syncWorld(o: Object3D, force = false): void {
   // (a camera, a skinned mesh: its own update does more than the matrices)
@@ -21,47 +90,7 @@ export function syncWorld(o: Object3D, force = false): void {
   }
   const kept = o as Kept;
   if (o.matrixAutoUpdate) {
-    const p = o.position,
-      q = o.quaternion,
-      s = o.scale;
-    const e = o.matrix.elements;
-    let k = kept._trs;
-    if (!k) {
-      k = kept._trs = new Float64Array(26);
-      k[0] = Number.NaN;
-    }
-    // the place it was composed from, and the matrix that came of it: three's own update may have composed another pose between two calls
-    // (a part moved, measured and moved back)
-    let same =
-      k[0] === p.x &&
-      k[1] === p.y &&
-      k[2] === p.z &&
-      k[3] === q.x &&
-      k[4] === q.y &&
-      k[5] === q.z &&
-      k[6] === q.w &&
-      k[7] === s.x &&
-      k[8] === s.y &&
-      k[9] === s.z;
-    for (let i = 0; same && i < 16; i++) {
-      same = k[10 + i] === e[i];
-    }
-    if (!same) {
-      o.updateMatrix(); // (it sets `matrixWorldNeedsUpdate`)
-      k[0] = p.x;
-      k[1] = p.y;
-      k[2] = p.z;
-      k[3] = q.x;
-      k[4] = q.y;
-      k[5] = q.z;
-      k[6] = q.w;
-      k[7] = s.x;
-      k[8] = s.y;
-      k[9] = s.z;
-      for (let i = 0; i < 16; i++) {
-        k[10 + i] = e[i]!;
-      }
-    }
+    compose(o, kept);
   } else {
     // a matrix written by hand: no cheap way to see a change, so it counts as changed (as it does under three's own update)
     o.matrixWorldNeedsUpdate = true;
@@ -73,11 +102,7 @@ export function syncWorld(o: Object3D, force = false): void {
   }
   if (o.matrixWorldNeedsUpdate || force) {
     if (o.matrixWorldAutoUpdate) {
-      if (o.parent === null) {
-        o.matrixWorld.copy(o.matrix);
-      } else {
-        o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
-      }
+      placeInWorld(o);
     }
     o.matrixWorldNeedsUpdate = false;
     force = true;

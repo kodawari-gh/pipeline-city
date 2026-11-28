@@ -28,7 +28,7 @@ const steel = () => mat(0x95_9a_a3, { metalness: 0.85, roughness: 0.32 });
 
 /** A pan-head screw from depth z, radius r: the head and its cross slot. */
 function screw(g: Group, x: number, y: number, z: number, r: number) {
-  g.add(drum(x, y, z, z + r * 0.45, r, steel(), SEG.disc));
+  g.add(drum({ x, y, z0: z, z1: z + r * 0.45, r, sides: SEG.disc }, steel()));
   const slot = mat(0x1d_1e_22, { roughness: 0.6 });
   g.add(
     rectBox({ x: x - r * 0.6, y: y - r * 0.1, w: r * 1.2, h: r * 0.2 }, z + r * 0.4, z + r * 0.47, slot),
@@ -44,7 +44,7 @@ function screw(g: Group, x: number, y: number, z: number, r: number) {
 export function m2Standoff(m: geometryTypes.RectLike): Group {
   const [x, y] = m2Standoffs(m)[2]!,
     g = new Group();
-  g.add(drum(x, y, BOARD_Z, BOARD_Z + 42, 52, brass(), SEG.lowDisc));
+  g.add(drum({ x, y, z0: BOARD_Z, z1: BOARD_Z + 42, r: 52, sides: SEG.lowDisc }, brass()));
   const hole = new Mesh(
     new CylinderGeometry(20, 20, 0.6, SEG.post).rotateX(Math.PI / 2),
     mat(0x1d_1e_22, { roughness: 0.8 }),
@@ -106,12 +106,13 @@ export function chipset(
   for (const [x, y] of pchFixings(q, tier)) {
     if (facet) {
       // a spring screw: the coil round the shank under the head
-      g.add(drum(x, y, top, top + 26, 13, mat(0x95_9a_a3, { metalness: 0.7, roughness: 0.4 }), SEG.chipRound));
+      const coil = mat(0x95_9a_a3, { metalness: 0.7, roughness: 0.4 });
+      g.add(drum({ x, y, z0: top, z1: top + 26, r: 13, sides: SEG.chipRound }, coil));
       screw(g, x, y, top + 26, 20);
     } else {
       g.add(
-        drum(x, y, top, top + 10, 18, mat(NYLON, { roughness: 0.6 }), SEG.roundCap),
-        drum(x, y, top + 10, top + 18, 11, mat(NYLON, { roughness: 0.6 }), SEG.chipRound),
+        drum({ x, y, z0: top, z1: top + 10, r: 18, sides: SEG.roundCap }, mat(NYLON, { roughness: 0.6 })),
+        drum({ x, y, z0: top + 10, z1: top + 18, r: 11, sides: SEG.chipRound }, mat(NYLON, { roughness: 0.6 })),
       );
     }
   }
@@ -132,7 +133,7 @@ function cellTop(): threeTypes.Texture | null {
     return cellTex;
   }
   return (cellTex = shareTex(
-    paint(256, 256, (c, w, h) => {
+    paint({ w: 256, h: 256 }, (c, w, h) => {
       const g = c.createRadialGradient(w * 0.4, h * 0.35, 10, w / 2, h / 2, w / 2);
       g.addColorStop(0, '#dfe4ea');
       g.addColorStop(1, '#8d96a2');
@@ -155,7 +156,8 @@ export function coinCell(r: geometryTypes.RectLike): Group {
     cx = r.x + r.w / 2,
     cy = r.y + r.h / 2,
     R = Math.min(r.w, r.h) / 2;
-  g.add(drum(cx, cy, BOARD_Z, BOARD_Z + 26, R + 14, mat(0x1d_1e_22, { roughness: 0.55 }), SEG.bigDisc));
+  const holder = mat(0x1d_1e_22, { roughness: 0.55 });
+  g.add(drum({ x: cx, y: cy, z0: BOARD_Z, z1: BOARD_Z + 26, r: R + 14, sides: SEG.bigDisc }, holder));
   // (a satin top: a mirror one flares white under the lamp up close)
   const side = mat(0xb9_ba_bf, { metalness: 0.8, roughness: 0.4 }),
     cell = place(

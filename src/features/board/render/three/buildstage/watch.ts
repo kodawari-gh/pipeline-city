@@ -44,9 +44,9 @@ export abstract class StageWatch extends StagePanel {
     this.cleanup.push(
       effect(() => {
         const g = effective.value;
-        this.post.apply(g, renderer, this.W, this.H);
+        this.post.apply(g, { renderer, w: this.W, h: this.H });
         this.live.level = LIVE_LEVELS[g.live] ?? LIVE_LEVELS[2];
-        if (g.filtering !== anisotropy) {
+        if (g.filtering !== anisotropy()) {
           refilter(scene, g.filtering);
         }
         this.demand.ask();

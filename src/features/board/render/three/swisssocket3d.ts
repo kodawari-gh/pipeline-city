@@ -82,7 +82,7 @@ export function recessHoles(r: Recess, k: number): [number, number][] {
 function cutHoles(into: Group, rs: readonly Recess[], k: number, floor: number, black: threeTypes.Material): void {
   for (const r of rs) {
     for (const [x, y] of recessHoles(r, k)) {
-      into.add(drum(x, -y, floor - 2, floor + 0.3 * k, (T13.hole / 2) * k, black, SEG.part));
+      into.add(drum({ x, y: -y, z0: floor - 2, z1: floor + 0.3 * k, r: (T13.hole / 2) * k, sides: SEG.part }, black));
     }
   }
 }
@@ -145,7 +145,7 @@ export function tripleSocket(into: Group, o: TripleIn): Group {
   // the holes in each floor: a black mouth
   cutHoles(g, recesses, MM, floor, m.black);
   // the screw at the middle: a steel head let into the face, its slot
-  g.add(drum(cx, -cy, top - 0.6 * MM, top + 0.3 * MM, 3.1 * MM, m.steel, SEG.part));
+  g.add(drum({ x: cx, y: -cy, z0: top - 0.6 * MM, z1: top + 0.3 * MM, r: 3.1 * MM, sides: SEG.part }, m.steel));
   g.add(
     rectBox(lay(cx - 0.45 * MM, cx + 0.45 * MM, cy - 2.6 * MM, cy + 2.6 * MM), top - 0.1 * MM, top + 0.4 * MM, m.black),
   );

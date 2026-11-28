@@ -57,7 +57,8 @@ export const UNDRAWN = 1;
  */
 export const unseen = <T extends threeTypes.Object3D>(o: T): T => {
   o.layers.set(UNDRAWN);
-  o.castShadow = o.receiveShadow = false;
+  o.castShadow = false;
+  o.receiveShadow = false;
   return o;
 };
 
@@ -65,26 +66,30 @@ const ray = new Raycaster(),
   at = new Vector2();
 ray.layers.enable(UNDRAWN);
 
-function hit(
-  roots: readonly threeTypes.Object3D[],
-  camera: threeTypes.Camera,
-  nx: number,
-  ny: number,
-  skip?: (o: threeTypes.Object3D) => boolean,
-) {
+/** The pointer on the view (`nx`, `ny` in -1..1, y up). */
+interface Pointer {
+  nx: number;
+  ny: number;
+}
+
+/** A pointer, and the objects its ray goes through (`skip`). */
+interface PointerRay extends Pointer {
+  skip?: ((o: threeTypes.Object3D) => boolean) | undefined;
+}
+
+function hit(roots: readonly threeTypes.Object3D[], camera: threeTypes.Camera, { nx, ny, skip }: PointerRay) {
   at.set(nx, ny);
   ray.setFromCamera(at, camera);
   // a ray meets hidden objects too (a faded cooler, a shroud): skip them
   return ray.intersectObjects(roots as threeTypes.Object3D[], true).find((h) => shown(h.object) && !skip?.(h.object));
 }
 
-/** What is under the pointer (`nx`, `ny` in -1..1, y up). The nearest surface wins, even when it has no id: a wall hides what stands behind it. */
+/** What is under the pointer. The nearest surface wins, even when it has no id: a wall hides what stands behind it. */
 export const pick = (
   roots: readonly threeTypes.Object3D[],
   camera: threeTypes.Camera,
-  nx: number,
-  ny: number,
-): threeTypes.Object3D | null => hit(roots, camera, nx, ny)?.object ?? null;
+  pointer: Pointer,
+): threeTypes.Object3D | null => hit(roots, camera, pointer)?.object ?? null;
 
 /**
  * Where the ray under the pointer meets that nearest surface (world), or null: the camera zooms and pans at its depth. `skip`: an object the ray goes through (a plate
@@ -93,10 +98,8 @@ export const pick = (
 export const pickPoint = (
   roots: readonly threeTypes.Object3D[],
   camera: threeTypes.Camera,
-  nx: number,
-  ny: number,
-  skip?: (o: threeTypes.Object3D) => boolean,
-): threeTypes.Vector3 | null => hit(roots, camera, nx, ny, skip)?.point ?? null;
+  pointer: PointerRay,
+): threeTypes.Vector3 | null => hit(roots, camera, pointer)?.point ?? null;
 
 export function shown(o: threeTypes.Object3D): boolean {
   for (let p: threeTypes.Object3D | null = o; p; p = p.parent) {

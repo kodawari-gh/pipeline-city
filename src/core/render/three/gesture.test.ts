@@ -42,7 +42,7 @@ const A = { x: 100, y: 200 },
 
 describe('two fingers', () => {
   it('wait until they have travelled before they mean anything', () => {
-    const { two, move } = twoMove(twoStart(A, B), { x: 101, y: 200 }, { x: 201, y: 201 });
+    const { two, move } = twoMove(twoStart(A, B), { a: { x: 101, y: 200 }, b: { x: 201, y: 201 } });
     expect(move.kind).toBeNull();
     expect(move.zoom).toBe(1);
     expect(two.kind).toBeNull();
@@ -50,24 +50,24 @@ describe('two fingers', () => {
   });
 
   it('spread is a pinch: the fingers closing zoom in, by the share of their span', () => {
-    const { move } = twoMove(twoStart(A, B), { x: 50, y: 200 }, { x: 250, y: 200 });
+    const { move } = twoMove(twoStart(A, B), { a: { x: 50, y: 200 }, b: { x: 250, y: 200 } });
     expect(move.kind).toBe('pinch');
     expect(move.zoom).toBeCloseTo(0.5, 10); // the span doubled: the height shown halves
     expect(move.dx).toBeCloseTo(0, 10);
     expect(move.twist).toBeCloseTo(0, 10);
     expect(move.at).toStrictEqual({ x: 150, y: 200 }); // about where they were
-    const back = twoMove(twoStart(A, B), { x: 125, y: 200 }, { x: 175, y: 200 });
+    const back = twoMove(twoStart(A, B), { a: { x: 125, y: 200 }, b: { x: 175, y: 200 } });
     expect(back.move.zoom).toBeCloseTo(2, 10);
   });
 
   it('moving together is a swipe: the whole travel since they went down, no zoom', () => {
-    const { two, move } = twoMove(twoStart(A, B), { x: 100, y: 260 }, { x: 200, y: 260 });
+    const { two, move } = twoMove(twoStart(A, B), { a: { x: 100, y: 260 }, b: { x: 200, y: 260 } });
     expect(move.kind).toBe('swipe');
     expect(move.dy).toBeCloseTo(60, 10);
     expect(move.dx).toBeCloseTo(0, 10);
     expect(move.zoom).toBe(1);
     // a swipe stays one: the span drifting a little is a hand's tremor, not a zoom
-    const next = twoMove(two, { x: 100, y: 270 }, { x: 220, y: 270 });
+    const next = twoMove(two, { a: { x: 100, y: 270 }, b: { x: 220, y: 270 } });
     expect(next.move.kind).toBe('swipe');
     expect(next.move.zoom).toBe(1);
     expect(next.move.dy).toBeCloseTo(10, 10);
@@ -75,8 +75,8 @@ describe('two fingers', () => {
   });
 
   it('a pinch stays one and carries the middle along with the twist', () => {
-    const { two } = twoMove(twoStart(A, B), { x: 50, y: 200 }, { x: 250, y: 200 });
-    const next = twoMove(two, { x: 60, y: 210 }, { x: 260, y: 210 });
+    const { two } = twoMove(twoStart(A, B), { a: { x: 50, y: 200 }, b: { x: 250, y: 200 } });
+    const next = twoMove(two, { a: { x: 60, y: 210 }, b: { x: 260, y: 210 } });
     expect(next.move.kind).toBe('pinch');
     expect(next.move.zoom).toBeCloseTo(1, 10);
     expect(next.move.dx).toBeCloseTo(10, 10);
@@ -84,7 +84,7 @@ describe('two fingers', () => {
   });
 
   it('turning the fingers about their middle is a twist (clockwise on the screen positive), no zoom', () => {
-    const { move } = twoMove(twoStart(A, B), { x: 150, y: 150 }, { x: 150, y: 250 });
+    const { move } = twoMove(twoStart(A, B), { a: { x: 150, y: 150 }, b: { x: 150, y: 250 } });
     expect(move.kind).toBe('pinch');
     expect(move.twist).toBeCloseTo(Math.PI / 2, 10);
     expect(move.zoom).toBeCloseTo(1, 10);
@@ -100,15 +100,15 @@ describe('two fingers', () => {
       na: 4,
       nb: 4,
     };
-    const { move } = twoMove(s, { x: 200, y: 200 }, { x: 100, y: 199 });
+    const { move } = twoMove(s, { a: { x: 200, y: 200 }, b: { x: 100, y: 199 } });
     expect(Math.abs(move.twist)).toBeLessThan(0.05);
   });
 
   it("hear both fingers before they decide: a fast swipe's first finger alone is no pinch", () => {
     // (the events come one finger at a time: finger 1 has gone 60 px down, finger 2's event is still to come)
-    const first = twoMove(twoStart(A, B), { x: 100, y: 260 }, B, 0);
+    const first = twoMove(twoStart(A, B), { a: { x: 100, y: 260 }, b: B, who: 0 });
     expect(first.move.kind).toBeNull();
-    const both = twoMove(first.two, { x: 100, y: 260 }, { x: 200, y: 260 }, 1);
+    const both = twoMove(first.two, { a: { x: 100, y: 260 }, b: { x: 200, y: 260 }, who: 1 });
     expect(both.move.kind).toBe('swipe');
     expect(both.move.dy).toBeCloseTo(60, 10);
   });
@@ -117,7 +117,7 @@ describe('two fingers', () => {
     let s = twoStart(A, B);
     const kinds: (string | null)[] = [];
     for (let i = 1; i <= 6; i++) {
-      const r = twoMove(s, A, { x: 200 + 4 * i, y: 200 }, 1);
+      const r = twoMove(s, { a: A, b: { x: 200 + 4 * i, y: 200 }, who: 1 });
       s = r.two;
       kinds.push(r.move.kind);
     }
@@ -126,7 +126,7 @@ describe('two fingers', () => {
   });
 
   it('does not divide by a span of nothing', () => {
-    const { move } = twoMove(twoStart(A, A), { x: 100, y: 200 }, { x: 160, y: 200 });
+    const { move } = twoMove(twoStart(A, A), { a: { x: 100, y: 200 }, b: { x: 160, y: 200 } });
     expect(Number.isFinite(move.zoom)).toBe(true);
   });
 });

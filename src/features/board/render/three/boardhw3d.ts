@@ -338,9 +338,8 @@ export function ioCover(feat: IoFeatures = { ethernetMbps: 0, usbPorts: 1, displ
               50,
               SEG.cornerMid,
             ),
-            9,
+            { r: 9, sides: SEG.frameBar },
             mat(0x1d_1e_22, { roughness: 0.6 }),
-            SEG.frameBar,
           ),
         );
       });
@@ -426,9 +425,8 @@ export function slotHardware(cpuIn = true): Group {
       40,
       SEG.corner,
     ),
-    13,
+    { r: 13, sides: SEG.midRound },
     steel,
-    SEG.midRound,
   );
   arm.position.set(-lx, 0, -zl);
   const cap = place(new Mesh(new CylinderGeometry(20, 20, 70, SEG.post).rotateZ(Math.PI / 2), latchM));

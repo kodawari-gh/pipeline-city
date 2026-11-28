@@ -44,7 +44,8 @@ function chart(c: CanvasRenderingContext2D, h: number, hour: number): void {
 /** Standby: the city's mark and name (`brands/pipeline.ts`), a progress line, a small chart (the reference's standby card). */
 function standby(c: CanvasRenderingContext2D, [w, h]: Size, hour: number): void {
   const mh = h * 0.13;
-  drawMark(c, 'pipeline', w / 2 - (mh * BRANDS.pipeline.aspect) / 2, h * 0.37 - mh, mh, '#c9d3de');
+  const x = w / 2 - (mh * BRANDS.pipeline.aspect) / 2;
+  drawMark(c, 'pipeline', { x, y: h * 0.37 - mh, h: mh, ink: '#c9d3de' });
   c.fillStyle = '#c9d3de';
   c.font = '600 46px system-ui, sans-serif';
   c.textAlign = 'center';

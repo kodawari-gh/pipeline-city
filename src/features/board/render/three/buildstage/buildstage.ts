@@ -36,7 +36,7 @@ export class BuildStage extends StageTeardown {
     this.W = Math.max(1, host.clientWidth);
     this.H = Math.max(1, host.clientHeight);
     lightStudio(scene, renderer);
-    this.post = new Post(renderer, scene, camera, this.W, this.H);
+    this.post = new Post({ renderer, scene, camera, w: this.W, h: this.H });
     this.warmModels();
     this.lens = new Lens3D(scene, renderer.domElement);
     this.live = new BoardLive3D(scene);

@@ -168,7 +168,7 @@ A part's glow in a lens scales by its `gain` (wide faces glow softer).
 
 ### Outline / Selection
 
-**When selected or hovered** (`src/core/render/three/post.ts:66,212`):
+**When selected or hovered** (`src/core/render/three/postoutline.ts`):
 
 - three.js `OutlinePass` (`PickOutline`, with the scene depth so hidden edges show dimmer)
 - Visible edge `#ffff00`, hidden edge `#8a7a00`
@@ -186,11 +186,11 @@ The room is lit from its window, as a real room is (`src/features/room/light.md`
 - **Lamps:** Current: at night, warm lamps (2700 to 3000 K; `LANTERN = kelvin(2700)`, `palette.ts:49`; some fixtures `kelvin(3000)`, e.g. `room3d/parts.ts`, `furniture/walls.ts`) and a few cyan accents (`NEON #3be3ff`, wash `NEON_WASH #8fd9e6`) light the room. The lamp cap follows `LIGHT_ORDER` (`roomlights.ts:18`): key, sun, arc, desk, floor, bedside, sconces, screen, then the neon fixtures last (`deskLed`, `picture`, `ledHalo`, `ledUnder`, `bias`, `strips`). At cap 4 (Low) and cap 8 every neon light is capped; their fixtures still glow and their baked bounce shows ×2.5 (`CAPPED_BOUNCE`, `roomlights.ts:36`). The lamp cap: `src/features/room/light.md` "The lamp cap". Target (art-style.md §3, rework item 1, on hold): the window (moon, city) and the neon fixtures define the room; warm lamps are practical pools, not the fill; order neon fixtures before the warm lamps in `LIGHT_ORDER`. `LANTERN = kelvin(2700)` stays for practical bulbs only.
 - **Room surfaces:** Current: smoked oak and ash veneer. `OAK #665540` / `OAK_GRAIN #38291c` (`palette.ts:15`), `smokedOak` (roughness `OAK_ROUGH` 0.68, `furniture/oak.ts`) for the floor (`room3d/planks.ts`), the desk top (`room3d/desk.ts`) and the bookcase (`furniture/bookcase.ts`); `VENEER #2f2a26` / `VENEER_GRAIN #1c1815` (`palette.ts:10`) at roughness 0.5 (`furniture/`, `room3d/desk.ts`) for the bed, nightstand, shelf and drawer unit; walls `WALL #3a404c` at roughness 0.92 (`palette.ts:8`); ceiling `CEILING 0x4a4f59` at roughness 0.95 (`palette.ts:8`); trim `TRIM 0x3d424c` (`palette.ts:8`). Target (art-style.md §3, rework item 1, on hold): charcoal and graphite, not wood. Floor / desk / bookcase `#1d1e22` (grain `#04060f`); veneer furniture `#2a2d32` (grain `#1d1e22`); walls and trim `#2a2d32`; ceiling `#4e5360`. Specs in art-style.md §3. The terracotta runner (`RUNNER #7a4434`, `palette.ts:19`) may remain as a small warm practical.
 - **Board view:** the same light as the room; no studio light.
-- **Post:** GTAO (blend 0.85, half size per axis, depth-aware upsample in `AO_UPSAMPLE`, `post.ts:190`; on at Medium and High), bloom (radius 0.4, threshold 1.2, strength 0.5 at the top level; `BLOOM_LEVELS` `[0, 0.3, 0.5]`, `post.ts:183,218`), ACES (`init.ts:21`).
+- **Post:** GTAO (blend 0.85, half size per axis, depth-aware upsample in `AO_UPSAMPLE`, `postpasses.ts`; on at Medium and High), bloom (radius 0.4, threshold 1.2, strength 0.5 at the top level; `BLOOM_LEVELS` `[0, 0.3, 0.5]`, `postpasses.ts`), ACES (`init.ts:21`).
 
 ### Studio (shop stills and the gallery viewer)
 
-From `src/core/render/three/viewer.ts` `studio` / `renderStill`:
+From `src/core/render/three/viewer.ts` `studio` and `still.ts` `renderStill`:
 
 **Current:**
 
@@ -203,11 +203,11 @@ From `src/core/render/three/viewer.ts` `studio` / `renderStill`:
 
 ## Camera & Framing
 
-The 3D camera is a perspective orbit whose **distance follows from the world height it shows and the FOV** (`src/core/render/three/camera.ts:14`, `distanceOf`). `init.ts:39` constructs the camera at FOV 30°, near 50, far 200,000; **every game view then overwrites FOV via `applyView`**. The live values are below. Heights were measured at 1920 × 1080 with `viewInset` 0 (the title screen, and the exact `fitRect` / `inFree` math). In a running game the HUD sets `viewInset` (`Hud.tsx` `InsetReporter`) and the same rect is fitted to a smaller free area, so a given object is slightly smaller on the full 1920 × 1080 frame; those inset pixels were not measured.
+The 3D camera is a perspective orbit whose **distance follows from the world height it shows and the FOV** (`src/core/render/three/camera.ts:27`, `distanceOf`). `init.ts:39` constructs the camera at FOV 30°, near 50, far 200,000; **every game view then overwrites FOV via `applyView`**. The live values are below. Heights were measured at 1920 × 1080 with `viewInset` 0 (the title screen, and the exact `fitRect` / `inFree` math). In a running game the HUD sets `viewInset` (`Hud.tsx` `InsetReporter`) and the same rect is fitted to a smaller free area, so a given object is slightly smaller on the full 1920 × 1080 frame; those inset pixels were not measured.
 
 ### Room overview
 
-`board3d.ts:58` `ROOM_ANGLE = { yaw: 0, pitch: 0.09, fov: 26 }`; `:64` `LOOK_Z = 5000`; `:221` `roomRect()`; `:246` `overview = keepWhole(inFree(roomRect(), LOOK_Z, ROOM_ANGLE, 0.9), ...)` (`keepWhole` is `keepInside` that slides a target out of the desk's shadow, `docs/render/interact.md`). `keepInside` (`board3d.ts:231`, `camera.ts:114-126`) may widen FOV from 26 up to 40 to hold the height from closer. Measured: FOV **28.73°**, height **31,578**, distance **61,650**, **0.034 px per world unit** at the target plane. The mid-tower case (after `setLayoutTier(2)`) is 11,890 × 10,720, depth 4,500; a 120 mm fan (2,760 units) is **97 px** across at the front of the case in this view.
+`board3d.ts:58` `ROOM_ANGLE = { yaw: 0, pitch: 0.09, fov: 26 }`; `:64` `LOOK_Z = 5000`; `:221` `roomRect()`; `:246` `overview = keepWhole(inFree(roomRect(), { z: LOOK_Z, from: ROOM_ANGLE, margin: 0.9 }), ...)` (`keepWhole` is `keepInside` that slides a target out of the desk's shadow, `docs/render/interact.md`). `keepInside` (`board3d.ts:231`, `three/sight.ts`) may widen FOV from 26 up to 40 to hold the height from closer. Measured: FOV **28.73°**, height **31,578**, distance **61,650**, **0.034 px per world unit** at the target plane. The mid-tower case (after `setLayoutTier(2)`) is 11,890 × 10,720, depth 4,500; a 120 mm fan (2,760 units) is **97 px** across at the front of the case in this view.
 
 ### Machine mid-shot
 
@@ -219,12 +219,12 @@ There is no separate sandbox camera. `board3d.ts:811` `caseView(yaw=0, pitch=0.0
 
 ### Studio / stills and the gallery
 
-- **FOV:** 28°; start view yaw 0.6, pitch 0.4 rad (`viewer.ts:32`).
-- **Framing:** `frameView` sets height to the part's largest bbox side × 1.05 × zoom (`viewer.ts:39-41`). `renderStill` then scales so the projected bbox corners fill `STILL_FILL` 0.9 of the tile (`:33,122-129`).
+- **FOV:** 28°; start view yaw 0.6, pitch 0.4 rad (`FOV` and `START`, `viewframe.ts`).
+- **Framing:** `frameView` sets height to the part's largest bbox side × 1.05 × zoom (`viewframe.ts`). For a still, `stillView` then scales so the projected bbox corners fill `STILL_FILL` 0.9 of the tile (`viewframe.ts`).
 - **Stills size:** 480 × 336 px (a 120 × 84 shop tile at 4×; `tools/stills.mjs:19`). Measured silhouette fill 0.66–0.86, median 0.81.
-- **Gallery:** `.gal-main` is `inset: 0` since 2026-11-18: the stage fills the screen under the glass panels, and `Viewer.setInsets` keeps the part clear of them (`docs/UI.md` "Studio screens"). The earlier figures (a 1,661 × 926 stage at 1920 × 1080, a 120 mm fan about 863 px across) were for the old inset stage and are not re-measured. Zoom defaults to 1 and ranges from 0.06 to 2.5 (`VIEW_LIMITS`).
+- **Gallery:** `.gal-main` is `inset: 0` since 2026-11-18: the stage fills the screen under the glass panels, and `Viewer.setInsets` keeps the part clear of them (`docs/UI.md` "Studio screens"). The earlier figures (a 1,661 × 926 stage at 1920 × 1080, a 120 mm fan about 863 px across) were for the old inset stage and are not re-measured. Zoom defaults to 1 and ranges from 0.06 to 2.5 (`VIEW_LIMITS`, `viewgestures.ts`).
 - **Shop preview:** `.showcase-host` is 16 rem tall (259 px at that font size, `ui.css:849`); its width is the shop detail column (not measured).
-- **Near/Far:** hug the part (`aim` in `viewer.ts`).
+- **Near/Far:** hug the part (`aim` in `viewframe.ts`).
 
 ## Texture & Baking
 
@@ -249,7 +249,7 @@ There is no separate sandbox camera. `board3d.ts:811` `caseView(yaw=0, pitch=0.0
 - **Fans**: constant spin (RPM → rotation speed, scaled by load/temp)
 - **Cables**: static
 - **Glow (in-game, powered):** no state glow (`partLook` returns emissive 0 for every powered part that has not burnt, `materials.ts`), idle or running. Built-in RGB, strips and rings still emit.
-- **Stills:** Current: `renderStill` does not power the part (`viewer.ts:110-137`); stills are unpowered and show no state glow. Target (art-style.md §4, rework item 6, on hold): stills show powered-on idle emissives (LEDs, strips, rings at their idle level), with no active or heat glow.
+- **Stills:** Current: `renderStill` does not power the part (`still.ts`); stills are unpowered and show no state glow. Target (art-style.md §4, rework item 6, on hold): stills show powered-on idle emissives (LEDs, strips, rings at their idle level), with no active or heat glow.
 
 ### Active/Computation
 
@@ -372,7 +372,7 @@ Round parts: one side per **4–8 px** of on-screen circumference. Use **6 px** 
 | Monitor bevels                     | 10 and 6 today; one value for the room overview (J)                                  | ASR10  |
 | Case and card edge bevels          | 1 to 2 segments (`softBox`)                                                          | ASR10  |
 | Plugs                              | 4 today; kept                                                                        | ASR10  |
-| Default `post` / `drum` / `tube`   | 16 / 24 / 7 today; set one table in `geometry.ts`                                    | ASR10  |
+| Default `post` / `drum` / `tube`   | 16 / 24 / 7 today; set one table in `lowpoly.ts`                                     | ASR10  |
 | RAM `curveSegments`                | 10 today; set from the table                                                         | ASR10  |
 
 Each builder reads its count from this table. A builder does not hard-code its own count.

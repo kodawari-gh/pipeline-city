@@ -34,6 +34,7 @@ export interface BoxOpts {
   sa?: number;
 }
 
+// oxlint-disable-next-line eslint/max-params -- mirrors Pixi's positional `Graphics.roundRect(x, y, w, h, r)`, plus its paint
 export function box(g: Graphics, x: number, y: number, w: number, h: number, r: number, o: BoxOpts): Graphics {
   g.roundRect(x, y, w, h, r);
   if (o.fill) {
@@ -45,6 +46,7 @@ export function box(g: Graphics, x: number, y: number, w: number, h: number, r: 
   return g;
 }
 
+// oxlint-disable-next-line eslint/max-params -- mirrors Pixi's positional `Graphics.circle(x, y, r)`, plus its paint
 export function disc(g: Graphics, x: number, y: number, r: number, o: BoxOpts): Graphics {
   g.circle(x, y, r);
   if (o.fill) {
@@ -57,7 +59,11 @@ export function disc(g: Graphics, x: number, y: number, r: number, o: BoxOpts): 
 }
 
 /** A dashed polyline (Pixi Graphics has no line dash). Caller strokes afterwards. */
-export function dashed(g: Graphics, pts: [number, number][], dash: number, gap: number, offset = 0): void {
+export function dashed(
+  g: Graphics,
+  pts: [number, number][],
+  { dash, gap, offset = 0 }: { dash: number; gap: number; offset?: number },
+): void {
   let carry = -offset;
   for (let i = 1; i < pts.length; i++) {
     const [x0, y0] = pts[i - 1]!,
@@ -80,6 +86,7 @@ export function dashed(g: Graphics, pts: [number, number][], dash: number, gap: 
   }
 }
 
+// oxlint-disable-next-line eslint/max-params -- text primitive in the order of `box` and `disc`; its optional look is already `o`
 export function label(
   str: string,
   x: number,
@@ -106,12 +113,24 @@ export function label(
   t.anchor.set(...(o.anchor ?? [0, 0.5]));
   t.position.set(x, y);
   t.alpha = o.a ?? 1;
-  registerLabel(t, o.a ?? 1, size, o.minPx);
+  registerLabel(t);
   return t;
 }
 
-/** A linear gradient over the shape it fills (local space): `a` at the start, `b` at the end; (0,0) to (0,1) runs top to bottom. */
-export const lgrad = (a: string, b: string, to: [number, number] = [0, 1], from: [number, number] = [0, 0]) =>
+/** The line a linear gradient runs along (local space); (0,0) to (0,1) runs top to bottom. */
+interface GradientLine {
+  to?: [number, number];
+  from?: [number, number];
+}
+
+/** A circle a radial gradient spreads in (local space, stretched to the shape's box). */
+interface GradientSpot {
+  centre?: [number, number];
+  radius?: number;
+}
+
+/** A linear gradient over the shape it fills (local space): `a` at the start, `b` at the end of the line. */
+export const lgrad = (a: string, b: string, { to = [0, 1], from = [0, 0] }: GradientLine = {}) =>
   track(
     new FillGradient({
       type: 'linear',
@@ -126,7 +145,7 @@ export const lgrad = (a: string, b: string, to: [number, number] = [0, 1], from:
   );
 
 /** A radial gradient over the shape it fills (local space, stretched to its box): `inner` at the centre, `outer` at the edge. */
-export const rgrad = (inner: string, outer: string, centre: [number, number] = [0.5, 0.5], radius = 0.5) =>
+export const rgrad = (inner: string, outer: string, { centre = [0.5, 0.5], radius = 0.5 }: GradientSpot = {}) =>
   track(
     new FillGradient({
       type: 'radial',

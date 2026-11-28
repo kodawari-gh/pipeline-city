@@ -210,7 +210,7 @@ export function coarse(pts: readonly Vector2[], tol: number = LOW_TOL): Vector2[
 const extrudeTris = (n: number, holes: number, bands: number): number => 2 * (n + 2 * holes - 2) + 2 * n * bands;
 
 /**
- * `extrude`, moved into place by `fit`, with a lower detail level on the geometry (LOD-05; `lowOf`, merge.ts): the same shape with each
+ * `extrude`, moved into place by `fit`, with a lower detail level on the geometry (LOD-05; `lowOf`, palettemesh.ts): the same shape with each
  * outline through `coarse` and its bevel in one step. A shape gets a level only when the level has at most half its triangles and saves
  * 100 at least (a plain plate has none).
  */
@@ -616,7 +616,7 @@ export function tex(
   if (t) {
     t.wrapS = t.wrapT = RepeatWrapping;
   } else {
-    t = paintLow(w, h, draw, [1, 1]);
+    t = paintLow({ w, h, repeat: [1, 1] }, draw);
   }
   TEX.set(id, shareTex(t));
   return t;
@@ -848,7 +848,7 @@ export function badgeTex(
     const opts = { ...o, acc, align: 'center' as const },
       mh = h * (o.h ?? 0.56);
     const m = Math.min(mh, (mh * w * 0.84) / lockupWidth(brand, mh, opts));
-    drawLockup(c, brand, w / 2, h / 2, m, ink, opts);
+    drawLockup(c, brand, { ...opts, x: w / 2, y: h / 2, h: m, ink });
   });
 }
 
@@ -866,8 +866,8 @@ export function debossMat(
     const o = { acc: null, align: 'center' as const },
       mh = h * 0.8,
       m = Math.min(mh, (mh * w * 0.96) / lockupWidth(brand, mh, o));
-    drawLockup(c, brand, w / 2, h / 2 + m * 0.05, m, lip, o);
-    drawLockup(c, brand, w / 2, h / 2, m, ink, o);
+    drawLockup(c, brand, { ...o, x: w / 2, y: h / 2 + m * 0.05, h: m, ink: lip });
+    drawLockup(c, brand, { ...o, x: w / 2, y: h / 2, h: m, ink });
   });
   return mat(0xff_ff_ff, {
     map: t,

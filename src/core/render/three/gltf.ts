@@ -4,8 +4,8 @@ import { Box3, Vector3 } from 'three';
 import type * as threeTypes from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { ProgramGate } from './compile';
 import type * as compileTypes from './compile';
+import { ProgramGate } from './linkwait';
 import { sceneChanged } from './ondemand';
 
 // Models may carry meshopt-compressed geometry (`npm run bake:models`).
@@ -156,17 +156,19 @@ export function joinModel(
   look();
 }
 
+/** Where a model goes: the layout rect `r`, the depth range, and whether x and y each fill the rect. */
+interface ModelFit {
+  r: { x: number; y: number; w: number; h: number };
+  z0: number;
+  z1: number;
+  stretch?: boolean | undefined;
+}
+
 /**
  * Scale `o` to fit the layout rect `r` (x right, y down) and stand it on depth `z0`, no taller than up to `z1`; its middle goes to the rect's middle.
  * Evenly by default; `stretch`: x and y each fill the rect (a part that is only a block, like a heat sink), the height keeps to the smaller of them.
  */
-export function fitModel(
-  o: threeTypes.Object3D,
-  r: { x: number; y: number; w: number; h: number },
-  z0: number,
-  z1: number,
-  stretch = false,
-): threeTypes.Object3D {
+export function fitModel(o: threeTypes.Object3D, { r, z0, z1, stretch = false }: ModelFit): threeTypes.Object3D {
   const box = new Box3().setFromObject(o),
     size = box.getSize(new Vector3()),
     mid = box.getCenter(new Vector3());
@@ -186,21 +188,17 @@ export function fitModel(
 export function useModel(
   parent: threeTypes.Group,
   url: string,
-  r: { x: number; y: number; w: number; h: number },
-  z0: number,
-  z1: number,
-  replace: threeTypes.Object3D[],
-  alive: () => boolean = () => true,
-  stretch = false,
+  o: ModelFit & { replace: threeTypes.Object3D[]; alive?: () => boolean },
 ): void {
+  const { replace, alive = () => true } = o;
   void loadModel(url).then((m) => {
     if (!m || !alive()) {
       return;
     }
-    joinModel(parent, fitModel(m.clone(true), r, z0, z1, stretch), {
+    joinModel(parent, fitModel(m.clone(true), o), {
       shown: () => {
-        for (const o of replace) {
-          o.visible = false;
+        for (const old of replace) {
+          old.visible = false;
         }
       },
       alive,

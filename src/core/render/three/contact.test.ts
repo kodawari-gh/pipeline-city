@@ -28,7 +28,7 @@ const isStepCorner = ([x, y]: readonly number[]) => x === 10 && y === 40;
 
 describe('contact', () => {
   it('sets a thing down on a flat face and on what is already there', () => {
-    const floor = new DepthMap(1, 1, [-1000, 0, -1000], [1000, 0, 1000], 20).face(
+    const floor = new DepthMap({ axis: 1, side: 1, min: [-1000, 0, -1000], max: [1000, 0, 1000], cell: 20 }).face(
       0,
       [-1000, 0, -1000],
       [1000, 0, 1000],
@@ -44,7 +44,11 @@ describe('contact', () => {
   });
 
   it('leans a thing back onto a wall along z, and leaves one with nothing behind it', () => {
-    const wall = new DepthMap(2, 1, [-500, -500, 0], [500, 500, 0], 10).face(100, [-500, -500, 0], [500, 500, 0]);
+    const wall = new DepthMap({ axis: 2, side: 1, min: [-500, -500, 0], max: [500, 500, 0], cell: 10 }).face(
+      100,
+      [-500, -500, 0],
+      [500, 500, 0],
+    );
     const box = new BoxGeometry(100, 100, 100).translate(0, 0, 3000);
     wall.settle(box, 5);
     expect(lowest(box, 2)).toBeCloseTo(105);
@@ -53,7 +57,7 @@ describe('contact', () => {
   });
 
   it('presses soft cloth flat where it meets the support, not past it', () => {
-    const floor = new DepthMap(1, 1, [-1000, 0, -1000], [1000, 0, 1000], 10).face(
+    const floor = new DepthMap({ axis: 1, side: 1, min: [-1000, 0, -1000], max: [1000, 0, 1000], cell: 10 }).face(
       0,
       [-1000, 0, -1000],
       [1000, 0, 1000],
@@ -91,7 +95,7 @@ describe('contact', () => {
       [100, 50],
       [0, 50],
     ] as const;
-    const t = new Taut(box, [0, 50], [100, 0], 5);
+    const t = new Taut(box, { from: [0, 50], to: [100, 0], offset: 5 });
     // from the top's edge (straight up by the offset), over the corner, down the side to its foot
     const start = t.at(0);
     expect(start.x).toBeCloseTo(0, 3);
@@ -110,14 +114,14 @@ describe('contact', () => {
 
   it('bridges a step: the cloth goes from the top edge to the lower ledge straight, never into the corner between', () => {
     const pts = [
-      ...arc(0, 90, 10, Math.PI / 2, 0),
+      ...arc({ x: 0, y: 90, r: 10 }, { from: Math.PI / 2, to: 0 }),
       [10, 40] as const,
       [30, 40] as const,
       [30, 0] as const,
       [-50, 0] as const,
       [-50, 100] as const,
     ];
-    const t = new Taut(pts, [0, 100], [30, 0], 0);
+    const t = new Taut(pts, { from: [0, 100], to: [30, 0], offset: 0 });
     // between the top's edge and the ledge it runs on the straight line from one to the other, never down into the corner
     for (const p of samplesOf(t, 2).filter((q) => inGap(q))) {
       expect(p.y).toBeGreaterThan(90 - (p.x - 10) * 2.5 - 0.5);

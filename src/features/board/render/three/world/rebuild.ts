@@ -28,8 +28,10 @@ function newRoom(c: Core, at: ReturnType<typeof roomAt>, made: Made | null): Roo
     uncheap(c, old);
     stage.scene.remove(old);
     held.room.dispose();
-    freeWhenLinked(stage.renderer, old, () => {
-      disposeTree(old);
+    freeWhenLinked(stage.renderer, old, {
+      free: () => {
+        disposeTree(old);
+      },
     });
   }
   const room = made?.room ?? new Room3D(stage.studio);
@@ -68,8 +70,8 @@ function newMachine(c: Core, s: ReturnType<typeof current>, room: Room3D): void 
   cheap(c, m.root);
   const { renderer, camera, scene } = stage;
   const programs = whileHidden(held.machine.root, () => [
-    ...startPrograms(renderer, m.root, camera, { scene, fades: m.fades }),
-    ...startShadowPrograms(renderer, scene, camera, m.root),
+    ...startPrograms(renderer, m.root, { cam: camera, scene, fades: m.fades }),
+    ...startShadowPrograms(renderer, scene, { cam: camera, root: m.root }),
   ]);
   if (linked(programs)) {
     install(c, m);

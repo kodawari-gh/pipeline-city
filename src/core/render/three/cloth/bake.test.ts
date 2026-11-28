@@ -105,7 +105,7 @@ describe('cloth bake', () => {
   });
 
   it('bakes a model whose smoothed cloth stays off the solid it lies on, darker on the side that faces it', () => {
-    const ball = sphere(0, 0, 0, 80);
+    const ball = sphere([0, 0, 0], 80);
     const b: bakeTypes.ClothBake = {
       name: 'test',
       garment: { pieces: [square('a', 300, (x, y) => [x - 150, 100, y - 150])], seams: [], materials: ['c'] },

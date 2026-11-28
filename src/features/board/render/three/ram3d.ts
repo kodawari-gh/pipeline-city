@@ -193,7 +193,7 @@ function chipFace(): threeTypes.Texture | null {
     return chipTex;
   }
   return (chipTex = shareTex(
-    paint(256, 200, (c, w, h) => {
+    paint({ w: 256, h: 200 }, (c, w, h) => {
       const g = c.createLinearGradient(0, 0, w, h);
       g.addColorStop(0, '#1d1f25');
       g.addColorStop(1, '#101115');
@@ -207,7 +207,7 @@ function chipFace(): threeTypes.Texture | null {
       c.lineWidth = 2;
       c.strokeRect(5, 5, w - 10, h - 10);
       const ink = 'rgba(208,216,230,0.62)';
-      drawLockup(c, 'kaiju', w * 0.2, h * 0.14, h * 0.13, ink);
+      drawLockup(c, 'kaiju', { x: w * 0.2, y: h * 0.14, h: h * 0.13, ink });
       c.fillStyle = ink;
       c.textAlign = 'left';
       c.textBaseline = 'middle';
@@ -594,7 +594,7 @@ function faceLabel(
       const px = Math.round(mh * 0.5),
         lw = lockupWidth('kaiju', mh),
         room = W * 0.95 - x0 - lw - mh * 0.5;
-      drawLockup(c, 'kaiju', x0, y, mh, ink);
+      drawLockup(c, 'kaiju', { x: x0, y, h: mh, ink });
       c.fillStyle = ink;
       c.textAlign = 'left';
       c.textBaseline = 'middle';

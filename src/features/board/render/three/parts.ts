@@ -577,7 +577,14 @@ export function buildPart(d: DeviceSnap, ctx: PartContext): PartBuild {
   if (gltf && fit) {
     b.keep.push(g); // (the model hides the children it replaces: they stay as they are)
     // oxlint-disable-next-line react-hooks/rules-of-hooks -- `useModel` loads a glTF model; it is not a React hook
-    useModel(g, gltf.url, fit, BOARD_Z + 180, BOARD_Z + 580, [...g.children], () => !tornDown(g), gltf.stretch);
+    useModel(g, gltf.url, {
+      r: fit,
+      z0: BOARD_Z + 180,
+      z1: BOARD_Z + 580,
+      stretch: gltf.stretch,
+      replace: [...g.children],
+      alive: () => !tornDown(g),
+    });
   }
   b.roots.push(g);
   return b;

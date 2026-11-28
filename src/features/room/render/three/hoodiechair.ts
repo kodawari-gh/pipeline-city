@@ -15,9 +15,9 @@ function backrest(x: number, y: number, z: number): number {
     hx = 198 + 22 * yy,
     e = Math.min(1, Math.abs(x) / hx);
   return Math.min(
-    slabAt(x, y - 250, z - 30 * e * e, hx + 13, 203, 13, 90, 13),
-    slabAt(x, y - 250, z - 8, 205, 175, 9, 70, 6),
-    slabAt(x, y - 150, z + 6, 150, 30, 11, 10, 10),
+    slabAt([x, y - 250, z - 30 * e * e], { half: [hx + 13, 203, 13], rc: 90, rz: 13 }),
+    slabAt([x, y - 250, z - 8], { half: [205, 175, 9], rc: 70, rz: 6 }),
+    slabAt([x, y - 150, z + 6], { half: [150, 30, 11], rc: 10 }),
   );
 }
 
@@ -28,12 +28,12 @@ export const CHAIR: solidTypes.Sdf = union(
       dz = z - BZ;
     return backrest(x, dy * CL + dz * SL, -dy * SL + dz * CL);
   },
-  (x, y, z) => slabAt(x, z + 5, y - 505, 245, 235, 40, 60, 32),
-  slab(0, 458, 0, 235, 11, 225, 8),
-  slab(0, 470, 200, 35, 20, 60, 10),
+  (x, y, z) => slabAt([x, z + 5, y - 505], { half: [245, 235, 40], rc: 60, rz: 32 }),
+  slab([0, 458, 0], { half: [235, 11, 225], rc: 8 }),
+  slab([0, 470, 200], { half: [35, 20, 60], rc: 10 }),
   capsule([0, 470, 255], [0, 600, 300], 22),
   ...[-1, 1].flatMap((s) => [
-    slab(s * 268, 662, 0, 36, 14, 125, 12),
+    slab([s * 268, 662, 0], { half: [36, 14, 125], rc: 12 }),
     capsule([s * 262, 440, 40], [s * 268, 650, 20], 18),
     capsule([s * 120, 440, 40], [s * 262, 440, 40], 14),
   ]),
