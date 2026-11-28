@@ -4,6 +4,8 @@
 // A quote itself is the machine's own random word, so it is counted and never shown.
 
 import { TpmCmd } from '@/core/sim/memmap';
+import { toInt32 } from '../../../cpu/sim/asm/imm32';
+import { must } from '../../../cpu/sim/must';
 import { Builder, BUF_BASE } from './build';
 import type * as buildTypes from './build';
 import { tpmCommand } from '@/features/gpu/sim/kernels';
@@ -45,7 +47,7 @@ const secureVerify: buildTypes.TemplateFn = (rng, p) => {
       tampered = rng.nextInt(4) === 0;
     promised.push(tampered ? (digest ^ 0x5a_5a_5a_5a) >>> 0 : digest);
     if (!tampered) {
-      sum = (sum + digest) | 0;
+      sum = toInt32(sum + digest);
     }
   }
   const dD = b.ns('data'),
@@ -136,14 +138,22 @@ const secureVault: buildTypes.TemplateFn = (rng, p) => {
   const cmd = b.add(tpmCommand(b.ns('tpm')));
   const o = openLine(b, p, { label: 'vault ' });
   for (let i = 0; i < n; i++) {
-    b.emit(`li a0, ${TpmCmd.Seal}`, `li a1, ${p.jobId + 1 + i}`, `li a2, ${vals[i]! >>> 0}`, `call ${cmd}`);
+    b.emit(
+      `li a0, ${TpmCmd.Seal}`,
+      `li a1, ${p.jobId + 1 + i}`,
+      `li a2, ${must(vals[i], 'value') >>> 0}`,
+      `call ${cmd}`,
+    );
   }
   b.emit('li s1, 0');
   for (let i = 0; i < n; i++) {
     b.emit(`li a0, ${TpmCmd.Unseal}`, `li a1, ${p.jobId + 1 + i}`, 'li a2, 0', `call ${cmd}`, 'add s1, s1, a0');
   }
   b.emit('mv a0, s1');
-  const total = vals.reduce((s, v) => (s + v) | 0, 0);
+  let total = 0;
+  for (const v of vals) {
+    total = toInt32(total + v);
+  }
   return closeLine(o, 'secure.vault request', total >>> 0);
 };
 
@@ -152,13 +162,13 @@ const secureVault: buildTypes.TemplateFn = (rng, p) => {
 const secureRotate: buildTypes.TemplateFn = (rng, p) => {
   const b = new Builder();
   const rounds = 2 * p.scale,
-    mul = [3, 5, 7, 9][rng.nextInt(4)]!,
+    mul = must([3, 5, 7, 9][rng.nextInt(4)], 'multiplier'),
     add = 1 + rng.nextInt(9),
     v0 = 2 + rng.nextInt(8),
     handle = p.jobId + 1;
   let v = v0;
   for (let i = 0; i < rounds; i++) {
-    v = (Math.imul(v, mul) + add) | 0;
+    v = toInt32(Math.imul(v, mul) + add);
   }
   const cmd = b.add(tpmCommand(b.ns('tpm')));
   const o = openLine(b, p, { label: 'rotate ' });

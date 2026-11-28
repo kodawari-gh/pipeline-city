@@ -11,8 +11,8 @@ export class Mpu implements Device {
   readonly size = MPU_SIZE;
   enabled = false;
   /** Two protected ranges [lo, hi). */
-  readonly lo = [0, 0];
-  readonly hi = [0, 0];
+  readonly lo: [number, number] = [0, 0];
+  readonly hi: [number, number] = [0, 0];
   /** A store was refused and the CPU has not been sent to the handler yet. */
   tripped = false;
   /** Faults since power-on, and the address of the last one. */
@@ -32,7 +32,7 @@ export class Mpu implements Device {
   denies(addr: number): boolean {
     return (
       this.tripped ||
-      (this.enabled && ((addr >= this.lo[0]! && addr < this.hi[0]!) || (addr >= this.lo[1]! && addr < this.hi[1]!)))
+      (this.enabled && ((addr >= this.lo[0] && addr < this.hi[0]) || (addr >= this.lo[1] && addr < this.hi[1])))
     );
   }
 
@@ -51,16 +51,16 @@ export class Mpu implements Device {
         return this.enabled ? 1 : 0;
       }
       case MPU_REG.R0_LO: {
-        return this.lo[0]!;
+        return this.lo[0];
       }
       case MPU_REG.R0_HI: {
-        return this.hi[0]!;
+        return this.hi[0];
       }
       case MPU_REG.R1_LO: {
-        return this.lo[1]!;
+        return this.lo[1];
       }
       case MPU_REG.R1_HI: {
-        return this.hi[1]!;
+        return this.hi[1];
       }
       case MPU_REG.FAULTS: {
         return this.faults;
@@ -78,7 +78,7 @@ export class Mpu implements Device {
     return (this.word(off) >>> (8 * (off & 3))) & 0xff;
   }
 
-  private bytes = new Map<number, number>();
+  private readonly bytes = new Map<number, number>();
 
   write(off: number, val: number): void {
     // word registers written a byte at a time: assemble, apply on the last byte
@@ -112,8 +112,12 @@ export class Mpu implements Device {
         this.hi[1] = next;
         break;
       }
+      default: {
+        break; // the fault registers are read-only
+      }
     }
   }
 
+  // oxlint-disable-next-line class-methods-use-this, no-empty-function -- the Device interface needs tick; the MPU has no clocked work
   tick(): void {}
 }

@@ -135,7 +135,7 @@ export function keepOs(this: Game): void {
     return block === undefined || block === null || block === '';
   });
   if (home) {
-    this.installOs(item, spec, home.slot);
+    this.installOs({ item, os: spec, slotId: home.slot });
   }
 }
 

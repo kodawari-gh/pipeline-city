@@ -3,6 +3,7 @@
 // up an order, looking a name up, checking a form, searching text, scanning an upload, filtering a video chunk, shrinking an image. Each prints `#NN label value OK`.
 // Their kernels are in `tasks.web.kernels.ts`.
 
+import { must } from '../../../cpu/sim/must';
 import { Builder, BUF_BASE } from './build';
 import type * as buildTypes from './build';
 import * as K from './kernels';
@@ -37,7 +38,7 @@ const webApi: buildTypes.TemplateFn = (rng, p) => {
   const n = 4 * p.scale,
     price = Array.from({ length: n }, () => 1 + rng.nextInt(99)),
     qty = Array.from({ length: n }, () => 1 + rng.nextInt(9));
-  const total = price.reduce((s, v, i) => s + v * qty[i]!, 0);
+  const total = price.reduce((s, v, i) => s + v * must(qty[i], 'quantity'), 0);
   const dA = b.ns('price'),
     dB = b.ns('qty');
   const o = openLine(b, p, { label: 'api total=' });
@@ -61,7 +62,7 @@ function positionSum(table: number[], keys: number[]): number {
         sum += mid;
         break;
       }
-      if (table[mid]! < key) {
+      if (must(table[mid], 'table entry') < key) {
         lo = mid + 1;
       } else {
         hi = mid - 1;
@@ -81,7 +82,7 @@ const webDns: buildTypes.TemplateFn = (rng, p) => {
     table.push(v);
     v += 3 + rng.nextInt(40);
   }
-  const keys = Array.from({ length: names }, () => table[rng.nextInt(size)]!);
+  const keys = Array.from({ length: names }, () => must(table[rng.nextInt(size)], 'table entry'));
   const sum = positionSum(table, keys);
   const dT = b.ns('table'),
     dK = b.ns('keys');
@@ -99,7 +100,7 @@ const FORM_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -';
 const webForm: buildTypes.TemplateFn = (rng, p) => {
   const b = new Builder();
   const n = 32 * p.scale,
-    text = Array.from({ length: n }, () => FORM_CHARS.charCodeAt(rng.nextInt(FORM_CHARS.length)));
+    text = Array.from({ length: n }, () => must(FORM_CHARS.codePointAt(rng.nextInt(FORM_CHARS.length)), 'character'));
   const digits = text.filter((c) => c >= 48 && c <= 57).length;
   const caps = text.filter((c) => c >= 65 && c <= 90).length;
   const data = b.ns('form');
@@ -169,9 +170,10 @@ const webVideo: buildTypes.TemplateFn = (rng, p) => {
 /** The sum of the pixels of the w x w image shrunk to half the size, each new pixel the average of a 2 x 2 block. */
 function halvedSum(px: number[], w: number): number {
   let sum = 0;
+  const at = (i: number): number => must(px[i], 'pixel');
   for (let r = 0; r < w; r += 2) {
     for (let c = 0; c < w; c += 2) {
-      sum += (px[r * w + c]! + px[r * w + c + 1]! + px[(r + 1) * w + c]! + px[(r + 1) * w + c + 1]!) >> 2;
+      sum += (at(r * w + c) + at(r * w + c + 1) + at((r + 1) * w + c) + at((r + 1) * w + c + 1)) >> 2;
     }
   }
   return sum;

@@ -1,5 +1,5 @@
 import type { TpmLogEntry, TpmView } from '../sim/tpm';
-import type { TpmShow } from './tpmglyph';
+import type { TpmShow } from './tpmshow';
 
 // What the module view shows each frame (`TpmShow`): the snapshot as it is while a command is in flight, and otherwise a slow-motion replay of the
 // commands that finished since the last look (a command takes a few dozen module ticks, far less than a frame of the game, so without the replay a
@@ -94,7 +94,7 @@ export class TpmPlayer {
       this.cur = null;
       return;
     }
-    const top = v.log.length > 0 ? v.log.at(-1)!.seq : 0;
+    const top = v.log.at(-1)?.seq ?? 0;
     if (this.seen < 0) {
       this.seen = top;
       return;
@@ -112,11 +112,12 @@ export class TpmPlayer {
 
   /** Move the replay on by `dtMs`; a command in flight in the module itself is shown live instead and the queue waits. */
   advance(dtMs: number): void {
-    if (this.v?.busy) {
+    if (this.v?.busy === true) {
       return;
     }
-    if (!this.cur && this.queue.length > 0) {
-      this.cur = this.queue.shift()!;
+    const next = this.cur ? undefined : this.queue.shift();
+    if (next) {
+      this.cur = next;
       this.t = 0;
     }
     if (!this.cur) {
@@ -129,12 +130,13 @@ export class TpmPlayer {
   }
 
   get replaying(): boolean {
-    return Boolean(this.cur) && !this.v?.busy;
+    return Boolean(this.cur) && this.v?.busy !== true;
   }
 
   /** Names the command on show (a replayed one, or the module's own count of commands), so a view can tell a new command from the same one a frame later. */
   get token(): string {
-    return this.replaying ? `r${this.cur!.seq}` : `l${this.v?.commands ?? 0}`;
+    const { cur } = this;
+    return cur && this.replaying ? `r${cur.seq}` : `l${this.v?.commands ?? 0}`;
   }
 
   /** The module as it should look now, or null without a module. */

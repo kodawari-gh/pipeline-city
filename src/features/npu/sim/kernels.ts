@@ -2,9 +2,10 @@
 // and three ways to run it: as NPU descriptors, as a GPU kernel launched once per layer, or as a CPU loop. All three compute the same
 // numbers; `networkExpected` is the plain-JS answer. Matrices are int32, row-major unless a function says tile-major.
 
+import { must } from '../../cpu/sim/must';
 import { assembleGpu } from '../../gpu/sim/isa/asm';
 import { NPU_DESC_WORDS, NPU_LAYER_WORDS, NpuOp } from '@/core/sim/memmap';
-import { Prng } from '@/core/sim/prng';
+import type { Prng } from '@/core/sim/prng';
 import type { Kernel } from '../../jobs/sim/gen/kernels';
 
 /** The batch and the layers are `M` x `M`. A grid of 4 or 8 divides it. */
@@ -31,16 +32,22 @@ export function makeNetwork(rng: Prng, layers: number): Network {
   };
 }
 
+/** A sum wrapped to int32, as the machines add. */
+// oxlint-disable-next-line unicorn/prefer-math-trunc -- `| 0` wraps the sum to int32; Math.trunc does not
+const int32 = (v: number): number => v | 0;
+
 /** The activations after each layer; the last one is the answer. */
 export function networkExpected(n: Network): number[] {
   let x = n.x0;
   for (let l = 0; l < n.layers; l++) {
-    const out = new Array<number>(M * M);
+    const w = must(n.w[l], 'layer weights'),
+      b = must(n.b[l], 'layer biases');
+    const out = Array.from({ length: M * M }, () => 0);
     for (let i = 0; i < M; i++) {
       for (let j = 0; j < M; j++) {
-        let s = n.b[l]![i]!;
+        let s = b[i] ?? 0;
         for (let k = 0; k < M; k++) {
-          s = (s + Math.imul(n.w[l]![i * M + k]!, x[k * M + j]!)) | 0;
+          s = int32(s + Math.imul(w[i * M + k] ?? 0, x[k * M + j] ?? 0));
         }
         out[i * M + j] = Math.max(0, s);
       }
@@ -51,12 +58,21 @@ export function networkExpected(n: Network): number[] {
 }
 
 /** What the job prints: the sum of the final activations, low 6 bits. */
-export const networkChecksum = (n: Network): number => networkExpected(n).reduce((s, v) => (s + v) | 0, 0) & 63;
+export const networkChecksum = (n: Network): number => {
+  let sum = 0;
+  for (const v of networkExpected(n)) {
+    sum = int32(sum + v);
+  }
+  return sum & 63;
+};
 
 // ---------- NPU path: one Layer descriptor per layer ----------
 
 /** Card memory plan for the NPU path (byte addresses). Row-major, like the other paths. */
 export const NPU_LAYOUT = { x: [0x0, 0x1_00] as const, w: 0x2_00, b: 0x8_00, desc: 0x9_00 } as const;
+
+/** The activation buffer a layer reads: they ping-pong between the two. */
+const bufferAt = (l: number): number => NPU_LAYOUT.x[l % 2 === 0 ? 0 : 1];
 
 /**
  * The NPU's whole program: `layers` Layer descriptors (4 words each) followed by their parameter blocks (NPU_LAYER_WORDS each), as
@@ -69,16 +85,9 @@ export function npuProgram(n: Network): { words: number[]; count: number; finalA
     words.push(NpuOp.Layer, blockAt(l), 0, 0);
   }
   for (let l = 0; l < n.layers; l++) {
-    words.push(
-      NPU_LAYOUT.w + l * M * M * 4,
-      NPU_LAYOUT.x[l % 2]!,
-      NPU_LAYOUT.x[(l + 1) % 2]!,
-      NPU_LAYOUT.b + l * M * 4,
-      M,
-      1,
-    );
+    words.push(NPU_LAYOUT.w + l * M * M * 4, bufferAt(l), bufferAt(l + 1), NPU_LAYOUT.b + l * M * 4, M, 1);
   }
-  return { words, count: n.layers, finalAt: NPU_LAYOUT.x[n.layers % 2]! };
+  return { words, count: n.layers, finalAt: bufferAt(n.layers) };
 }
 
 /** Bytes of card memory the NPU path needs. */

@@ -4,7 +4,7 @@
 // The in-game menu is not here: the director plays its open cue when the menu holds the clock (director.ts).
 import * as signals from '@preact/signals';
 import { playCue } from '@/app/audio/engine';
-import { almanacOpen } from '@/features/jobs/ui/AlmanacPanel';
+import { almanacOpen } from '@/features/jobs/ui/almanacState';
 import { logOpen } from './panels/LogPanel';
 import { visibleToasts } from './panels/Toasts';
 import { buildOpen, inventoryOpen, osOpen, shopOpen } from './state';

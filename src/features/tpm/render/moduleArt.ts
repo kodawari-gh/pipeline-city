@@ -3,8 +3,8 @@ import * as accelart from '@/core/render/accelart';
 import { box, disc, label, mix } from '@/core/render/ink';
 import type { Theme } from '@/core/render/theme';
 import type { Rect } from '../../board/render/layout/layout';
-import { padlock } from './tpmglyph';
 import { TSSOP28, tpmGeo } from './tpmlayout';
+import { padlock } from './tpmpen';
 
 // The TPM module's art (docs/ACCEL.md "Picker and board art"). The header's rectangles are in core/render/accelart.ts.
 
@@ -27,7 +27,11 @@ export function tpmCover(T: Theme, visual: string, band: Rect): Container {
   }
   disc(g, band.x + 14, band.y + 14, 4.5, { fill: T.alu, fa: 0.85 });
   // the lock the module is named for
-  padlock(g, band.x + band.w - 40, band.y + band.h / 2 + 4, 30, true, two ? T.alu : mix(T.ink, T.bg, 0.5), '#0b101c');
+  padlock(
+    g,
+    { cx: band.x + band.w - 40, cy: band.y + band.h / 2 + 4, s: 30 },
+    { closed: true, color: two ? T.alu : mix(T.ink, T.bg, 0.5), fill: '#0b101c' },
+  );
   root.addChild(label('SECURE MODULE', band.x + 34, band.y + band.h * 0.34, 22, T.ink, { head: true, a: 0.9 }));
   root.addChild(
     label(two ? 'TPM 2.0' : 'TPM 1.2', band.x + 34, band.y + band.h * 0.62, 16, two ? T.alu : T.mute, {

@@ -17,7 +17,7 @@ export function spawnKey(this: Game, template: string, scale = 1): Result<{ keyI
   }
   const cls = typeof template === 'string' ? levelSim.jobClass(template) : undefined;
   if (!cls && (typeof template !== 'string' || !Object.hasOwn(TEMPLATES, template))) {
-    return { ok: false, reason: `unknown job template "${String(template)}"` };
+    return { ok: false, reason: `unknown job template "${template}"` };
   }
   if (!Number.isInteger(scale) || scale < 1 || scale > 16) {
     return { ok: false, reason: 'scale must be a whole number from 1 to 16' };
@@ -32,11 +32,11 @@ export function spawnKey(this: Game, template: string, scale = 1): Result<{ keyI
     } else {
       this.enqueue({ template, scale });
     }
-  } catch (e) {
-    if (e instanceof RangeError) {
-      return { ok: false, reason: e.message };
+  } catch (error) {
+    if (error instanceof RangeError) {
+      return { ok: false, reason: error.message };
     } // a scale this job's buffer or display cannot hold
-    throw e;
+    throw error;
   }
   this.note('sandbox', `spawned key ${keyId} (${template} x${scale})`);
   return { ok: true, keyId };
@@ -63,15 +63,19 @@ export function setJobClasses(this: Game, off: readonly string[]): Result<{ off:
   if (!this.sandbox) {
     return NOT_SANDBOX;
   }
-  const known = new Set<string>(levelSim.JOB_CLASSES.map((c) => c.id));
-  const bad = off.find((id) => !known.has(id));
-  if (bad !== undefined) {
-    return { ok: false, reason: `unknown job class '${bad}'` };
+  const ids: levelSim.JobClassId[] = [];
+  for (const id of off) {
+    const cls = levelSim.jobClass(id);
+    if (!cls) {
+      return { ok: false, reason: `unknown job class '${id}'` };
+    }
+    ids.push(cls.id);
   }
-  this.sandboxOff = new Set(off as levelSim.JobClassId[]);
+  this.sandboxOff = new Set(ids);
+  const dropped: ReadonlySet<string> = this.sandboxOff;
   for (const q of [this.tray, this.offersQ]) {
     for (const k of q.waiting()) {
-      if (this.sandboxOff.has(k.cls as levelSim.JobClassId)) {
+      if (dropped.has(k.cls)) {
         q.take(k.id);
       }
     }
@@ -91,7 +95,7 @@ export function setJobKinds(this: Game, off: readonly string[]): Result<{ off: s
   if (!this.sandbox) {
     return NOT_SANDBOX;
   }
-  const known = new Set(JOB_DEX.filter((e) => !e.planned).map((e) => e.id));
+  const known = new Set(JOB_DEX.filter((e) => e.planned !== true).map((e) => e.id));
   const bad = off.find((id) => !known.has(id));
   if (bad !== undefined) {
     return { ok: false, reason: `unknown kind of job '${bad}'` };
@@ -130,12 +134,12 @@ export function repairAll(this: Game): Result<{ repaired: number; tripCleared: b
   }
   let repaired = 0;
   for (const d of this.board.devices) {
-    if (d.burnt) {
+    if (d.burnt === true) {
       delete d.burnt;
       repaired++;
     }
   }
-  if (this.board.burnt) {
+  if (this.board.burnt === true) {
     delete this.board.burnt;
     repaired++;
   }

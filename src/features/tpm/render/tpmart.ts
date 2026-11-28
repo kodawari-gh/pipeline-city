@@ -1,9 +1,11 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import { Graphics } from 'pixi.js';
 import { label, mix } from '@/core/render/ink';
 import type { Theme } from '@/core/render/theme';
 import * as dieart from '../../cpu/render/die/dieart';
 import type { TpmBlock, TpmBlockKind, TpmLink, TpmLinkKind, TpmPlan } from './tpmplan';
-import { tpmGlyph, tpmGlyphArea } from './tpmglyph';
+import { tpmGlyphArea } from './tpmgeom';
+import { tpmGlyph } from './tpmglyph';
 import { DIE_MARGIN } from './tpmplans';
 
 // The static art of the secure module's die, drawn from a `TpmPlan` in the CPU die's style (die/dieart.ts, docs/DIE.md): macro blocks tinted in
@@ -52,7 +54,9 @@ function tpmStyle(plan: TpmPlan): dieart.PlanStyle<TpmBlock, TpmLink> {
     linkColor: (T, l) => T[TPM_LINK_COLOR[l.kind]],
     frame: () => false,
     symbol: (b) => tpmGlyphArea(b),
-    draw: (g, b, { T, color, put }) => tpmGlyph(g, T, b, color, put, opt),
+    draw: (g, b, { T, color, put }) => {
+      tpmGlyph(g, b, { T, color, put, opt });
+    },
     cells: () => [],
   };
 }

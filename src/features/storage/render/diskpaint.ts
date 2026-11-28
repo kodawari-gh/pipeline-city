@@ -28,7 +28,7 @@ export function showTiers(
 }
 
 /** What the still picture depends on: when it changes, the bar, the map and the architecture are drawn again. */
-export function stillSig(s: StorageSnap, head: number, archOn: boolean): string {
+function stillSig(s: StorageSnap, head: number, archOn: boolean): string {
   const runsSig = s.fs.runs.reduce(
     (n, r) => (n * 31 + r.start * 7 + r.len * 3 + r.file + Number(r.filled) + r.kind.length) >>> 0,
     17,
@@ -61,7 +61,7 @@ function cross(T: Theme, d: DriveView): void {
 }
 
 /** The still picture: the fill bar, the capacity map, the architecture's data and, on a burnt drive, the cross. */
-export function repaint(T: Theme, d: DriveView, s: StorageSnap): void {
+function repaint(T: Theme, d: DriveView, s: StorageSnap): void {
   const totalBlocks = s.capacityBytes / 256;
   const data: diskData.DataCtx = {
     owners: new Map(s.fs.files.filter((f) => f.kind === 'dataset').map((f) => [f.id, planCells.ownerSlot(f.owner)])),
@@ -88,15 +88,48 @@ export function repaint(T: Theme, d: DriveView, s: StorageSnap): void {
 }
 
 /** How fast the platter turns, in radians a second. */
-export function spinSpeed(s: StorageSnap): number {
+function spinSpeed(s: StorageSnap): number {
   if (s.busy) {
     return 9;
   }
   return s.burnt ? 0 : 2;
 }
 
+/** What shows of a drive this frame. */
+interface Shown {
+  stepMs: number;
+  detail: boolean;
+  archOn: boolean;
+}
+
+/** Draws what moved on a drive on screen: the still picture when it changed, the platter, the live work and the counters. */
+export function redraw(T: Theme, d: DriveView, { stepMs, detail, archOn }: Shown): void {
+  const s = d.snap;
+  if (!s) {
+    return;
+  }
+  // the arm is where the commands put it
+  const head = d.play.track;
+  const sig = stillSig(s, head, archOn);
+  if (sig !== d.sig) {
+    d.sig = sig;
+    repaint(T, d, s);
+  }
+  if (d.plan.platter) {
+    // a hard disk that is on keeps turning, faster while it works
+    d.spin += spinSpeed(s) * (stepMs / 1000);
+    diskArt.drawSpin(d.spinG, T, { plan: d.plan, angle: d.spin, busy: s.busy });
+  }
+  if (archOn || d.play.busy) {
+    d.play.frame(stepMs, { T, kind: d.kind, plan: d.plan }, d);
+  }
+  if (detail) {
+    counters(T, d, s);
+  }
+}
+
 /** Writes the counter tier again when what it says has changed. */
-export function counters(T: Theme, d: DriveView, s: StorageSnap): void {
+function counters(T: Theme, d: DriveView, s: StorageSnap): void {
   const rows = planCells.counterRows(s, 5),
     now = d.play.label(),
     sig = JSON.stringify(rows) + (s.burnt ? 'b' : '') + now;

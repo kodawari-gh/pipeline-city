@@ -163,7 +163,7 @@ export function install(this: Game, invId: string, slotId?: string): Result<{ de
   }
   const osSpec = getOsSpec(item.spec);
   if (osSpec) {
-    return this.installOs(item, osSpec, slotId);
+    return this.installOs({ item, os: osSpec, slotId });
   }
   const caseTier = caseTierOf(item.spec);
   if (caseTier !== undefined) {

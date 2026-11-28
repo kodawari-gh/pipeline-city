@@ -3,6 +3,8 @@
 
 import { Counter } from '../../cpu/sim/engines';
 import type * as enginesTypes from '../../cpu/sim/engines';
+import { must } from '../../cpu/sim/must';
+import type { Engine } from '@/core/sim/engine';
 import { JobState, KSLOT_BYTES, PAGED_HEAP, PAGED_TABLES } from '@/core/sim/memmap';
 import { jobTableFor, FMAP, FRAME_END, KBUMP, KFAULTS, PCB, PCBS } from '../../os/sim';
 import type { Game } from '@/worker/game/game';
@@ -15,11 +17,14 @@ import { walkTable } from './vmmap';
 
 export { health } from './health';
 
+/** A CPU's engine: it has a pipeline view and stored state (the reference engine has neither). */
+const isPipeline = (e: Engine | null | undefined): e is enginesTypes.PipelineEngine =>
+  e !== null && e !== undefined && 'view' in e && e.view !== undefined;
+
 export function ramSnap(this: Game, jobs: KernelJob[]): pipesnapTypes.RamMap {
   const m = ramMapOf(this.installedMemory(), this.ramRegions(jobs));
-  const st = (
-    this.machine.engine as { storedState?: () => { dram?: pipesnapTypes.RamMap['dram'] } } | null
-  )?.storedState?.();
+  const { engine } = this.machine;
+  const st = isPipeline(engine) ? engine.storedState() : null;
   if (st?.dram) {
     m.dram = st.dram;
   }
@@ -70,9 +75,9 @@ export function vmSnap(this: Game, jobs: KernelJob[]): pipesnapTypes.VmSnap | nu
 
 /** What lives where in RAM now: the boot ROM, the OS when it is up, and the program the CPU has loaded (docs/DIE.md "Memory"). */
 export function ramRegions(this: Game, jobs: KernelJob[]): ramregionsTypes.RamRegion[] {
-  const osUp = this.os !== null && this.pch.osMode && !this.postError;
+  const os = this.pch.osMode && !this.postError ? this.os : null;
   const job = this.ramJob(jobs);
-  if (osUp && this.os!.spec.tier >= 3) {
+  if (os && os.spec.tier >= 3) {
     // the preemptive OS keeps a map of RAM frames: whose every page is comes from there, for every running program
     const { bus } = this.machine;
     const frames = Array.from({ length: FRAME_END }, (_, f) => bus.load32(FMAP + 4 * f));
@@ -84,14 +89,14 @@ export function ramRegions(this: Game, jobs: KernelJob[]): ramregionsTypes.RamRe
       }
     }
     return ramRegionsOf(this.installedMemory(), {
-      os: { name: this.os!.spec.name, tier: this.os!.spec.tier },
+      os: { name: os.spec.name, tier: os.spec.tier },
       job: null,
       frames,
       procs,
     });
   }
   return ramRegionsOf(this.installedMemory(), {
-    os: osUp ? { name: this.os!.spec.name, tier: this.os!.spec.tier } : null,
+    os: os ? { name: os.spec.name, tier: os.spec.tier } : null,
     job,
     work: job && this.claimKey === job.key ? [...this.claimed] : [],
   });
@@ -114,7 +119,8 @@ export function ramJob(this: Game, jobs: KernelJob[]): ramregionsTypes.RamContex
 
 /** One of the engine's MMU counters (0 without an engine). */
 export function mmuCount(this: Game, i: number): number {
-  return (this.machine.engine as { view?: { counters: Float64Array } } | null)?.view?.counters[i] ?? 0;
+  const { engine } = this.machine;
+  return isPipeline(engine) ? (engine.view.counters[i] ?? 0) : 0;
 }
 
 export function pipeSnap(this: Game, eng: enginesTypes.PipelineEngine, withStored = true): pipesnapTypes.PipeSnap {
@@ -135,15 +141,16 @@ export function setViewCore(this: Game, core: number): number {
 
 /** The engine that runs the selected logical core (null before one is attached). */
 export function viewEngine(this: Game): enginesTypes.PipelineEngine | null {
-  return (this.machine.cores[this.viewCore]?.engine ?? this.machine.engine) as enginesTypes.PipelineEngine | null;
+  const e = this.machine.cores[this.viewCore]?.engine ?? this.machine.engine;
+  return isPipeline(e) ? e : null;
 }
 
 /** The engines of the CPU, one per hardware core, and for each logical core the index of the engine it runs on (cores that share an engine are threads of one hardware core). */
-export function hardwareOf(this: Game): { engines: enginesTypes.PipelineEngine[]; hw: number[] } {
-  const engines: enginesTypes.PipelineEngine[] = [],
+export function hardwareOf(this: Game): { engines: Engine[]; hw: number[] } {
+  const engines: Engine[] = [],
     hw: number[] = [];
   for (const c of this.machine.cores) {
-    const e = c.engine as enginesTypes.PipelineEngine | null;
+    const e = c.engine;
     let i = e ? engines.indexOf(e) : -1;
     if (e && i < 0) {
       engines.push(e);
@@ -173,25 +180,26 @@ export function runningOn(this: Game, cores: number): { job: number; thread: num
 }
 
 /** One hardware core's cumulative counters for the die's tiles (zeros without a view). */
-function coreStatsOf(e: enginesTypes.PipelineEngine): pipesnapTypes.CoreStats {
-  const c = e.view?.counters;
-  if (!c) {
+function coreStatsOf(e: Engine): pipesnapTypes.CoreStats {
+  if (!isPipeline(e)) {
     return { cycles: 0, retired: 0, stalls: 0, l2Wait: 0, coherence: 0 };
   }
+  const { counters } = e.view;
+  const count = (i: number): number => counters[i] ?? 0;
   const stalls =
-    c[Counter.StallLoad]! +
-    c[Counter.StallData]! +
-    c[Counter.StallFlush]! +
-    c[Counter.StallStruct]! +
-    c[Counter.StallCache]! +
-    c[Counter.StallL2Port]! +
-    c[Counter.StallSwitch]!;
+    count(Counter.StallLoad) +
+    count(Counter.StallData) +
+    count(Counter.StallFlush) +
+    count(Counter.StallStruct) +
+    count(Counter.StallCache) +
+    count(Counter.StallL2Port) +
+    count(Counter.StallSwitch);
   return {
-    cycles: c[Counter.Cycles]!,
-    retired: c[Counter.Retired]!,
+    cycles: count(Counter.Cycles),
+    retired: count(Counter.Retired),
     stalls,
-    l2Wait: c[Counter.StallL2Port]!,
-    coherence: c[Counter.CoherenceMisses]!,
+    l2Wait: count(Counter.StallL2Port),
+    coherence: count(Counter.CoherenceMisses),
   };
 }
 
@@ -204,15 +212,12 @@ export function coresSnap(this: Game): pipesnapTypes.CoresSnap | null {
   const { engines, hw } = this.hardwareOf();
   const sel = Math.min(this.viewCore, cores.length - 1);
   const run = this.runningOn(cores.length);
-  const live: pipesnapTypes.CoreLive[] = cores.map((c, k) => ({
-    core: k,
-    hw: hw[k]!,
-    parked: c.intc.parked,
-    job: run[k]!.job,
-    thread: run[k]!.thread,
-  }));
-  const tiles = engines.map((e) => (e.view ? this.pipeSnap(e) : { width: 1, stages: [] }));
-  return { selected: sel, live, tiles, stats: engines.map(coreStatsOf) };
+  const live: pipesnapTypes.CoreLive[] = cores.map((c, k) => {
+    const { job, thread } = must(run[k], 'running context');
+    return { core: k, hw: must(hw[k], 'hardware core'), parked: c.intc.parked, job, thread };
+  });
+  const tiles = engines.map((e) => (isPipeline(e) ? this.pipeSnap(e) : { width: 1, stages: [] }));
+  return { selected: sel, live, tiles, stats: engines.map((e) => coreStatsOf(e)) };
 }
 
 /** A cosmic ray: at the economy's rate a bit flips in memory the running job uses. ECC memory corrects it; plain memory keeps it. */
@@ -225,14 +230,14 @@ export function memoryFlips(this: Game): void {
   if (regions.length === 0) {
     return;
   }
-  const r = regions[this.flipRng.nextU32() % regions.length]!;
+  const r = must(regions[this.flipRng.nextU32() % regions.length], 'region');
   const addr = r.lo + (this.flipRng.nextU32() % (r.hi - r.lo)),
     bit = this.flipRng.nextU32() & 7;
   if (this.eccInstalled()) {
     this.eccCorrected++;
     this.note('ecc', `ECC corrected a flipped bit at 0x${addr.toString(16)}`);
   } else {
-    this.machine.ram[addr] = this.machine.ram[addr]! ^ (1 << bit);
+    this.machine.ram[addr] = (this.machine.ram[addr] ?? 0) ^ (1 << bit);
     this.bitFlips++;
     this.note('fault', `a bit flipped in memory at 0x${addr.toString(16)}: no ECC`);
   }
@@ -281,7 +286,7 @@ export function trackPages(this: Game): void {
     }
   } else if (job && (this.os?.spec.tier ?? 1) < 2) {
     for (let p = 0; p < dirty.length; p++) {
-      if (dirty[p] && !protectedPage(p, job.words)) {
+      if (dirty[p] !== 0 && !protectedPage(p, job.words)) {
         this.claimed.add(p);
       }
     }

@@ -40,7 +40,7 @@ export interface Feed {
 /** Plays the scripts of a drive's commands one after another. */
 export class DiskPlayer {
   private lastSeq = -1;
-  private queue: Script[] = [];
+  private readonly queue: Script[] = [];
   private cur: Script | null = null;
   private t = 0;
   private started = -1;
@@ -52,7 +52,7 @@ export class DiskPlayer {
   ingest(drive: diskScript.Drive, { cmds, totalBlocks, headLba }: Feed): void {
     if (this.lastSeq < 0) {
       const { platter } = drive.plan;
-      this.lastSeq = cmds.length > 0 ? cmds.at(-1)!.seq : 0;
+      this.lastSeq = cmds.at(-1)?.seq ?? 0;
       this.rest = platter ? headTrack(headLba, totalBlocks, platter.tracks) : 0;
       this.prevTrack = this.rest;
       return;
@@ -107,8 +107,8 @@ export class DiskPlayer {
       this.t += used * speed;
       left -= used;
       for (let i = this.started + 1; i < s.steps.length; i++) {
-        const st = s.steps[i]!;
-        if (st.at > this.t + 1e-6) {
+        const st = s.steps[i];
+        if (!st || st.at > this.t + 1e-6) {
           break;
         }
         this.started = i;

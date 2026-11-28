@@ -41,9 +41,10 @@ export interface Cell {
 /** One cell per group, from the runs of the ledger and the wear of each group. */
 export function cellsOf(runs: readonly FsRun[], totalBlocks: number, wear: readonly number[] = []): Cell[] {
   const n = Math.ceil(totalBlocks / CELL_BLOCKS);
-  const kind: CellKind[] = new Array(n).fill('free');
-  const filled = new Array<number>(n).fill(0);
-  const own = new Array<Map<number, number>>(n);
+  const kind = Array.from({ length: n }, (): CellKind => 'free');
+  const filled = Array.from({ length: n }, () => 0);
+  /** Blocks of each file in a cell (no entry: no file owns one). */
+  const own: (Map<number, number> | undefined)[] = [];
   for (const r of runs) {
     const first = Math.floor(r.start / CELL_BLOCKS),
       last = Math.floor((r.start + r.len - 1) / CELL_BLOCKS);
@@ -51,11 +52,11 @@ export function cellsOf(runs: readonly FsRun[], totalBlocks: number, wear: reado
       const lo = Math.max(r.start, c * CELL_BLOCKS),
         hi = Math.min(r.start + r.len, (c + 1) * CELL_BLOCKS);
       const k = r.kind;
-      if (RANK[k] > RANK[kind[c]!]) {
+      if (RANK[k] > RANK[kind[c] ?? 'free']) {
         kind[c] = k;
       }
       if (r.filled && k !== 'free' && k !== 'bad') {
-        filled[c]! += hi - lo;
+        filled[c] = (filled[c] ?? 0) + (hi - lo);
       }
       if (r.file) {
         (own[c] ??= new Map()).set(r.file, (own[c]?.get(r.file) ?? 0) + (hi - lo));
@@ -74,7 +75,7 @@ export function cellsOf(runs: readonly FsRun[], totalBlocks: number, wear: reado
     const size = Math.min(CELL_BLOCKS, totalBlocks - c * CELL_BLOCKS);
     return {
       kind: k,
-      fill: k === 'free' || k === 'bad' ? 0 : Math.min(1, filled[c]! / size),
+      fill: k === 'free' || k === 'bad' ? 0 : Math.min(1, (filled[c] ?? 0) / size),
       file: k === 'bad' ? 0 : file,
       wear: wear[c] ?? 0,
     };
@@ -88,7 +89,7 @@ const OWNER_COLORS = 4;
 export function ownerSlot(owner: string): number {
   let h = 0;
   for (let i = 0; i < owner.length; i++) {
-    h = (h * 31 + owner.charCodeAt(i)) >>> 0;
+    h = (h * 31 + (owner.codePointAt(i) ?? 0)) >>> 0;
   }
   return h % OWNER_COLORS;
 }
@@ -145,7 +146,7 @@ export function legendOf(s: Pick<StorageSnap, 'fs'>): LegendRow[] {
   addKind('spool', 'Spool', sys['spool'] ?? 0);
   addKind('program', 'Programs', sys['program'] ?? 0);
   addKind('meta', 'Other', sys['meta'] ?? 0);
-  for (const [o, v] of [...data].sort((a, b) => b[1] - a[1])) {
+  for (const [o, v] of [...data].toSorted((a, b) => b[1] - a[1])) {
     add({ key: `d:${o}`, label: o, kind: 'dataset', blocks: v, slot: ownerSlot(o) });
   }
   addKind('lost', 'Lost', lost);

@@ -170,7 +170,7 @@ function restoreOs(g: Game, s: saveFormat.SaveV5): void {
     if (!spec) {
       throw new Error(`save: unknown OS "${s.os.spec}"`);
     }
-    g.formatOs(spec, s.os.deviceId, false);
+    g.formatOs({ os: spec, deviceId: s.os.deviceId, count: false });
   }
   if (s.disks) {
     g.restoreDisks(s.disks);

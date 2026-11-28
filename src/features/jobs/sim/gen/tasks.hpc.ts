@@ -9,6 +9,8 @@
 // The shared parts are in `tasks.hpc.thread.ts`, the programs in `tasks.hpc.kernels.ts` and `tasks.hpc.stages.kernels.ts`, the expected answers in
 // `tasks.hpc.ref.ts`.
 
+import { toInt32 } from '../../../cpu/sim/asm/imm32';
+import { must } from '../../../cpu/sim/must';
 import { Builder } from './build';
 import type * as buildTypes from './build';
 import { words } from './lines';
@@ -64,7 +66,7 @@ const hpcNbody: buildTypes.TemplateFn = (rng, p) => {
   const o = open(b, p, 'hpc.nbody');
   const last = steps % 2 === 1 ? b1 : b0;
   b.emit(...nbodyStepAsm(n, steps, { b0, b1 }), ...nbodySumAsm(n, last), ...join(steps + 1));
-  const pairs = (xs: number[]) => xs.flatMap((x, i) => [x, mass[i]!]);
+  const pairs = (xs: number[]) => xs.flatMap((x, i) => [x, must(mass[i], 'mass')]);
   const zeros = pos.map(() => 0);
   const first = pairs(pos),
     second = pairs(zeros);
@@ -91,7 +93,7 @@ const hpcSort: buildTypes.TemplateFn = (rng, p) => {
   const b = new Builder();
   const n = 16 * p.scale,
     vals = Array.from({ length: n }, () => rng.nextInt(1000));
-  const sorted = vals.slice().sort((x, y) => x - y);
+  const sorted = [...vals].toSorted((x, y) => x - y);
   const total = ref.rankSum(sorted);
   const data = b.ns('data');
   const o = open(b, p, 'hpc.sort');
@@ -109,11 +111,14 @@ const hpcBfs: buildTypes.TemplateFn = (rng, p) => {
   const pred1 = Array.from({ length: n }, (_, v) => (v === 0 ? 0 : rng.nextInt(v))),
     pred2 = Array.from({ length: n }, () => rng.nextInt(n));
   const { dist, depth } = ref.bfsLevels(pred1, pred2);
-  const total = dist.reduce((a, d) => (a + d) | 0, 0);
+  let total = 0;
+  for (const d of dist) {
+    total = toInt32(total + d);
+  }
   const nodes = b.ns('nodes');
   const o = open(b, p, 'hpc.bfs');
   b.emit(...bfsLevelAsm(n, depth, nodes), ...bfsSumAsm(n, nodes), ...join(depth + 1));
-  const records = dist.flatMap((_, v) => [v === 0 ? 0 : -1, pred1[v]! * 12, pred2[v]! * 12]);
+  const records = dist.flatMap((_, v) => [v === 0 ? 0 : -1, must(pred1[v], 'edge') * 12, must(pred2[v], 'edge') * 12]);
   b.addData(words(nodes, records));
   return show(o, 'hpc.bfs request', { value: total });
 };

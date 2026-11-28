@@ -4,6 +4,7 @@
 import * as jobcode from '../../jobs/sim/jobcode';
 import { gpuOpClass } from '../../gpu/sim/gpucode';
 import { GPU_SPEC_BY_NAME } from '../../gpu/sim/isa/isa';
+import { CPP_KW, CPP_TYPES, MNEMONICS, PSEUDO_CLASS, PY_BUILTINS, PY_KW, REGS } from './highlightWords';
 
 export type Lang = 'asm' | 'gpu' | 'cpp' | 'python';
 
@@ -26,166 +27,6 @@ export interface Tok {
     | 'pre';
   cls?: jobcode.OpClass;
 }
-
-const REGS = new Set([
-  'zero',
-  'ra',
-  'sp',
-  'a0',
-  'a1',
-  'a2',
-  'a3',
-  't0',
-  't1',
-  't2',
-  't3',
-  't4',
-  's0',
-  's1',
-  's2',
-  's3',
-]);
-const MNEMONICS = new Set([
-  'add',
-  'sub',
-  'and',
-  'or',
-  'xor',
-  'sll',
-  'srl',
-  'sra',
-  'slt',
-  'sltu',
-  'mul',
-  'addi',
-  'andi',
-  'ori',
-  'xori',
-  'slli',
-  'srli',
-  'srai',
-  'slti',
-  'lw',
-  'lb',
-  'lbu',
-  'sw',
-  'sb',
-  'beq',
-  'bne',
-  'blt',
-  'bge',
-  'bltu',
-  'bgeu',
-  'jal',
-  'jalr',
-  'lui',
-  'ecall',
-  'iret',
-  // the assembler's pseudo-instructions
-  'li',
-  'la',
-  'mv',
-  'j',
-  'call',
-  'ret',
-  'nop',
-  'not',
-  'neg',
-  'beqz',
-  'bnez',
-  'seqz',
-]);
-const PSEUDO_CLASS: Record<string, jobcode.OpClass> = {
-  li: 'alu',
-  la: 'alu',
-  mv: 'alu',
-  nop: 'alu',
-  not: 'alu',
-  neg: 'alu',
-  seqz: 'alu',
-  j: 'br',
-  call: 'br',
-  ret: 'br',
-  beqz: 'br',
-  bnez: 'br',
-};
-
-const CPP_KW = new Set([
-  'if',
-  'else',
-  'for',
-  'while',
-  'do',
-  'return',
-  'break',
-  'continue',
-  'switch',
-  'case',
-  'const',
-  'static',
-  'extern',
-  'volatile',
-  'struct',
-  'class',
-  'namespace',
-  'using',
-  'new',
-  'delete',
-  'inline',
-  'constexpr',
-  'auto',
-  'true',
-  'false',
-  'nullptr',
-  'sizeof',
-]);
-const CPP_TYPES = new Set([
-  'void',
-  'int',
-  'char',
-  'bool',
-  'float',
-  'double',
-  'long',
-  'short',
-  'unsigned',
-  'signed',
-  'uint8_t',
-  'uint16_t',
-  'uint32_t',
-  'int32_t',
-  'uint64_t',
-  'uintptr_t',
-  'size_t',
-  'Tpm',
-]);
-const PY_KW = new Set([
-  'def',
-  'return',
-  'for',
-  'while',
-  'in',
-  'if',
-  'elif',
-  'else',
-  'pass',
-  'import',
-  'from',
-  'as',
-  'with',
-  'class',
-  'lambda',
-  'and',
-  'or',
-  'not',
-  'is',
-  'None',
-  'True',
-  'False',
-  'break',
-  'continue',
-]);
-const PY_BUILTINS = new Set(['range', 'sum', 'max', 'min', 'len', 'zip', 'enumerate', 'print', 'abs']);
 
 type Rule = [RegExp, (m: RegExpExecArray, out: Tok[]) => Tok[]];
 
@@ -217,14 +58,12 @@ function lex(text: string, rules: Rule[]): Tok[] {
       }
     }
     if (!hit) {
-      push(tok(text[i]!, 'plain'));
+      push(tok(text.charAt(i), 'plain'));
       i++;
     }
   }
   return out;
 }
-
-const NUM = /0x[0-9a-fA-F]+|\b\d+\b/uy;
 
 const ASM: Rule[] = [
   [/#[^\n]*/uy, (m) => [tok(m[0], 'comment')]],
@@ -245,7 +84,7 @@ const ASM: Rule[] = [
     },
   ],
   [/-?0x[0-9a-fA-F]+|-?\d+/uy, (m) => [tok(m[0], 'number')]],
-  [/[,()+\-]/uy, (m) => [tok(m[0], 'punct')]],
+  [/[,()+-]/uy, (m) => [tok(m[0], 'punct')]],
 ];
 
 /** The GPU's assembly: its mnemonics coloured by what they do, the vector registers v0..v7, labels and constants. A comment starts with # or ;. */
@@ -267,7 +106,7 @@ const GPU: Rule[] = [
     },
   ],
   [/-?0x[0-9a-fA-F]+|-?\d+/uy, (m) => [tok(m[0], 'number')]],
-  [/[,()+\-]/uy, (m) => [tok(m[0], 'punct')]],
+  [/[,()+-]/uy, (m) => [tok(m[0], 'punct')]],
 ];
 
 const CPP: Rule[] = [
@@ -300,7 +139,7 @@ const PY: Rule[] = [
     /[A-Za-z_]\w*/uy,
     (m, out) => {
       const [w] = m,
-        prev = [...out].reverse().find((t) => !(t.k === 'plain' && t.t.trim() === ''));
+        prev = [...out].toReversed().find((t) => !(t.k === 'plain' && t.t.trim() === ''));
       if (PY_KW.has(w)) {
         return [tok(w, 'keyword')];
       }
@@ -316,10 +155,11 @@ const PY: Rule[] = [
   [/[{}()[\];,.<>=+\-*/&|^!~%?:]/uy, (m) => [tok(m[0], 'punct')]],
 ];
 
+const RULES: Record<Lang, Rule[]> = { asm: ASM, gpu: GPU, cpp: CPP, python: PY };
+
 /** Colour `text` as `lang`. The pieces join back to exactly `text`. */
 export function highlight(lang: Lang, text: string): Tok[] {
-  void NUM;
-  return lex(text, lang === 'asm' ? ASM : lang === 'gpu' ? GPU : lang === 'cpp' ? CPP : PY);
+  return lex(text, RULES[lang]);
 }
 
 /** One line at a time (what the listing draws), keeping the pieces of a multi-line comment together is not needed for the code shown. */

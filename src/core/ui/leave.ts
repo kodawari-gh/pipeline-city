@@ -4,7 +4,7 @@ import { highlight } from '../../app/interaction';
 import { selected } from '../../app/hover';
 import { traceOpen } from '../../app/scrub';
 import { leaveSim } from '../../app/store';
-import { almanacOpen } from '../../features/jobs/ui/AlmanacPanel';
+import { almanacOpen } from '../../features/jobs/ui/almanacState';
 import { logOpen } from './panels/LogPanel';
 import {
   clearHolds,

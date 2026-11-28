@@ -2,7 +2,9 @@
 // the program the CPU is running. Everything is derived from the memory map and the machine's state; nothing here changes the sim.
 
 import { disassemble, OS_HEADER_BASE, PAGED_SHIFT, USER_BASE } from '../../cpu/sim/isa';
+import { must } from '../../cpu/sim/must';
 import { FRAME_FIRST, kdataEndFor, RESERVED_FRAME } from '../../os/sim/kernel';
+import { leWord } from './leword';
 import { osRegions } from './ramregions.os';
 
 /** What a region is: the boot ROM, the OS (code or tables), an application (its loaded code and data), or the working memory it has claimed since (`work`). */
@@ -42,7 +44,7 @@ export interface RamContext {
 export function codeEndOf(ram: Uint8Array, lo: number, hi: number): number {
   let end = lo;
   for (let a = lo; a + 4 <= hi; a += 4) {
-    const w = (ram[a]! | (ram[a + 1]! << 8) | (ram[a + 2]! << 16) | (ram[a + 3]! << 24)) >>> 0;
+    const w = leWord(ram, a);
     if (w === 0) {
       continue;
     }
@@ -151,20 +153,23 @@ function jobRegion(ram: Uint8Array, job: NonNullable<RamContext['job']>, tier: n
 
 /** The working memory of the running program: one region per run of pages. */
 function workRegions(job: NonNullable<RamContext['job']>, work: number[]): RamRegion[] {
-  const pages = [...work].sort((a, b) => a - b);
+  const pages = [...work].toSorted((a, b) => a - b);
   const out: RamRegion[] = [];
   for (let i = 0; i < pages.length;) {
-    let j = i;
-    while (j + 1 < pages.length && pages[j + 1] === pages[j]! + 1) {
+    const first = must(pages[i], 'page');
+    let j = i,
+      last = first;
+    while (pages[j + 1] === last + 1) {
       j++;
+      last++;
     }
     out.push({
       id: `work-${job.key}-${out.length}`,
       kind: 'work',
       name: `${job.label} data`,
       note: 'Memory the program claimed while running: its stack and the data it writes.',
-      lo: pages[i]! * 256,
-      hi: (pages[j]! + 1) * 256,
+      lo: first * 256,
+      hi: (last + 1) * 256,
       owner: job.key,
       type: job.type,
     });
@@ -180,7 +185,7 @@ export function ramRegionsOf(ram: Uint8Array, ctx: RamContext): RamRegion[] {
     ...(ctx.os ? osRegions(ctx.os.name, tier) : []),
     ...(ctx.os && ctx.frames ? frameRegions(ram, ctx.frames, ctx.procs) : []),
     ...(ctx.job && !ctx.frames ? [jobRegion(ram, ctx.job, tier)] : []),
-    ...(ctx.job && ctx.work?.length ? workRegions(ctx.job, ctx.work) : []),
+    ...(ctx.job && ctx.work ? workRegions(ctx.job, ctx.work) : []),
   ];
   // clamped to the RAM there is; a region outside it is left out
   return all.flatMap((r) => {

@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import { Graphics } from 'pixi.js';
 import { label, mix } from '@/core/render/ink';
 import type { Theme } from '@/core/render/theme';
@@ -45,7 +46,9 @@ function npuStyle(plan: NpuPlan): dieart.PlanStyle<NpuBlock, NpuLink> {
     linkColor: (T, l) => T[NPU_LINK_COLOR[l.kind]],
     frame: () => false,
     symbol: (b) => npuGlyphArea(b),
-    draw: (g, b, { T, color, put }) => npuGlyph(g, T, b, color, put, opt),
+    draw: (g, b, { T, color, put }) => {
+      npuGlyph(g, b, { T, color, put, ...opt });
+    },
     cells: () => [],
   };
 }

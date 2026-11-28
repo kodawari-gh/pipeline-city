@@ -4,7 +4,7 @@ import { BOARD_TIERS, getSpec } from '../../sim/specs';
 import type * as specsTypes from '../../sim/specs';
 import { tpmRect } from '@/core/render/accelart';
 import { fanMounts, radiatorBay } from '@/features/room/render/desk/props/case';
-import { slotRect as storageSlotRect } from '@/features/storage/render/drives';
+import { findSlotRect } from '@/features/storage/render/drives';
 import { towerFanRect } from '../cooler';
 import { sinkFanRect } from '../devices';
 import { bayRect } from './drivecage3d';
@@ -39,7 +39,7 @@ function hostSpotRect(kind: string, visual: string | undefined, k: number): layo
 export function slotRects(s: Snapshot): Map<string, layoutTypes.Rect> {
   const m = new Map<string, layoutTypes.Rect>(),
     slots = BOARD_TIERS[s.boardTier]?.slots ?? {};
-  const add = (type: string, n: number, of: (i: number) => layoutTypes.Rect | null) => {
+  const add = (type: string, n: number, of: (i: number) => layoutTypes.Rect | null | undefined) => {
     for (let i = 0; i < n; i++) {
       const r = of(i);
       if (r) {
@@ -66,8 +66,8 @@ export function slotRects(s: Snapshot): Map<string, layoutTypes.Rect> {
       m.set(`rad-${side}`, bay);
     }
   }
-  add('sata', slots.sata ?? 0, (i) => bayRect(i) ?? storageSlotRect(`sata${i}`));
-  add('m2', slots.m2 ?? 0, (i) => storageSlotRect(`m2${i}`));
+  add('sata', slots.sata ?? 0, (i) => bayRect(i) ?? findSlotRect(`sata${i}`));
+  add('m2', slots.m2 ?? 0, (i) => findSlotRect(`m2${i}`));
   // the fan spots: the case's mounts, and those of the heatsinks fitted
   for (const f of fanMounts()) {
     m.set(f.id, f.rect);

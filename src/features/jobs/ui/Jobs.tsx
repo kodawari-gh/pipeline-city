@@ -1,3 +1,4 @@
+import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { declineJob, declineKey, snapshot } from '@/app/store';
 import { Icon } from '@/core/ui/kit/Icons';
@@ -9,15 +10,17 @@ import { fmtTicks } from '@/core/ui/logic';
 // card and by the OS queue rows. Styles are in ui.css (the Jobs section).
 
 /** Device icons for what the job needs; the ones the machine lacks are red. Nothing for a plain job. */
-export function NeedChips({ job }: { job: leveluiTypes.JobView }) {
+export function NeedChips({ job }: { job: leveluiTypes.JobView }): JSX.Element | null {
   const chips = needChips(job);
   if (chips.length === 0) {
     return null;
   }
   return (
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a <ul> element changes the inline chip layout
     <span class="needs" role="list" aria-label="This job needs">
       {chips.map((c) => (
         <span
+          // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an <li> element needs a <ul> parent
           role="listitem"
           key={c.short}
           class={`chip need-chip ${c.missing ? 'bad' : 'ok'}`}
@@ -36,7 +39,7 @@ export function NeedChips({ job }: { job: leveluiTypes.JobView }) {
 }
 
 /** The time left before the client takes an unrunnable job back: a thin bar and the time, red near the end. */
-export function Deadline({ job }: { job: leveluiTypes.JobView }) {
+export function Deadline({ job }: { job: leveluiTypes.JobView }): JSX.Element | null {
   const now = snapshot.value?.baseTick ?? 0;
   const d = deadlineInfo(job, now);
   if (!d) {
@@ -69,14 +72,19 @@ export function DeclineButton({
   job: leveluiTypes.JobView;
   via: 'key' | 'job';
   compact?: boolean;
-}) {
+}): JSX.Element | null {
   const [armedAt, setArmedAt] = useState<number | null>(null);
   useEffect(() => {
     if (armedAt === null) {
-      return;
+      // oxlint-disable-next-line unicorn/no-useless-undefined -- consistent-return needs the value
+      return undefined;
     }
-    const t = setTimeout(() => setArmedAt(null), DECLINE_ARM_MS);
-    return () => clearTimeout(t);
+    const t = setTimeout(() => {
+      setArmedAt(null);
+    }, DECLINE_ARM_MS);
+    return () => {
+      clearTimeout(t);
+    };
   }, [armedAt]);
   if (!job.declinable) {
     return null;
@@ -95,7 +103,8 @@ export function DeclineButton({
   };
   return (
     <button
-      class={`decline ${armed ? 'armed' : ''} ${compact ? 'compact' : ''}`}
+      type="button"
+      class={`decline ${armed ? 'armed' : ''} ${compact === true ? 'compact' : ''}`}
       title={w.title}
       aria-label={`${w.label}: ${job.label}`}
       onClick={press}

@@ -1,6 +1,6 @@
 # Storage and the OS (v1)
 
-Code: `src/features/storage/sim/storage.ts` (block device), `src/features/os/sim/` (OS ladder data, kernel in toy-ISA asm, shared block-I/O asm), `src/features/board/sim/pch/` (ROM boot path, USB timers), `src/features/os/sim/os.ts` (install, queue view), `memory.ts` (RAM map, faults), `snapshot.ts`. Tests: `src/features/os/sim/os.test.ts`, `src/features/storage/sim/storage.test.ts`. All numbers are placeholders.
+Code: `src/features/storage/sim/storage.ts` (block device), `src/features/os/sim/` (OS ladder data, kernel in toy-ISA asm, shared block-I/O asm), `src/features/board/sim/pch/` (ROM boot path, USB timers), `src/features/os/sim/os.ts` (install, format) with `osspool.ts`, `osjobs.ts`, `osmount.ts` and `ossnap.ts` (queue view), `memory.ts` (RAM map, faults), `snapshot.ts`. Tests: `src/features/os/sim/os.test.ts`, `src/features/storage/sim/storage.test.ts`. All numbers are placeholders.
 
 ## Storage devices
 

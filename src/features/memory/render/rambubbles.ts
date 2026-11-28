@@ -1,3 +1,4 @@
+import { must } from '../../cpu/sim/must';
 import type { RamRegion } from '../sim/ramregions';
 
 // One bubble per resource the cores reached for in the last moments (docs/DIE.md "Memory"): a resource is a region of RAM (the OS kernel, the job table, the
@@ -50,14 +51,15 @@ export const coresText = (cores: readonly BubbleCore[]): string => cores.map((c)
 
 /** One "+n" bubble for the resources in `rest` (each core's reads and writes summed). */
 function foldBubbles(rest: readonly Bubble[]): Bubble {
+  const first = must(rest[0], 'folded bubble');
   const folded: Bubble = {
     id: '+',
     label: `+${rest.length}`,
-    addr: rest[0]!.addr,
+    addr: first.addr,
     cores: [],
     writes: 0,
     contended: false,
-    t: rest[0]!.t,
+    t: first.t,
   };
   for (const b of rest) {
     folded.writes += b.writes;
@@ -78,7 +80,7 @@ function foldBubbles(rest: readonly Bubble[]): Bubble {
 /** The bubbles of a set of touches, newest first; resources past `max` fold into one "+n" bubble. */
 export function bubblesOf(touches: readonly BubbleTouch[], regions: readonly RamRegion[], max = 6): Bubble[] {
   const by = new Map<string, Bubble>();
-  const sorted = [...touches].sort((a, b) => b.t - a.t);
+  const sorted = [...touches].toSorted((a, b) => b.t - a.t);
   for (const t of sorted) {
     const r = regionOf(t.addr, regions),
       id = r?.id ?? 'ram';

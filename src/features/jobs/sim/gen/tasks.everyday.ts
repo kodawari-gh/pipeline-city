@@ -4,6 +4,8 @@
 // Their kernels are in `tasks.everyday.kernels.ts`.
 
 import { DISPLAY_COLS, DISPLAY_ROWS } from '@/core/sim/memmap';
+import { toInt32 } from '../../../cpu/sim/asm/imm32';
+import { must } from '../../../cpu/sim/must';
 import { Builder, blankRows, emitStatic, layoutLine, pad2, rowAddr, BUF_BASE } from './build';
 import type * as buildTypes from './build';
 import { closeLine, openLine, packWords, words } from './lines';
@@ -19,7 +21,7 @@ const cliFib: buildTypes.TemplateFn = (rng, p) => {
   let x = x0,
     y = y0;
   for (let i = 0; i < steps; i++) {
-    [x, y] = [y, (x + y) | 0];
+    [x, y] = [y, toInt32(x + y)];
   }
   const o = openLine(b, p, { label: 'fib=', digits: 2 });
   const fib = b.add(fibLoop(b.ns('fib')));
@@ -90,7 +92,7 @@ const cliSort: buildTypes.TemplateFn = (rng, p) => {
   const b = new Builder();
   const n = 6 + 2 * p.scale,
     vals = Array.from({ length: n }, () => rng.nextInt(100));
-  const sorted = [...vals].sort((x, y) => x - y);
+  const sorted = [...vals].toSorted((x, y) => x - y);
   const check = sorted.reduce((s, v, i) => s + (i + 1) * v, 0);
   const data = b.ns('data');
   const o = openLine(b, p, { label: 'sort ' });
@@ -108,7 +110,7 @@ function productSum(left: number[], right: number[], n: number): number {
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) {
       for (let kk = 0; kk < n; kk++) {
-        total += left[i * n + kk]! * right[kk * n + j]!;
+        total += must(left[i * n + kk], 'left element') * must(right[kk * n + j], 'right element');
       }
     }
   }
@@ -157,9 +159,9 @@ const cliReverse: buildTypes.TemplateFn = (rng, p) => {
     data: string[] = [];
   b.emit(`li s0, ${rowAddr(p.row)}`);
   for (let r = 0; r < p.scale; r++) {
-    const word = REVERSE_WORDS[(first + r) % REVERSE_WORDS.length]!,
+    const word = must(REVERSE_WORDS[(first + r) % REVERSE_WORDS.length], 'word'),
       label = b.ns('data');
-    const bytes = [...word].map((c) => c.charCodeAt(0));
+    const bytes = Array.from(word, (c) => must(c.codePointAt(0), 'character'));
     emitStatic(b, layoutLine([prefix]), r * DISPLAY_COLS);
     b.emit(
       `addi a0, s0, ${r * DISPLAY_COLS + prefix.length}`,
@@ -168,7 +170,11 @@ const cliReverse: buildTypes.TemplateFn = (rng, p) => {
       `call ${kernel}`,
     );
     data.push(...words(label, packWords(bytes)));
-    rows.push(prefix + [...word].reverse().join(''));
+    let reversed = '';
+    for (const c of word) {
+      reversed = c + reversed;
+    }
+    rows.push(prefix + reversed);
   }
   b.addData(data);
   return b.finish('cli.reverse request', blankRows(p.row) + rows.join('\n'));

@@ -33,7 +33,7 @@ export class DiskPlay {
   readonly player = new diskPlayer.DiskPlayer();
   private clock = 0;
   private packets: diePulse.Packet[] = [];
-  private trails = new Map<string, diePulse.Trail>();
+  private readonly trails = new Map<string, diePulse.Trail>();
 
   /** The drive's newest commands (a snapshot). */
   ingest(drive: diskPlayer.Drive, feed: diskPlayer.Feed): void {

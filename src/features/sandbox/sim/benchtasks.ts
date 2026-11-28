@@ -135,8 +135,8 @@ function taskOf(e: jobDex.DexEntry): BenchTask {
 export const BENCH_TASKS: readonly BenchTask[] = [
   ...jobDex.DEX_GROUPS.flatMap((g) => g.ids)
     .map((id) => jobDex.JOB_DEX.find((e) => e.id === id))
-    .filter((e): e is jobDex.DexEntry => e !== undefined && !e.contract && !e.planned && Boolean(e.template))
-    .map(taskOf),
+    .filter((e): e is jobDex.DexEntry => e !== undefined && !e.contract && e.planned !== true && Boolean(e.template))
+    .map((e) => taskOf(e)),
   DISK,
 ];
 

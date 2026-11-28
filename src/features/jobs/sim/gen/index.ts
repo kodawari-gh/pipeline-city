@@ -73,9 +73,10 @@ export function generate(template: string, seed: number, params: GenParams = {})
   const resolved = resolveParams(params, rng);
   const built = fn(rng, resolved);
   // Builder.finish ends main with a lone `ecall` line; a hosted program returns to the ROM instead.
-  const asm = params.hosted
-    ? built.asm.replace('\n  ecall\n', `\n  li t0, ${ROM_DONE_VECTOR}\n  jalr zero, t0, 0\n`)
-    : built.asm;
+  const asm =
+    (params.hosted ?? false)
+      ? built.asm.replace('\n  ecall\n', `\n  li t0, ${ROM_DONE_VECTOR}\n  jalr zero, t0, 0\n`)
+      : built.asm;
   const { program, symbols } = assemble(asm);
   if (program.length * 4 > MAX_CODE_BYTES) {
     throw new RangeError('generated program too large');

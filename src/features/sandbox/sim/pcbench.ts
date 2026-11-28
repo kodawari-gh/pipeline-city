@@ -67,19 +67,22 @@ const LIMIT_FACTOR = 8,
 /** The event loop gets a turn after this many milliseconds of work. */
 const SLICE_MS = 8;
 
-const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+const now = (): number => (typeof performance === 'undefined' ? Date.now() : performance.now());
 
 /** A turn of the event loop. A message is a task like a timer, without the timer's 4 ms floor (a run would take half as long again). */
-function yieldTurn(): Promise<void> {
+async function yieldTurn(): Promise<void> {
   if (typeof MessageChannel === 'undefined') {
-    return new Promise((resolve) => setTimeout(resolve, 0));
+    return new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
   }
   return new Promise((resolve) => {
     const c = new MessageChannel();
-    c.port1.onmessage = () => {
+    c.port1.addEventListener('message', () => {
       c.port1.close();
       resolve();
-    };
+    });
+    c.port1.start();
     c.port2.postMessage(0);
   });
 }
@@ -116,15 +119,19 @@ export async function runBenchTasks(
   const stop = opts.stop ?? { aborted: false },
     pace = new Pace(),
     out: benchTasks.TaskResult[] = [];
-  for (let i = 0; i < list.length && !stop.aborted; i++) {
-    const task = list[i]!;
+  for (const [i, task] of list.entries()) {
+    if (stop.aborted) {
+      break;
+    }
     opts.onStart?.(task, i, list.length);
+    // oxlint-disable-next-line no-await-in-loop -- the tasks run one after the other, in the order the player sees
     const result = await runTask(game, task, { scale: task.scale, pace, stop });
     if (stop.aborted) {
       break;
     } // (a run that was stopped has no result)
     out.push(result);
     opts.onResult?.(result, task);
+    // oxlint-disable-next-line no-await-in-loop -- gives the event loop a turn between two tasks
     await pace.turn();
   }
   return out;
@@ -146,27 +153,27 @@ async function runTask(
 ): Promise<benchTasks.TaskResult> {
   const none = (note: string): benchTasks.TaskResult => ({ id: task.id, score: null, seconds: null, note });
   const issue = benchIssue(game, task);
-  if (issue) {
+  if (issue !== null) {
     return none(issue);
   }
-  const ref = REFERENCE_RATE[task.id];
+  const ref = REFERENCE_RATE[task.id] ?? 0; // 0: no reference rate
   const g = await bootedCopy(game, task, run);
   if (!(g instanceof Game)) {
     return none(g.note);
   }
-  const done = task.template === null ? storageRate(g) : await jobRate(g, task, { ...run, ref });
+  const done = task.template === null ? storageRate(g) : await jobRate(g, task.template, { ...run, ref });
   if ('note' in done) {
     return none(done.note);
   }
   const crashed = g.errors > 0 ? (faultOf(g) ?? 'the machine crashed') : undefined;
   return {
     id: task.id,
-    score: ref ? Math.round((1000 * done.rate) / ref) : null,
+    score: ref > 0 ? Math.round((1000 * done.rate) / ref) : null,
     seconds: done.seconds,
     rate: done.rate,
-    ...(ref ? {} : { note: 'No reference rate for this task yet' }),
-    ...(crashed ? { crashed } : {}),
-    ...(done.slowed ? { slowed: done.slowed } : {}),
+    ...(ref > 0 ? {} : { note: 'No reference rate for this task yet' }),
+    ...(crashed === undefined ? {} : { crashed }),
+    ...(done.slowed === undefined ? {} : { slowed: done.slowed }),
   };
 }
 
@@ -193,13 +200,14 @@ async function bootedCopy(
   // (the OS is up as the kernel loads, but the boot phase runs every clock at `osBootBoost`: the copy is ready once the kernel reaches its idle loop, so the drive test reads the drive at the normal boost)
   const ready = (): boolean =>
     (!g.hasOs() || (Boolean(g.snapshot().os?.up) && g.pch.phase !== PchPhase.OsBoot)) && (!link || g.linkUsable);
-  for (let t = 0; t < MAX_BOOT_TICKS && !ready() && g.errors < CRASH_LIMIT && !stoppedBy(g); t++) {
+  for (let t = 0; t < MAX_BOOT_TICKS && !ready() && g.errors < CRASH_LIMIT && stoppedBy(g) === null; t++) {
     if (stop.aborted) {
       return { note: 'stopped' };
     }
     g.advanceBaseTick();
     op.step();
     if (pace.due()) {
+      // oxlint-disable-next-line no-await-in-loop -- the slice gives the event loop a turn
       await pace.turn();
     }
   }
@@ -209,13 +217,13 @@ async function bootedCopy(
   return g;
 }
 
-/** Work per second of the task's job on the booted copy, or a note when it could not run or finish. `ref` is the reference rate (undefined when there is none). */
+/** Work per second of the task's job on the booted copy, or a note when it could not run or finish. `ref` is the reference rate (0 when there is none). */
 async function jobRate(
   g: Game,
-  task: benchTasks.BenchTask,
-  { scale, ref, pace, stop }: RunControl & { scale: number; ref: number | undefined },
+  template: string,
+  { scale, ref, pace, stop }: RunControl & { scale: number; ref: number },
 ): Promise<{ rate: number; seconds: number; slowed?: string | undefined } | { note: string }> {
-  const r = g.spawnKey(task.template!, scale);
+  const r = g.spawnKey(template, scale);
   if (!r.ok) {
     return { note: r.reason };
   }
@@ -224,12 +232,15 @@ async function jobRate(
     return { note: `Needs ${listOf(queued.missing)}` };
   }
   const work = g.tray.waiting().find((k) => k.id === r.keyId)?.work ?? 0;
-  const limit = ref
-    ? Math.min(MAX_JOB_TICKS, Math.max(MIN_JOB_TICKS, Math.ceil((LIMIT_FACTOR * work) / ref)))
-    : MAX_JOB_TICKS;
+  const limit =
+    ref > 0 ? Math.min(MAX_JOB_TICKS, Math.max(MIN_JOB_TICKS, Math.ceil((LIMIT_FACTOR * work) / ref))) : MAX_JOB_TICKS;
   const op = new Operator(g),
     slow = new Slow();
-  for (let t = 0; t < limit && g.lastCompleted?.id !== r.keyId && g.errors < CRASH_LIMIT && !stoppedBy(g); t++) {
+  for (
+    let t = 0;
+    t < limit && g.lastCompleted?.id !== r.keyId && g.errors < CRASH_LIMIT && stoppedBy(g) === null;
+    t++
+  ) {
     if (stop.aborted) {
       return { note: 'stopped' };
     }
@@ -237,6 +248,7 @@ async function jobRate(
     op.step();
     slow.look(g);
     if (pace.due()) {
+      // oxlint-disable-next-line no-await-in-loop -- the slice gives the event loop a turn
       await pace.turn();
     }
   }

@@ -5,7 +5,7 @@ import { netLensReady } from '@/features/network/render/netvis';
 import { highlight } from '@/app/interaction';
 import { Icon } from '@/core/ui/kit/Icons';
 import { INVENTORY_ID } from '@/features/tutorial/ui/tutorial';
-import { almanacOpen, toggleAlmanac } from '@/features/jobs/ui/AlmanacPanel';
+import { almanacOpen, toggleAlmanac } from '@/features/jobs/ui/almanacState';
 import { logOpen, toggleLog } from '@/core/ui/panels/LogPanel';
 import { inventoryOpen, osOpen, shopOpen, toggleInventory, toggleOs, toggleShop } from '@/core/ui/state';
 

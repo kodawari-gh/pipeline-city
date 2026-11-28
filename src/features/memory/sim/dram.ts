@@ -7,6 +7,8 @@
 // (no conflicts, never a hit), `adaptive` closes a bank's row after an access that was a conflict (random access) and keeps it otherwise.
 // Times are CPU cycles; everything is deterministic and off unless an engine is given a `dram` setting (the game derives it, apply.ts).
 
+import { must } from '../../cpu/sim/must';
+
 type PagePolicy = 'open' | 'closed' | 'adaptive';
 
 export interface DramSettings {
@@ -130,7 +132,7 @@ export class Dram {
 
   /** The open row of every bank over all channels (-1: closed). */
   openRows(): number[] {
-    return Array.from(this.open);
+    return [...this.open];
   }
 
   private refresh(now: number, log: DramLog | null): void {
@@ -141,12 +143,12 @@ export class Dram {
     const total = this.open.length;
     while (now >= this.nextRefresh) {
       const b = this.refreshAt;
-      const prev = this.open[b]!;
+      const prev = must(this.open[b], 'open row');
       if (prev >= 0) {
         this.open[b] = -1;
         log?.({ cycle: this.nextRefresh, bank: b, row: -1, prev, outcome: RowOutcome.Refresh });
       }
-      this.bankBusy[b] = Math.max(this.bankBusy[b]!, this.nextRefresh + this.s.tRFC);
+      this.bankBusy[b] = Math.max(must(this.bankBusy[b], 'bank time'), this.nextRefresh + this.s.tRFC);
       this.refreshAt = (b + 1) % total;
       this.nextRefresh += every;
     }
@@ -158,7 +160,7 @@ export class Dram {
     const { s } = this;
     const { channel, bank, row } = this.locate(addr);
     const group = (bank % this.banks) % s.bankGroups;
-    const prev = this.open[bank]!;
+    const prev = must(this.open[bank], 'open row');
     let outcome: RowOutcomeKind, work: number;
     if (prev === row) {
       outcome = RowOutcome.Hit;
@@ -172,8 +174,8 @@ export class Dram {
     }
     // the bank must be free (a refresh keeps it busy), then the row work; the burst needs the channel's bus after the previous burst and its gap
     const gap = this.lastGroup[channel] === group ? s.ccdL : s.ccdS;
-    const start = Math.max(now, this.bankBusy[bank]!);
-    const dataAt = Math.max(start + work, this.busBusy[channel]! + gap);
+    const start = Math.max(now, must(this.bankBusy[bank], 'bank time'));
+    const dataAt = Math.max(start + work, must(this.busBusy[channel], 'bus time') + gap);
     const done = dataAt + s.burst;
     this.busBusy[channel] = done;
     this.lastGroup[channel] = group;

@@ -1,8 +1,8 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import { Graphics } from 'pixi.js';
 import { mix } from '@/core/render/ink';
 import type { Theme } from '@/core/render/theme';
-import { planFar, planNear } from '../../cpu/render/die/dieart';
-import type { DieArt, PlanStyle } from '../../cpu/render/die/dieart';
+import * as dieart from '../../cpu/render/die/dieart';
 import type { DiskBlock, DiskLink, DiskPlan } from './diskfloor';
 import type { DriveKind } from './drives';
 
@@ -27,12 +27,14 @@ const ACCENT: Record<DriveKind, Key> = { hdd: 'ld', 'ssd-sata': 'mul', 'ssd-nvme
 export const accentOf = (T: Theme, kind: DriveKind): string => T[ACCENT[kind]];
 
 /** The die's art for a drive plan: blocks and links in the die's own look; the NAND dies' cells and the platter are drawn live. */
-const STYLE: PlanStyle<DiskBlock, DiskLink> = {
+const STYLE: dieart.PlanStyle<DiskBlock, DiskLink> = {
   color: (T, b) => T[BLOCK_COLOR[b.kind]],
   linkColor: (T, l) => T[LINK_COLOR[l.kind]],
   frame: () => false,
   symbol: () => null,
-  draw: () => undefined,
+  draw: () => {
+    // The NAND cells and the platter are drawn live.
+  },
   cells: () => [],
 };
 
@@ -42,7 +44,7 @@ export interface StaticArt {
   /** The macro blocks in the die's own look: they come in with the architecture stage. */
   blocks: Graphics;
   /** Traces, names and second lines. */
-  near: DieArt;
+  near: dieart.DieArt;
 }
 
 /** The part of the cutaway that never changes with the drive's contents. */
@@ -93,8 +95,8 @@ export function diskStatic(T: Theme, kind: DriveKind, plan: DiskPlan): StaticArt
     }
   }
   const blocks = new Graphics();
-  planFar(blocks, T, { blocks: plan.blocks, style: STYLE });
-  return { far: g, blocks, near: planNear(T, plan, STYLE) };
+  dieart.planFar(blocks, T, { blocks: plan.blocks, style: STYLE });
+  return { far: g, blocks, near: dieart.planNear(T, plan, STYLE) };
 }
 
 /** The platter's turning: sheen wedges and an index mark over the capacity map, at the angle the disk has turned to. */

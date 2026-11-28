@@ -1,4 +1,5 @@
 import { specsOfKind } from '../../board/sim/specs';
+import { must } from '../../cpu/sim/must';
 import { NPU_LIST_SHOWN } from '../sim/port';
 import { NPU_TILES } from '@/core/sim/memmap';
 import { arrayGeom, descGeom, npuGlyphArea, tilesGeom } from './npuglyph';
@@ -26,10 +27,13 @@ export function npuInputOf(visual: string): NpuPlanInput {
 
 /** Card size by the spec's `visual` key. */
 export const NPU_LEN: Record<string, number> = Object.fromEntries(
-  specsOfKind('npu').map((s) => [s.visual, DIE_AT.x + npuDie(s.npu!.grid).w + NPU_GAP + NPU_MEM.w + TAIL]),
+  specsOfKind('npu').map((s) => [
+    s.visual,
+    DIE_AT.x + npuDie(must(s.npu, 'card spec').grid).w + NPU_GAP + NPU_MEM.w + TAIL,
+  ]),
 );
 export const NPU_H: Record<string, number> = Object.fromEntries(
-  specsOfKind('npu').map((s) => [s.visual, DIE_AT.y + npuDie(s.npu!.grid).h + BOTTOM]),
+  specsOfKind('npu').map((s) => [s.visual, DIE_AT.y + npuDie(must(s.npu, 'card spec').grid).h + BOTTOM]),
 );
 
 export interface NpuGeo {
@@ -48,6 +52,14 @@ export interface NpuGeo {
 }
 
 const cache = new Map<string, NpuGeo>();
+
+/** A rectangle of the die moved to card-local units. */
+const onCard = (g: Pick<NpuGeo, 'origin'>, r: Rect): Rect => ({
+  x: r.x + g.origin.x,
+  y: r.y + g.origin.y,
+  w: r.w,
+  h: r.h,
+});
 
 /** The geometry of a card by its spec's `visual` key. */
 export function npuGeo(visual: string): NpuGeo {
@@ -74,14 +86,6 @@ export function npuGeo(visual: string): NpuGeo {
   return geo;
 }
 
-/** A rectangle of the die moved to card-local units. */
-const onCard = (g: Pick<NpuGeo, 'origin'>, r: Rect): Rect => ({
-  x: r.x + g.origin.x,
-  y: r.y + g.origin.y,
-  w: r.w,
-  h: r.h,
-});
-
 /** A hoverable part: the id without its slot (`array`, `mac2x3`; the full id is `pcie1.array`), its card-local rectangle, and whether it is a part of the zoomed-in view (the lid is seen from afar) and of the closest one (a cell, a tile, a row). */
 export interface NpuPart {
   id: string;
@@ -94,24 +98,29 @@ export interface NpuPart {
 export function npuParts(g: NpuGeo): NpuPart[] {
   const out: NpuPart[] = [],
     K = g.grid,
-    block = (id: string) => g.plan.blocks.find((b) => b.id === id)!;
+    block = (id: string) =>
+      must(
+        g.plan.blocks.find((b) => b.id === id),
+        `card block ${id}`,
+      );
+  const fine = (id: string, r: Rect): NpuPart => ({ id, rect: onCard(g, r), inner: true, fine: true });
   const arr = npuGlyphArea(block('array')),
     tiles = npuGlyphArea(block('tiles')),
     desc = npuGlyphArea(block('desc'));
   if (arr) {
-    arrayGeom(arr, K).cells.forEach((r, k) =>
-      out.push({ id: `mac${Math.floor(k / K)}x${k % K}`, rect: onCard(g, r), inner: true, fine: true }),
-    );
+    for (const [k, r] of arrayGeom(arr, K).cells.entries()) {
+      out.push(fine(`mac${Math.floor(k / K)}x${k % K}`, r));
+    }
   }
   if (tiles) {
-    tilesGeom(tiles, K)
-      .slice(0, NPU_TILES)
-      .forEach((t, k) => out.push({ id: `tile${k}`, rect: onCard(g, t.box), inner: true, fine: true }));
+    for (const [k, t] of tilesGeom(tiles, K).slice(0, NPU_TILES).entries()) {
+      out.push(fine(`tile${k}`, t.box));
+    }
   }
   if (desc) {
-    descGeom(desc)
-      .rows.slice(0, NPU_LIST_SHOWN)
-      .forEach((r, k) => out.push({ id: `entry${k}`, rect: onCard(g, r.row), inner: true, fine: true }));
+    for (const [k, r] of descGeom(desc).rows.slice(0, NPU_LIST_SHOWN).entries()) {
+      out.push(fine(`entry${k}`, r.row));
+    }
   }
   for (const b of g.plan.blocks) {
     out.push({ id: b.id, rect: onCard(g, b.rect), inner: true, fine: false });

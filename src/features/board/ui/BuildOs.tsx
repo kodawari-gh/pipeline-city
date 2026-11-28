@@ -2,14 +2,16 @@ import type { JSX } from 'preact';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from '@/core/ui/kit/Icons';
 import { resourceRows } from '@/features/os/ui/osui';
-import { OS_TABS, OsBody, sampleHistory } from '@/features/os/ui/OsViews';
-import type * as osViews from '@/features/os/ui/OsViews';
+import { OS_TABS, sampleHistory } from '@/features/os/ui/ostabs';
+import type * as ostabs from '@/features/os/ui/ostabs';
+import { OsBody } from '@/features/os/ui/OsViews';
+import type * as osviews from '@/features/os/ui/OsViews';
 import { RunControls } from './BuildBars';
 import { Choose } from './BuildOsChoose';
 import type * as buildmode3d from '../render/three/buildmode3d';
 
 type Stage = buildmode3d.BuildStage;
-type Tab = 'choose' | Exclude<osViews.OsTab, 'apps'>;
+type Tab = 'choose' | Exclude<ostabs.OsTab, 'apps'>;
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'choose', label: 'Choose the OS' },
@@ -18,10 +20,10 @@ const TABS: { id: Tab; label: string }[] = [
 
 /** What the graphs draw: the samples kept for them, and the actions of the OS window. */
 function useOsWindow(stage: Stage) {
-  const history = useRef<osViews.OsHistory>(new Map());
+  const history = useRef<ostabs.OsHistory>(new Map());
   // the graphs take a sample for each simulated second that went by (a tick is a second at 1x)
   const sampled = useRef(stage.simulated);
-  const act = useMemo<osViews.OsActions>(
+  const act = useMemo<osviews.OsActions>(
     () => ({
       formatDrive: (id) => {
         stage.osDo('Cannot format the drive', (g) => g.formatDrive(id));

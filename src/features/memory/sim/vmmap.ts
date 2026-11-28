@@ -1,6 +1,7 @@
 // The page tables as the RAM view shows them (docs/VM.md "Seen"): the mapping of an address space, read straight out of RAM the way the MMU walks it.
 
 import { PteBit } from '@/core/sim/memmap';
+import { leWord } from './leword';
 
 /** One mapped page: virtual page number (address >> 8), the frame it is in, and its Valid/Write/Exec bits. */
 export interface Mapping {
@@ -9,8 +10,7 @@ export interface Mapping {
   flags: number;
 }
 
-const word = (ram: Uint8Array, a: number): number =>
-  a + 4 <= ram.length ? (ram[a]! | (ram[a + 1]! << 8) | (ram[a + 2]! << 16) | (ram[a + 3]! << 24)) >>> 0 : 0;
+const word = (ram: Uint8Array, a: number): number => (a + 4 <= ram.length ? leWord(ram, a) : 0);
 
 /** Every valid page of the address space whose level 1 table is at physical `table`, in virtual order, and the frames of its tables. */
 export function walkTable(ram: Uint8Array, table: number): { pages: Mapping[]; tables: number[] } {

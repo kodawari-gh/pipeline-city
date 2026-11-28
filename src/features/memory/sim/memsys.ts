@@ -36,6 +36,11 @@ export interface Asker {
   logCycle?: number;
 }
 
+/** Add to a counter of the view. */
+const bump = (counters: Float64Array, i: number, by = 1): void => {
+  counters[i] = (counters[i] ?? 0) + by;
+};
+
 export class MemSystem {
   readonly l2: DataCache | null;
   readonly l2Penalty: number;
@@ -89,10 +94,10 @@ export class MemSystem {
   /** A core's caches take part in the coherence rule (an engine calls this from its reset when the system is shared). */
   join(core: CoreCaches): void {
     const i = this.cores.findIndex((c) => c.counters === core.counters);
-    if (i >= 0) {
-      this.cores[i] = core;
-    } else {
+    if (i === -1) {
       this.cores.push(core);
+    } else {
+      this.cores[i] = core;
     }
   }
 
@@ -114,15 +119,15 @@ export class MemSystem {
       wait = start - cycle;
       this.portFree = start + 1;
       this.portBusy++;
-      counters[Counter.L2PortBusy]!++;
-      counters[Counter.StallL2Port]! += wait;
+      bump(counters, Counter.L2PortBusy);
+      bump(counters, Counter.StallL2Port, wait);
     }
     if (l2.hit(addr)) {
-      counters[Counter.L2Hits]!++;
+      bump(counters, Counter.L2Hits);
       events.record({ cycle: logCycle, kind: Ev.Hit, a: Which.L2, b: l2.lastSlot, c: addr >>> l2.lineShift, d: 0 });
       return wait + this.l2Penalty;
     }
-    counters[Counter.L2Misses]!++;
+    bump(counters, Counter.L2Misses);
     l2.fill(addr);
     events.record({
       cycle: logCycle,
@@ -146,7 +151,7 @@ export class MemSystem {
         continue;
       }
       if (c.cache.drop(addr)) {
-        c.counters[Counter.CoherenceInvals]!++;
+        bump(c.counters, Counter.CoherenceInvals);
         c.events.record({
           cycle: logCycle,
           kind: Ev.Inval,
@@ -158,7 +163,7 @@ export class MemSystem {
       }
       const ic = c.icache;
       if (ic && ic.drop(addr)) {
-        c.counters[Counter.CoherenceInvals]!++;
+        bump(c.counters, Counter.CoherenceInvals);
         c.events.record({
           cycle: logCycle,
           kind: Ev.Inval,
@@ -177,11 +182,11 @@ export class MemSystem {
     if (!d) {
       return this.missPenalty;
     }
-    const a = d.access(addr, cycle, ({ cycle: cyc, bank, row, prev, outcome }) =>
-      events.record({ cycle: this.shared ? logCycle : cyc, kind: Ev.Row, a: bank, b: row, c: prev, d: outcome }),
-    );
+    const a = d.access(addr, cycle, ({ cycle: cyc, bank, row, prev, outcome }) => {
+      events.record({ cycle: this.shared ? logCycle : cyc, kind: Ev.Row, a: bank, b: row, c: prev, d: outcome });
+    });
     const rowCounters = [Counter.RowHits, Counter.RowEmpty];
-    counters[rowCounters[a.outcome] ?? Counter.RowConflicts]!++;
+    bump(counters, rowCounters[a.outcome] ?? Counter.RowConflicts);
     return a.cycles;
   }
 }

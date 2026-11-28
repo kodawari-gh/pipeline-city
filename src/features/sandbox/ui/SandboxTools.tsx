@@ -1,3 +1,4 @@
+import type { JSX } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { clearQueue, repairAll, setJobClasses, setReputation, setSpeed, spawnKey, speed } from '@/app/store';
 import type { Snapshot } from '@/worker/game/game';
@@ -46,7 +47,13 @@ function SpawnRows({ tpl, setTpl, scale, setScale }: KeyPick) {
     <>
       <h4>Add a key</h4>
       <div class="sbx-row">
-        <select aria-label="Job template" value={tpl} onChange={(e) => setTpl(e.currentTarget.value)}>
+        <select
+          aria-label="Job template"
+          value={tpl}
+          onChange={(e) => {
+            setTpl(e.currentTarget.value);
+          }}
+        >
           {TEMPLATE_NAMES.map((t) => (
             <option key={t} value={t}>
               {TEMPLATE_LABEL[t] ?? taskOfTemplate(t)?.name ?? t}
@@ -57,7 +64,9 @@ function SpawnRows({ tpl, setTpl, scale, setScale }: KeyPick) {
           aria-label="Work multiplier"
           value={scale}
           title="Work multiplier"
-          onChange={(e) => setScale(Number(e.currentTarget.value))}
+          onChange={(e) => {
+            setScale(Number(e.currentTarget.value));
+          }}
         >
           {[1, 2, 4, 8, 16].map((n) => (
             <option key={n} value={n}>
@@ -65,23 +74,35 @@ function SpawnRows({ tpl, setTpl, scale, setScale }: KeyPick) {
             </option>
           ))}
         </select>
-        <button data-cue="ui_confirm" onClick={() => spawnKey(tpl, scale)} aria-label="Spawn a key with this job">
+        <button
+          type="button"
+          data-cue="ui_confirm"
+          onClick={() => spawnKey(tpl, scale)}
+          aria-label="Spawn a key with this job"
+        >
           Spawn
         </button>
       </div>
-      <div class="sbx-row">
-        <button data-cue="ui_click" onClick={clearQueue} title="Throw away every key in the tray">
-          Clear queue
-        </button>
-        <button
-          data-cue="ui_click"
-          onClick={repairAll}
-          title="Un-burn all parts and the board, cool everything down, reset a tripped PSU"
-        >
-          Repair all
-        </button>
-      </div>
+      <ResetRow />
     </>
+  );
+}
+
+function ResetRow() {
+  return (
+    <div class="sbx-row">
+      <button type="button" data-cue="ui_click" onClick={clearQueue} title="Throw away every key in the tray">
+        Clear queue
+      </button>
+      <button
+        type="button"
+        data-cue="ui_click"
+        onClick={repairAll}
+        title="Un-burn all parts and the board, cool everything down, reset a tripped PSU"
+      >
+        Repair all
+      </button>
+    </div>
   );
 }
 
@@ -108,7 +129,9 @@ function ReputationRow({ s, rep, setRep }: { s: Snapshot; rep: number | null; se
           }}
           // Keep the local value while the slider has focus: a keyboard step fires `change` on every press, and
           // resetting there snapped the slider back to the last snapshot (the next press started from the old value).
-          onBlur={() => setRep(null)}
+          onBlur={() => {
+            setRep(null);
+          }}
         />
         <span class="sbx-val" aria-hidden="true">
           {shownRep.toFixed(2)}
@@ -121,13 +144,15 @@ function ReputationRow({ s, rep, setRep }: { s: Snapshot; rep: number | null; se
 function ClassButton({ s, id }: { s: Snapshot; id: (typeof JOB_CLASSES)[number]['id'] }) {
   const atLevel = Boolean(levelDef(s.level.level).mix[id]),
     off = s.level.classesOff.includes(id);
+  const needs = CLASS_NEEDS[id];
   return (
     <button
+      type="button"
       class={`sbj-kind${off ? '' : ' on'}${atLevel ? '' : ' dim'}`}
       data-cue="ui_toggle"
       aria-pressed={!off}
       title={
-        `${CLASS_NEEDS[id] ? `${CLASS_NEEDS[id]}. ` : ''}${atLevel ? '' : `Not part of the arrival mix at level ${s.level.level}: spawn one by hand, or raise the rules level (the LEVEL button).`}`.trim() ||
+        `${needs === undefined ? '' : `${needs}. `}${atLevel ? '' : `Not part of the arrival mix at level ${s.level.level}: spawn one by hand, or raise the rules level (the LEVEL button).`}`.trim() ||
         undefined
       }
       onClick={() =>
@@ -143,16 +168,23 @@ function ClassRows({ s }: { s: Snapshot }) {
   return (
     <>
       <h4>Arriving on their own</h4>
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a fieldset brings its own box styles */}
       <div class="sbj-kinds sbx-classes" role="group" aria-label="Job classes that arrive on their own">
         {JOB_CLASSES.map((c) => (
           <ClassButton key={c.id} s={s} id={c.id} />
         ))}
       </div>
       <div class="sbx-row">
-        <button data-cue="ui_click" onClick={() => setJobClasses([])} title="Let every class arrive again">
+        <button
+          type="button"
+          data-cue="ui_click"
+          onClick={() => setJobClasses([])}
+          title="Let every class arrive again"
+        >
           All on
         </button>
         <button
+          type="button"
           data-cue="ui_click"
           onClick={() => setJobClasses(JOB_CLASSES.map((c) => c.id))}
           title="Stop every class: no key arrives until you spawn one or switch a class on"
@@ -170,10 +202,13 @@ function SpeedRow() {
       <h4>Speed</h4>
       <div class="sbx-row">
         <button
+          type="button"
           class={speed.value === 64 ? 'on' : ''}
           data-cue="ui_toggle"
           aria-pressed={speed.value === 64}
-          onClick={() => setSpeed(speed.value === 64 ? 1 : 64)}
+          onClick={() => {
+            setSpeed(speed.value === 64 ? 1 : 64);
+          }}
         >
           {speed.value === 64 ? '16x on (back to 1x)' : 'Run at 16x'}
         </button>
@@ -182,7 +217,7 @@ function SpeedRow() {
   );
 }
 
-export function SandboxTools({ s }: { s: Snapshot }) {
+export function SandboxTools({ s }: { s: Snapshot }): JSX.Element {
   const [open, setOpen] = useState(false);
   const [tpl, setTpl] = useState('cli.log');
   const [scale, setScale] = useState(1);
@@ -196,17 +231,21 @@ export function SandboxTools({ s }: { s: Snapshot }) {
   return (
     <div class="sbx">
       <button
+        type="button"
         data-cue="ui_click"
         ref={chip}
         class={`sbx-chip ${open ? 'on' : ''}`}
         aria-expanded={open}
         aria-controls="sbx-tools"
         title="Sandbox game: infinite money, everything unlocked. Click for the sandbox tools."
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setOpen(!open);
+        }}
       >
         SANDBOX
       </button>
       {open && (
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a dialog element brings its own box styles and stays shut without showModal
         <div ref={pop} id="sbx-tools" class="card sbx-pop" role="dialog" aria-label="Sandbox tools">
           <SpawnRows tpl={tpl} setTpl={setTpl} scale={scale} setScale={setScale} />
           <ReputationRow s={s} rep={rep} setRep={setRep} />

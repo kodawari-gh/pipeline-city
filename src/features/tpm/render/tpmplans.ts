@@ -74,7 +74,7 @@ function build(i: TpmPlanInput): { tree: N; specs: cpufloor.WireSpec<TpmLinkKind
 
 function make(s: cpufloor.Spec<K>, r: Rect): TpmBlock {
   const b: TpmBlock = { id: s.id, kind: s.kind, label: s.label, rect: { ...r } };
-  if (s.sub) {
+  if (s.sub !== undefined && s.sub !== '') {
     b.sub = s.sub;
   }
   return b;

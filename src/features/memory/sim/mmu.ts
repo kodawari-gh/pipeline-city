@@ -12,6 +12,7 @@
 
 import { MMU_BASE, MMU_REG, MMU_SIZE, DEVICE_BASE, PteBit, VmFault } from '@/core/sim/memmap';
 import type { Device } from '@/core/sim/hw/device';
+import { leWord } from './leword';
 
 const VA_BITS = 20;
 
@@ -89,7 +90,7 @@ export class Mmu implements Device {
 
   /** The TLB as the die shows it: the virtual page and the frame of every entry (-1: empty). */
   dump(): { vpn: number[]; frame: number[] } {
-    return { vpn: Array.from(this.tVpn), frame: Array.from(this.tFrame, (f, i) => (this.tVpn[i]! < 0 ? -1 : f)) };
+    return { vpn: [...this.tVpn], frame: Array.from(this.tFrame, (f, i) => ((this.tVpn[i] ?? -1) < 0 ? -1 : f)) };
   }
 
   /** Entering the OS (a trap or an interrupt): translation off, remembered. */
@@ -110,7 +111,7 @@ export class Mmu implements Device {
 
   private word(pa: number): number {
     const r = this.ram;
-    return pa + 4 <= r.length ? (r[pa]! | (r[pa + 1]! << 8) | (r[pa + 2]! << 16) | (r[pa + 3]! << 24)) >>> 0 : 0;
+    return pa + 4 <= r.length ? leWord(r, pa) : 0;
   }
 
   /**
@@ -153,7 +154,7 @@ export class Mmu implements Device {
       if (this.tVpn[i] === vpn) {
         this.slot = i;
         this.tUsed[i] = ++this.useClock;
-        return { flags: this.tFlags[i]!, frame: this.tFrame[i]! };
+        return { flags: this.tFlags[i] ?? 0, frame: this.tFrame[i] ?? 0 };
       }
     }
     return null;
@@ -198,11 +199,12 @@ export class Mmu implements Device {
     let v = 0,
       best = Infinity;
     for (let i = 0; i < this.tlbEntries; i++) {
-      if (this.tVpn[i]! < 0) {
+      if ((this.tVpn[i] ?? -1) < 0) {
         return i;
       }
-      if (this.tUsed[i]! < best) {
-        best = this.tUsed[i]!;
+      const used = this.tUsed[i] ?? 0;
+      if (used < best) {
+        best = used;
         v = i;
       }
     }
@@ -249,7 +251,7 @@ export class Mmu implements Device {
     return (this.reg(off & ~3) >>> (8 * (off & 3))) & 0xff;
   }
 
-  private bytes = new Map<number, number>();
+  private readonly bytes = new Map<number, number>();
 
   write(off: number, val: number): void {
     // a word register is written one byte at a time, low byte first: apply it on the last
@@ -285,8 +287,12 @@ export class Mmu implements Device {
         this.vector = next;
         break;
       }
+      default: {
+        break; // the other registers are read-only
+      }
     }
   }
 
+  // oxlint-disable-next-line class-methods-use-this, no-empty-function -- the Device interface needs tick; the MMU has no clocked work
   tick(): void {}
 }

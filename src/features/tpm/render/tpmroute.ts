@@ -1,5 +1,5 @@
 import type { TpmLink, TpmPlan } from './tpmplan';
-import { ENGINE_OF } from './tpmglyph';
+import { ENGINE_OF } from './tpmshow';
 
 // The way a command goes through the module, as the wires of its floorplan (the module's counterpart of gpu/gpuroute.ts): in through the link to
 // the registers and the sequencer, out to the engine that does the work (a measure also reads RAM through the bus master), and the answer back the
@@ -29,7 +29,7 @@ export function tpmRoute(plan: Pick<TpmPlan, 'links'>, cmd: number, phase: Phase
     return out;
   }
   if (phase === 'work') {
-    if (!engine) {
+    if (engine === undefined) {
       return out;
     }
     hop(`seq-${engine}`);
@@ -42,7 +42,7 @@ export function tpmRoute(plan: Pick<TpmPlan, 'links'>, cmd: number, phase: Phase
   if (engine === 'guard') {
     hop('seq-guard', true);
     hop('regs-seq', true);
-  } else if (engine) {
+  } else if (engine !== undefined) {
     hop(`regs-${engine}`, true);
   }
   hop('lpc-regs', true);

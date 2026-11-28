@@ -1,17 +1,11 @@
 import * as PIXI from 'pixi.js';
 import type { StorageSnap } from '@/worker/game/types';
 import type { Theme } from '@/core/render/theme';
-import { DiskPlay } from './diskplay';
-import type { Rect } from '../../cpu/render/core/cpuplan';
 import * as lodBands from '@/core/render/lod/lod';
-import * as diskArt from './diskart';
-import * as diskFloor from './diskfloor';
-import * as planCells from './diskplan';
-import type { DriveKind } from './drives';
 import { RectCache } from '@/core/render/lod/lodrect';
 import { cardCandidates, cardText } from '@/core/render/lod/lodcard';
 import * as nodes from './disknodes';
-import { counters, repaint, showTiers, spinSpeed, stillSig } from './diskpaint';
+import { redraw, showTiers } from './diskpaint';
 
 // The drives of the board with their insides (docs/render/lod.md, docs/OS.md "The filesystem ledger"). Zoomed out the casing shows (drivecasing.ts) with a fill bar
 // on it. Zoomed in the casing fades to a cutaway drawn in the CPU die's style: the capacity map, one cell per block group coloured by what it holds (OS,
@@ -24,22 +18,6 @@ const [FADE_FROM, FADE_TO] = lodBands.DEVICE_LOD.disk.fade,
   TEXT_Z = lodBands.DEVICE_LOD.disk.text,
   DETAIL_Z = lodBands.DEVICE_LOD.disk.detail,
   ARCH_Z = lodBands.DEVICE_LOD.disk.arch;
-/** The capacity the cutaway of each tier is planned for, in KB. */
-const PICTURE_KB: Record<DriveKind, number> = { hdd: 96, 'ssd-sata': 64, 'ssd-nvme': 128 };
-
-export interface DiskScene {
-  slot: string;
-  deviceId: string;
-  kind: DriveKind;
-  body: Rect;
-}
-
-/** What shows of a drive this frame. */
-interface Shown {
-  stepMs: number;
-  detail: boolean;
-  archOn: boolean;
-}
 
 export class DiskView {
   readonly root = new PIXI.Container();
@@ -55,48 +33,16 @@ export class DiskView {
   }
 
   /** The drives of a new scene. */
-  setScene(T: Theme, scene: DiskScene[]): void {
+  setScene(T: Theme, scene: nodes.DiskScene[]): void {
     this.T = T;
     for (const ch of this.root.removeChildren()) {
       ch.destroy({ children: true });
     }
-    this.drives = scene.map((s) => this.build(T, s));
+    this.drives = scene.map((s) => nodes.buildDrive(T, s));
+    for (const d of this.drives) {
+      this.root.addChild(d.root);
+    }
     this.root.visible = this.drives.length > 0;
-  }
-
-  private build(T: Theme, s: DiskScene): nodes.DriveView {
-    const { w, h } = s.body,
-      cells = Math.ceil((PICTURE_KB[s.kind] * 1024) / 256 / planCells.CELL_BLOCKS),
-      plan = diskFloor.diskPlan(s.kind, { w, h }, cells);
-    const root = new PIXI.Container(),
-      art = diskArt.diskStatic(T, s.kind, plan);
-    root.position.set(s.body.x, s.body.y);
-    // an invisible rectangle gives the node its bounds (the LoD places it by them)
-    const hit = new PIXI.Graphics().rect(0, 0, w, h).fill({ color: '#000000', alpha: 0 });
-    const bar = new PIXI.Graphics(),
-      cutaway = nodes.cutawayNodes(art),
-      counterTier = nodes.panelNodes(T, h);
-    root.addChild(hit, bar, cutaway.cut, counterTier.panel);
-    this.root.addChild(root);
-    return {
-      slot: s.slot,
-      deviceId: s.deviceId,
-      kind: s.kind,
-      body: s.body,
-      plan,
-      root,
-      bar,
-      ...cutaway,
-      ...counterTier,
-      spin: 0,
-      names: art.near.names,
-      subs: art.near.subs,
-      snap: null,
-      cells: [],
-      play: new DiskPlay(),
-      sig: '',
-      panelSig: '',
-    };
   }
 
   setZoom(z: number): void {
@@ -156,28 +102,8 @@ export class DiskView {
     }
     const text = cardText(z, { textZ: TEXT_Z, detailZ: DETAIL_Z }, { lod, id: `disk:${d.slot}` });
     showTiers(d, arch, text);
-    this.redraw(d, s, { stepMs, detail: text.showDetail, archOn: arch > 0.02 });
-  }
-
-  private redraw(d: nodes.DriveView, s: StorageSnap, { stepMs, detail, archOn }: Shown): void {
-    const T = this.T!;
-    // the arm is where the commands put it
-    const head = d.play.track;
-    const sig = stillSig(s, head, archOn);
-    if (sig !== d.sig) {
-      d.sig = sig;
-      repaint(T, d, s);
-    }
-    if (d.plan.platter) {
-      // a hard disk that is on keeps turning, faster while it works
-      d.spin += spinSpeed(s) * (stepMs / 1000);
-      diskArt.drawSpin(d.spinG, T, { plan: d.plan, angle: d.spin, busy: s.busy });
-    }
-    if (archOn || d.play.busy) {
-      d.play.frame(stepMs, { T, kind: d.kind, plan: d.plan }, d);
-    }
-    if (detail) {
-      counters(T, d, s);
+    if (this.T) {
+      redraw(this.T, d, { stepMs, detail: text.showDetail, archOn: arch > 0.02 });
     }
   }
 }

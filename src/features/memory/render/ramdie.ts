@@ -3,7 +3,9 @@
 // refresh counter and the data I/O. A DDR5 die has two sub-channels, side by side. Each bank is a cell array with its row decoder on one side and its sense amplifiers
 // under it. The live memory map (`rammap3d.ts`) lies in the banks: a bank shows the pages that the controller puts in it, one cell a page. The plan is pure data
 // (`ramDiePlan`); `ramDieArt` draws it. Tested in ramdie.test.ts.
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import { Container, Graphics } from 'pixi.js';
+import { must } from '../../cpu/sim/must';
 import { label, mix } from '@/core/render/ink';
 import type { Theme } from '@/core/render/theme';
 
@@ -76,11 +78,16 @@ function bankRects(die: DieRect, spine: DieRect, { banks, groups }: { banks: num
 
 /** The spine's blocks over `span` of it: command and address, the clock's DLL, the refresh counter, the data I/O. */
 function spineSide(spine: DieRect, span: { x: number; w: number }, tag: string): RamDiePlan['logic'] {
-  const names = ['CMD / ADDR', 'DLL', 'REFRESH', 'DATA I/O'],
-    share = [0.3, 0.16, 0.2, 0.34];
+  // each block's name and its share of the span
+  const blocks: [string, number][] = [
+    ['CMD / ADDR', 0.3],
+    ['DLL', 0.16],
+    ['REFRESH', 0.2],
+    ['DATA I/O', 0.34],
+  ];
   let x = span.x + 3;
-  return names.map((n, i) => {
-    const w = (span.w - 6) * share[i]! - 2;
+  return blocks.map(([n, share], i) => {
+    const w = (span.w - 6) * share - 2;
     const block = { id: `${tag}${i}`, label: n, rect: { x, y: spine.y + 3, w, h: SPINE - 6 } };
     x += w + 2;
     return block;
@@ -92,7 +99,7 @@ export function ramDiePlan(spec: RamDieSpec): RamDiePlan {
   const { w, h } = RAM_DIE,
     banks = Math.max(2, spec.banks),
     groups = Math.max(1, Math.min(spec.bankGroups, banks)),
-    sub = spec.subChannels && spec.subChannels > 1 ? 2 : 1;
+    sub = (spec.subChannels ?? 0) > 1 ? 2 : 1;
   const die = { x: M, y: M, w: w - 2 * M, h: h - 2 * M };
   const spine = { x: die.x, y: die.y + (die.h - SPINE) / 2, w: die.w, h: SPINE };
   // (the spine's blocks lie twice over on a die with two sub-channels)
@@ -160,7 +167,7 @@ function drawSilicon({ T, g }: DiePen, plan: RamDiePlan): void {
 /** A bank, tinted by its group: the cell array's word lines, the row decoder on its west side, the sense amplifiers along its foot. */
 function drawBank({ T, g, t }: DiePen, b: RamBank): void {
   const tints = [T.ld, T.mul, T.st, T.alu];
-  const c = tints[b.group % tints.length]!,
+  const c = must(tints[b.group % tints.length], 'bank tint'),
     r = b.rect;
   g.roundRect(r.x, r.y, r.w, r.h, 1.5)
     .fill({ color: mix(T.die, c, 0.12) })
@@ -179,7 +186,7 @@ function drawBank({ T, g, t }: DiePen, b: RamBank): void {
 /** Block `i` of the spine's logic. */
 function drawLogic({ T, g, t }: DiePen, l: RamDiePlan['logic'][number], i: number): void {
   const lc = [T.br, T.mute, T.ld, T.alu];
-  const c = lc[i % 4]!,
+  const c = must(lc[i % 4], 'logic tint'),
     r = l.rect;
   g.roundRect(r.x, r.y, r.w, r.h, 1.5)
     .fill({ color: mix(T.die, c, 0.16) })

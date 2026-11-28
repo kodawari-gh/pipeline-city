@@ -7,7 +7,7 @@ import * as joblog from '@/features/jobs/sim/joblog';
 import type { IconName } from '@/features/economy/ui/shop/picker';
 
 export { joblog };
-export { openAlmanacFor } from '@/features/jobs/ui/AlmanacPanel';
+export { openAlmanacFor } from '@/features/jobs/ui/almanacState';
 
 export const nameOf = (type: string): string => dexEntry(type)?.name ?? type;
 /** True when the almanac has a page for this kind of job. */

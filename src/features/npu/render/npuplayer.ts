@@ -1,3 +1,4 @@
+import { must } from '../../cpu/sim/must';
 import { GpuFaultCode, NPU_NO_BIAS, NpuOp } from '@/core/sim/memmap';
 import type { NpuStep, NpuView } from '../sim/port';
 import * as npuglyph from './npuglyph';
@@ -39,7 +40,7 @@ const stepShow = (
 
 /** The accumulator before the step `index` of the launch `run` (the card clears it at the start of a launch). */
 const accBefore = (log: readonly NpuStep[], { run, index }: Pick<NpuStep, 'run' | 'index'>, size: number): number[] =>
-  log.find((e) => e.run === run && e.index === index - 1)?.acc ?? new Array<number>(size).fill(0);
+  log.find((e) => e.run === run && e.index === index - 1)?.acc ?? Array.from({ length: size }, () => 0);
 
 /** The card now, from its snapshot. */
 export function liveShow(v: NpuView, ms: number): npuglyph.NpuShow {
@@ -74,10 +75,11 @@ export function liveShow(v: NpuView, ms: number): npuglyph.NpuShow {
 /** A logged step as the region finder reads it: a layer's parameters come from the byte ranges the card logged for it (the block, the weights, the inputs, the biases; the result written). */
 const entryOf = (e: NpuStep): npuglyph.RegionEntry => {
   const [w] = e.writes,
+    [, weights, inputs, bias] = e.reads,
     n = w ? Math.round(Math.sqrt((w[1] - w[0]) / 4)) : 0;
   const layer =
-    e.op === NpuOp.Layer && w && e.reads.length >= 3
-      ? { w: e.reads[1]![0], x: e.reads[2]![0], out: w[0], bias: e.reads[3]?.[0] ?? NPU_NO_BIAS, n }
+    e.op === NpuOp.Layer && w && weights && inputs
+      ? { w: weights[0], x: inputs[0], out: w[0], bias: bias?.[0] ?? NPU_NO_BIAS, n }
       : undefined;
   return { op: e.op, a: e.a, b: e.b, ...(layer ? { layer } : {}) };
 };
@@ -88,7 +90,7 @@ export const replayLength = (steps: readonly NpuStep[]): number =>
 
 /** The launch on its way over the link: nothing has run yet. */
 function inShow(base: npuglyph.NpuShow, t: number): npuglyph.NpuShow {
-  const zeros = new Array<number>(base.grid * base.grid).fill(0);
+  const zeros = Array.from({ length: base.grid * base.grid }, () => 0);
   return {
     ...base,
     phase: 'in',
@@ -143,7 +145,7 @@ function runShow(base: npuglyph.NpuShow, steps: readonly NpuStep[], at: number):
 /** The answer on its way back, `t` ms into the whole replay. */
 function outShow(base: npuglyph.NpuShow, steps: readonly NpuStep[], t: number): npuglyph.NpuShow {
   const total = steps.reduce((n, e) => n + replayStepMs(e), 0),
-    last = steps.at(-1)!,
+    last = must(steps.at(-1), 'replay step'),
     fault = steps.some((e) => e.fault);
   return {
     ...base,
@@ -167,14 +169,19 @@ export function replayShow(
   v: NpuView,
   { t, ms }: { t: number; ms: number },
 ): npuglyph.NpuShow {
-  const { count } = steps[0]!;
+  const { count } = must(steps[0], 'replay step');
   const base: npuglyph.NpuShow = {
     ...liveShow(v, ms),
     replay: true,
     busy: true,
     count,
     list: steps.map((e) => ({ op: e.op, a: e.a, b: e.b })),
-    regions: npuglyph.regionsOf(steps.map(entryOf), v.grid, v.descAt, count),
+    regions: npuglyph.regionsOf(
+      steps.map((e) => entryOf(e)),
+      v.grid,
+      v.descAt,
+      count,
+    ),
   };
   if (t < REPLAY_HOP_MS) {
     return inShow(base, t);
@@ -201,7 +208,7 @@ export class NpuPlayer {
       this.live.clear();
       return;
     }
-    const top = v.log.length > 0 ? v.log.at(-1)!.seq : 0;
+    const top = v.log.at(-1)?.seq ?? 0;
     if (this.seen < 0) {
       this.seen = top;
       return;
@@ -227,11 +234,11 @@ export class NpuPlayer {
 
   /** Move the replay on by `dtMs`; a launch in flight in the card itself is shown live instead and the queue waits. */
   advance(dtMs: number): void {
-    if (this.v?.busy) {
+    if (this.v?.busy === true) {
       return;
     }
-    if (!this.cur && this.queue.length > 0) {
-      this.cur = this.queue.shift()!;
+    if (!this.cur) {
+      this.cur = this.queue.shift() ?? null;
       this.t = 0;
     }
     if (!this.cur) {
@@ -244,12 +251,12 @@ export class NpuPlayer {
   }
 
   get replaying(): boolean {
-    return this.cur !== null && !this.v?.busy;
+    return this.cur !== null && this.v?.busy !== true;
   }
 
   /** Names the launch on show (a replayed one, or the card's own count of launches), so a view can tell a new launch from the same one a frame later. */
   get token(): string {
-    return this.replaying ? `r${this.cur![0]!.seq}` : `l${this.v?.launches ?? 0}`;
+    return this.replaying ? `r${must(this.cur?.[0], 'replay step').seq}` : `l${this.v?.launches ?? 0}`;
   }
 
   /** The card as it should look now, or null without a card. */

@@ -1,4 +1,6 @@
+import type { JSX } from 'preact';
 import { useRef, useState } from 'preact/hooks';
+import { must } from '../../cpu/sim/must';
 import { setJobKinds, setLevel } from '@/app/store';
 import type { Snapshot } from '@/worker/game/game';
 import { dexEntry, DEX_GROUPS, taskLevel } from '../../jobs/sim/jobdex';
@@ -13,7 +15,7 @@ import { useEscape } from './useEscape';
 const groupIds = (ids: readonly string[]) =>
   ids.filter((id) => {
     const e = dexEntry(id);
-    return e && !e.planned;
+    return e !== undefined && e.planned !== true;
   });
 
 /** The arrival mix of a level as "cli 100%, scan 20% ...", for the line under the level grid. */
@@ -53,7 +55,7 @@ function LevelRows({ level }: { level: number }) {
 }
 
 function KindButton({ s, id, set }: { s: Snapshot; id: string; set: SetKinds }) {
-  const e = dexEntry(id)!,
+  const e = must(dexEntry(id), `job kind ${id}`),
     isOn = !s.level.kindsOff.includes(id);
   const atLevel = taskLevel(e) <= s.level.level,
     classOff = s.level.classesOff.includes(e.cls);
@@ -61,11 +63,14 @@ function KindButton({ s, id, set }: { s: Snapshot; id: string; set: SetKinds }) 
   const why = atLevel ? classWhy : `Starts arriving at level ${taskLevel(e)}. Raise the level, or spawn one by hand.`;
   return (
     <button
-      class={`sbj-kind${isOn ? ' on' : ''}${why ? ' dim' : ''}`}
+      type="button"
+      class={`sbj-kind${isOn ? ' on' : ''}${why === undefined ? '' : ' dim'}`}
       data-cue="ui_toggle"
       aria-pressed={isOn}
       title={why ?? e.blurb}
-      onClick={() => set([id], !isOn)}
+      onClick={() => {
+        set([id], !isOn);
+      }}
     >
       {e.name}
       {!atLevel && <span class="sbj-lvl">L{taskLevel(e)}</span>}
@@ -88,7 +93,7 @@ function GroupHead({ g, ids, s, shown, onFold, set }: GroupProps & { ids: readon
     state = full ? 'on' : some;
   return (
     <div class="sbj-head">
-      <button class="sbj-fold" data-cue="ui_click" aria-expanded={shown} onClick={onFold}>
+      <button type="button" class="sbj-fold" data-cue="ui_click" aria-expanded={shown} onClick={onFold}>
         <span class="chev" aria-hidden="true">
           ›
         </span>{' '}
@@ -98,12 +103,15 @@ function GroupHead({ g, ids, s, shown, onFold, set }: GroupProps & { ids: readon
         </span>
       </button>
       <button
+        type="button"
         class={`sbj-tog ${state === 'off' ? '' : state}`}
         data-cue="ui_toggle"
         aria-pressed={full}
         aria-label={`${g.name}: ${full ? 'all off' : 'all on'}`}
         title={full ? 'Switch the whole group off' : 'Switch the whole group on'}
-        onClick={() => set(ids, !full)}
+        onClick={() => {
+          set(ids, !full);
+        }}
       >
         {state}
       </button>
@@ -141,12 +149,22 @@ function KindsHead({ all, on, set }: { all: readonly string[]; on: number; set: 
         </span>
       </h4>
       <div class="sbx-row">
-        <button data-cue="ui_click" onClick={() => set(all, true)} title="Let every kind of job arrive again">
+        <button
+          type="button"
+          data-cue="ui_click"
+          onClick={() => {
+            set(all, true);
+          }}
+          title="Let every kind of job arrive again"
+        >
           All on
         </button>
         <button
+          type="button"
           data-cue="ui_click"
-          onClick={() => set(all, false)}
+          onClick={() => {
+            set(all, false);
+          }}
           title="Stop every kind of job: nothing arrives until you spawn one or switch a kind on"
         >
           All off
@@ -185,7 +203,9 @@ function KindRows({
               s={s}
               g={g}
               shown={shown}
-              onFold={() => setOpened({ ...opened, [g.id]: !shown })}
+              onFold={() => {
+                setOpened({ ...opened, [g.id]: !shown });
+              }}
               set={set}
             />
           );
@@ -195,7 +215,7 @@ function KindRows({
   );
 }
 
-export function SandboxJobs({ s }: { s: Snapshot }) {
+export function SandboxJobs({ s }: { s: Snapshot }): JSX.Element {
   const [open, setOpen] = useState(false);
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const btn = useRef<HTMLButtonElement>(null);
@@ -207,17 +227,21 @@ export function SandboxJobs({ s }: { s: Snapshot }) {
   return (
     <div class="sbx">
       <button
+        type="button"
         data-cue="ui_click"
         ref={btn}
         class={`sbx-chip sbj-btn ${open ? 'on' : ''}`}
         aria-expanded={open}
         aria-controls="sbj-panel"
         title="Sandbox: pick the level the rules follow and which kinds of job arrive."
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setOpen(!open);
+        }}
       >
         LEVEL {level} · JOBS
       </button>
       {open && (
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a dialog element brings its own box styles and stays shut without showModal
         <div id="sbj-panel" class="card sbx-pop sbj-pop" role="dialog" aria-label="Sandbox level and jobs">
           <LevelRows level={level} />
           <KindRows s={s} opened={opened} setOpened={setOpened} />

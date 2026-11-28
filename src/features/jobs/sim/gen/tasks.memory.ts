@@ -126,7 +126,7 @@ const memSieve: buildTypes.TemplateFn = (_rng, p) => {
   const flags = new Uint8Array(n);
   let primes = 0;
   for (let i = 2; i < n; i++) {
-    if (!flags[i]) {
+    if (flags[i] === 0) {
       primes++;
       for (let j = i * i; j < n; j += i) {
         flags[j] = 1;
@@ -141,13 +141,15 @@ const memSieve: buildTypes.TemplateFn = (_rng, p) => {
 
 // ---------- hashtab ----------
 
+/** The first slot the kernels try for `key`. */
+const slot = (key: number): number => Math.imul(key, PHI) >>> 24;
+
 /** The slots the kernels look at in all when they find every key of `list` in the table they filled with it. */
 function slotsLooked(list: number[]): number {
-  const table = new Array<number>(TABLE_WORDS).fill(0);
-  const slot = (key: number) => Math.imul(key, PHI) >>> 24;
+  const table = Array.from({ length: TABLE_WORDS }, () => 0);
   for (const key of list) {
     let s = slot(key);
-    while (table[s]) {
+    while (table[s] !== 0) {
       s = (s + 1) & (TABLE_WORDS - 1);
     }
     table[s] = key;

@@ -59,7 +59,7 @@ function build(i: NpuPlanInput): { tree: N; specs: cpufloor.WireSpec<NpuLinkKind
 
 function make(s: cpufloor.Spec<K>, r: Rect): NpuBlock {
   const b: NpuBlock = { id: s.id, kind: s.kind, label: s.label, rect: { ...r } };
-  if (s.sub) {
+  if (s.sub !== undefined && s.sub !== '') {
     b.sub = s.sub;
   }
   return b;

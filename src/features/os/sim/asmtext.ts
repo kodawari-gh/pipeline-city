@@ -19,8 +19,8 @@ export function textStores(off: number, text: string, base = 's0'): string[] {
     let val = 0;
     let any = false;
     for (let i = 0; i < 4; i++) {
-      const c = text.charCodeAt(w * 4 + i);
-      if (!Number.isNaN(c) && c !== 0) {
+      const c = text.codePointAt(w * 4 + i) ?? 0;
+      if (c !== 0) {
         val |= c << (8 * i);
         any = true;
       }

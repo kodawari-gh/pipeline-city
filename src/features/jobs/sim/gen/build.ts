@@ -3,6 +3,7 @@
 
 import { DISPLAY_BASE, DISPLAY_COLS, DISPLAY_ROWS } from '@/core/sim/memmap';
 import type { Prng } from '@/core/sim/prng';
+import { must } from '../../../cpu/sim/must';
 import type { Kernel } from './kernels';
 
 export interface GenParams {
@@ -104,7 +105,7 @@ export class Builder {
       'main:',
       ...(threads !== undefined && threads > 1 ? [`  addi zero, zero, ${threads}`] : []),
       ...this.body,
-      ...(threads !== undefined ? ['thread_end:'] : []),
+      ...(threads === undefined ? [] : ['thread_end:']),
       '  ecall',
       '',
       ...this.kernels.map((k) => `${k.asm}\n`),
@@ -131,7 +132,7 @@ export function layoutLine(segs: Seg[]): Line {
   for (const s of segs) {
     if (typeof s === 'string') {
       for (const ch of s) {
-        bytes.push(ch.charCodeAt(0));
+        bytes.push(must(ch.codePointAt(0), 'character'));
       }
     } else {
       fields.push({ off: bytes.length, width: s.dyn });
@@ -149,7 +150,9 @@ export function layoutLine(segs: Seg[]): Line {
 /** Text of a line with dynamic fields replaced by the given numbers (zero padded). */
 export function renderLine(segs: Seg[], values: number[]): string {
   let v = 0;
-  return segs.map((s) => (typeof s === 'string' ? s : String(values[v++]!).padStart(s.dyn, '0'))).join('');
+  return segs
+    .map((s) => (typeof s === 'string' ? s : String(must(values[v++], 'field value')).padStart(s.dyn, '0')))
+    .join('');
 }
 
 /** Static text goes out as packed word stores (about 3 instructions per 4 characters). Dynamic fields stay 0. */

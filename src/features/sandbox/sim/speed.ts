@@ -10,8 +10,16 @@ import * as workerHost from '@/worker/host';
 import { Game } from '@/worker/game/game';
 import { Operator } from '../../economy/sim/operator';
 import type { Speed } from '@/worker/protocol';
+import { must } from '../../cpu/sim/must';
 
 export const BENCH_SPEEDS: Speed[] = [1, 4, 16, 64];
+
+/** Keep the OS busy: the longest scan job (scale 16) whenever the tray runs low, the way a player would keep it stocked. */
+const keepBusy = (g: Game): void => {
+  if (g.trayKeyIds().length < 3) {
+    g.spawnKey('cli.scan', 16);
+  }
+};
 
 /** The top of every ladder: Enthusiast board, cpu2, ram2, the 250 W PSU, liquid cooler, VRM fins with fan, NVMe with the OS. */
 export function highEndBuild(): Game {
@@ -29,23 +37,16 @@ export function highEndBuild(): Game {
   }
   const op = new Operator(g);
   op.assemble(true); // cables, then power on
-  for (let t = 0; t < 1200 && !g.snapshot().os?.up; t++) {
+  for (let t = 0; t < 1200 && g.snapshot().os?.up !== true; t++) {
     keepBusy(g);
     g.advanceBaseTick();
     op.step();
   } // cold boot, OS boot
-  if (!g.powered || !g.snapshot().os?.up) {
+  if (!g.powered || g.snapshot().os?.up !== true) {
     throw new Error(`high-end build did not come up (phase ${g.currentPhase()})`);
   }
   return g;
 }
-
-/** Keep the OS busy: the longest scan job (scale 16) whenever the tray runs low, the way a player would keep it stocked. */
-const keepBusy = (g: Game): void => {
-  if (g.trayKeyIds().length < 3) {
-    g.spawnKey('cli.scan', 16);
-  }
-};
 
 interface Call {
   ticks: number;
@@ -71,7 +72,7 @@ function call(g: Game, host: workerHost.HostState, elapsedMs: number): Call {
     advMs: b - a,
     snapMs: c - b,
     snapped: true,
-    running: snap.os?.runningKeyId != null,
+    running: (snap.os?.runningKeyId ?? null) !== null,
     phase: snap.phase,
   };
 }
@@ -164,15 +165,15 @@ function report(speed: Speed, g: Game, t: Totals): Record<string, number | strin
     ticksPerSecondFlatOut: Math.round(ticks / ((advMs + snapMs) / 1000)),
     ceilingX: Math.floor(ceiling),
     snapshotKB: Math.round(JSON.stringify(g.snapshot()).length / 1024), // what the main thread receives (structured clone is similar)
-    p95CallMs: Number(callMs[Math.floor(callMs.length * 0.95)]!.toFixed(2)),
-    maxCallMs: Number(callMs.at(-1)!.toFixed(2)),
+    p95CallMs: Number(must(callMs[Math.floor(callMs.length * 0.95)], 'p95 call').toFixed(2)),
+    maxCallMs: Number(must(callMs.at(-1), 'last call').toFixed(2)),
     jobRunningShare: samples ? Number((running / samples).toFixed(3)) : 0,
     phases: [...phases].map(([p, n]) => `${p}:${n}`).join(' '),
   };
 }
 
 /** Paced: `seconds` of real time with the worker's 100 ms interval. Ticks delivered against the ticks owed (speed x wall time). */
-export function paced(speed: Speed, seconds = 8): Promise<Record<string, number | string>> {
+export async function paced(speed: Speed, seconds = 8): Promise<Record<string, number | string>> {
   const { g, host, op } = machine(speed);
   host.owed = 0; // the warm-up's fraction of a tick is not part of the run
   return new Promise((resolve) => {
@@ -205,11 +206,14 @@ export function paced(speed: Speed, seconds = 8): Promise<Record<string, number 
 
 /** Runs every measurement and prints one "SPEED" line each. */
 export async function main(): Promise<void> {
+  // oxlint-disable-next-line eslint/no-console -- tools/bench-speed.mjs reads the "SPEED" lines from the console
   console.log(`SPEED start ${new Date().toISOString()} cores ${navigator.hardwareConcurrency}`);
   for (const s of BENCH_SPEEDS) {
+    // oxlint-disable-next-line eslint/no-console -- tools/bench-speed.mjs reads the "SPEED" lines from the console
     console.log('SPEED flat', JSON.stringify(flatOut(s)));
   }
   for (const s of BENCH_SPEEDS) {
+    // oxlint-disable-next-line eslint/no-console, eslint/no-await-in-loop -- a "SPEED" line; the paced runs take real time one after the other
     console.log('SPEED paced', JSON.stringify(await paced(s)));
   }
 }
