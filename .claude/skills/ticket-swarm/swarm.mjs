@@ -35,13 +35,15 @@ import {
   run,
   repoRoot,
 } from '../update-gh-board/board.mjs';
+import { parseStream, overLimit, usageLine, parseUsageText, usageText, hhmm, PROBE_ARGS } from './usage.mjs';
+import { reviewParts, partTask, mergeReviews } from './review.mjs';
 
 /**
  * @typedef {{ keys: string[], dirs: string[] }} ShareDeps
  * @typedef {{ slots: number, permissionMode: string, agentTimeoutMin: number, testFile: string, locked: string[],
  *   coAuthor: Record<string, string>, install?: string, shareDeps?: ShareDeps, log?: string, claudeBin?: string,
- *   checks?: string[], rerun?: string[], allow?: string[], gateFailsPerTier: number,
- *   roleModels?: Record<string, string> }} SwarmConfig
+ *   checks?: string[], rerun?: string[], allow?: string[], gateFailsPerTier: number, reviewMaxLines: number,
+ *   roleModels?: Record<string, string>, autoPause?: false | { atPercent: number } }} SwarmConfig
  */
 
 /** A git or tool failure: the ticket stops, its worktrees stay for diagnosis, a rerun resumes it. */
@@ -192,6 +194,11 @@ function sh(cmd, args, { cwd, input, timeoutMs, shell = false } = {}) {
     }
   });
 }
+/** The plan usage from `claude -p /usage` (no model call, no cost), or null when it gives none. */
+async function probeUsage(claude) {
+  const r = await sh(claude, PROBE_ARGS, { cwd: tmpdir(), timeoutMs: 120e3 });
+  return parseUsageText(usageText(r.out));
+}
 const git = (cwd, ...args) => run('git', args, { cwd });
 const gitOk = (cwd, ...args) => {
   try {
@@ -310,9 +317,16 @@ const WORK_SCHEMA = {
   type: 'object',
   properties: {
     commit: { type: 'string', description: 'hash of your one commit this round, or empty' },
-    summary: { type: 'string', description: 'what changed, at most 3 lines' },
-    unmet: { type: 'array', items: { type: 'string' }, description: 'acceptance items not met, and why' },
-    blocker: { type: 'string', description: 'empty, or why the ticket cannot be done as written' },
+    summary: { type: 'string', description: 'one line: what changed, or what failed' },
+    unmet: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'per item not met: the item, why, the next action',
+    },
+    blocker: {
+      type: 'string',
+      description: 'empty, or what blocks the ticket and the decision or change that unblocks it',
+    },
     permission: PERMISSION_FIELD,
   },
   required: ['commit', 'summary', 'unmet', 'blocker', 'permission'],
@@ -321,7 +335,7 @@ const REVIEW_SCHEMA = {
   type: 'object',
   properties: {
     verdict: { type: 'string', enum: ['PASS', 'FAIL'] },
-    commands: { type: 'array', items: { type: 'string' }, description: 'each check you ran and its result' },
+    commands: { type: 'array', items: { type: 'string' }, description: 'per check: the command and pass or fail' },
     findings: {
       type: 'array',
       items: {
@@ -330,7 +344,7 @@ const REVIEW_SCHEMA = {
           role: { type: 'string', enum: ['coder', 'tester'], description: 'whose branch must fix it' },
           file: { type: 'string' },
           line: { type: 'integer' },
-          problem: { type: 'string' },
+          problem: { type: 'string', description: 'what is wrong and the fix, at most 2 sentences' },
           acceptance: { type: 'string' },
           size: {
             type: 'string',
@@ -348,9 +362,18 @@ const REVIEW_SCHEMA = {
 };
 const MERGE_SCHEMA = {
   type: 'object',
-  properties: { resolved: { type: 'boolean' }, summary: { type: 'string' }, permission: PERMISSION_FIELD },
+  properties: {
+    resolved: { type: 'boolean' },
+    summary: { type: 'string', description: 'one line: what you settled, or the decision still needed' },
+    permission: PERMISSION_FIELD,
+  },
   required: ['resolved', 'summary', 'permission'],
 };
+
+/** Nobody reads an agent's text: the runner takes the structured result, and the tool calls show the work. */
+const SILENT_RULE = `Output: write no text between or after tool calls. No plans, progress notes, explanations or recaps. Your only output is tool calls and the structured result. Keep each result field short and actionable.`;
+/** The tools an agent gets. Every other tool schema, skill and MCP server only fills its context. */
+const AGENT_TOOLS = 'Bash,Read,Edit,Write,Grep,Glob,Monitor,TaskStop';
 
 /** Agent definitions read from the main checkout, so worktrees on older bases still get current rules. */
 function agentsJson(root) {
@@ -360,9 +383,20 @@ function agentsJson(root) {
     const txt = readFileSync(join(dir, f), 'utf8');
     const m = txt.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
     const desc = m?.[1].match(/^description:\s*(.*)$/m)?.[1] ?? f;
-    defs[f.replace(/\.md$/, '')] = { description: desc, prompt: (m?.[2] ?? txt).trim() };
+    const prompt = [(m?.[2] ?? txt).trim(), SILENT_RULE].join('\n\n');
+    defs[f.replace(/\.md$/, '')] = { description: desc, prompt };
   }
   return JSON.stringify(defs);
+}
+
+/** The end of a gate's output, without a test runner's progress-dot lines: they push the failure out. */
+function gateTail(out) {
+  return out
+    .split('\n')
+    .filter((line) => !/^[·.x*-]{20,}\s*$/u.test(line))
+    .join('\n')
+    .trim()
+    .slice(-2500);
 }
 
 // ---------- state ----------
@@ -379,6 +413,7 @@ class Swarm {
       agentTimeoutMin: 60,
       testFile: '(^|/)(test_[^/]+|[^/]+_test)\\.\\w+$|\\.(test|spec)\\.\\w+$',
       gateFailsPerTier: 2,
+      reviewMaxLines: 4000,
       locked: [],
       coAuthor: {},
       ...cfg.swarm,
@@ -455,6 +490,7 @@ class Swarm {
   }
 
   agentArgs(role, tier, schema) {
+    const mcp = join(this.root, '.mcp.json'); // the repo's MCP servers only, not the user's
     return [
       '-p',
       '--agents',
@@ -466,7 +502,8 @@ class Swarm {
       '--effort',
       (role === 'swarm-coder' && process.env.SWARM_EFFORT) || tier.effort,
       '--output-format',
-      'json',
+      'stream-json', // carries the plan usage (rate_limit_event) for the usage pause; the last line is the result
+      '--verbose',
       '--json-schema',
       JSON.stringify(schema),
       '--permission-mode',
@@ -475,19 +512,25 @@ class Swarm {
       'none',
       '--settings',
       this.agentSettings,
+      '--tools',
+      AGENT_TOOLS,
+      '--disable-slash-commands',
+      '--strict-mcp-config',
+      ...(existsSync(mcp) ? ['--mcp-config', mcp] : []),
     ];
   }
 
   async agent(role, n, cwd, tier, prompt, schema) {
     const args = this.agentArgs(role, tier, schema);
-    let limitWaits = 0;
-    let limitWhy = '';
+    const limit = { who: `#${n} ${role}`, why: '', waits: 0 };
+    let ask = prompt;
+    let extra = 3; // timeouts that made a commit and so cost no attempt
     for (let attempt = 1; attempt <= 2; attempt++) {
-      const r = await sh(this.claude, args, { cwd, input: prompt, timeoutMs: this.sw.agentTimeoutMin * 60e3 });
-      let j = null;
-      try {
-        j = JSON.parse(r.out);
-      } catch {}
+      await this.usageGate();
+      const head = git(cwd, 'rev-parse', 'HEAD');
+      const r = await sh(this.claude, args, { cwd, input: ask, timeoutMs: this.sw.agentTimeoutMin * 60e3 });
+      const { result: j, limit: usage } = parseStream(r.out);
+      this.noteUsage(usage);
       const so = j?.structured_output;
       if (j?.total_cost_usd) {
         const T = this.t(n);
@@ -504,20 +547,114 @@ class Swarm {
       const why = r.timedOut
         ? 'timed out'
         : (j?.result || r.err || r.out).toString().trim().split(/\r?\n/).slice(-3).join(' | ').slice(0, 300);
-      // The cap counts per limit window: a new reset time starts a new count, so a second window is no failure.
-      if (/hit your .*limit/iu.test(why) && why !== limitWhy) {
-        limitWhy = why;
-        limitWaits = 0;
-      }
-      if (/hit your .*limit/iu.test(why) && ++limitWaits <= 36) {
-        this.emit(`#${n} ${role} usage limit hit, waiting 10 min: ${why}`);
-        await sleep(600e3);
+      if (await this.limitWait(why, limit)) {
         attempt--;
         continue;
       }
       this.emit(`#${n} ${role} attempt ${attempt} failed: ${why}`);
+      const progress = r.timedOut && git(cwd, 'rev-parse', 'HEAD') !== head;
+      ask = prompt + this.retryNote(cwd, r, progress);
+      if (progress && extra > 0) {
+        extra--;
+        attempt--;
+      }
     }
     throw new Critical(`${role} agent failed twice`);
+  }
+
+  /** Keep the newest usage reading, from an agent stream or a `/usage` read. */
+  noteUsage(info) {
+    if (info) {
+      this.usage = info;
+      this.usageAt = Date.now();
+    }
+  }
+
+  /**
+   * A usage-limit error is no failure. When a fresh read shows the window, the usage gate pauses to its reset.
+   * Else wait 10 min, at most 36 times per limit message (a new reset time starts a new count).
+   */
+  async limitWait(why, limit) {
+    if (!/hit your .*limit/iu.test(why)) {
+      return false;
+    }
+    if (await this.overUsage()) {
+      this.emit(`${limit.who} usage limit hit: ${why}`);
+      return true;
+    }
+    if (why !== limit.why) {
+      limit.why = why;
+      limit.waits = 0;
+    }
+    if (++limit.waits > 36) {
+      return false;
+    }
+    this.emit(`${limit.who} usage limit hit, waiting 10 min: ${why}`);
+    await sleep(600e3);
+    return true;
+  }
+
+  /** Read the plan usage with `claude -p /usage`: no model call, no cost. Parallel callers share one read. */
+  refreshUsage() {
+    this.probing ||= this.readUsage();
+    return this.probing;
+  }
+
+  async readUsage() {
+    try {
+      this.noteUsage(await probeUsage(this.claude));
+    } finally {
+      this.probing = null;
+    }
+  }
+
+  /** `swarm.autoPause.atPercent` (default 95), or 0 when `swarm.autoPause` is false. */
+  pauseAt() {
+    return this.sw.autoPause === false ? 0 : (this.sw.autoPause?.atPercent ?? 95);
+  }
+
+  /** After a usage-limit error: true when a fresh read shows a window over the pause threshold. */
+  async overUsage() {
+    await this.refreshUsage();
+    return Boolean(this.pauseAt() && overLimit(this.usage, this.pauseAt()));
+  }
+
+  /**
+   * Before each agent start: when a usage window is at the pause threshold, start nothing until it resets.
+   * Running agents finish their run. Usage comes free with each agent stream; a stale reading is read again.
+   */
+  async usageGate() {
+    const at = this.pauseAt();
+    if (!at) {
+      return;
+    }
+    if (!this.usageAt || Date.now() - this.usageAt > 10 * 60e3) {
+      await this.refreshUsage();
+    }
+    for (let over = overLimit(this.usage, at); over; over = overLimit(this.usage, at)) {
+      this.pausing ||= this.pauseUntil(over);
+      await this.pausing;
+    }
+  }
+
+  /** One pause shared by every waiting agent: log, sleep to the reset, read usage again. */
+  async pauseUntil(over) {
+    try {
+      this.emit(`PAUSED usage ${over.window} ${over.percent}% until ${hhmm(over.resetsAt)}: no agent starts`);
+      await sleep(Math.max(0, over.resetsAt - Date.now()) + 60e3);
+      await this.refreshUsage();
+      this.emit(`RESUMED usage reset: ${usageLine(this.usage)}`);
+    } finally {
+      this.pausing = null;
+    }
+  }
+
+  /** A timeout leaves the edits on disk: tell the next attempt to keep them instead of starting over. */
+  retryNote(cwd, r, committed) {
+    if (!r.timedOut || !(committed || git(cwd, 'status', '--porcelain'))) {
+      return '';
+    }
+    return `\nYour previous attempt timed out after ${this.sw.agentTimeoutMin} min. Its work is still in this worktree: commits (git log) and uncommitted edits (git status). Keep it: check the edits, commit them first, then go on. Commit after each small step, so a timeout loses little.`;
   }
 
   /** Log each refused tool call with its command or path, so a missing allow rule is easy to see. */
@@ -897,6 +1034,34 @@ Guidance from the orchestrator: ${note}`
     this.save();
   }
 
+  /** Review the integration branch: a diff over `swarm.reviewMaxLines` gets one reviewer per part, 3 at a time. */
+  async review({ n, issue, cwd, tier }) {
+    const parts = reviewParts(
+      git(cwd, 'diff', '--numstat', '--no-renames', `${this.base}...HEAD`),
+      this.sw.reviewMaxLines,
+    );
+    const total = Math.max(parts.length, 1);
+    if (total > 1) {
+      this.emit(`#${n} review split into ${total} parts`);
+    }
+    const reviews = [];
+    for (let i = 0; i < total; i += 3) {
+      const batch = Array.from({ length: Math.min(3, total - i) }, async (_, k) => {
+        const task = this.reviewTask(n) + partTask(parts, i + k);
+        const prompt = this.facts(n, issue, 'reviewer', tier, task);
+        return this.agent('swarm-reviewer', n, cwd, tier, prompt, REVIEW_SCHEMA);
+      });
+      // Every part ends before a failure stops the ticket: no reviewer outlives its worktree.
+      const settled = await Promise.allSettled(batch);
+      const bad = settled.find((r) => r.status === 'rejected');
+      if (bad) {
+        throw bad.reason;
+      }
+      reviews.push(...settled.map((r) => r.value));
+    }
+    return mergeReviews(reviews);
+  }
+
   reviewTask(n) {
     const gates = this.gatesList();
     const ran = gates
@@ -930,7 +1095,7 @@ Guidance from the orchestrator: ${note}`
       const secs = Math.round((Date.now() - t0) / 1000);
       if (r.code !== 0) {
         this.emit(`#${n} check failed (${secs}s): ${cmd}`);
-        return { cmd, tail: `${r.out}${r.err}`.trim().slice(-2500) };
+        return { cmd, tail: gateTail(`${r.out}${r.err}`) };
       }
       this.emit(`#${n} check ok (${secs}s): ${cmd}`);
     }
@@ -1160,14 +1325,8 @@ Guidance from the orchestrator: ${note}`
       const head = git(merge, 'rev-parse', 'HEAD');
       T.reviewHead = head;
       this.save();
-      const rv = await this.agent(
-        'swarm-reviewer',
-        n,
-        merge,
-        tier,
-        this.facts(n, issue, 'reviewer', tier, this.reviewTask(n)),
-        REVIEW_SCHEMA,
-      );
+      setStatus(this.cfg, n, 'In review');
+      const rv = await this.review({ n, issue, cwd: merge, tier });
       delete T.reviewHead;
       if (git(merge, 'rev-parse', 'HEAD') !== head || git(merge, 'status', '--porcelain', '--untracked-files=no')) {
         this.emit(`#${n} reviewer changed the worktree; reset`);
@@ -1186,6 +1345,7 @@ Guidance from the orchestrator: ${note}`
         this.save();
         return this.land(n, issue, tier);
       }
+      setStatus(this.cfg, n, 'In progress');
       const prev = new Set(T.findings.map((f) => `${f.file}|${f.problem}`));
       T.findings = rv.findings.map((f) => ({ ...f, repeat: prev.has(`${f.file}|${f.problem}`) }));
       // Small, new findings need no stronger model: they count as a soft failure, like a gate failure.
@@ -1369,6 +1529,10 @@ Guidance from the orchestrator: ${note}`
           }
           return false;
         }
+        // A resumed or retried ticket waits for its open blockers too, like a ready one.
+        if (issue.openBlockers?.length) {
+          return false;
+        }
         const planned = issue.item?.planned;
         if (!planned || !MODELS.includes(planned.toLowerCase())) {
           if (!warned.has(n)) {
@@ -1500,6 +1664,26 @@ function parentBranch(root, parent, from) {
 }
 // ---------- lock ----------
 
+/**
+ * Join argv into one shell line and quote each word that holds a space or a shell character,
+ * so `--click "a|b"` stays one argument and the shell never sees the `|` as a pipe.
+ */
+export function shellJoin(args, platform = process.platform) {
+  if (args.length === 1) {
+    return args[0];
+  }
+  return args
+    .map((a) => {
+      if (a !== '' && !/[\s"'`$&|<>^%()!;*?\\]/u.test(a)) {
+        return a;
+      }
+      return platform === 'win32'
+        ? `"${a.replaceAll('"', String.raw`\"`)}"`
+        : `'${a.replaceAll("'", String.raw`'\''`)}'`;
+    })
+    .join(' ');
+}
+
 async function lock(name, cmd) {
   const common = resolve(run('git', ['rev-parse', '--git-common-dir']));
   const dir = join(tmpdir(), `swarm-${createHash('sha1').update(common).digest('hex').slice(0, 10)}-${name}.lock`);
@@ -1556,6 +1740,7 @@ const HELP = `swarm.mjs: ticket swarm runner (config docs/agents/board.json)
   status [<key>]                                 phase, rounds and tier of each ticket in a run
   retry <key> <n>                                [--model <m>]  resume a stopped ticket from its kept branches (--model: restart the ladder at <m>; else exhausted: one more top-tier round)
   slots <key> <k>                                run k tickets at once in a live run, from its next queue scan
+  usage                                          plan usage per window and its reset time (claude -p /usage: no model call, no cost)
   watch <key> [--match <regex>] [--min <m>]      print new event-log lines that match (default: stops, needs, failures); exit at FINISHED or after <m> min (29)
   gc                                             remove worktrees and branches of closed tickets, and unused shared installs
   deps                                           in a swarm worktree: replace shared dependency links with a private install
@@ -1612,7 +1797,7 @@ function applyRetry(T, { model }) {
   delete T.reason;
 }
 
-const WATCH_MATCH = 'NEED|STOP|denial|FINISHED|DONE|failed|critical';
+const WATCH_MATCH = 'NEED|STOP|denial|FINISHED|DONE|failed|critical|PAUSED|RESUMED';
 
 /**
  * Print each new matching line of a run's event log. Exit at FINISHED or after `min` minutes.
@@ -1664,7 +1849,7 @@ async function main(argv) {
     if (i < 0) {
       throw new Error('lock needs -- <command>');
     }
-    return lock(opt(a.slice(0, i), '--name', 'browser'), a.slice(i + 1).join(' '));
+    return lock(opt(a.slice(0, i), '--name', 'browser'), shellJoin(a.slice(i + 1)));
   }
   const root = repoRoot();
   const cfg = loadConfig(root);
@@ -1697,6 +1882,10 @@ async function main(argv) {
     return console.log(
       `${a[0]}: ${k} slots from the next queue scan (within 2 min); a new run uses swarm.slots or --slots`,
     );
+  }
+  if (cmd === 'usage') {
+    const usage = await probeUsage(findClaude(cfg));
+    return console.log(usageLine(usage));
   }
   if (cmd === 'watch') {
     if (!a[0]) {

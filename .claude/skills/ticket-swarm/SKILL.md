@@ -11,7 +11,8 @@ description: Build tracker tickets with a swarm of headless subagents (coder and
 node .claude/skills/ticket-swarm/swarm.mjs ticket <n>[,<n>...] [--base <branch>]
 node .claude/skills/ticket-swarm/swarm.mjs run <parent> [--base <branch>] [--from <ref>] [--slots <k>]
 node .claude/skills/ticket-swarm/swarm.mjs retry <key> <n> [--model <m>]
-node .claude/skills/ticket-swarm/swarm.mjs status | gc | deps | lock -- <cmd>
+node .claude/skills/ticket-swarm/swarm.mjs slots <key> <k>
+node .claude/skills/ticket-swarm/swarm.mjs status | gc | deps | usage | lock -- <cmd>
 ```
 
 `run` base defaults to `parent/<parent>`, which the script makes from `--from` (default: the current branch) when missing. At the end of a run it removes the worktrees and branches of closed tickets. `ticket` base defaults to the current branch: confirm it with the user before the first run.
@@ -27,10 +28,12 @@ Per ticket, per round:
 1. Coder and tester run in parallel, each a headless `claude -p` with the `swarm-*` agent from `.claude/agents/`, in its own worktree and branch (`ticket/<n>-coder`, `ticket/<n>-tester`). The prompt holds the ticket text. From round 2, only the role named in the findings reruns, from the integration tip. A ticket whose body has the line `Tests: none` gets no tester: the coder takes every finding, and its branch is the integration branch (no merge worktree).
 2. Round merge into `ticket/<n>`: base first, then coder, then tester. On a conflict, the coder wins source files and the tester wins test files. A conflict with the base, or a commit hook refusal, goes to `swarm-merger` once.
 3. The runner runs the repo gates (`swarm.checks`) on the integration branch. A failure is a FAIL round: the output goes back to the workers and no reviewer runs.
-4. The reviewer runs the ticket's other checks, judges the diff against the acceptance items and the scope, and returns PASS or FAIL with findings tagged by role.
-5. PASS: In review, then one squash commit on the base (swarm log rows included), issue closed, Done with `Rounds` and `Cost`, worktrees and branches removed. FAIL: next round one step up the ladder.
+4. The board shows In review while the reviewer runs. The reviewer runs the ticket's other checks, judges the diff against the acceptance items and the scope, and returns PASS or FAIL with findings tagged by role.
+5. PASS: one squash commit on the base (swarm log rows included), issue closed, Done with `Rounds` and `Cost`, worktrees and branches removed. FAIL: In progress again, next round one step up the ladder.
 
 **Ladder**: start at the planned model, effort `medium`. Each hard FAIL raises effort (`medium` → `high` → `xhigh`), then the model (`haiku` → `sonnet` → `opus`) at `medium`. A FAIL at `opus xhigh` stops the ticket. A soft FAIL (a repo gate failure, or a review whose findings are all `small` and new) climbs only every `swarm.gateFailsPerTier`-th time in a row (default 2). `swarm.roleModels` (for example `{"merger": "haiku"}`) pins a role's model; its effort still follows the ladder.
+
+**Agent context**: each agent gets only the tools in `AGENT_TOOLS`, the MCP servers in the repo's `.mcp.json`, and no skills. A fixed rule tells it to write no text: its output is tool calls and the structured result.
 
 **Test seam**: coder and tester run at the same time and meet only through the ticket's "Test seam" section (names, signatures, test paths). Most gate failures are a seam the ticket left vague: fix the ticket, not the ladder.
 
@@ -42,7 +45,15 @@ Per ticket, per round:
 
 **Permissions**: every agent gets git rules for its own worktree (status, diff, add, commit, restore, and so on) plus `swarm.allow` (the repo's build, test and lint commands). Push, rebase, branch and worktree changes, and issue, project and PR writes are denied. An agent that needs a refused command stops and names it in `permission`: the ticket stops with `NEED permission`, keeps its worktrees, and a rerun resumes it.
 
+**Usage pause**: each agent's stream carries the plan usage per window (5-hour, weekly) and its reset time; `swarm.mjs usage` reads it with `claude -p /usage` (no model call, no cost), and the runner does the same when its last reading is over 10 minutes old. Before an agent starts, a window at `swarm.autoPause.atPercent` (default 95; `"autoPause": false` turns it off) pauses the run: no agent starts until that window resets, and running agents finish their run. A usage-limit error does the same and is no failure. The log shows `PAUSED usage <window> <p>% until <time>` and `RESUMED usage reset`.
+
 **Stops**: before a stop, the runner saves each worktree's uncommitted work as a commit under `refs/swarm/wip/<n>-<role>` (no hooks run). `gc` deletes these refs when the ticket is closed.
+
+**Agent failures**: a failed or timed-out agent run gets one retry, then the ticket stops as critical. A timeout that made a new commit costs no retry (at most 3 per agent call). The retry is told to keep the work in its worktree.
+
+**Too big or too weak**: split a ticket whose agents time out or leave work undone because of its size. Do not raise its model for that. A higher model helps only when the work that was done is wrong, forgotten or poor.
+
+**Big diff**: a review of more than `swarm.reviewMaxLines` changed lines (default 4000) is split by file into parts, one reviewer per part, 3 at a time. A FAIL in any part fails the review.
 
 **Resume**: after a cut-off run, a role worktree keeps its uncommitted work when the round tip fast-forwards over it, and the agent is told to finish it. The wip ref holds a copy. The runner does not run a ticket whose issue is closed.
 
@@ -59,4 +70,5 @@ State and events live in `.claude/swarm/<key>.{json,log}`. A rerun of the same c
 | `STOP exhausted`         | Every tier failed. Report the findings (on the issue) to the user. On their go, `retry` gives one more top-tier round; `retry --model <m>` restarts the ladder at that model. |
 | `STOP critical: ...`     | A git or tool failure. Worktrees are kept. Diagnose, fix, rerun to resume.                                                                                                    |
 | `permission denial(s)`   | An agent was refused a tool. If it repeats, report it to the user.                                                                                                            |
+| `PAUSED usage ...`       | No action: the run resumes by itself at the reset time (`RESUMED`). Do not restart it.                                                                                        |
 | `FINISHED`               | Report each ticket's result, rounds and cost.                                                                                                                                 |
