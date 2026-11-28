@@ -51,6 +51,8 @@ Per ticket, per round:
 
 **Agent failures**: a failed or timed-out agent run gets one retry, then the ticket stops as critical. A timeout that made a new commit costs no retry (at most 3 per agent call). The retry is told to keep the work in its worktree.
 
+**Too big or too weak**: split a ticket whose agents time out or leave work undone because of its size. Do not raise its model for that. A higher model helps only when the work that was done is wrong, forgotten or poor.
+
 **Resume**: after a cut-off run, a role worktree keeps its uncommitted work when the round tip fast-forwards over it, and the agent is told to finish it. The wip ref holds a copy. The runner does not run a ticket whose issue is closed.
 
 State and events live in `.claude/swarm/<key>.{json,log}`. A rerun of the same command resumes from the state file.
