@@ -1,6 +1,8 @@
 import type { GpuStep } from '../../sim/isa/ref';
 import type { GpuSnap } from '@/worker/game/types';
 import { CYCLES_PER_SEC } from '@/features/cpu/render/die/diemotion';
+import { must } from '../../sim/must';
+import { timeline } from './gputimeline';
 
 export { bankState, conflicted, laneActive, stepText } from './ticks';
 
@@ -15,6 +17,8 @@ export { bankState, conflicted, laneActive, stepText } from './ticks';
 const HOLD_S = 0.5;
 /** Windows kept to seek back into. */
 const HISTORY = 120;
+
+type Timed = ReturnType<typeof timeline>['items'][number];
 
 /** What one SM shows: the newest instruction it issued by now, and how far through its cycles it is. */
 interface SmTick {
@@ -70,28 +74,6 @@ const sigOf = (g: GpuSnap): string => {
   return `${g.launches}|${g.trace.length}|${a?.pc ?? -1}|${z?.pc ?? -1}|${z?.mask ?? 0}|${g.stats.cycles}`;
 };
 
-interface Timed {
-  step: GpuStep;
-  t0: number;
-  dur: number;
-}
-
-/** A window on the card's clock: starts from `startCycle` when every instruction has one, else one after the other. */
-function timeline(steps: GpuStep[]): { items: Timed[]; total: number } {
-  const timed = steps.length > 0 && steps.every((s) => s.startCycle !== undefined);
-  const base = timed ? steps[0]!.startCycle! : 0;
-  let at = 0,
-    total = 0;
-  const items = steps.map((step): Timed => {
-    const dur = Math.max(1, step.cost),
-      t0 = timed ? Math.max(0, step.startCycle! - base) : at;
-    at += dur;
-    total = Math.max(total, t0 + dur);
-    return { step, t0, dur };
-  });
-  return { items, total };
-}
-
 export class GpuPlayer {
   private win: Timed[] = [];
   private total = 0;
@@ -130,10 +112,10 @@ export class GpuPlayer {
     if (g.launches !== this.launches || this.win.length === 0) {
       this.launches = g.launches;
       this.pending = null;
-      if (!this.frozen) {
-        this.show(g.trace);
-      } else {
+      if (this.frozen) {
         this.keep(g.trace);
+      } else {
+        this.show(g.trace);
       }
       return;
     }
@@ -256,7 +238,7 @@ export class GpuPlayer {
     const smAt = new Map<number, number>(),
       warpAt = new Map<string, number>();
     for (let k = 0; k < win.length; k++) {
-      const it = win[k]!;
+      const it = must(win[k], 'timed step');
       if (it.t0 > t && k > 0) {
         continue;
       }
@@ -265,22 +247,24 @@ export class GpuPlayer {
       warpAt.set(`${it.step.sm ?? 0}.${it.step.warp ?? 0}`, k);
     }
     const view = (k: number) => {
-      const it = win[k]!,
+      const it = must(win[k], 'timed step'),
         progress = Math.min(1, Math.max(0, (t - it.t0) / it.dur));
       return { it, progress, round: Math.min(it.dur - 1, Math.floor(progress * it.dur)) };
     };
     const main = view(at);
     const sms: SmTick[] = [...smAt]
-      .sort((a, b) => a[0] - b[0])
+      .toSorted((a, b) => a[0] - b[0])
       .map(([sm, k]) => {
         const v = view(k);
         return { sm, step: v.it.step, index: k, progress: v.progress, round: v.round };
       });
     const warps: WarpTick[] = [...warpAt]
-      .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
+      .toSorted((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
       .map(([key, k]) => {
-        const it = win[k]!,
-          [sm, warp] = key.split('.').map(Number) as [number, number];
+        const it = must(win[k], 'timed step'),
+          [smText, warpText] = key.split('.'),
+          sm = Number(smText),
+          warp = Number(warpText);
         return { sm, warp, mask: it.step.maskAfter ?? it.step.mask, index: k, busy: t < it.t0 + it.dur };
       });
     return {

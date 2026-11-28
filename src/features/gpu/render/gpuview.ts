@@ -1,3 +1,4 @@
+/* oxlint-disable import/max-dependencies -- the view puts the card's parts together: one import for each */
 import * as pixi from 'pixi.js';
 import type { DeviceSnap, GpuSnap } from '@/worker/game/types';
 import { scrubCursor, scrubRange, scrubShown, scrubTarget } from '@/app/scrub';
@@ -59,13 +60,13 @@ function publishScrub(c: CardView): void {
 function replayTick(c: CardView, dt: number, paused: boolean): boolean {
   const mine = scrubTarget.peek() === `gpu:${c.slot}`,
     cur = mine ? scrubCursor.peek() : null;
-  if (cur !== null) {
-    c.tick = c.player.seek(0, cur);
-  } else {
+  if (cur === null) {
     if (c.player.scrubbed) {
       c.player.resume();
     }
     c.tick = c.player.advance(dt, paused);
+  } else {
+    c.tick = c.player.seek(0, cur);
   }
   if (mine) {
     publishScrub(c);

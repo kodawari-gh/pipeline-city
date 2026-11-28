@@ -1,5 +1,6 @@
 import type { GpuStep } from '../../sim/isa/ref';
 import type { GpuLink, GpuPlan } from './gpuplan';
+import { must } from '../../sim/must';
 
 // The way an instruction goes through a card, as the wires of its floorplan (the card's `Player` counterpart of the CPU die's routes, die/diemotion.ts):
 // the front end (the program counter or the fetch, the decoder, the scheduler) down to the register file, the operands into the lanes, and for a load or
@@ -47,8 +48,8 @@ export function pathBetween<L extends { from: string; to: string }>(
 /** The links that reached `to`, followed back to `from`. */
 function walkBack<L extends { from: string }>(prev: ReadonlyMap<string, L>, from: string, to: string): L[] {
   const out: L[] = [];
-  for (let k = to; k !== from; k = prev.get(k)!.from) {
-    out.unshift(prev.get(k)!);
+  for (let k = to; k !== from; k = must(prev.get(k), 'previous link').from) {
+    out.unshift(must(prev.get(k), 'previous link'));
   }
   return out;
 }

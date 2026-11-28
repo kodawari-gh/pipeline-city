@@ -14,7 +14,7 @@ export const gpuAir: airsource.AirSource = {
       .flatMap((d): airsource.AirFan[] => {
         const r = c.slots.get(d.slot),
           visual = getSpec(d.spec)?.visual;
-        if (!r || !visual) {
+        if (!r || visual === undefined || visual === '') {
           return [];
         }
         const o = cardOrigin(Number(/\d+$/u.exec(d.slot)?.[0] ?? 0), visual);

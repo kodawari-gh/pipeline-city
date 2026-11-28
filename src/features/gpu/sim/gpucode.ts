@@ -6,6 +6,7 @@ import { assembleGpu } from './isa/asm';
 import * as kernels from './kernels';
 import { gpuDecode, gpuDisassemble } from './isa/isa';
 import { GpuRef } from './isa/ref';
+import { must } from './must';
 import type { CodeLine, OpClass } from '../../jobs/sim/jobcode';
 
 /** The kernel a job template runs on the card (`gpu.blur3` -> `blur3`), or null for a job that has none. */
@@ -32,6 +33,9 @@ export function gpuOpClass(name: string): OpClass {
   return 'alu';
 }
 
+/** The byte offset the branch in word `k` goes to. */
+const target = (k: number, imm: number): number => 4 * k + imm;
+
 /**
  * Words of GPU code as listing lines: address, word, the instruction (a branch shows the label it goes to) and the labels at each address. `symbols` are the
  * assembler's names; a branch target without one is named `L` and its address. `counts` (per word) fills how often each instruction ran.
@@ -47,8 +51,7 @@ export function gpuListing(
     l.push(n);
     names.set(a, l);
   }
-  const target = (k: number, imm: number): number => 4 * k + imm;
-  words.forEach((w, k) => {
+  for (const [k, w] of words.entries()) {
     const i = gpuDecode(w);
     if (i && (i.name === 'bany' || i.name === 'jmp')) {
       const t = target(k, i.imm);
@@ -56,7 +59,7 @@ export function gpuListing(
         names.set(t, [`L${t.toString(16)}`]);
       }
     }
-  });
+  }
   return words.map((w, k) => {
     const i = gpuDecode(w);
     let text = gpuDisassemble(w);
@@ -100,8 +103,9 @@ export function gpuKernelProfile(template: string, lanes: number): GpuKernelProf
     return null;
   }
   const key = `${kernel}|${lanes}`;
-  if (cache.has(key)) {
-    return cache.get(key)!;
+  const hit = cache.get(key);
+  if (hit !== undefined) {
+    return hit;
   }
   const asm = kernels.gpuKernelSource(kernel, { lanes, len: kernels.PICTURE_LEN });
   const { program, symbols } = assembleGpu(asm);
@@ -120,15 +124,16 @@ export function gpuKernelProfile(template: string, lanes: number): GpuKernelProf
   try {
     for (let n = 0; !ref.halted && n < 2_000_000; n++) {
       ref.step();
-      const s = ref.lastStep!;
-      counts[s.pc >>> 2]!++;
+      const s = must(ref.lastStep, 'step'),
+        at = s.pc >>> 2;
+      counts[at] = (counts[at] ?? 0) + 1;
       mix[gpuOpClass(s.name)]++;
     }
     out = {
       kernel,
       lanes,
       asm,
-      lines: gpuListing(Array.from(program), symbols, counts),
+      lines: gpuListing([...program], symbols, counts),
       mix,
       instructions: ref.instructions,
       laneUse: ref.instructions === 0 ? 1 : 1 - ref.idleLaneSlots / (ref.instructions * lanes),

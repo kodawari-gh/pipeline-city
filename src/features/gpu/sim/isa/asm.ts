@@ -2,6 +2,7 @@
 // in decimal / 0x / 0b / 'c'. Branch targets are labels (made relative to the instruction) or raw byte offsets.
 
 import * as isa from './isa';
+import { must } from '../must';
 import { AsmError, LABEL_RE, parseNum, splitOps, stripComment } from '@/features/cpu/sim/asm/assemble';
 
 export interface GpuAsmResult {
@@ -26,11 +27,12 @@ function takeLabels(text: string, here: { line: number; at: number }, symbols: M
     if (!m) {
       return rest;
     }
-    if (symbols.has(m[1]!)) {
-      throw new AsmError(here.line, `duplicate label '${m[1]}'`);
+    const label = must(m[1], 'label');
+    if (symbols.has(label)) {
+      throw new AsmError(here.line, `duplicate label '${label}'`);
     }
-    symbols.set(m[1]!, here.at);
-    rest = m[2]!;
+    symbols.set(label, here.at);
+    rest = must(m[2], 'rest of the line');
   }
 }
 
@@ -47,12 +49,12 @@ function parseItem(text: string, line: number): Item {
 function readSource(src: string): { items: Item[]; symbols: Map<string, number> } {
   const symbols = new Map<string, number>();
   const items: Item[] = [];
-  src.split(/\r?\n/u).forEach((raw, n) => {
+  for (const [n, raw] of src.split(/\r?\n/u).entries()) {
     const text = takeLabels(stripComment(raw).trim(), { line: n + 1, at: items.length * 4 }, symbols);
     if (text !== '') {
       items.push(parseItem(text, n + 1));
     }
-  });
+  }
   return { items, symbols };
 }
 
@@ -93,7 +95,7 @@ class Operands {
       return v;
     }
     if (s !== undefined && LABEL_RE.test(s) && this.at.symbols.has(s)) {
-      return this.at.symbols.get(s)! - this.at.pc;
+      return must(this.at.symbols.get(s), 'label address') - this.at.pc;
     }
     return this.fail(`: bad target '${s ?? ''}'`);
   }
@@ -103,7 +105,7 @@ class Operands {
     if (!m) {
       return this.fail(`: expected imm(vreg), got '${s ?? ''}'`);
     }
-    const t = m[1]!.trim();
+    const t = must(m[1], 'offset').trim();
     return { imm: t === '' ? 0 : this.num(t), rs1: this.reg(m[2]) };
   }
 }
@@ -167,18 +169,18 @@ function readInstr(o: Operands): isa.GpuInstr {
     o.arity(2);
     return isa.gpuInstr('vaddi', { rd: o.reg(ops[0]), rs1: o.reg(ops[1]) });
   }
-  const spec = isa.GPU_SPEC_BY_NAME.get(mnem)!;
+  const spec = must(isa.GPU_SPEC_BY_NAME.get(mnem), 'instruction spec');
   return FORMATS[spec.fmt](o, spec);
 }
 
 function encodeAt(i: isa.GpuInstr, line: number): number {
   try {
     return isa.gpuEncode(i);
-  } catch (e) {
-    if (e instanceof RangeError) {
-      throw new AsmError(line, e.message);
+  } catch (error) {
+    if (error instanceof RangeError) {
+      throw new AsmError(line, error.message);
     }
-    throw e;
+    throw error;
   }
 }
 
@@ -186,8 +188,8 @@ function encodeAt(i: isa.GpuInstr, line: number): number {
 export function assembleGpu(src: string): GpuAsmResult {
   const { items, symbols } = readSource(src);
   const program = new Uint32Array(items.length);
-  items.forEach((item, k) => {
+  for (const [k, item] of items.entries()) {
     program[k] = encodeAt(readInstr(new Operands(item, { pc: k * 4, symbols })), item.line);
-  });
+  }
   return { program, symbols };
 }

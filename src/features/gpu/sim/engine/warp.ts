@@ -14,9 +14,10 @@
 
 import type * as gpuref from '../isa/ref';
 import type { DataCache } from '@/features/cpu/sim/engines/cache';
-import type { GpuCacheView, GpuEngine, GpuSmView, WarpConfig } from './engine';
+import type { GpuCacheView, GpuEngine, GpuSmView } from './engine';
 import * as gpuMem from './memsys';
 import { SmCore } from './smcore';
+import { must } from '../must';
 
 /** The shape every SM engine is built from. */
 export interface SmEngineShape {
@@ -65,15 +66,15 @@ export class SmEngine implements GpuEngine {
       });
     this.cores = Array.from({ length: sms }, (_, k) => core(k));
     this.all = this.cores.flatMap((c) => c.warps);
-    this.regsOut = Array.from({ length: this.all[0]!.ref.regs.length }, () => new Int32Array(lanes));
+    this.regsOut = Array.from({ length: must(this.all[0], 'warp').ref.regs.length }, () => new Int32Array(lanes));
     this.reset();
   }
 
   get warps(): number {
-    return this.cores[0]!.nWarps;
+    return must(this.cores[0], 'SM').nWarps;
   }
   get warpLanes(): number {
-    return this.cores[0]!.warpLanes;
+    return must(this.cores[0], 'SM').warpLanes;
   }
   get instructions(): number {
     return this.cores.reduce((n, c) => n + c.instructions, 0);
@@ -93,7 +94,7 @@ export class SmEngine implements GpuEngine {
     const wl = this.warpLanes;
     for (const [k, wp] of this.all.entries()) {
       for (const [n, r] of wp.ref.regs.entries()) {
-        this.regsOut[n]!.set(r, k * wl);
+        must(this.regsOut[n], 'vector register').set(r, k * wl);
       }
     }
     return this.regsOut;
@@ -111,7 +112,7 @@ export class SmEngine implements GpuEngine {
     );
   }
   get pc(): number {
-    return this.all[this.last]!.ref.pc;
+    return must(this.all[this.last], 'warp').ref.pc;
   }
   get halted(): boolean {
     return (
@@ -120,7 +121,7 @@ export class SmEngine implements GpuEngine {
   }
 
   reset(pc = 0, activeLanes = this.lanes): void {
-    const per = this.cores[0]!.lanes;
+    const per = must(this.cores[0], 'SM').lanes;
     for (const [k, c] of this.cores.entries()) {
       c.reset(pc, Math.max(0, Math.min(per, activeLanes - k * per)));
     }
@@ -145,7 +146,7 @@ export class SmEngine implements GpuEngine {
       lines: c
         .dump()
         .map((line) =>
-          line < 0 ? null : { line, words: Array.from(this.mem.subarray(line * lineWords, (line + 1) * lineWords)) },
+          line < 0 ? null : { line, words: [...this.mem.subarray(line * lineWords, (line + 1) * lineWords)] },
         ),
     });
     for (const [k, c] of this.memsys.l1.entries()) {
@@ -173,23 +174,5 @@ export class SmEngine implements GpuEngine {
       }
     }
     return this.issuedNow[0] ?? null;
-  }
-}
-
-/** gpu2: one SM, no caches. */
-export class WarpEngine extends SmEngine {
-  constructor(cfg: WarpConfig) {
-    super({
-      sms: 1,
-      warps: cfg.warps,
-      lanes: cfg.lanes,
-      memBytes: cfg.memBytes,
-      banks: cfg.banks,
-      mem: { lineWords: cfg.lineWords, globalLatency: cfg.globalLatency },
-    });
-  }
-  /** Instructions issued by each warp. */
-  get issued(): number[] {
-    return this.cores[0]!.issued;
   }
 }

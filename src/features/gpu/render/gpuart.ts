@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import { Graphics } from 'pixi.js';
 import { label, mix } from '@/core/render/ink';
 import type { Theme } from '@/core/render/theme';
@@ -61,6 +62,18 @@ export const GPU_LEGEND: { text: string; key: Key }[] = [
   { text: 'CONTROL', key: 'br' },
 ];
 
+/** How the GPU card is drawn: the CPU die's art (`planFar`, `planNear`) with the card's colours and symbols. */
+const GPU_STYLE: dieart.PlanStyle<GpuBlock, GpuLink> = {
+  color: (T, b) => T[GPU_KIND_COLOR[b.kind]],
+  linkColor: (T, l) => T[GPU_LINK_COLOR[l.kind]],
+  frame: (b) => b.kind === 'sm',
+  symbol: (b) => gpuGlyphArea(b),
+  draw: (g, b, { T, color: c, put }) => {
+    gpuGlyph(g, b, { T, c, put });
+  },
+  cells: gpuCells,
+};
+
 /** The two dies' floors, the SM frames, the blocks, the bond pads round the edges and the pin-1 mark: the far view. The main die and the card memory are two chips (the gap between them is the board). */
 export function gpuFar(g: Graphics, T: Theme, plan: GpuPlan): void {
   const D = plan.core,
@@ -104,18 +117,6 @@ export function gpuFar(g: Graphics, T: Theme, plan: GpuPlan): void {
   }
   dieart.planFar(g, T, { blocks: plan.blocks, style: GPU_STYLE });
 }
-
-/** How the GPU card is drawn: the CPU die's art (`planFar`, `planNear`) with the card's colours and symbols. */
-const GPU_STYLE: dieart.PlanStyle<GpuBlock, GpuLink> = {
-  color: (T, b) => T[GPU_KIND_COLOR[b.kind]],
-  linkColor: (T, l) => T[GPU_LINK_COLOR[l.kind]],
-  frame: (b) => b.kind === 'sm',
-  symbol: (b) => gpuGlyphArea(b),
-  draw: (g, b, { T, color: c, put }) => {
-    gpuGlyph(g, b, { T, c, put });
-  },
-  cells: gpuCells,
-};
 
 export type GpuArt = dieart.DieArt;
 

@@ -11,6 +11,7 @@ import { GPU_BASE, GPU_HOP_TICKS, GPU_MEM, GPU_REG, GPU_STRIDE, GpuFaultCode, Gp
 import * as gpuSim from '.';
 import * as gpuref from './isa/ref';
 import * as portview from './portview';
+import { must } from './must';
 import type { Rate } from '@/core/sim/hw/clock';
 import type { Device } from '@/core/sim/hw/device';
 
@@ -105,14 +106,14 @@ export class GpuPort implements Device {
     const { core } = this;
     if (off >= GPU_MEM) {
       const o = off - GPU_MEM;
-      return core && o < core.mem.length * 4 ? (core.mem[o >>> 2]! >>> (8 * (o & 3))) & 0xff : 0;
+      return core && o < core.mem.length * 4 ? (must(core.mem[o >>> 2], 'memory word') >>> (8 * (o & 3))) & 0xff : 0;
     }
     return (this.register(off & ~3) >>> (8 * (off & 3))) & 0xff;
   }
 
   private status(): number {
     return (
-      (this.phase !== 'idle' ? GpuStatus.Busy : 0) |
+      (this.phase === 'idle' ? 0 : GpuStatus.Busy) |
       (this.error ? GpuStatus.Error : 0) |
       (this.core ? GpuStatus.Present : 0) |
       (this.done ? GpuStatus.Done : 0)
@@ -140,7 +141,8 @@ export class GpuPort implements Device {
       const o = off - GPU_MEM;
       if (core && o < core.mem.length * 4) {
         const sh = 8 * (o & 3);
-        core.mem[o >>> 2] = ((core.mem[o >>> 2]! & ~(0xff << sh)) | ((val & 0xff) << sh)) >>> 0;
+        const old = must(core.mem[o >>> 2], 'memory word');
+        core.mem[o >>> 2] = ((old & ~(0xff << sh)) | ((val & 0xff) << sh)) >>> 0;
       }
       return;
     }
@@ -213,9 +215,9 @@ export class GpuPort implements Device {
           this.trace.shift();
         }
       }
-    } catch (e) {
-      if (!(e instanceof gpuref.GpuFault)) {
-        throw e;
+    } catch (error) {
+      if (!(error instanceof gpuref.GpuFault)) {
+        throw error;
       }
       this.error = true;
       this.fault = GpuFaultCode.Kernel;

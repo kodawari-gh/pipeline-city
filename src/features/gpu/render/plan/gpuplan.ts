@@ -5,6 +5,7 @@
 // the router (die/cpufloor.ts) place and route both.
 
 import type { GpuConfig } from '../../sim/engine/engine';
+import { unreachable } from '../../sim/must';
 import type { Grid, Pt, Rect } from '@/features/cpu/render/core/cpuplan';
 
 export type GpuBlockKind =
@@ -118,7 +119,8 @@ export function gpuPlanInput(c: GpuConfig): GpuPlanInput {
         l2Lines: c.l2Lines,
       };
     }
-    default: {
+    case 'simd':
+    case undefined: {
       return {
         kind: 'simd',
         sms: 1,
@@ -130,6 +132,9 @@ export function gpuPlanInput(c: GpuConfig): GpuPlanInput {
         l1Lines: 0,
         l2Lines: 0,
       };
+    }
+    default: {
+      return unreachable(c, 'card kind');
     }
   }
 }

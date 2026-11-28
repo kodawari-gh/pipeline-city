@@ -15,6 +15,8 @@
 // (`mpush`, a mask set, the then-side, `melse`, the else-side, `mpop`). `bany` branches when any lane is still active,
 // which is how a loop runs until its last lane is done.
 
+import { must, unreachable } from '../must';
+
 type GpuFormat = 'R' | 'I' | 'D' | 'S' | 'M' | 'O' | 'N';
 
 export interface GpuOpSpec {
@@ -107,7 +109,7 @@ const encodeI = (spec: GpuOpSpec, w: number, i: GpuInstr): number => {
   checkReg(rd, 'rd');
   checkReg(rs1, 'rs1');
   checkImm17(i.name, imm);
-  if (spec.shift && (imm < 0 || imm > 31)) {
+  if (spec.shift === true && (imm < 0 || imm > 31)) {
     throw new RangeError(`${i.name}: shift amount ${imm} not in 0..31`);
   }
   return w | (rd << 7) | (rs1 << 11) | ((imm & 0x1_ff_ff) << 15);
@@ -175,12 +177,16 @@ export function gpuEncode(i: GpuInstr): number {
       w = encodeO(w, i);
       break;
     }
+    default: {
+      return unreachable(spec.fmt, 'format');
+    }
   }
   return w >>> 0;
 }
 
 /** Decode a word; null if the opcode is illegal or a register field is out of range. */
 export function gpuDecode(word: number): GpuInstr | null {
+  // oxlint-disable-next-line unicorn/prefer-math-trunc -- `| 0` wraps a Uint32 word to signed; Math.trunc does not
   const w = word | 0;
   const spec = SPEC_BY_OP.get(w & 0x7f);
   if (!spec) {
@@ -211,8 +217,13 @@ export function gpuDecode(word: number): GpuInstr | null {
     case 'O': {
       return gpuInstr(spec.name, { imm: w >> 11 });
     }
+    default: {
+      return unreachable(spec.fmt, 'format');
+    }
   }
 }
+
+const v = (n: number): string => `v${n}`;
 
 /** Word -> mnemonic text, in the syntax `assembleGpu` accepts (branch offsets are raw byte offsets). */
 export function gpuDisassemble(word: number): string {
@@ -220,8 +231,7 @@ export function gpuDisassemble(word: number): string {
   if (!i) {
     return `.word 0x${(word >>> 0).toString(16).padStart(8, '0')}`;
   }
-  const spec = GPU_SPEC_BY_NAME.get(i.name)!;
-  const v = (n: number) => `v${n}`;
+  const spec = must(GPU_SPEC_BY_NAME.get(i.name), 'instruction spec');
   switch (spec.fmt) {
     case 'N': {
       return i.name;
@@ -230,7 +240,7 @@ export function gpuDisassemble(word: number): string {
       return `${i.name} ${v(i.rd)}, ${v(i.rs1)}, ${v(i.rs2)}`;
     }
     case 'I': {
-      if (spec.mem) {
+      if (spec.mem === true) {
         return `${i.name} ${v(i.rd)}, ${i.imm}(${v(i.rs1)})`;
       }
       return i.name === 'vli' ? `${i.name} ${v(i.rd)}, ${i.imm}` : `${i.name} ${v(i.rd)}, ${v(i.rs1)}, ${i.imm}`;
@@ -246,6 +256,9 @@ export function gpuDisassemble(word: number): string {
     }
     case 'O': {
       return `${i.name} ${i.imm}`;
+    }
+    default: {
+      return unreachable(spec.fmt, 'format');
     }
   }
 }

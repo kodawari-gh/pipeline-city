@@ -8,6 +8,8 @@
 // Every kernel walks the picture in chunks of `lanes` elements (lane l of chunk k handles element k*lanes + l) and ends with `halt`.
 // Register convention: v1 is the element index; fixed point is Q12; pixel values are 0..255 (what the display scales to).
 
+import { must } from './must';
+
 export const GPU_KERNEL_NAMES = ['vadd', 'saxpy', 'blur3', 'mandel'] as const;
 /** Every kernel a GPU job can be about: the four the mixed `gpu.render` job picks from, and three more that only their own jobs use. */
 export const GPU_TASK_KERNELS = [...GPU_KERNEL_NAMES, 'thresh', 'poly', 'sphere'] as const;
@@ -54,7 +56,7 @@ export function frameParams(
   { k, frames }: { k: number; frames: number },
 ): { phase: number; level: number } {
   const loop = name === 'sphere' ? 16 : 64;
-  return { phase: phase0 + (loop / frames) * k, level: LEVELS[name][frames === 4 ? k : k * 3]! };
+  return { phase: phase0 + (loop / frames) * k, level: must(LEVELS[name][frames === 4 ? k : k * 3], 'frame level') };
 }
 
 // ---------- the scene and the shaders, in plain JS ----------
@@ -73,6 +75,7 @@ export const MANDEL = { xMin: -2 * 4096, dx: 192, yMin: -20 * 192 + 96, dy: 192 
 /** Escape count of point i within `maxIter` rounds, with the kernel's exact fixed-point steps. */
 export function mandelCount(i: number, maxIter: number): number {
   const m = MANDEL;
+  /* oxlint-disable unicorn/prefer-math-trunc -- `| 0` wraps a sum to int32 as the kernel does; Math.trunc does not */
   const cx = (Math.imul(i & 63, m.dx) + m.xMin) | 0;
   const cy = (Math.imul(i >> 6, m.dy) + m.yMin) | 0;
   let zr = 0,
@@ -86,6 +89,7 @@ export function mandelCount(i: number, maxIter: number): number {
     }
     zi = ((Math.imul(zr, zi) >> 11) + cy) | 0;
     zr = (zr2 - zi2 + cx) | 0;
+    /* oxlint-enable unicorn/prefer-math-trunc */
     count++;
     if (count >= maxIter) {
       return count;
@@ -161,6 +165,7 @@ export function gpuKernelExpected(name: GpuKernelName, p: GpuKernelParams): numb
 export function outputChecksum(xs: readonly number[]): number {
   let s = 0;
   for (const x of xs) {
+    // oxlint-disable-next-line unicorn/prefer-math-trunc -- `| 0` wraps the sum to int32; Math.trunc does not
     s = (s + x) | 0;
   }
   return s & 63;

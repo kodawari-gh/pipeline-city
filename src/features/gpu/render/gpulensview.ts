@@ -1,8 +1,10 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import * as pixi from 'pixi.js';
 import { label, mix } from '@/core/render/ink';
 import type { Theme } from '@/core/render/theme';
 import type { OpClass } from '../../jobs/sim/jobcode';
 import * as gpumem from './gpumem';
+import { must } from '../sim/must';
 import type { Rect } from '../../board/render/layout/layout';
 import { DEVICE_LOD, SHOWN, bandAlpha, onBand } from '@/core/render/lod/lod';
 
@@ -133,7 +135,7 @@ export class GpuLensView {
       g.roundRect(kx, LENS_H - 11, 12, 5, 2).fill({ color: classColor[c] });
       kx += 18;
     }
-    lens.rows.forEach((row, i) => {
+    for (const [i, row] of lens.rows.entries()) {
       const y = 16 + i * LINE;
       if (row.current) {
         g.rect(3, y, LENS_W - 6, LINE).fill({ color, alpha: 0.3 });
@@ -150,9 +152,9 @@ export class GpuLensView {
       t.text = `${row.addr.toString(16).padStart(4, '0')}  ${row.hex}  ${row.text}`;
       t.style.fill = row.cls || row.current ? T.ink : T.mute;
       t.visible = true;
-    });
+    }
     for (let i = lens.rows.length; i < this.rows.length; i++) {
-      this.rows[i]!.visible = false;
+      must(this.rows[i], 'row text').visible = false;
     }
   }
 

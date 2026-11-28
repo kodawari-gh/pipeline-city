@@ -349,6 +349,7 @@ gpuref
 gpuroute
 gpusm
 gpusource
+gputimeline
 gpuvideo
 gpuview
 graphicsui
@@ -1109,6 +1110,7 @@ vxor
 wallart
 wanmac
 wanphy
+warpengine
 washi
 waternet
 wayfinder

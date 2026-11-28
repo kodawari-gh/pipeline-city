@@ -7,16 +7,10 @@
 
 import * as isa from './isa';
 import * as ops from './refops';
+import { GpuFault } from './fault';
+import { must } from '../must';
 
-export class GpuFault extends Error {
-  constructor(
-    public pc: number,
-    msg: string,
-  ) {
-    super(`gpu pc=0x${pc.toString(16)}: ${msg}`);
-    this.name = 'GpuFault';
-  }
-}
+export { GpuFault } from './fault';
 
 export interface GpuRefConfig {
   /** Lanes that run in lockstep, 1..32. */
@@ -35,7 +29,7 @@ export interface GpuRefConfig {
 export function bankLoad(addrs: readonly number[], banks: number): number[] {
   const perBank = Array.from({ length: banks }, () => new Set<number>());
   for (const a of addrs) {
-    perBank[(a >>> 2) % banks]!.add(a);
+    must(perBank[(a >>> 2) % banks], 'memory bank').add(a);
   }
   return perBank.map((s) => s.size);
 }
@@ -112,7 +106,7 @@ function sources(i: isa.GpuInstr, regs: readonly Int32Array[]): { a?: number[]; 
   const fmt = isa.GPU_SPEC_BY_NAME.get(i.name)?.fmt;
   const both = fmt === 'R' || fmt === 'M' || fmt === 'S';
   const usesA = both || (fmt === 'I' && i.name !== 'vli');
-  const copy = (r: number): number[] => [...regs[r]!];
+  const copy = (r: number): number[] => [...must(regs[r], 'vector register')];
   return { ...(usesA ? { a: copy(i.rs1) } : {}), ...(both ? { b: copy(i.rs2) } : {}) };
 }
 
@@ -182,7 +176,7 @@ export class GpuRef {
       throw new RangeError(`load of ${words.length} words at ${at} does not fit`);
     }
     for (let k = 0; k < words.length; k++) {
-      this.mem[at / 4 + k] = words[k]! >>> 0;
+      this.mem[at / 4 + k] = must(words[k], 'word') >>> 0;
     }
   }
 
@@ -231,7 +225,7 @@ export class GpuRef {
       warp: 0,
       stall: cost > 1 ? 'bank' : null,
       ...(done.touch ? { mem: done.touch } : {}),
-      vals: { ...vals, ...(writes ? { d: [...this.regs[i.rd]!] } : {}) },
+      vals: { ...vals, ...(writes ? { d: [...must(this.regs[i.rd], 'vector register')] } : {}) },
       lane0: this.laneBase,
     };
     this.cycles += cost;
@@ -251,6 +245,7 @@ export class GpuRef {
 
   /** Words of card memory from a byte address, as signed numbers. */
   read(at: number, n: number): number[] {
+    // oxlint-disable-next-line unicorn/prefer-math-trunc -- `| 0` reads the unsigned word as signed; Math.trunc would not
     return Array.from(this.mem.subarray(at / 4, at / 4 + n), (w) => w | 0);
   }
 }
