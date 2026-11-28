@@ -17,7 +17,8 @@ export const NPU_GAP = 180;
 type K = NpuBlockKind;
 type N = cpufloor.Node<K>;
 type Opt = Partial<cpufloor.Spec<K>> & { f?: number; px?: number };
-const L = (id: string, kind: K, label: string, o: Opt = {}): N => cpufloor.leaf<K>(id, kind, { label, ...o });
+/** A block of the die; each block is the only one of its kind, so the kind is its id too. */
+const L = (kind: K, label: string, o: Opt = {}): N => cpufloor.leaf<K>(kind, kind, { label, ...o });
 
 type W = [id: string, kind: NpuLinkKind, from: string, to: string, lanes?: 1 | 2 | 3 | 4];
 const wires = (a: W[]): cpufloor.WireSpec<NpuLinkKind>[] =>
@@ -29,15 +30,15 @@ function build(i: NpuPlanInput): { tree: N; specs: cpufloor.WireSpec<NpuLinkKind
     [
       cpufloor.row<K>(
         [
-          L('ctl', 'ctl', 'CONTROL', { sub: 'what the CPU writes', f: 58 }),
-          L('host', 'host', 'PCIE LINK', { sub: `x${i.lanes}, to the machine`, f: 42 }),
+          L('ctl', 'CONTROL', { sub: 'what the CPU writes', f: 58 }),
+          L('host', 'PCIE LINK', { sub: `x${i.lanes}, to the machine`, f: 42 }),
         ],
         { f: 16 },
       ),
-      L('desc', 'desc', 'DESCRIPTORS', { sub: 'the list being run', f: 18 }),
-      L('tiles', 'tiles', 'TILE REGISTERS', { sub: 'four tiles of the array size', f: 11 }),
-      L('array', 'array', 'MAC ARRAY', { sub: `${i.grid} x ${i.grid} multiply-accumulate cells`, f: 43 }),
-      L('post', 'post', 'BIAS AND RELU', { sub: 'after the array, before the store', f: 12 }),
+      L('desc', 'DESCRIPTORS', { sub: 'the list being run', f: 18 }),
+      L('tiles', 'TILE REGISTERS', { sub: 'four tiles of the array size', f: 11 }),
+      L('array', 'MAC ARRAY', { sub: `${i.grid} x ${i.grid} multiply-accumulate cells`, f: 43 }),
+      L('post', 'BIAS AND RELU', { sub: 'after the array, before the store', f: 12 }),
     ],
     { f: 1 },
   );
@@ -83,7 +84,7 @@ export function npuPlan(i: NpuPlanInput, size: { w: number; h: number } = npuDie
   const placing: cpufloor.Placing<K, NpuBlock> = { out: blocks, mk: (s, r) => make(s, r) };
   cpufloor.placeTree(tree, { x: M.x, y: M.top, w: size.w - 2 * M.x, h: size.h - M.top - M.bottom }, placing);
   cpufloor.placeTree(
-    L('cardmem', 'cardmem', 'CARD MEMORY', { sub: `${Math.round(i.memBytes / 1024)}K, weights and activations` }),
+    L('cardmem', 'CARD MEMORY', { sub: `${Math.round(i.memBytes / 1024)}K, weights and activations` }),
     { x: memory.x + M.x, y: memory.y + M.top, w: memory.w - 2 * M.x, h: memory.h - M.top - M.bottom },
     placing,
   );

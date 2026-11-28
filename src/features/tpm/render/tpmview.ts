@@ -173,7 +173,7 @@ export class TpmView {
   }
 
   /** Per frame. `inner` is false while the case's exterior covers the board (nothing to draw). `lod`: the view, and who may show counters; a module out of view is not drawn. */
-  frame(dt: number, inner: boolean, paused = false, lod?: lodMod.CardLod): void {
+  frame(dt: number, inner: boolean, { paused = false, lod }: lodMod.FrameOpts = {}): void {
     this.root.visible = inner && this.modules.length > 0;
     if (!this.root.visible || !this.T) {
       return;
@@ -203,8 +203,10 @@ export class TpmView {
         continue;
       }
       const { ta, da, showText, showDetail } = cardText(z, lod, `tpm:${m.slot}`, TEXT_Z, DETAIL_Z);
-      m.names.visible = m.texts.visible = showText;
-      m.names.alpha = m.texts.alpha = ta;
+      m.names.visible = showText;
+      m.texts.visible = showText;
+      m.names.alpha = ta;
+      m.texts.alpha = ta;
       m.subs.visible = showDetail;
       m.subs.alpha = da;
       this.animate(T, m, show);
@@ -260,7 +262,8 @@ export class TpmView {
     const T = this.T!,
       engine = tpmglyph.ENGINE_OF[show.cmd],
       kind = engine ? m.geo.plan.blocks.find((b) => b.id === engine)?.kind : undefined;
-    const color = phase === 'in' ? T.alu : phase === 'out' ? T.st : T[TPM_KIND_COLOR[kind ?? 'seq']];
+    const phaseColors = { in: T.alu, out: T.st, work: T[TPM_KIND_COLOR[kind ?? 'seq']] };
+    const color = phaseColors[phase];
     const total = show.replay ? REPLAY_HOP_MS : LIVE_HOP_MS,
       sp = (total * 0.9) / route.length,
       dur = Math.max(sp * 1.1, 200);

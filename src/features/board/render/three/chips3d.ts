@@ -404,11 +404,11 @@ export class Chips3D {
       this.traceAlpha.set(f.slot, alpha);
       this.nicTrace.setSight(f.slot, { zoom: tv.zoom, shown: alpha > 0.01 });
     }
-    this.tpm.frame(dt, true, paused, lod);
+    this.tpm.frame(dt, true, { paused, lod });
     this.nic.frame(dt, true, paused);
     this.nicTrace.frame(this.nic.clock);
     this.gpu.frame(dt, true, paused, lod);
-    this.npu.frame(dt, true, paused, lod);
+    this.npu.frame(dt, true, { paused, lod });
     // the router SoC's die: read in its own frame as the NIC's is (it stands up with its board, and its lid, which hides it, fades over the die view's band)
     const rf = this.routerGeo ? this.faces.find((f) => f.kind === 'router') : undefined;
     if (this.routerGeo && rf) {

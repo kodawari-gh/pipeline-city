@@ -29,6 +29,13 @@ export interface CoreCaches {
   readonly events: eventsTypes.EventLog;
 }
 
+/** Who asks for a miss: the counters and the log of the asking engine, and the cycle to stamp its events with (the lookup's cycle when omitted). */
+export interface Asker {
+  counters: Float64Array;
+  events: eventsTypes.EventLog;
+  logCycle?: number;
+}
+
 export class MemSystem {
   readonly l2: DataCache | null;
   readonly l2Penalty: number;
@@ -91,19 +98,15 @@ export class MemSystem {
 
   /**
    * Cycles a miss of an L1 cache costs at `cycle`: the L2's hit time if the line is in it, else the full RAM cost (and the line goes into the L2).
-   * The L2 and DRAM events are logged to `events` (stamped `logCycle`) and counted in `counters` (the asking engine's). On a shared system the
-   * lookup also waits for the L2 port, one lookup per cycle; the wait is part of the cost and counts in `StallL2Port`.
+   * The L2 and DRAM events are logged to `by.events` (stamped `by.logCycle`, else `cycle`) and counted in `by.counters` (the asking engine's). On a
+   * shared system the lookup also waits for the L2 port, one lookup per cycle; the wait is part of the cost and counts in `StallL2Port`.
    */
-  missCost(
-    addr: number,
-    cycle: number,
-    counters: Float64Array,
-    events: eventsTypes.EventLog,
-    logCycle = cycle,
-  ): number {
+  missCost(addr: number, cycle: number, by: Asker): number {
+    const { counters, events, logCycle = cycle } = by;
+    const asker = { counters, events, logCycle };
     const { l2 } = this;
     if (!l2) {
-      return this.ramCost(addr, cycle, counters, events, logCycle);
+      return this.ramCost(addr, cycle, asker);
     }
     let wait = 0;
     if (this.shared) {
@@ -129,7 +132,7 @@ export class MemSystem {
       c: addr >>> l2.lineShift,
       d: l2.lastEvicted,
     });
-    return wait + this.ramCost(addr, cycle + wait, counters, events, logCycle);
+    return wait + this.ramCost(addr, cycle + wait, asker);
   }
 
   /**
@@ -169,21 +172,16 @@ export class MemSystem {
   }
 
   /** What reaching RAM costs: the flat penalty, or the DRAM's answer (a row hit, an activate, a conflict), which is logged for the die. */
-  private ramCost(
-    addr: number,
-    cycle: number,
-    counters: Float64Array,
-    events: eventsTypes.EventLog,
-    logCycle: number,
-  ): number {
+  private ramCost(addr: number, cycle: number, { counters, events, logCycle }: Required<Asker>): number {
     const d = this.dram;
     if (!d) {
       return this.missPenalty;
     }
-    const a = d.access(addr, cycle, (cyc, bank, row, prev, outcome) =>
+    const a = d.access(addr, cycle, ({ cycle: cyc, bank, row, prev, outcome }) =>
       events.record({ cycle: this.shared ? logCycle : cyc, kind: Ev.Row, a: bank, b: row, c: prev, d: outcome }),
     );
-    counters[a.outcome === 0 ? Counter.RowHits : a.outcome === 1 ? Counter.RowEmpty : Counter.RowConflicts]!++;
+    const rowCounters = [Counter.RowHits, Counter.RowEmpty];
+    counters[rowCounters[a.outcome] ?? Counter.RowConflicts]!++;
     return a.cycles;
   }
 }

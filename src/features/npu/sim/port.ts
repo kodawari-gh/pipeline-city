@@ -423,15 +423,22 @@ export class NpuPort implements Device {
     this.core?.mem.fill(0);
     this.core?.reset();
     this.phase = 'idle';
-    this.wait = this.stall = this.next = 0;
-    this.descAt = this.count = this.cycles = 0;
-    this.done = this.error = false;
+    this.wait = 0;
+    this.stall = 0;
+    this.next = 0;
+    this.descAt = 0;
+    this.count = 0;
+    this.cycles = 0;
+    this.done = false;
+    this.error = false;
     this.fault = GpuFaultCode.None;
     this.active = false;
     this.curCost = 0;
     this.log = [];
-    this.hostWrites = this.hostReads = 0;
-    this.lastWrite = this.lastRead = -1;
+    this.hostWrites = 0;
+    this.hostReads = 0;
+    this.lastWrite = -1;
+    this.lastRead = -1;
   }
 
   /** The card as the board view draws it, or null without a card. */
@@ -631,7 +638,8 @@ export class NpuPort implements Device {
       this.fault = GpuFaultCode.BadLaunch;
       return;
     }
-    this.error = this.done = false;
+    this.error = false;
+    this.done = false;
     this.fault = GpuFaultCode.None;
     this.phase = 'in';
     this.wait = GPU_HOP_TICKS;

@@ -34,7 +34,8 @@ export {
   mkLane,
   pointAt,
 } from '../../../features/board/render/wiring/routes';
-export { drawDriveLive, type DriveKind } from '../../../features/storage/render/drives';
+export type { DriveKind } from '../../../features/storage/render/drives';
+export { drawDriveLive } from '../../../features/storage/render/drivelive';
 export { EdgeFan } from '../../../features/room/render/desk/props/case';
 export { memoryTable, sizeText } from '../../../features/memory/render/ramlayout';
 export { type MonitorInput, monitorView, screenMode, standbyLook } from '../../../features/room/render/desk/monitor';

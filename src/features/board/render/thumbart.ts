@@ -7,7 +7,9 @@ import { monitorArt } from './monitorArt';
 import { psuBoxArt } from './psuBoxArt';
 import { vrmSinkArt } from './sinkArt';
 import { coolerKitArt, FAN_ART_MAX, fanKitArt, radiatorKitArt } from './cooler';
-import { driveArt, drawDriveLive, driveKindOf } from '../../storage/render/drives';
+import { driveKindOf } from '../../storage/render/drives';
+import { driveArt } from '../../storage/render/drivecasing';
+import { drawDriveLive } from '../../storage/render/drivelive';
 import { exteriorArt, exteriorFrame } from '../../room/render/shell/exterior';
 import { LAYOUT_CASE, LAYOUT_TIER, setLayoutTier, BD, RAM_SINK, VRM_SINK } from './layout/layout';
 import { nicArt, routerArt, wallArt } from '../../network/render/net';
@@ -143,9 +145,9 @@ function boardPartArt(T: Theme, spec: Extract<Spec, { kind: BoardPartKind }>): p
     case 'storage': {
       const kind = driveKindOf(spec.visual),
         slot = kind === 'ssd-nvme' ? 'm20' : 'sata0';
-      const drive = driveArt(T, kind, slot, `${Math.round(spec.capacityBytes / 1024)}K`);
+      const drive = driveArt(T, { kind, slot, capLabel: `${Math.round(spec.capacityBytes / 1024)}K` });
       const live = new pixi.Graphics();
-      drawDriveLive(live, T, kind, slot, { spin: 0.4, head: 0.35, led: 0, burnt: false });
+      drawDriveLive(live, T, { kind, slot, state: { spin: 0.4, head: 0.35, led: 0, burnt: false } });
       return [drive, live];
     }
     default: {

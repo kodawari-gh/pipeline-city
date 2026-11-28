@@ -107,15 +107,15 @@ describe('the drive view', () => {
     const arch = childAt(cut, -1);
     const lod = { view, top: new Set<string>() };
     v.setZoom(0.1);
-    v.frame(0.016, true, false, lod);
+    v.frame(0.016, true, { lod });
     expect(bar.visible).toBe(true);
     expect(cut.visible).toBe(false);
     v.setZoom(0.45);
-    v.frame(0.016, true, false, lod);
+    v.frame(0.016, true, { lod });
     expect(cut.visible).toBe(true);
     expect(arch.alpha).toBeCloseTo(0, 1);
     v.setZoom(1.5);
-    v.frame(0.016, true, false, lod);
+    v.frame(0.016, true, { lod });
     expect(arch.alpha).toBeGreaterThan(0.9);
   });
 
@@ -125,7 +125,7 @@ describe('the drive view', () => {
     v.update([snap()]);
     v.setZoom(3);
     const away = { x: 50_000, y: 50_000, w: 2000, h: 1200 };
-    v.frame(0.016, true, false, { view: away, top: new Set<string>() });
+    v.frame(0.016, true, { lod: { view: away, top: new Set<string>() } });
     expect(childAt(v.root, 0).visible).toBe(false);
     expect(v.candidates(away)).toHaveLength(0);
     expect(v.candidates(view)).toHaveLength(1);
@@ -154,7 +154,7 @@ describe('the drive view', () => {
     const lod = { view, top: new Set(['disk:sata0', 'disk:sata1', 'disk:m20']) };
     expect(() => {
       for (let i = 0; i < 40; i++) {
-        v.frame(0.05, true, false, lod);
+        v.frame(0.05, true, { lod });
       }
     }).not.toThrow();
   });

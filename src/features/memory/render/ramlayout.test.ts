@@ -182,7 +182,7 @@ describe('the memory table the OS shows', () => {
 
 describe('outlines of an address range', () => {
   it('a range inside one row is a rectangle', () => {
-    expect(spanOutline(2, 5, 0, 64, 8)).toStrictEqual([
+    expect(spanOutline(2, 5, { lo: 0, hi: 64, cols: 8 })).toStrictEqual([
       [2, 0],
       [5, 0],
       [5, 1],
@@ -190,7 +190,7 @@ describe('outlines of an address range', () => {
     ]);
   });
   it('a range over several rows is the shape of a selected block of text', () => {
-    expect(spanOutline(3, 20, 0, 64, 8)).toStrictEqual([
+    expect(spanOutline(3, 20, { lo: 0, hi: 64, cols: 8 })).toStrictEqual([
       [3, 0],
       [8, 0],
       [8, 2],
@@ -202,8 +202,8 @@ describe('outlines of an address range', () => {
     ]);
   });
   it('a range outside the chip has no outline, and one that starts before it starts at its first byte', () => {
-    expect(spanOutline(100, 200, 0, 64, 8)).toStrictEqual([]);
-    expect(spanOutline(0, 10, 4, 64, 8)).toStrictEqual([
+    expect(spanOutline(100, 200, { lo: 0, hi: 64, cols: 8 })).toStrictEqual([]);
+    expect(spanOutline(0, 10, { lo: 4, hi: 64, cols: 8 })).toStrictEqual([
       [0, 0],
       [6, 0],
       [6, 1],
@@ -242,7 +242,7 @@ describe('the owner map and the magnifier', () => {
   it('instructions are disassembled in code, words are text in data', () => {
     expect(isCodeAt(regions, 0x10_00)).toBe(true);
     expect(isCodeAt(regions, 0x10_00 + (program.length - 2) * 4)).toBe(false);
-    const rows = lensRows(img, regions, 0x10_04, 5);
+    const rows = lensRows(img, regions, { addr: 0x10_04, count: 5 });
     expect(rows).toHaveLength(5);
     expect(rows.filter((r) => r.current)).toHaveLength(1);
     const foundRow = rows.find((r) => r.current);
@@ -251,17 +251,17 @@ describe('the owner map and the magnifier', () => {
     const foundRow2 = rows.find((r) => r.addr === 0x10_04);
     assert.exists(foundRow2);
     expect(foundRow2.text).toMatch(/^add /u);
-    const data = lensRows(img, regions, 0x10_00 + (program.length - 2) * 4, 3).find((r) => r.current);
+    const data = lensRows(img, regions, { addr: 0x10_00 + (program.length - 2) * 4, count: 3 }).find((r) => r.current);
     assert.exists(data);
     expect(data.code).toBe(false);
     expect(data.text).toBe('abcd');
   });
 
   it('the magnifier stays inside the memory', () => {
-    const top = lensRows(img, regions, 0, 9);
+    const top = lensRows(img, regions, { addr: 0, count: 9 });
     assert.exists(top[0]);
     expect(top[0].addr).toBe(0);
-    const end = lensRows(img, regions, img.length - 4, 9);
+    const end = lensRows(img, regions, { addr: img.length - 4, count: 9 });
     const lastEnd = end.at(-1);
     assert.exists(lastEnd);
     expect(lastEnd.addr).toBe(img.length - 4);

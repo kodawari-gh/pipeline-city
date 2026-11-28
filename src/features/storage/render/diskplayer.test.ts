@@ -12,17 +12,20 @@ const cmd = (o: Partial<StorageCmd> = {}): StorageCmd => ({
   queued: 0,
   ...o,
 });
-const SATA = diskPlan('ssd-sata', 520, 344, 64),
-  NVME = diskPlan('ssd-nvme', 700, 300, 64),
-  HDD = diskPlan('hdd', 640, 444, 48);
+const SATA = { kind: 'ssd-sata' as const, plan: diskPlan('ssd-sata', { w: 520, h: 344 }, 64) },
+  NVME = { kind: 'ssd-nvme' as const, plan: diskPlan('ssd-nvme', { w: 700, h: 300 }, 64) },
+  HDD = { kind: 'hdd' as const, plan: diskPlan('hdd', { w: 640, h: 444 }, 48) };
+/** The first block of a track, on a drive of 512 blocks. */
+const AT = { track: 0, totalBlocks: 512 };
+const feed = (...cmds: StorageCmd[]) => ({ cmds, totalBlocks: 512, headLba: 0 });
 
 describe('the script of a command', () => {
   it('a flash read goes host, controller, map, channel, die, back up the channel, out to the host', () => {
-    const s = scriptFor('ssd-sata', SATA, cmd(), 0, 512);
+    const s = scriptFor(SATA, cmd(), AT);
     expect(s.steps.map((x) => x.kind)).toStrictEqual(['cmd', 'lookup', 'send', 'array', 'return', 'status']);
     assert.exists(s.steps[0]);
     expect(s.steps[0].links).toStrictEqual([{ id: 'iface-ctrl', rev: false }]);
-    const { die } = dieOf(SATA, Math.floor(100 / 8));
+    const { die } = dieOf(SATA.plan, Math.floor(100 / 8));
     assert.exists(s.steps[2]);
     expect(s.steps[2].links).toStrictEqual([{ id: `ch${die}`, rev: false }]);
     assert.exists(s.steps[3]);
@@ -35,20 +38,20 @@ describe('the script of a command', () => {
   });
 
   it('a write carries its data on the way in and only a status on the way back', () => {
-    const r = scriptFor('ssd-sata', SATA, cmd({ op: 'w' }), 0, 512),
+    const r = scriptFor(SATA, cmd({ op: 'w' }), AT),
       { steps } = r;
     expect(steps.filter((x) => x.data).map((x) => x.kind)).toStrictEqual(['cmd', 'lookup', 'send']);
     const lookupStep = steps.find((x) => x.kind === 'lookup');
     assert.exists(lookupStep);
     assert.exists(lookupStep.links[0]);
     expect(lookupStep.links[0].rev).toBe(false); // into the cache
-    const rd = scriptFor('ssd-sata', SATA, cmd(), 0, 512);
+    const rd = scriptFor(SATA, cmd(), AT);
     expect(rd.steps.filter((x) => x.data).map((x) => x.kind)).toStrictEqual(['return', 'status']);
   });
 
   it('the NVMe takes the queue first and reaches a lower die over its channel and the stub', () => {
     const lba = 8 * 60; // a late cell: the lower row
-    const s = scriptFor('ssd-nvme', NVME, cmd({ lba }), 0, 512);
+    const s = scriptFor(NVME, cmd({ lba }), AT);
     assert.exists(s.steps[0]);
     expect(s.steps[0].links.map((l) => l.id)).toStrictEqual(['queue-ctrl', 'iface-ctrl']);
     expect(s.steps[0].blocks).toContain('queue');
@@ -59,8 +62,8 @@ describe('the script of a command', () => {
   });
 
   it('a hard disk seeks as long as the sim says, and a sequential block skips the seek', () => {
-    const far = scriptFor('hdd', HDD, cmd({ lba: 400, seek: 300, xfer: 70 }), 0, 512);
-    const seq = scriptFor('hdd', HDD, cmd({ lba: 5, seek: 0, xfer: 70 }), 0, 512);
+    const far = scriptFor(HDD, cmd({ lba: 400, seek: 300, xfer: 70 }), AT);
+    const seq = scriptFor(HDD, cmd({ lba: 5, seek: 0, xfer: 70 }), AT);
     const sk = far.steps.find((x) => x.kind === 'seek');
     assert.exists(sk);
     expect(far.steps.map((x) => x.kind)).toStrictEqual(['cmd', 'lookup', 'seek', 'rotate', 'media', 'return']);
@@ -70,14 +73,14 @@ describe('the script of a command', () => {
     const mediaStep = far.steps.find((x) => x.kind === 'media');
     assert.exists(mediaStep);
     expect(mediaStep.links[0]).toStrictEqual({ id: 'ctrl-pre', rev: true }); // a read: preamp to controller
-    const hddStep = scriptFor('hdd', HDD, cmd({ op: 'w' }), 0, 512).steps.find((x) => x.kind === 'media');
+    const hddStep = scriptFor(HDD, cmd({ op: 'w' }), AT).steps.find((x) => x.kind === 'media');
     assert.exists(hddStep);
     assert.exists(hddStep.links[0]);
     expect(hddStep.links[0].rev).toBe(false);
   });
 
   it('steps are in order, fill the total exactly, and the arm glides from the old track to the new', () => {
-    const s = scriptFor('hdd', HDD, cmd({ lba: 480, seek: 200, xfer: 70 }), 0, 512);
+    const s = scriptFor(HDD, cmd({ lba: 480, seek: 200, xfer: 70 }), AT);
     let at = 0;
     for (const x of s.steps) {
       expect(x.at).toBeCloseTo(at, 6);
@@ -98,10 +101,10 @@ describe('the script of a command', () => {
 describe('the player', () => {
   it('shows nothing moving until a command arrives, and ignores what ran before the first look', () => {
     const p = new DiskPlayer();
-    p.ingest('ssd-sata', SATA, [cmd({ seq: 7 })], 512, 0);
+    p.ingest(SATA, feed(cmd({ seq: 7 })));
     expect(p.playing).toBe(false);
     expect(p.step(100)).toStrictEqual([]);
-    p.ingest('ssd-sata', SATA, [cmd({ seq: 7 }), cmd({ seq: 8, op: 'w' })], 512, 0);
+    p.ingest(SATA, feed(cmd({ seq: 7 }), cmd({ seq: 8, op: 'w' })));
     const sent = p.step(16);
     expect(p.playing).toBe(true);
     expect(sent.map((x) => x.id)).toStrictEqual(['iface-ctrl']);
@@ -111,8 +114,8 @@ describe('the player', () => {
 
   it('plays the steps in order, sends the packets as each begins, and goes idle at the end', () => {
     const p = new DiskPlayer();
-    p.ingest('ssd-sata', SATA, [], 512, 0);
-    p.ingest('ssd-sata', SATA, [cmd({ seq: 1 })], 512, 0);
+    p.ingest(SATA, feed());
+    p.ingest(SATA, feed(cmd({ seq: 1 })));
     const ids: string[] = [];
     for (let i = 0; i < 400; i++) {
       ids.push(...p.step(10).map((x) => x.id));
@@ -125,14 +128,8 @@ describe('the player', () => {
 
   it('plays the commands one after another, and skips the oldest when too many wait', () => {
     const p = new DiskPlayer();
-    p.ingest('ssd-sata', SATA, [], 512, 0);
-    p.ingest(
-      'ssd-sata',
-      SATA,
-      Array.from({ length: 12 }, (_, i) => cmd({ seq: i + 1, lba: i * 8 })),
-      512,
-      0,
-    );
+    p.ingest(SATA, feed());
+    p.ingest(SATA, feed(...Array.from({ length: 12 }, (_, i) => cmd({ seq: i + 1, lba: i * 8 }))));
     p.step(1);
     assert.exists(p.now);
     expect(p.now.script.cmd.seq).toBe(8); // seqs 1-7 were skipped
@@ -140,8 +137,8 @@ describe('the player', () => {
 
   it('the arm stays where the last command left it', () => {
     const p = new DiskPlayer();
-    p.ingest('hdd', HDD, [], 512, 0);
-    p.ingest('hdd', HDD, [cmd({ seq: 1, lba: 500, seek: 150, xfer: 70 })], 512, 0);
+    p.ingest(HDD, feed());
+    p.ingest(HDD, feed(cmd({ seq: 1, lba: 500, seek: 150, xfer: 70 })));
     expect(p.track).toBe(0);
     for (let i = 0; i < 400; i++) {
       p.step(10);

@@ -13,6 +13,8 @@ export const replayStepMs = (e: Pick<NpuStep, 'cost' | 'fault'>): number =>
   e.fault ? 500 : Math.min(1700, 360 + e.cost * 12);
 /** The most launches kept waiting for their replay. */
 export const REPLAY_QUEUE = 3;
+/** The tile registers of the card. */
+const TILES = 4;
 
 const unit = (v: number): number => Math.max(0, Math.min(1, v));
 
@@ -35,8 +37,8 @@ const stepShow = (
   };
 };
 
-/** The accumulator before step `index` of launch `run` (the card clears it at the start of a launch). */
-const accBefore = (log: readonly NpuStep[], run: number, index: number, size: number): number[] =>
+/** The accumulator before the step `index` of the launch `run` (the card clears it at the start of a launch). */
+const accBefore = (log: readonly NpuStep[], { run, index }: Pick<NpuStep, 'run' | 'index'>, size: number): number[] =>
   log.find((e) => e.run === run && e.index === index - 1)?.acc ?? new Array<number>(size).fill(0);
 
 /** The card now, from its snapshot. */
@@ -54,7 +56,7 @@ export function liveShow(v: NpuView, ms: number): npuglyph.NpuShow {
     index: v.index,
     step: e ? stepShow(e, v.phase === 'run' ? 1 - v.stepWait / Math.max(1, v.stepSpan) : 1) : null,
     acc: v.acc,
-    prevAcc: e ? accBefore(v.log, v.run, v.index, K2) : v.acc,
+    prevAcc: e ? accBefore(v.log, e, K2) : v.acc,
     tiles: v.tiles,
     cycles: v.cycles,
     busy: v.busy,
@@ -84,49 +86,39 @@ const entryOf = (e: NpuStep): npuglyph.RegionEntry => {
 export const replayLength = (steps: readonly NpuStep[]): number =>
   2 * REPLAY_HOP_MS + steps.reduce((n, e) => n + replayStepMs(e), 0);
 
-/** A finished launch (its steps, in order) `t` ms into its replay. */
-export function replayShow(steps: readonly NpuStep[], v: NpuView, t: number, ms: number): npuglyph.NpuShow {
-  const K = v.grid,
-    K2 = K * K,
-    total = steps.reduce((n, e) => n + replayStepMs(e), 0),
-    first = steps[0]!,
-    last = steps.at(-1)!;
-  const base = {
-    ...liveShow(v, ms),
-    grid: K,
-    replay: true,
-    busy: true,
-    count: first.count,
-    list: steps.map((e) => ({ op: e.op, a: e.a, b: e.b })),
-    regions: npuglyph.regionsOf(steps.map(entryOf), K, v.descAt, first.count),
+/** The launch on its way over the link: nothing has run yet. */
+function inShow(base: npuglyph.NpuShow, t: number): npuglyph.NpuShow {
+  const zeros = new Array<number>(base.grid * base.grid).fill(0);
+  return {
+    ...base,
+    phase: 'in',
+    progress: unit(t / REPLAY_HOP_MS),
+    index: -1,
+    step: null,
+    acc: zeros,
+    prevAcc: zeros,
+    tiles: Array.from({ length: TILES }, () => false),
+    cycles: 0,
+    done: false,
+    error: false,
+    fault: 0,
   };
-  const zeros = new Array<number>(K2).fill(0);
-  if (t < REPLAY_HOP_MS) {
-    return {
-      ...base,
-      phase: 'in',
-      progress: unit(t / REPLAY_HOP_MS),
-      index: -1,
-      step: null,
-      acc: zeros,
-      prevAcc: zeros,
-      tiles: [false, false, false, false],
-      cycles: 0,
-      done: false,
-      error: false,
-      fault: 0,
-    };
-  }
-  let at = t - REPLAY_HOP_MS,
+}
+
+const loadsTile = (e: NpuStep): boolean => e.op === NpuOp.Load && e.a >= 0 && e.a < TILES && !e.fault;
+
+/** The launch `at` ms into its steps: the step on show, with the accumulator and the tiles as they stand; null once every step is over. */
+function runShow(base: npuglyph.NpuShow, steps: readonly NpuStep[], at: number): npuglyph.NpuShow | null {
+  let left = at,
     cycles = 0;
-  const tiles = [false, false, false, false];
+  const tiles = Array.from({ length: TILES }, () => false);
   for (const e of steps) {
     const len = replayStepMs(e);
-    if (e.op === NpuOp.Load && e.a >= 0 && e.a < tiles.length && !e.fault && at > 0) {
+    if (loadsTile(e) && left > 0) {
       tiles[e.a] = true;
     }
-    if (at < len) {
-      const p = at / len;
+    if (left < len) {
+      const p = left / len;
       return {
         ...base,
         phase: 'run',
@@ -134,7 +126,7 @@ export function replayShow(steps: readonly NpuStep[], v: NpuView, t: number, ms:
         index: e.index,
         step: stepShow(e, p),
         acc: e.acc,
-        prevAcc: accBefore(steps, e.run, e.index, K2),
+        prevAcc: accBefore(steps, e, base.grid * base.grid),
         tiles,
         cycles: cycles + Math.floor(e.cost * p),
         done: false,
@@ -142,10 +134,17 @@ export function replayShow(steps: readonly NpuStep[], v: NpuView, t: number, ms:
         fault: 0,
       };
     }
-    at -= len;
+    left -= len;
     cycles += e.cost;
   }
-  const fault = steps.some((e) => e.fault);
+  return null;
+}
+
+/** The answer on its way back, `t` ms into the whole replay. */
+function outShow(base: npuglyph.NpuShow, steps: readonly NpuStep[], t: number): npuglyph.NpuShow {
+  const total = steps.reduce((n, e) => n + replayStepMs(e), 0),
+    last = steps.at(-1)!,
+    fault = steps.some((e) => e.fault);
   return {
     ...base,
     phase: 'out',
@@ -153,13 +152,34 @@ export function replayShow(steps: readonly NpuStep[], v: NpuView, t: number, ms:
     index: last.index,
     step: stepShow(last, 1),
     acc: last.acc,
-    prevAcc: accBefore(steps, last.run, last.index, K2),
-    tiles,
-    cycles,
+    prevAcc: accBefore(steps, last, base.grid * base.grid),
+    tiles: Array.from({ length: TILES }, (_, i) => steps.some((e) => loadsTile(e) && e.a === i)),
+    cycles: steps.reduce((n, e) => n + e.cost, 0),
     done: !fault,
     error: fault,
     fault: fault ? GpuFaultCode.Kernel : 0,
   };
+}
+
+/** A finished launch (its steps, in order) `t` ms into its replay, shown at the time `ms`. */
+export function replayShow(
+  steps: readonly NpuStep[],
+  v: NpuView,
+  { t, ms }: { t: number; ms: number },
+): npuglyph.NpuShow {
+  const { count } = steps[0]!;
+  const base: npuglyph.NpuShow = {
+    ...liveShow(v, ms),
+    replay: true,
+    busy: true,
+    count,
+    list: steps.map((e) => ({ op: e.op, a: e.a, b: e.b })),
+    regions: npuglyph.regionsOf(steps.map(entryOf), v.grid, v.descAt, count),
+  };
+  if (t < REPLAY_HOP_MS) {
+    return inShow(base, t);
+  }
+  return runShow(base, steps, t - REPLAY_HOP_MS) ?? outShow(base, steps, t);
 }
 
 export class NpuPlayer {
@@ -239,7 +259,7 @@ export class NpuPlayer {
       return null;
     }
     if (this.cur && !v.busy) {
-      return replayShow(this.cur, v, this.t, ms);
+      return replayShow(this.cur, v, { t: this.t, ms });
     }
     return liveShow(v, ms);
   }

@@ -145,7 +145,7 @@ describe('false sharing', () => {
       p.icache.fill(0x30_00);
       p.cache.fill(0x30_40);
     }
-    mem.missCost(0x30_00, 0, a.counters, a.events); // the line is in the L2
+    mem.missCost(0x30_00, 0, a); // the line is in the L2
     mem.storeLanded(a, 0x30_04, 5);
     expect([a.cache.hit(0x30_00), a.icache.hit(0x30_00)]).toStrictEqual([true, true]);
     expect(b.cache.hit(0x30_00)).toBe(false);
@@ -189,14 +189,13 @@ describe('shared L2 port', () => {
   it('a second lookup in the same cycle waits one cycle; one a cycle later does not', () => {
     const mem = new MemSystem(MEM);
     mem.shared = true;
-    const c = new Float64Array(COUNTER_COUNT),
-      ev = new EventLog();
-    mem.missCost(0x1_00, 10, c, ev);
-    expect(mem.missCost(0x2_00, 10, c, ev)).toBe(4 + 1); // the missPenalty (no DRAM) plus a cycle of waiting
+    const by = { counters: new Float64Array(COUNTER_COUNT), events: new EventLog() };
+    mem.missCost(0x1_00, 10, by);
+    expect(mem.missCost(0x2_00, 10, by)).toBe(4 + 1); // the missPenalty (no DRAM) plus a cycle of waiting
     mem.reset();
     mem.shared = true;
-    mem.missCost(0x1_00, 10, c, ev);
-    expect(mem.missCost(0x3_00, 11, c, ev)).toBe(4); // a lookup a cycle later does not wait
+    mem.missCost(0x1_00, 10, by);
+    expect(mem.missCost(0x3_00, 11, by)).toBe(4); // a lookup a cycle later does not wait
   });
 
   it('is deterministic', () => {

@@ -146,39 +146,7 @@ export function pixelOf(slot: ChipSlot, addr: number): { x: number; y: number } 
   };
 }
 
-/**
- * The outline of the range [lo, hi) laid out `cols` to a row starting at `chipLo` (any unit: pages for the chip's tiles), in units of that
- * grid (x 0..cols): a rectangle for a range inside one row, otherwise the shape of a selected text block. Empty when the range misses the chip.
- */
-export function spanOutline(lo: number, hi: number, chipLo: number, chipHi: number, cols: number): [number, number][] {
-  const a = Math.max(lo, chipLo) - chipLo,
-    b = Math.min(hi, chipHi) - chipLo;
-  if (b <= a) {
-    return [];
-  }
-  const ra = Math.floor(a / cols),
-    rb = Math.floor((b - 1) / cols),
-    xa = a % cols,
-    xb = ((b - 1) % cols) + 1;
-  if (ra === rb) {
-    return [
-      [xa, ra],
-      [xb, ra],
-      [xb, ra + 1],
-      [xa, ra + 1],
-    ];
-  }
-  return [
-    [xa, ra],
-    [cols, ra],
-    [cols, rb],
-    [xb, rb],
-    [xb, rb + 1],
-    [0, rb + 1],
-    [0, ra + 1],
-    [xa, ra + 1],
-  ];
-}
+export { spanOutline } from './ramoutline';
 
 /** One line of the magnifier: a word of RAM, as hex and, where it is code, as the instruction. */
 export interface LensRow {
@@ -221,8 +189,20 @@ export function isCodeAt(regions: RamRegion[], addr: number): boolean {
   );
 }
 
+/** What a word reads as: the instruction where it is code, else its characters (nothing for a zero word). */
+function wordText(w: number, code: boolean): string {
+  if (code) {
+    return disassemble(w);
+  }
+  return w === 0 ? '' : ascii(w);
+}
+
 /** `count` words around the word at `addr` (the one the CPU touched is `current`), clamped to the memory. */
-export function lensRows(img: Uint8Array, regions: RamRegion[], addr: number, count = 9): LensRow[] {
+export function lensRows(
+  img: Uint8Array,
+  regions: RamRegion[],
+  { addr, count = 9 }: { addr: number; count?: number },
+): LensRow[] {
   const mid = addr & ~3;
   const first = Math.max(0, Math.min(mid - 4 * Math.floor(count / 2), img.length - 4 * count));
   const rows: LensRow[] = [];
@@ -237,7 +217,7 @@ export function lensRows(img: Uint8Array, regions: RamRegion[], addr: number, co
       addr: a,
       word: w,
       hex: hex8(w),
-      text: code ? disassemble(w) : w === 0 ? '' : ascii(w),
+      text: wordText(w, code),
       code,
       current: a === mid,
       region: regionAt(regions, a),

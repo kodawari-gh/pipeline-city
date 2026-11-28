@@ -14,7 +14,8 @@ export const TPM_DIE = { w: 1500, h: 680 };
 type K = TpmBlockKind;
 type N = cpufloor.Node<K>;
 type Opt = Partial<cpufloor.Spec<K>> & { f?: number; px?: number };
-const L = (id: string, kind: K, label: string, o: Opt = {}): N => cpufloor.leaf<K>(id, kind, { label, ...o });
+/** A block of the die; each block is the only one of its kind, so the kind is its id too. */
+const L = (kind: K, label: string, o: Opt = {}): N => cpufloor.leaf<K>(kind, kind, { label, ...o });
 
 type W = [id: string, kind: TpmLinkKind, from: string, to: string, lanes?: 1 | 2 | 3 | 4];
 const wires = (a: W[]): cpufloor.WireSpec<TpmLinkKind>[] =>
@@ -23,32 +24,32 @@ const wires = (a: W[]): cpufloor.WireSpec<TpmLinkKind>[] =>
 function build(i: TpmPlanInput): { tree: N; specs: cpufloor.WireSpec<TpmLinkKind>[] } {
   const tree = cpufloor.row<K>(
     [
-      L('lpc', 'lpc', 'LPC LINK', { sub: 'header to the chipset', f: 11 }),
+      L('lpc', 'LPC LINK', { sub: 'header to the chipset', f: 11 }),
       cpufloor.col<K>(
         [
-          L('regs', 'regs', 'REGISTERS', { sub: 'what the CPU reads and writes', f: 70 }),
-          L('seq', 'seq', 'SEQUENCER', { sub: 'one command at a time', f: 30 }),
+          L('regs', 'REGISTERS', { sub: 'what the CPU reads and writes', f: 70 }),
+          L('seq', 'SEQUENCER', { sub: 'one command at a time', f: 30 }),
         ],
         { f: 18 },
       ),
       cpufloor.col<K>(
         [
-          L('hash', 'hash', 'HASH ENGINE', {
+          L('hash', 'HASH ENGINE', {
             sub: i.hashStages > 1 ? `serial round, ${i.hashStages} ticks a word` : 'one tick a word',
             f: 40,
           }),
-          L('quote', 'quote', 'QUOTE ENGINE', {
+          L('quote', 'QUOTE ENGINE', {
             sub: `${i.quoteRounds} signing round${i.quoteRounds === 1 ? '' : 's'}`,
             f: 22,
           }),
-          L('vault', 'vault', 'SEALED STORAGE', { sub: 'survives a reset', f: 38 }),
+          L('vault', 'SEALED STORAGE', { sub: 'survives a reset', f: 38 }),
         ],
         { f: 38 },
       ),
       cpufloor.col<K>(
         [
-          L('ramport', 'ramport', 'BUS MASTER', { sub: 'reads RAM for a measure', f: 42 }),
-          L('guard', 'guard', 'RANGE GUARD', { sub: 'protected mode', f: 58 }),
+          L('ramport', 'BUS MASTER', { sub: 'reads RAM for a measure', f: 42 }),
+          L('guard', 'RANGE GUARD', { sub: 'protected mode', f: 58 }),
         ],
         { f: 33 },
       ),

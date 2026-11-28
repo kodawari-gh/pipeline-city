@@ -44,16 +44,21 @@ export function liveShow(v: TpmView, ms: number): TpmShow {
 /** The length of a command's replay (ms). */
 export const replayLength = (e: TpmLogEntry): number => 2 * REPLAY_HOP_MS + replayWorkMs(e.ticks);
 
-/** A finished command `t` ms into its replay. */
-export function replayShow(e: TpmLogEntry, v: TpmView, t: number, ms: number): TpmShow {
-  const work = replayWorkMs(e.ticks);
-  const phase = t < REPLAY_HOP_MS ? 'in' : t < REPLAY_HOP_MS + work ? 'work' : 'out';
-  const progress =
-    phase === 'in'
-      ? t / REPLAY_HOP_MS
-      : phase === 'work'
-        ? (t - REPLAY_HOP_MS) / work
-        : (t - REPLAY_HOP_MS - work) / REPLAY_HOP_MS;
+/** The phase of a replay `t` ms in, and how far through it is (`work`: the length of the work phase). */
+function replayPhase(t: number, work: number): { phase: 'in' | 'work' | 'out'; progress: number } {
+  if (t < REPLAY_HOP_MS) {
+    return { phase: 'in', progress: t / REPLAY_HOP_MS };
+  }
+  if (t < REPLAY_HOP_MS + work) {
+    return { phase: 'work', progress: (t - REPLAY_HOP_MS) / work };
+  }
+  return { phase: 'out', progress: (t - REPLAY_HOP_MS - work) / REPLAY_HOP_MS };
+}
+
+/** A finished command `t` ms into its replay, shown at the time `ms`. */
+export function replayShow(e: TpmLogEntry, v: TpmView, { t, ms }: { t: number; ms: number }): TpmShow {
+  const { phase, progress } = replayPhase(t, replayWorkMs(e.ticks));
+  const hashing = phase === 'work' ? Math.floor(unit(progress) * e.arg1) : e.arg1;
   return {
     ...liveShow(v, ms),
     phase,
@@ -67,7 +72,7 @@ export function replayShow(e: TpmLogEntry, v: TpmView, t: number, ms: number): T
     error: phase === 'out' && e.fault !== 0,
     done: phase === 'out' && e.fault === 0,
     partial: 0,
-    hashed: phase === 'in' ? 0 : phase === 'work' ? Math.floor(unit(progress) * e.arg1) : e.arg1,
+    hashed: phase === 'in' ? 0 : hashing,
     replay: true,
   };
 }
@@ -139,7 +144,7 @@ export class TpmPlayer {
       return null;
     }
     if (this.cur && !v.busy) {
-      return replayShow(this.cur, v, this.t, ms);
+      return replayShow(this.cur, v, { t: this.t, ms });
     }
     return liveShow(v, ms);
   }

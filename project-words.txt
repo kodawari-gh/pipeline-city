@@ -220,11 +220,18 @@ dinput
 disasm
 diskart
 diskbar
+diskcounters
+diskdata
 diskdie
 diskfloor
+diskgeom
+disknodes
+diskpaint
 diskplan
 diskplay
+diskplaydraw
 diskplayer
+diskscript
 diskview
 dlast
 dmax
@@ -237,7 +244,9 @@ dphases
 dpwm
 drawsort
 drivecage
+drivecasing
 driveinner
+drivelive
 drow
 dseq
 dsub
@@ -808,6 +817,7 @@ ramface
 ramfan
 ramlayout
 rammap
+ramoutline
 ramport
 ramregions
 ramsm

@@ -139,7 +139,11 @@ function frameDrive(s: LiveState, dr: DriveLive, at: { dt: number; now: number }
   const sig = `${Math.round(dr.spin * 20)}|${Math.round(dr.head * 40)}|${Math.round(dr.led * 10)}|${dr.burnt}`;
   if (s.interior && dr.g && sig !== dr.sig) {
     dr.sig = sig;
-    drawDriveLive(dr.g, s.T, dr.kind, dr.slot, { spin: dr.spin, head: dr.head, led: dr.led, burnt: dr.burnt });
+    drawDriveLive(dr.g, s.T, {
+      kind: dr.kind,
+      slot: dr.slot,
+      state: { spin: dr.spin, head: dr.head, led: dr.led, burnt: dr.burnt },
+    });
   }
 }
 
@@ -170,7 +174,7 @@ export function frameCards(s: LiveState, dt: number, paused: boolean): void {
       : undefined;
   s.ram.frame(inner, undefined, v ?? undefined);
   s.gpu.frame(dt, inner, paused, lod);
-  s.disk.frame(dt, inner, paused, lod);
-  s.tpm.frame(dt, inner, paused, lod);
-  s.npu.frame(dt, inner, paused, lod);
+  s.disk.frame(dt, inner, { paused, lod });
+  s.tpm.frame(dt, inner, { paused, lod });
+  s.npu.frame(dt, inner, { paused, lod });
 }

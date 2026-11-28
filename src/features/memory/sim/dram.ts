@@ -47,7 +47,16 @@ export interface DramAccess {
 }
 
 /** A change of a bank's open row, for the log: a refresh or the closed policy closes the row (row -1). */
-export type DramLog = (cycle: number, bank: number, row: number, prev: number, outcome: RowOutcomeKind) => void;
+export interface DramRowChange {
+  cycle: number;
+  bank: number;
+  row: number;
+  /** The row that was open in the bank before (-1: none). */
+  prev: number;
+  outcome: RowOutcomeKind;
+}
+
+export type DramLog = (change: DramRowChange) => void;
 
 const pow2 = (n: number) => Number.isInteger(n) && n > 0 && (n & (n - 1)) === 0;
 
@@ -135,7 +144,7 @@ export class Dram {
       const prev = this.open[b]!;
       if (prev >= 0) {
         this.open[b] = -1;
-        log?.(this.nextRefresh, b, -1, prev, RowOutcome.Refresh);
+        log?.({ cycle: this.nextRefresh, bank: b, row: -1, prev, outcome: RowOutcome.Refresh });
       }
       this.bankBusy[b] = Math.max(this.bankBusy[b]!, this.nextRefresh + this.s.tRFC);
       this.refreshAt = (b + 1) % total;
@@ -171,7 +180,7 @@ export class Dram {
     this.bankBusy[bank] = start + work;
     const closeNow = s.policy === 'closed' || (s.policy === 'adaptive' && outcome === RowOutcome.Conflict);
     this.open[bank] = closeNow ? -1 : row;
-    log?.(now, bank, closeNow ? -1 : row, prev, outcome);
+    log?.({ cycle: now, bank, row: closeNow ? -1 : row, prev, outcome });
     return { cycles: Math.ceil(done - now), channel, bank, row, prev, outcome };
   }
 }

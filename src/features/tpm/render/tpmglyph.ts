@@ -640,9 +640,10 @@ export function tpmLive(
       if (moving) {
         out.lit.push({ rect: { ...q.meter, w: q.meter.w * s.progress }, color: 'mul', a: 0.75 });
       }
+      const restState = s.busy ? 'working' : 'idle';
       out.texts.push({
         rect: { x: q.meter.x, y: q.note.y + 8, w: q.meter.w, h: 14 },
-        top: s.phase === 'in' ? 'command in' : s.phase === 'out' ? 'answer out' : s.busy ? 'working' : 'idle',
+        top: { in: 'command in', out: 'answer out', work: restState, idle: restState }[s.phase],
         small: true,
         ink: true,
         fit: 14,
@@ -657,7 +658,7 @@ export function tpmLive(
           const on = [s.busy, s.error, true, s.done, Boolean(s.range)];
           row.chips.forEach((r, j) => {
             if (on[j]) {
-              out.lit.push({ rect: r, color: j === 1 ? 'bad' : j === 4 ? 'bad' : 'st', a: 0.7 });
+              out.lit.push({ rect: r, color: j === 1 || j === 4 ? 'bad' : 'st', a: 0.7 });
             }
           });
           return;
@@ -680,7 +681,7 @@ export function tpmLive(
     }
     case 'seq': {
       const q = seqGeom(a),
-        at = s.phase === 'idle' ? 0 : s.phase === 'in' ? 1 : s.phase === 'work' ? 2 : 3;
+        at = { idle: 0, in: 1, work: 2, out: 3 }[s.phase];
       out.lit.push({ rect: q.states[at]!, color: 'br', a: s.phase === 'idle' ? 0.4 : 0.75 });
       if (s.phase !== 'idle') {
         out.lit.push({ rect: { ...q.bar, w: q.bar.w * s.progress }, color: 'br', a: 0.85 });

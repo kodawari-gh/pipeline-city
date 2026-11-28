@@ -114,8 +114,8 @@ describe('the DRAM model', () => {
       d.access(b * 256, 0);
     }
     const log: [number, number, number][] = [];
-    const seen = (c: number, bank: number, row: number) => {
-      log.push([c, bank, row]);
+    const seen = ({ cycle, bank, row }: dramTypes.DramRowChange) => {
+      log.push([cycle, bank, row]);
     };
     const r = d.access(0, 101, seen); // bank 0 was refreshed at 100: its row is gone and the bank is busy until 110
     expect(log[0]).toStrictEqual([100, 0, -1]);

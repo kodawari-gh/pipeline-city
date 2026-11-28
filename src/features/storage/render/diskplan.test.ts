@@ -255,13 +255,13 @@ describe('the counter tier rows', () => {
 describe('armTip', () => {
   it('keeps the arm length on every ring it can reach', () => {
     for (const r of [2.2, 3.5, 5, 6.5]) {
-      const t = armTip(10, 9, 7, 3, 4, r);
+      const t = armTip({ px: 10, py: 9, len: 7 }, { cx: 3, cy: 4 }, r);
       expect(Math.hypot(t.x - 10, t.y - 9)).toBeCloseTo(7, 6);
       expect(Math.hypot(t.x - 3, t.y - 4)).toBeCloseTo(r, 6);
     }
   });
   it('clamps a ring out of reach to the nearest one the arm has', () => {
-    const t = armTip(10, 9, 7, 3, 4, 0.1);
+    const t = armTip({ px: 10, py: 9, len: 7 }, { cx: 3, cy: 4 }, 0.1);
     expect(Math.hypot(t.x - 10, t.y - 9)).toBeCloseTo(7, 4);
   });
 });

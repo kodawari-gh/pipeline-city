@@ -90,40 +90,64 @@ function machine(speed: Speed): { g: Game; host: workerHost.HostState; op: Opera
   return { g, host, op };
 }
 
+/** What the flat-out run measured, summed over its calls. */
+interface Totals {
+  ticks: number;
+  advMs: number;
+  snapMs: number;
+  snaps: number;
+  samples: number;
+  running: number;
+  // Ticks and time split by phase: `running-os` is a job on the CPU, the rest is the OS waiting on USB or the CPU idling.
+  busy: { ticks: number; ms: number };
+  other: { ticks: number; ms: number };
+  callMs: number[];
+  phases: Map<string, number>;
+}
+
+function addCall(t: Totals, r: ReturnType<typeof call>): void {
+  t.ticks += r.ticks;
+  t.advMs += r.advMs;
+  t.snapMs += r.snapMs;
+  t.callMs.push(r.advMs + r.snapMs);
+  const grp = r.running ? t.busy : t.other;
+  grp.ticks += r.ticks;
+  grp.ms += r.advMs;
+  if (r.snapped) {
+    t.snaps++;
+    t.samples++;
+    if (r.running) {
+      t.running++;
+    }
+    t.phases.set(r.phase, (t.phases.get(r.phase) ?? 0) + 1);
+  }
+}
+
 /** Flat out: back-to-back calls, each 100 ms of game time, until `targetTicks` ticks have run. */
 export function flatOut(speed: Speed, targetTicks = 1500): Record<string, number | string> {
   const { g, host, op } = machine(speed);
-  let ticks = 0,
-    advMs = 0,
-    snapMs = 0,
-    snaps = 0,
-    samples = 0,
-    running = 0;
-  // Ticks and time split by phase: `running-os` is a job on the CPU, the rest is the OS waiting on USB or the CPU idling.
-  const busy = { ticks: 0, ms: 0 },
-    other = { ticks: 0, ms: 0 };
-  const callMs: number[] = [];
-  const phases = new Map<string, number>();
-  while (ticks < targetTicks) {
+  const t: Totals = {
+    ticks: 0,
+    advMs: 0,
+    snapMs: 0,
+    snaps: 0,
+    samples: 0,
+    running: 0,
+    busy: { ticks: 0, ms: 0 },
+    other: { ticks: 0, ms: 0 },
+    callMs: [],
+    phases: new Map<string, number>(),
+  };
+  while (t.ticks < targetTicks) {
     keepBusy(g);
     op.step();
-    const r = call(g, host, 100);
-    ticks += r.ticks;
-    advMs += r.advMs;
-    snapMs += r.snapMs;
-    callMs.push(r.advMs + r.snapMs);
-    const grp = r.running ? busy : other;
-    grp.ticks += r.ticks;
-    grp.ms += r.advMs;
-    if (r.snapped) {
-      snaps++;
-      samples++;
-      if (r.running) {
-        running++;
-      }
-      phases.set(r.phase, (phases.get(r.phase) ?? 0) + 1);
-    }
+    addCall(t, call(g, host, 100));
   }
+  return report(speed, g, t);
+}
+
+function report(speed: Speed, g: Game, t: Totals): Record<string, number | string> {
+  const { ticks, advMs, snapMs, snaps, samples, running, busy, other, callMs, phases } = t;
   callMs.sort((x, y) => x - y);
   const msPerTick = advMs / ticks;
   const msPerSnap = snaps > 0 ? snapMs / snaps : 0;

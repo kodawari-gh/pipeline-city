@@ -67,11 +67,11 @@ describe('replayShow', () => {
     const e = entry(1),
       w = replayWorkMs(e.ticks),
       v = view();
-    expect(replayShow(e, v, 10, 0)).toMatchObject({ phase: 'in', result: 0, hashed: 0, replay: true });
-    const mid = replayShow(e, v, REPLAY_HOP_MS + w / 2, 0);
+    expect(replayShow(e, v, { t: 10, ms: 0 })).toMatchObject({ phase: 'in', result: 0, hashed: 0, replay: true });
+    const mid = replayShow(e, v, { t: REPLAY_HOP_MS + w / 2, ms: 0 });
     expect(mid).toMatchObject({ phase: 'work', result: 0, partial: 0 });
     expect(mid.hashed).toBe(4);
-    expect(replayShow(e, v, REPLAY_HOP_MS + w + 10, 0)).toMatchObject({
+    expect(replayShow(e, v, { t: REPLAY_HOP_MS + w + 10, ms: 0 })).toMatchObject({
       phase: 'out',
       result: e.result,
       hashed: 8,
@@ -82,7 +82,7 @@ describe('replayShow', () => {
   it('a refused command has no work phase and ends in its fault', () => {
     const e = entry(1, { ticks: 0, fault: TpmFault.BadRange });
     expect(replayLength(e)).toBe(2 * REPLAY_HOP_MS);
-    expect(replayShow(e, view(), REPLAY_HOP_MS + 1, 0)).toMatchObject({
+    expect(replayShow(e, view(), { t: REPLAY_HOP_MS + 1, ms: 0 })).toMatchObject({
       phase: 'out',
       fault: TpmFault.BadRange,
       error: true,

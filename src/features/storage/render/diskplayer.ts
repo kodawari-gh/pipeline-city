@@ -1,7 +1,7 @@
 // What happens inside a drive when it runs a command, as a script the view replays (pure, no Pixi). The sim logs each command the port ran (`StorageCmd`:
-// read or write, the block, the seek and transfer ticks); `scriptFor` turns one into the steps the drive really takes, in order, each with the links the
-// data crosses and the blocks and cells that work. `DiskPlayer` plays the scripts one after another on its own clock, like the CPU die replays its
-// instructions (die/dieview.ts). A drive that runs nothing shows nothing moving. Tested in diskplayer.test.ts.
+// read or write, the block, the seek and transfer ticks); `scriptFor` (diskscript.ts) turns one into the steps the drive really takes, in order, each with
+// the links the data crosses and the blocks and cells that work. `DiskPlayer` plays the scripts one after another on its own clock, like the CPU die
+// replays its instructions (die/dieview.ts). A drive that runs nothing shows nothing moving. Tested in diskplayer.test.ts.
 //
 //   flash read    host -> controller (command) | controller looks the block up in the map (DRAM) | command and address go down the channel to the die |
 //                 the die senses the page | the data comes up the channel and out to the host
@@ -11,184 +11,12 @@
 //                 sector under the head | the head reads or writes it, through the preamp | the data (or the status) goes back to the host
 
 import type { StorageCmd } from '../sim/storage';
-import type { DiskPlan } from './diskfloor';
-import { CELL_BLOCKS, headTrack, platterCell } from './diskplan';
-import type { DriveKind } from './drives';
-import type { Script, Step, StepKind } from './steps';
+import { headTrack } from './diskplan';
+import * as diskScript from './diskscript';
+import type { Script } from './steps';
 
-/** The die that holds capacity cell `cell`, and the cell's place in it. */
-export function dieOf(plan: DiskPlan, cell: number): { die: number; k: number } {
-  const i = plan.dies.findIndex((d) => cell >= d.slice.first && cell < d.slice.first + d.slice.count);
-  const die = Math.max(0, i);
-  return { die, k: Math.max(0, cell - (plan.dies[die]?.slice.first ?? 0)) };
-}
-
-/** The links from the controller to die `i`: one channel on the SATA SSD, a channel and, for the lower row, its stub on the NVMe. */
-export function channelOf(kind: DriveKind, i: number): string[] {
-  if (kind === 'ssd-nvme') {
-    return i >= 4 ? [`ch${i - 4}`, `ch${i - 4}b`] : [`ch${i}`];
-  }
-  return [`ch${i}`];
-}
-
-const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
-
-/** The steps for one command, with times in ms. `weights` are shares of the total; a step with weight 0 is left out. */
-export function scriptFor(
-  kind: DriveKind,
-  plan: DiskPlan,
-  cmd: StorageCmd,
-  fromTrack: number,
-  totalBlocks: number,
-): Script {
-  const write = cmd.op === 'w',
-    cell = Math.floor(cmd.lba / CELL_BLOCKS);
-  const steps: Step[] = [];
-  const w: [Omit<Step, 'at' | 'dur'>, number][] = [];
-  const add = (
-    kind: StepKind,
-    label: string,
-    weight: number,
-    links: Step['links'] = [],
-    blocks: string[] = [],
-    data = false,
-  ): void => {
-    if (weight > 0) {
-      w.push([{ kind, label, links, blocks, data }, weight]);
-    }
-  };
-  const verb = write ? 'write' : 'read';
-  let die = 0,
-    toTrack = fromTrack,
-    total: number;
-  if (plan.platter) {
-    toTrack = headTrack(cmd.lba, totalBlocks, plan.platter.tracks);
-    const move = Math.abs(toTrack - fromTrack) > 0 || cmd.seek > 0;
-    // the seek takes the share of the time the sim's seek ticks are of the command's ticks
-    const ticks = Math.max(1, cmd.seek + cmd.xfer),
-      seekShare = cmd.seek / ticks;
-    total = clamp(ticks * 7, 600, 2600);
-    const fixed = 0.34,
-      rest = 1 - fixed;
-    add(
-      'cmd',
-      `${verb} block ${cmd.lba}: the command reaches the controller`,
-      0.1,
-      [{ id: 'iface-ctrl', rev: false }],
-      ['iface', 'ctrl'],
-      write,
-    );
-    add('lookup', 'the servo plans the move', 0.06, [], ['ctrl']);
-    if (move) {
-      add('seek', `the arm seeks to track ${toTrack + 1}`, rest * seekShare + 0.04, [], []);
-    }
-    add('rotate', 'the platter turns the sector under the head', move ? 0.1 : 0.14, [], []);
-    add(
-      'media',
-      write ? 'the head writes the sector' : 'the head reads the sector',
-      rest * (1 - seekShare) * 0.7 + 0.06,
-      [{ id: 'ctrl-pre', rev: !write }],
-      ['pre'],
-      true,
-    );
-    add(
-      'return',
-      write ? 'the controller reports it is done' : 'the data goes back to the host',
-      0.14,
-      [{ id: 'iface-ctrl', rev: true }],
-      ['ctrl', 'iface'],
-      !write,
-    );
-  } else {
-    ({ die } = dieOf(plan, cell));
-    const ch = channelOf(kind, die),
-      nand = `nand${die}`,
-      ticks = Math.max(1, cmd.xfer);
-    total = clamp(ticks * 14, 700, 1800);
-    const queued = kind === 'ssd-nvme' ? [{ id: 'queue-ctrl', rev: false }] : [];
-    add(
-      'cmd',
-      `${verb} block ${cmd.lba}: the command reaches the controller`,
-      0.13,
-      [...queued, { id: 'iface-ctrl', rev: false }],
-      kind === 'ssd-nvme' ? ['queue', 'iface', 'ctrl'] : ['iface', 'ctrl'],
-      write,
-    );
-    add(
-      'lookup',
-      write ? 'the map picks a free page; the data waits in the cache' : 'the map finds where the block lives',
-      0.13,
-      [{ id: 'ctrl-cache', rev: !write }],
-      ['ctrl', 'cache'],
-      write,
-    );
-    add(
-      'send',
-      write ? `the data goes down the channel to NAND ${die}` : `the address goes down the channel to NAND ${die}`,
-      0.12,
-      ch.map((id) => ({ id, rev: false })),
-      ['ctrl', nand],
-      write,
-    );
-    add('array', write ? `NAND ${die} programs the page` : `NAND ${die} senses the page`, 0.32, [], [nand]);
-    add(
-      'return',
-      write ? 'the status comes back' : 'the data comes up the channel',
-      0.15,
-      ch.map((id) => ({ id, rev: true })),
-      [nand, 'ctrl'],
-      !write,
-    );
-    add(
-      'status',
-      write ? 'the host is told it is done' : 'the data goes out to the host',
-      0.15,
-      [{ id: 'iface-ctrl', rev: true }],
-      ['ctrl', 'iface'],
-      !write,
-    );
-  }
-  const sum = w.reduce((n, [, x]) => n + x, 0);
-  let at = 0;
-  for (const [s, x] of w) {
-    const dur = (x / sum) * total;
-    steps.push({ ...s, at, dur });
-    at += dur;
-  }
-  return { cmd, steps, total, die, cell, fromTrack, toTrack };
-}
-
-/** The step running at `t` ms into a script (the last one once it is over), and how far through it (0..1). */
-export function stepAt(s: Script, t: number): { step: Step; p: number } {
-  let st = s.steps[0]!;
-  for (const x of s.steps) {
-    if (t >= x.at) {
-      st = x;
-    }
-  }
-  return { step: st, p: clamp((t - st.at) / Math.max(1, st.dur), 0, 1) };
-}
-
-const ease = (p: number): number => p * p * (3 - 2 * p);
-
-/** The head track at `t` ms: it holds the old track until the seek, glides over it (a smooth start and stop), and holds the new one. */
-export function trackAt(s: Script, t: number): number {
-  const seek = s.steps.find((x) => x.kind === 'seek');
-  if (!seek) {
-    return s.toTrack;
-  }
-  return s.fromTrack + (s.toTrack - s.fromTrack) * ease(clamp((t - seek.at) / seek.dur, 0, 1));
-}
-
-/** Where the sector under the head is on its ring, as the share of a turn the platter still has to turn (1 = a whole turn ahead, 0 = it is there). */
-export const turnLeft = (s: Script, t: number): number => {
-  const r = s.steps.find((x) => x.kind === 'rotate');
-  return r ? 1 - ease(clamp((t - r.at) / r.dur, 0, 1)) : 0;
-};
-
-/** The platter cell of the command (track and sector), for the highlight. */
-export const platterTarget = (plan: DiskPlan, s: Script): { track: number; sector: number } | null =>
-  plan.platter ? platterCell(s.cell, plan.platter.sectors) : null;
+export { channelOf, dieOf, scriptFor, stepAt, trackAt, turnLeft } from './diskscript';
+export type { Drive } from './diskscript';
 
 /** Most commands waiting to play; older ones are skipped, so the picture never lags the sim by long. */
 const BACKLOG = 5;
@@ -200,6 +28,13 @@ export interface Spawn {
   dur: number;
   data: boolean;
   write: boolean;
+}
+
+/** What a snapshot says of a drive's work: its newest commands, its size and the block under its head. */
+export interface Feed {
+  cmds: readonly StorageCmd[];
+  totalBlocks: number;
+  headLba: number;
 }
 
 /** Plays the scripts of a drive's commands one after another. */
@@ -214,10 +49,12 @@ export class DiskPlayer {
   private prevTrack = 0;
 
   /** Takes the commands in a snapshot: the new ones are queued. The first look only notes where the drive stands. */
-  ingest(kind: DriveKind, plan: DiskPlan, cmds: readonly StorageCmd[], totalBlocks: number, headLba: number): void {
+  ingest(drive: diskScript.Drive, { cmds, totalBlocks, headLba }: Feed): void {
     if (this.lastSeq < 0) {
+      const { platter } = drive.plan;
       this.lastSeq = cmds.length > 0 ? cmds.at(-1)!.seq : 0;
-      this.prevTrack = this.rest = plan.platter ? headTrack(headLba, totalBlocks, plan.platter.tracks) : 0;
+      this.rest = platter ? headTrack(headLba, totalBlocks, platter.tracks) : 0;
+      this.prevTrack = this.rest;
       return;
     }
     for (const c of cmds) {
@@ -225,7 +62,7 @@ export class DiskPlayer {
         continue;
       }
       this.lastSeq = c.seq;
-      const s = scriptFor(kind, plan, c, this.prevTrack, totalBlocks);
+      const s = diskScript.scriptFor(drive, c, { track: this.prevTrack, totalBlocks });
       this.prevTrack = s.toTrack;
       this.queue.push(s);
     }
@@ -246,7 +83,7 @@ export class DiskPlayer {
 
   /** The track the arm is at now. */
   get track(): number {
-    return this.cur ? trackAt(this.cur, this.t) : this.rest;
+    return this.cur ? diskScript.trackAt(this.cur, this.t) : this.rest;
   }
 
   /** Advances `dtMs`. A backlog plays faster. Returns the packets to send as steps begin. */

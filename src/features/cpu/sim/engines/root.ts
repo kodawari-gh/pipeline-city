@@ -283,6 +283,7 @@ export abstract class EngineRoot implements PipelineEngine {
   /** Cycles a miss of an L1 cache costs: the L2's hit time if the line is in it, else the full RAM penalty (and the line goes into the L2). */
   protected missCost(addr: number): number {
     const m = this.mem;
-    return m.missCost(addr, m.shared ? m.now : this.cycleNo, this.v.counters, this.events, this.cycleNo);
+    const by = { counters: this.v.counters, events: this.events, logCycle: this.cycleNo };
+    return m.missCost(addr, m.shared ? m.now : this.cycleNo, by);
   }
 }

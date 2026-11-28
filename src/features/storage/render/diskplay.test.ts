@@ -50,7 +50,7 @@ function playFrames(
   const labels = new Set<string>();
   let drew = false;
   for (let i = 0; i < 300; i++) {
-    p.frame(20, T, kind, plan, g, t, k);
+    p.frame(20, { T, kind, plan }, { liveG: g, trailG: t, packetG: k });
     if (p.label()) {
       labels.add(p.label());
     }
@@ -72,16 +72,16 @@ describe('the drive at work', () => {
   it.each(KINDS)(
     '$kind: nothing is drawn while idle, a command draws and says what it does, then it is idle again',
     ({ kind, seek }) => {
-      const plan = diskPlan(kind, 600, 340, 48),
+      const plan = diskPlan(kind, { w: 600, h: 340 }, 48),
         p = new DiskPlay(),
         g = new Graphics(),
         t = new Graphics(),
         k = new Graphics();
-      p.ingest(kind, plan, [], 512, 0);
-      p.frame(16, T, kind, plan, g, t, k);
+      p.ingest({ kind, plan }, { cmds: [], totalBlocks: 512, headLba: 0 });
+      p.frame(16, { T, kind, plan }, { liveG: g, trailG: t, packetG: k });
       expect(g.context.instructions.length + k.context.instructions.length).toBe(0);
       expect(p.label()).toBe('');
-      p.ingest(kind, plan, [cmd({ seq: 1, seek, lba: 300 })], 512, 0);
+      p.ingest({ kind, plan }, { cmds: [cmd({ seq: 1, seek, lba: 300 })], totalBlocks: 512, headLba: 0 });
       const { labels, drew } = playFrames({ p, kind, plan }, { g, t, k });
       expect(drew).toBe(true);
       expect(labels.size).toBeGreaterThanOrEqual(5);
@@ -92,14 +92,15 @@ describe('the drive at work', () => {
   );
 
   it('the arm of a hard disk is on the new track after a long seek', () => {
-    const plan = diskPlan('hdd', 600, 340, 48),
+    const plan = diskPlan('hdd', { w: 600, h: 340 }, 48),
+      drive = { kind: 'hdd' as const, plan },
       p = new DiskPlay(),
       g = new Graphics();
-    p.ingest('hdd', plan, [], 512, 0);
-    p.ingest('hdd', plan, [cmd({ lba: 500, seek: 250, xfer: 70 })], 512, 0);
+    p.ingest(drive, { cmds: [], totalBlocks: 512, headLba: 0 });
+    p.ingest(drive, { cmds: [cmd({ lba: 500, seek: 250, xfer: 70 })], totalBlocks: 512, headLba: 0 });
     expect(p.track).toBe(0);
     for (let i = 0; i < 300; i++) {
-      p.frame(20, T, 'hdd', plan, g, new Graphics(), new Graphics());
+      p.frame(20, { T, ...drive }, { liveG: g, trailG: new Graphics(), packetG: new Graphics() });
     }
     assert.exists(plan.platter);
     expect(p.track).toBeGreaterThan(plan.platter.tracks - 2);

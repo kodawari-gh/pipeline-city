@@ -140,7 +140,7 @@ Data: `Snapshot.npus` is `NpuPort.view()` per card (`slot` = the PCIe slot): pha
 
 ### How a job reaches the card
 
-- **Where jobs sit:** an `npu` job is a key in the tray like any other; the bot or player plugs it, the OS ingests it and runs `npuJob` (`sim/gen/templates.ts`). The card's window is memory-mapped at `NPU_BASE + k * NPU_STRIDE` (`k` = the PCIe slot): registers below `NPU_MEM`, card memory from `NPU_MEM` (0x1000).
+- **Where jobs sit:** an `npu` job is a key in the tray like any other; the bot or player plugs it, the OS ingests it and runs `npuJob` (`sim/gen/templates.npu.ts`). The card's window is memory-mapped at `NPU_BASE + k * NPU_STRIDE` (`k` = the PCIe slot): registers below `NPU_MEM`, card memory from `NPU_MEM` (0x1000).
 - **ISA:** none. The card runs 4-word descriptors `(op, a, b, c)`, `NpuOp` Load 1, Matmul 2, Macc 3, Bias 4, Relu 5, Store 6, Layer 7; the generated job only emits `Layer` (one fused layer = tiled matmul, bias, relu, whose parameter block `NpuLayerBlock` sits at `a`).
 - **Load (when):** before any register is touched the CPU copies, word by word with ordinary loads and stores (no DMA), the activations (0x0), the weights (0x200), the biases (0x800) and the descriptor list (0x900, `NPU_LAYOUT`) into card memory.
 - **Launch:** stores to `DESC`, `COUNT` (layers) and `CMD` = 1, then polls `STATUS` until DNE. The card runs the list in a few dozen card ticks.

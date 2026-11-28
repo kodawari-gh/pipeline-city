@@ -44,7 +44,31 @@ export function fmtBytes(n: number): string {
 }
 
 /** Load level of a 0..1 share: warn from 85%, bad from 100%. */
-const shareLevel = (v: number): Level => (v >= 1 ? 'bad' : v >= 0.85 ? 'warn' : 'ok');
+const shareLevel = (v: number): Level => {
+  if (v >= 1) {
+    return 'bad';
+  }
+  return v >= 0.85 ? 'warn' : 'ok';
+};
+
+/** The processor's load, 0..1: the share of busy cores, else whether a job runs. */
+function cpuLoad(powered: boolean, cores: { active: number; busy: number }, running: boolean): number {
+  if (!powered) {
+    return 0;
+  }
+  if (cores.active > 0) {
+    return cores.busy / cores.active;
+  }
+  return running ? 1 : 0;
+}
+
+/** The text on the network row. */
+function netText(s: Snapshot, usable: boolean, downMbps: number): string {
+  if (!s.powered) {
+    return 'off';
+  }
+  return usable ? `${fmtMbit(downMbps)} down` : s.net.state;
+}
 
 function cpuRow(s: Snapshot): ResRow | null {
   const d = s.devices.find((x) => x.kind === 'cpu');
@@ -55,7 +79,7 @@ function cpuRow(s: Snapshot): ResRow | null {
   const active = live ? live.filter((c) => !c.parked) : [];
   const busy = active.filter((c) => c.job !== 0).length;
   const running = (s.os?.runningKeyId ?? 0) !== 0 || s.phase === 'running';
-  const load = !s.powered ? 0 : active.length > 0 ? busy / active.length : running ? 1 : 0;
+  const load = cpuLoad(s.powered, { active: active.length, busy }, running);
   const clk = s.cpuClock;
   const clockText = clk
     ? `${d.effectiveClock.toFixed(2)} of ${clk.max.toFixed(2)} GHz`
@@ -199,7 +223,7 @@ function netRow(s: Snapshot): ResRow | null {
     load: top > 0 ? clamp(lad.downMbps / top) : null,
     level,
     advice,
-    text: !s.powered ? 'off' : usable ? `${fmtMbit(lad.downMbps)} down` : s.net.state,
+    text: netText(s, usable, lad.downMbps),
     detail: `${slow ? `limited by ${slow.label.toLowerCase()} ` : ''}| ${fmtMbit(lad.upMbps)} up | ${lad.clients} clients`,
   };
 }

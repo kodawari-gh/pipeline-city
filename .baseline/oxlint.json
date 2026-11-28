@@ -2100,114 +2100,52 @@
  "src/features/jobs/sim/gen/index.ts": {
   "typescript(strict-boolean-expressions)": 1
  },
- "src/features/jobs/sim/gen/kernels.ts": {
-  "eslint(max-params)": 1
- },
  "src/features/jobs/sim/gen/tasks.everyday.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-params)": 2,
   "typescript(no-misused-spread)": 2,
-  "typescript(no-non-null-assertion)": 4,
-  "unicorn(max-nested-calls)": 7,
+  "typescript(no-non-null-assertion)": 3,
   "unicorn(no-array-reverse)": 1,
   "unicorn(no-array-sort)": 1,
   "unicorn(prefer-code-point)": 1,
   "unicorn(prefer-math-trunc)": 1
  },
  "src/features/jobs/sim/gen/tasks.hpc.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 5,
-  "eslint(max-params)": 1,
-  "eslint(no-duplicate-imports)": 1,
-  "eslint(no-loop-func)": 1,
-  "eslint(no-nested-ternary)": 1,
-  "eslint(no-use-before-define)": 1,
-  "import(no-duplicates)": 1,
-  "typescript(no-non-null-assertion)": 13,
-  "typescript(no-unnecessary-type-assertion)": 1,
-  "unicorn(max-nested-calls)": 2,
-  "unicorn(no-array-for-each)": 2,
+  "typescript(no-non-null-assertion)": 3,
   "unicorn(no-array-sort)": 1,
-  "unicorn(prefer-math-trunc)": 9,
-  "unicorn(prefer-spread)": 4
+  "unicorn(prefer-math-trunc)": 1,
+  "unicorn(prefer-spread)": 1
  },
  "src/features/jobs/sim/gen/tasks.memory.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-params)": 2,
-  "typescript(no-non-null-assertion)": 1,
   "typescript(strict-boolean-expressions)": 2,
   "unicorn(consistent-function-scoping)": 1,
-  "unicorn(max-nested-calls)": 15,
-  "unicorn(no-new-array)": 1,
-  "unicorn(prefer-math-trunc)": 1
+  "unicorn(no-new-array)": 1
  },
  "src/features/jobs/sim/gen/tasks.trust.ts": {
-  "eslint(max-params)": 1,
-  "typescript(no-non-null-assertion)": 3,
-  "unicorn(max-nested-calls)": 3,
-  "unicorn(prefer-math-trunc)": 5
+  "typescript(no-non-null-assertion)": 2,
+  "unicorn(prefer-math-trunc)": 3
  },
  "src/features/jobs/sim/gen/tasks.web.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-params)": 1,
-  "typescript(no-non-null-assertion)": 8,
-  "unicorn(max-nested-calls)": 10,
-  "unicorn(prefer-code-point)": 1,
-  "unicorn(prefer-math-trunc)": 1
+  "typescript(no-non-null-assertion)": 7,
+  "unicorn(prefer-code-point)": 1
  },
  "src/features/jobs/sim/gen/templates.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 2,
-  "eslint(max-params)": 2,
   "import(max-dependencies)": 1,
-  "typescript(no-confusing-void-expression)": 2,
-  "typescript(no-non-null-assertion)": 17,
-  "typescript(no-unnecessary-type-assertion)": 1,
-  "typescript(strict-boolean-expressions)": 1,
-  "unicorn(consistent-function-scoping)": 2,
-  "unicorn(max-nested-calls)": 16,
-  "unicorn(no-array-for-each)": 2,
-  "unicorn(prefer-export-from)": 1,
-  "unicorn(prefer-math-trunc)": 5
- },
- "src/features/jobs/sim/gen/threadtest.ts": {
-  "typescript(no-non-null-assertion)": 1,
-  "unicorn(max-nested-calls)": 1
- },
- "src/features/jobs/sim/joblog.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 2,
-  "oxc(no-map-spread)": 1,
-  "typescript(no-non-null-assertion)": 3,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "unicorn(no-array-reduce)": 2,
-  "unicorn(no-array-sort)": 2
+  "unicorn(prefer-export-from)": 1
  },
  "src/features/jobs/sim/work.ts": {
   "typescript(method-signature-style)": 4
  },
  "src/features/jobs/ui/AlmanacPanel.tsx": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 6,
-  "eslint(no-nested-ternary)": 5,
-  "eslint(no-shadow)": 1,
-  "import(max-dependencies)": 1,
   "jsx-a11y(click-events-have-key-events)": 1,
   "jsx-a11y(no-static-element-interactions)": 1,
-  "jsx-a11y(prefer-tag-over-role)": 9,
-  "react(button-has-type)": 9,
-  "react(no-array-index-key)": 2,
+  "jsx-a11y(prefer-tag-over-role)": 2,
+  "react(button-has-type)": 1,
   "react(only-export-components)": 3,
-  "typescript(consistent-return)": 2,
-  "typescript(explicit-module-boundary-types)": 3,
-  "typescript(no-confusing-void-expression)": 3,
-  "typescript(no-non-null-assertion)": 10,
-  "typescript(no-unnecessary-type-assertion)": 2,
-  "typescript(strict-boolean-expressions)": 4,
-  "unicorn(no-array-callback-reference)": 1,
-  "unicorn(no-array-for-each)": 2
+  "typescript(consistent-return)": 1,
+  "typescript(explicit-module-boundary-types)": 1,
+  "typescript(no-confusing-void-expression)": 1,
+  "typescript(no-non-null-assertion)": 2,
+  "typescript(no-unnecessary-type-assertion)": 1,
+  "typescript(strict-boolean-expressions)": 1
  },
  "src/features/jobs/ui/Jobs.tsx": {
   "jsx-a11y(prefer-tag-over-role)": 2,
@@ -2222,15 +2160,11 @@
   "unicorn(no-array-sort)": 1
  },
  "src/features/memory/render/ramdie.ts": {
-  "eslint(max-lines-per-function)": 2,
   "typescript(no-non-null-assertion)": 3,
   "typescript(strict-boolean-expressions)": 1,
-  "unicorn(no-array-fill-with-reference-type)": 8,
-  "unicorn(no-array-for-each)": 1
+  "unicorn(no-array-fill-with-reference-type)": 8
  },
  "src/features/memory/render/ramlayout.ts": {
-  "eslint(max-params)": 2,
-  "eslint(no-nested-ternary)": 1,
   "typescript(no-non-null-assertion)": 6,
   "typescript(no-unsafe-assignment)": 1,
   "typescript(strict-boolean-expressions)": 1,
@@ -2246,7 +2180,6 @@
   "eslint(max-lines)": 1,
   "eslint(max-lines-per-function)": 3,
   "eslint(max-params)": 1,
-  "eslint(no-nested-ternary)": 3,
   "eslint(no-param-reassign)": 1,
   "eslint(no-shadow)": 3,
   "import(max-dependencies)": 1,
@@ -2258,26 +2191,17 @@
   "unicorn(prefer-math-trunc)": 1
  },
  "src/features/memory/sim/dram.ts": {
-  "eslint(max-params)": 1,
   "typescript(no-non-null-assertion)": 5,
   "unicorn(prefer-spread)": 1
  },
  "src/features/memory/sim/memory.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(no-negated-condition)": 1,
-  "eslint(no-nested-ternary)": 1,
   "eslint(operator-assignment)": 1,
   "typescript(no-non-null-assertion)": 21,
   "typescript(no-unsafe-type-assertion)": 4,
   "typescript(strict-boolean-expressions)": 3,
-  "unicorn(max-nested-calls)": 1,
   "unicorn(no-array-callback-reference)": 1
  },
  "src/features/memory/sim/memsys.ts": {
-  "eslint(max-params)": 3,
-  "eslint(no-nested-ternary)": 1,
   "typescript(no-confusing-void-expression)": 1,
   "typescript(no-non-null-assertion)": 7,
   "unicorn(consistent-existence-index-check)": 1
@@ -2285,9 +2209,7 @@
  "src/features/memory/sim/mmu.ts": {
   "eslint(class-methods-use-this)": 1,
   "eslint(default-case)": 1,
-  "eslint(max-lines-per-function)": 1,
   "eslint(no-empty-function)": 1,
-  "eslint(no-multi-assign)": 6,
   "typescript(no-non-null-assertion)": 10,
   "typescript(prefer-readonly)": 1,
   "unicorn(prefer-spread)": 1
@@ -2296,13 +2218,10 @@
   "eslint(class-methods-use-this)": 1,
   "eslint(default-case)": 1,
   "eslint(no-empty-function)": 1,
-  "eslint(no-multi-assign)": 3,
   "typescript(no-non-null-assertion)": 8,
   "typescript(prefer-readonly)": 1
  },
  "src/features/memory/sim/ramregions.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines-per-function)": 1,
   "typescript(no-non-null-assertion)": 7,
   "typescript(strict-boolean-expressions)": 1,
   "unicorn(no-array-sort)": 1
@@ -2340,12 +2259,9 @@
   "unicorn(no-array-for-each)": 3
  },
  "src/features/npu/render/npuplans.ts": {
-  "eslint(max-params)": 1,
   "typescript(strict-boolean-expressions)": 1
  },
  "src/features/npu/render/npuplayer.ts": {
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 2,
   "typescript(no-non-null-assertion)": 8,
   "typescript(strict-boolean-expressions)": 2,
   "unicorn(no-array-callback-reference)": 1,
@@ -2359,10 +2275,7 @@
   "eslint(complexity)": 1,
   "eslint(max-lines)": 1,
   "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 1,
-  "eslint(no-multi-assign)": 2,
-  "eslint(no-negated-condition)": 2,
-  "eslint(no-nested-ternary)": 5,
+  "eslint(no-negated-condition)": 1,
   "import(max-dependencies)": 1,
   "typescript(no-confusing-void-expression)": 1,
   "typescript(no-non-null-assertion)": 4,
@@ -2384,7 +2297,6 @@
   "eslint(max-lines)": 1,
   "eslint(max-lines-per-function)": 2,
   "eslint(max-params)": 1,
-  "eslint(no-multi-assign)": 8,
   "eslint(no-negated-condition)": 1,
   "typescript(no-non-null-assertion)": 31,
   "typescript(no-unsafe-assignment)": 1,
@@ -2417,13 +2329,11 @@
   "eslint(max-lines-per-function)": 1,
   "eslint(max-params)": 2,
   "eslint(no-negated-condition)": 1,
-  "eslint(no-nested-ternary)": 1,
   "typescript(no-dynamic-delete)": 2,
   "typescript(no-non-null-assertion)": 19,
   "typescript(no-unsafe-type-assertion)": 3,
   "typescript(prefer-includes)": 1,
   "typescript(strict-boolean-expressions)": 16,
-  "unicorn(max-nested-calls)": 1,
   "unicorn(no-array-sort)": 3,
   "unicorn(prefer-code-point)": 1,
   "unicorn(prefer-includes)": 1,
@@ -2445,8 +2355,7 @@
  "src/features/os/ui/OsViews.tsx": {
   "eslint(max-lines)": 1,
   "eslint(max-lines-per-function)": 1,
-  "eslint(no-negated-condition)": 5,
-  "eslint(no-nested-ternary)": 4,
+  "eslint(no-negated-condition)": 2,
   "jsx-a11y(prefer-tag-over-role)": 3,
   "react(button-has-type)": 4,
   "react(only-export-components)": 2,
@@ -2459,33 +2368,21 @@
  },
  "src/features/os/ui/osui.ts": {
   "eslint(max-lines)": 1,
-  "eslint(no-negated-condition)": 2,
-  "eslint(no-nested-ternary)": 4,
   "typescript(no-non-null-assertion)": 2,
   "typescript(strict-boolean-expressions)": 2
  },
  "src/features/sandbox/sim/benchtasks.ts": {
-  "eslint(no-nested-ternary)": 1,
   "typescript(strict-boolean-expressions)": 1,
   "unicorn(no-array-callback-reference)": 1
  },
  "src/features/sandbox/sim/pcbench.ts": {
-  "eslint(default-case)": 1,
-  "eslint(max-classes-per-file)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-params)": 3,
   "eslint(no-await-in-loop)": 4,
   "eslint(no-negated-condition)": 1,
-  "eslint(no-nested-ternary)": 1,
   "eslint(no-promise-executor-return)": 1,
-  "eslint(no-use-before-define)": 3,
-  "typescript(consistent-return)": 1,
   "typescript(no-non-null-assertion)": 2,
   "typescript(promise-function-async)": 1,
-  "typescript(strict-boolean-expressions)": 16,
+  "typescript(strict-boolean-expressions)": 8,
   "typescript(strict-void-return)": 1,
-  "unicorn(no-array-callback-reference)": 1,
-  "unicorn(no-array-reduce)": 1,
   "unicorn(prefer-add-event-listener)": 1
  },
  "src/features/sandbox/sim/sandbox.ts": {
@@ -2496,7 +2393,6 @@
  },
  "src/features/sandbox/sim/speed.ts": {
   "eslint(eqeqeq)": 1,
-  "eslint(max-lines-per-function)": 1,
   "eslint(no-await-in-loop)": 1,
   "eslint(no-console)": 3,
   "eslint(no-eq-null)": 1,
@@ -2506,35 +2402,23 @@
   "typescript(strict-boolean-expressions)": 2
  },
  "src/features/sandbox/ui/SandboxJobs.tsx": {
-  "eslint(max-lines-per-function)": 2,
-  "eslint(no-negated-condition)": 1,
-  "eslint(no-nested-ternary)": 3,
   "jsx-a11y(prefer-tag-over-role)": 1,
   "react(button-has-type)": 6,
-  "typescript(consistent-return)": 1,
   "typescript(explicit-module-boundary-types)": 1,
-  "typescript(no-confusing-void-expression)": 7,
+  "typescript(no-confusing-void-expression)": 6,
   "typescript(no-non-null-assertion)": 1,
   "typescript(strict-boolean-expressions)": 3
  },
  "src/features/sandbox/ui/SandboxTools.tsx": {
-  "eslint(max-lines-per-function)": 1,
   "jsx-a11y(prefer-tag-over-role)": 2,
   "react(button-has-type)": 8,
-  "typescript(consistent-return)": 1,
   "typescript(explicit-module-boundary-types)": 1,
-  "typescript(no-confusing-void-expression)": 6,
+  "typescript(no-confusing-void-expression)": 5,
   "typescript(strict-boolean-expressions)": 1
  },
  "src/features/storage/render/diskart.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 4,
   "eslint(no-duplicate-imports)": 1,
-  "eslint(no-nested-ternary)": 5,
-  "typescript(no-non-null-assertion)": 3,
-  "unicorn(no-array-fill-with-reference-type)": 24,
-  "unicorn(no-array-for-each)": 2,
+  "unicorn(no-array-fill-with-reference-type)": 13,
   "unicorn(no-useless-undefined)": 1
  },
  "src/features/storage/render/diskdie.ts": {
@@ -2545,62 +2429,27 @@
   "unicorn(no-array-fill-with-reference-type)": 20,
   "unicorn(no-array-for-each)": 3
  },
- "src/features/storage/render/diskfloor.ts": {
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 3,
-  "typescript(no-non-null-assertion)": 1,
-  "unicorn(no-array-for-each)": 1,
-  "unicorn(prefer-single-call)": 1
- },
  "src/features/storage/render/diskplan.ts": {
-  "eslint(max-params)": 2,
-  "eslint(no-nested-ternary)": 1,
   "typescript(no-non-null-assertion)": 3,
   "typescript(no-unsafe-assignment)": 1,
-  "unicorn(max-nested-calls)": 4,
   "unicorn(no-array-sort)": 1,
   "unicorn(no-new-array)": 3,
   "unicorn(prefer-code-point)": 1
  },
  "src/features/storage/render/diskplay.ts": {
-  "eslint(class-methods-use-this)": 2,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 5,
-  "eslint(no-negated-condition)": 1,
-  "eslint(no-nested-ternary)": 1,
-  "import(max-dependencies)": 1,
-  "typescript(no-non-null-assertion)": 2,
-  "typescript(prefer-readonly)": 1,
-  "unicorn(no-array-fill-with-reference-type)": 6
+  "typescript(prefer-readonly)": 1
  },
  "src/features/storage/render/diskplayer.ts": {
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 3,
-  "eslint(no-multi-assign)": 1,
-  "eslint(no-shadow)": 1,
-  "typescript(no-non-null-assertion)": 3,
+  "typescript(no-non-null-assertion)": 2,
   "typescript(prefer-readonly)": 1
  },
  "src/features/storage/render/diskview.ts": {
-  "eslint(class-methods-use-this)": 2,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 2,
-  "eslint(max-params)": 3,
-  "eslint(no-nested-ternary)": 9,
   "import(max-dependencies)": 1,
-  "typescript(no-confusing-void-expression)": 1,
-  "typescript(no-non-null-assertion)": 2,
-  "unicorn(no-array-fill-with-reference-type)": 5,
-  "unicorn(no-array-for-each)": 2
+  "typescript(no-non-null-assertion)": 1,
+  "unicorn(no-array-fill-with-reference-type)": 1
  },
  "src/features/storage/render/drives.ts": {
-  "eslint(max-lines-per-function)": 2,
-  "eslint(max-params)": 3,
-  "eslint(no-nested-ternary)": 1,
-  "eslint(no-shadow)": 1,
-  "typescript(explicit-module-boundary-types)": 2,
-  "typescript(no-non-null-assertion)": 4,
-  "unicorn(no-array-fill-with-reference-type)": 18
+  "typescript(no-non-null-assertion)": 4
  },
  "src/features/storage/sim/fs.ts": {
   "eslint(max-lines)": 1,
@@ -2637,7 +2486,6 @@
   "eslint(max-lines)": 1,
   "eslint(max-lines-per-function)": 2,
   "eslint(max-params)": 5,
-  "eslint(no-nested-ternary)": 5,
   "typescript(explicit-module-boundary-types)": 1,
   "typescript(no-confusing-void-expression)": 1,
   "typescript(no-non-null-assertion)": 17,
@@ -2648,12 +2496,9 @@
   "unicorn(prefer-single-call)": 4
  },
  "src/features/tpm/render/tpmplans.ts": {
-  "eslint(max-params)": 1,
   "typescript(strict-boolean-expressions)": 1
  },
  "src/features/tpm/render/tpmplayer.ts": {
-  "eslint(max-params)": 1,
-  "eslint(no-nested-ternary)": 3,
   "typescript(no-non-null-assertion)": 3,
   "typescript(strict-boolean-expressions)": 2
  },
@@ -2664,10 +2509,7 @@
   "eslint(class-methods-use-this)": 2,
   "eslint(max-lines)": 1,
   "eslint(max-lines-per-function)": 2,
-  "eslint(max-params)": 1,
-  "eslint(no-multi-assign)": 2,
   "eslint(no-negated-condition)": 1,
-  "eslint(no-nested-ternary)": 1,
   "import(max-dependencies)": 1,
   "typescript(no-confusing-void-expression)": 1,
   "typescript(no-non-null-assertion)": 3,
@@ -2680,7 +2522,6 @@
   "eslint(default-case)": 2,
   "eslint(max-lines)": 1,
   "eslint(max-params)": 1,
-  "eslint(no-multi-assign)": 12,
   "eslint(no-negated-condition)": 1,
   "typescript(no-confusing-void-expression)": 2,
   "typescript(no-non-null-assertion)": 8,

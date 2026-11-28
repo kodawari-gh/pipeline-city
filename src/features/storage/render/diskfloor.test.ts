@@ -29,7 +29,7 @@ const KINDS = ['hdd', 'ssd-sata', 'ssd-nvme'] as const;
 
 describe('the floorplan of a drive', () => {
   it.each(KINDS)('%s: every block is inside the body and no two blocks overlap', (kind) => {
-    const p = diskPlan(kind, 520, 340, 64);
+    const p = diskPlan(kind, { w: 520, h: 340 }, 64);
     for (const b of p.blocks) {
       expect(inside(b.rect, 520, 340), `for ${b.id}`).toBe(true);
     }
@@ -43,7 +43,7 @@ describe('the floorplan of a drive', () => {
   });
 
   it.each(KINDS)('%s: every link joins two blocks with orthogonal legs, and ends on its target', (kind) => {
-    const p = diskPlan(kind, 520, 340, 64);
+    const p = diskPlan(kind, { w: 520, h: 340 }, 64);
     const by = new Map(p.blocks.map((b) => [b.id, b.rect]));
     for (const l of p.links) {
       expect(by.has(l.from), `for ${l.id}`).toBe(true);
@@ -62,14 +62,14 @@ describe('the floorplan of a drive', () => {
   });
 
   it('the hard disk has a platter and an arm and no dies; the flash drives have dies that hold every cell once', () => {
-    const h = diskPlan('hdd', 640, 440, 48);
+    const h = diskPlan('hdd', { w: 640, h: 440 }, 48);
     assert.exists(h.platter);
     expect(h.platter.tracks * h.platter.sectors).toBeGreaterThanOrEqual(48);
     assert.exists(h.arm);
     expect(h.arm.len).toBeGreaterThan(h.platter.R);
     expect(h.dies).toHaveLength(0);
     for (const kind of ['ssd-sata', 'ssd-nvme'] as const) {
-      const p = diskPlan(kind, 520, 340, 64);
+      const p = diskPlan(kind, { w: 520, h: 340 }, 64);
       expect(p.dies).toHaveLength(ARCH[kind].dies);
       expect(p.dies.reduce((n, d) => n + d.slice.count, 0)).toBe(64);
       expect(p.platter).toBeUndefined();
@@ -77,8 +77,8 @@ describe('the floorplan of a drive', () => {
   });
 
   it('the NVMe has four channel rails, a queue block and a wider host link than the SATA SSD', () => {
-    const n = diskPlan('ssd-nvme', 1000, 300, 64),
-      s = diskPlan('ssd-sata', 520, 340, 32);
+    const n = diskPlan('ssd-nvme', { w: 1000, h: 300 }, 64),
+      s = diskPlan('ssd-sata', { w: 520, h: 340 }, 32);
     expect(n.links.filter(isDieRail)).toHaveLength(4);
     expect(n.blocks.some((b) => b.kind === 'queue')).toBe(true);
     expect(s.blocks.some((b) => b.kind === 'queue')).toBe(false);

@@ -1,10 +1,24 @@
 // The plan of a disk's art: pure maths, no Pixi. It turns what the sim says is on the drive (`StorageSnap.fs`: runs of blocks, the files that own them, the
-// wear of each group) into cells to draw: one cell per 8-block group, coloured by what it holds, then lays the cells out per tier (the HDD's rings of
-// sectors, the SATA SSD's four NAND dies, the NVMe's eight dies on four channels). `diskart.ts` draws it, `diskview.ts` animates it. Tested in diskplan.test.ts.
+// wear of each group) into cells to draw: one cell per 8-block group, coloured by what it holds; `diskgeom.ts` lays the cells out per tier (the HDD's rings
+// of sectors, the SATA SSD's four NAND dies, the NVMe's eight dies on four channels). `diskart.ts` draws it, `diskview.ts` animates it. Tested in
+// diskplan.test.ts.
 
 import type { FsRun } from '../sim/fs';
 import type { StorageSnap } from '@/worker/game/types';
-import type { DriveKind } from './drives';
+import { queueLanes } from './diskgeom';
+
+export {
+  ARCH,
+  armTip,
+  dieSlices,
+  flatGrid,
+  headTrack,
+  platterCell,
+  platterOf,
+  queueLanes,
+  type ArmPivot,
+  type DieSlice,
+} from './diskgeom';
 
 /** Blocks in one cell (the media's wear group, `GROUP_BLOCKS` in sim/machine/storage.ts). */
 export const CELL_BLOCKS = 8;
@@ -118,21 +132,25 @@ export function legendOf(s: Pick<StorageSnap, 'fs'>): LegendRow[] {
     }
   }
   const rows: LegendRow[] = [];
-  const add = (key: string, label: string, kind: CellKind, blocks: number, slot = 0) => {
-    if (blocks > 0) {
-      rows.push({ key, label, kind, blocks, slot });
+  const add = (row: LegendRow) => {
+    if (row.blocks > 0) {
+      rows.push(row);
     }
   };
-  add('os', 'OS', 'os', sys['os'] ?? 0);
-  add('spool', 'Spool', 'spool', sys['spool'] ?? 0);
-  add('program', 'Programs', 'program', sys['program'] ?? 0);
-  add('meta', 'Other', 'meta', sys['meta'] ?? 0);
+  /** The row of a kind that has no owner. */
+  const addKind = (kind: CellKind, label: string, blocks: number) => {
+    add({ key: kind, label, kind, blocks, slot: 0 });
+  };
+  addKind('os', 'OS', sys['os'] ?? 0);
+  addKind('spool', 'Spool', sys['spool'] ?? 0);
+  addKind('program', 'Programs', sys['program'] ?? 0);
+  addKind('meta', 'Other', sys['meta'] ?? 0);
   for (const [o, v] of [...data].sort((a, b) => b[1] - a[1])) {
-    add(`d:${o}`, o, 'dataset', v, ownerSlot(o));
+    add({ key: `d:${o}`, label: o, kind: 'dataset', blocks: v, slot: ownerSlot(o) });
   }
-  add('lost', 'Lost', 'lost', lost);
-  add('bad', 'Bad blocks', 'bad', bad);
-  add('free', 'Free', 'free', free);
+  addKind('lost', 'Lost', lost);
+  addKind('bad', 'Bad blocks', bad);
+  addKind('free', 'Free', free);
   return rows;
 }
 
@@ -162,65 +180,6 @@ export function extentRows(s: Pick<StorageSnap, 'fs'>, max: number): { rows: Ext
   return { rows: all.slice(0, max), more: Math.max(0, all.length - max) };
 }
 
-/** A grid for `n` cells that fills a `w` by `h` rectangle: the columns and rows, and the cell size. */
-export function flatGrid(n: number, w: number, h: number): { cols: number; rows: number; cw: number; ch: number } {
-  const cols = Math.max(1, Math.ceil(Math.sqrt((n * w) / Math.max(1, h))));
-  const rows = Math.max(1, Math.ceil(n / cols));
-  return { cols, rows, cw: w / cols, ch: h / rows };
-}
-
-/** The platter of a hard disk: `tracks` rings (the outer one first: the first blocks lie on it) of `sectors` cells each. */
-export function platterOf(n: number): { tracks: number; sectors: number } {
-  const tracks = Math.max(1, Math.min(8, Math.round(Math.sqrt(n / 4))));
-  return { tracks, sectors: Math.ceil(n / tracks) };
-}
-
-/** Track and sector of cell `i` on the platter. */
-export const platterCell = (i: number, sectors: number): { track: number; sector: number } => ({
-  track: Math.floor(i / sectors),
-  sector: i % sectors,
-});
-
-/** The track the head sits on for block `lba` (the first blocks are on the outer track 0). */
-export function headTrack(lba: number, totalBlocks: number, tracks: number): number {
-  return Math.min(tracks - 1, Math.max(0, Math.floor((lba / Math.max(1, totalBlocks)) * tracks)));
-}
-
-/** The NAND dies of a flash drive: `dies` equal slices of the cells, in order, each with its own grid of `cols` columns. */
-export interface DieSlice {
-  index: number;
-  first: number;
-  count: number;
-  cols: number;
-  rows: number;
-  channel: number;
-}
-
-export function dieSlices(n: number, dies: number, channels: number): DieSlice[] {
-  const per = Math.ceil(n / dies);
-  const out: DieSlice[] = [];
-  for (let d = 0; d < dies; d++) {
-    const first = d * per,
-      count = Math.max(0, Math.min(per, n - first));
-    const cols = Math.max(1, Math.ceil(Math.sqrt(per / 1.4)));
-    out.push({ index: d, first, count, cols, rows: Math.max(1, Math.ceil(per / cols)), channel: d % channels });
-  }
-  return out;
-}
-
-/** What each tier is made of: NAND dies and channels (an HDD has none), the share of its queue the lanes show. */
-export const ARCH: Record<DriveKind, { dies: number; channels: number }> = {
-  hdd: { dies: 0, channels: 0 },
-  'ssd-sata': { dies: 4, channels: 1 },
-  'ssd-nvme': { dies: 8, channels: 4 },
-};
-
-/** The queue lanes a drive draws: one per slot of its depth up to 8, lit for the requests waiting. */
-export function queueLanes(queued: number, depth: number): { lanes: number; lit: number } {
-  const lanes = Math.max(1, Math.min(8, depth));
-  return { lanes, lit: Math.max(0, Math.min(lanes, Math.ceil((queued / Math.max(1, depth)) * lanes))) };
-}
-
 /** What the counter tier says, as text (the view only places it). */
 export interface CounterRows {
   title: string;
@@ -240,16 +199,24 @@ const MOUNT_WORD: Record<string, string> = {
   mounted: 'mounted',
 };
 
+/** The state line: burnt, unformatted, or the filesystem and its mount phase (with the progress of a scan or repair). */
+function stateText({ burnt, mount }: StorageSnap): string {
+  if (burnt) {
+    return 'BURNT';
+  }
+  if (mount.state === 'unformatted') {
+    return 'unformatted';
+  }
+  const busy = mount.phase === 'scanning' || mount.phase === 'repairing';
+  const progress = busy ? ` ${Math.round(mount.progress * 100)}%` : '';
+  return `${mount.state} · ${MOUNT_WORD[mount.phase] ?? mount.phase}${progress}`;
+}
+
 export function counterRows(s: StorageSnap, maxExtents: number): CounterRows {
   const { rows, more } = extentRows(s, maxExtents);
   const pct = Math.round(s.wearPct);
   const q = queueLanes(s.queued, s.queueDepth);
   const frag = Math.round(s.fs.fragmentation * 100);
-  const state = s.burnt
-    ? 'BURNT'
-    : s.mount.state === 'unformatted'
-      ? 'unformatted'
-      : `${s.mount.state} · ${MOUNT_WORD[s.mount.phase] ?? s.mount.phase}${s.mount.phase === 'scanning' || s.mount.phase === 'repairing' ? ` ${Math.round(s.mount.progress * 100)}%` : ''}`;
   const parts = [`frag ${frag}%`];
   if (s.badGroups > 0) {
     parts.push(`bad groups ${s.badGroups}`);
@@ -262,7 +229,7 @@ export function counterRows(s: StorageSnap, maxExtents: number): CounterRows {
   }
   return {
     title: s.name,
-    state,
+    state: stateText(s),
     extents: rows.map((r) => `${r.start}-${r.end}  ${r.kind}${r.owner && r.owner !== r.kind ? ` ${r.owner}` : ''}`),
     moreExtents: more,
     legend: legendOf(s),
@@ -274,27 +241,3 @@ export function counterRows(s: StorageSnap, maxExtents: number): CounterRows {
 
 /** Whether the data shows dimmed: the drive is not mounted (the OS is down, or it is unformatted). A burnt drive shows everything lost instead. */
 export const dimmed = (s: Pick<StorageSnap, 'mount' | 'burnt'>): boolean => !s.burnt && s.mount.phase !== 'mounted';
-
-/**
- * Where the tip of a head arm of fixed length `len`, pivoting at (px, py), meets the ring of radius `r` round the platter's centre (cx, cy). The arm swings on
- * an arc, so its length never changes; a ring out of its reach is clamped to the nearest one it can reach. Of the two meeting points the one on the left of the
- * line from the pivot to the centre is taken, so the tip moves smoothly with `r`.
- */
-export function armTip(
-  px: number,
-  py: number,
-  len: number,
-  cx: number,
-  cy: number,
-  r: number,
-): { x: number; y: number } {
-  const dx = cx - px,
-    dy = cy - py,
-    D = Math.hypot(dx, dy) || 1;
-  const rr = Math.min(D + len, Math.max(Math.abs(D - len) + 1e-6, r));
-  const a = (len * len - rr * rr + D * D) / (2 * D),
-    h = Math.sqrt(Math.max(0, len * len - a * a)),
-    ux = dx / D,
-    uy = dy / D;
-  return { x: px + ux * a + uy * h, y: py + uy * a - ux * h };
-}

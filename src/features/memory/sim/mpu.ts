@@ -21,7 +21,8 @@ export class Mpu implements Device {
 
   reset(): void {
     this.enabled = false;
-    this.lo[0] = this.lo[1] = this.hi[0] = this.hi[1] = 0;
+    this.lo.fill(0);
+    this.hi.fill(0);
     this.tripped = false;
     this.faults = 0;
     this.faultAddr = 0;

@@ -124,7 +124,7 @@ function taskOf(e: jobDex.DexEntry): BenchTask {
     template: e.template,
     needs,
     rig: rigOf(needs),
-    accel: e.template.startsWith('gpu.') ? 'gpu' : e.template.startsWith('npu.') ? 'npu' : null,
+    accel: (['gpu', 'npu'] as const).find((a) => e.template.startsWith(`${a}.`)) ?? null,
     scale: BENCH_SCALE[e.id] ?? Math.max(...(CODE_SOURCE[e.id]?.scales ?? [e.scale ?? 1])),
     stresses: e.stresses,
     blurb: e.blurb,

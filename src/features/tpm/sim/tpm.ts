@@ -165,12 +165,19 @@ export class TpmPort implements Device {
   /** Power-on reset: no command in flight, protected mode off. Sealed values survive (they live in the module). */
   reset(): void {
     this.phase = 'idle';
-    this.wait = this.span = this.worked = 0;
+    this.wait = 0;
+    this.span = 0;
+    this.worked = 0;
     this.measured = [];
     this.log = [];
-    this.cmd = this.arg0 = this.arg1 = this.result = 0;
+    this.cmd = 0;
+    this.arg0 = 0;
+    this.arg1 = 0;
+    this.result = 0;
     this.fault = TpmFault.None;
-    this.done = this.error = this.violated = false;
+    this.done = false;
+    this.error = false;
+    this.violated = false;
     this.leaveProtected();
   }
 
@@ -331,7 +338,8 @@ export class TpmPort implements Device {
         return this.refuse(TpmFault.BadRange, cmd);
       }
     }
-    this.error = this.done = false;
+    this.error = false;
+    this.done = false;
     this.fault = TpmFault.None;
     this.cmd = cmd;
     this.cmdSpace = this.bus?.space() ?? -1;
@@ -343,7 +351,13 @@ export class TpmPort implements Device {
       return;
     }
     this.phase = 'in';
-    this.wait = this.span = TPM_HOP_TICKS;
+    this.countDown(TPM_HOP_TICKS);
+  }
+
+  /** Start a phase of `ticks` module ticks. */
+  private countDown(ticks: number): void {
+    this.wait = ticks;
+    this.span = ticks;
   }
 
   private refuse(code: number, cmd: number): void {
@@ -440,7 +454,7 @@ export class TpmPort implements Device {
       case 'in': {
         if (--this.wait <= 0) {
           this.worked = this.execute();
-          this.wait = this.span = Math.max(1, this.worked);
+          this.countDown(Math.max(1, this.worked));
           this.phase = 'work';
         }
         break;
@@ -448,7 +462,7 @@ export class TpmPort implements Device {
       case 'work': {
         if (--this.wait <= 0) {
           this.phase = 'out';
-          this.wait = this.span = TPM_HOP_TICKS;
+          this.countDown(TPM_HOP_TICKS);
         }
         break;
       }
@@ -456,7 +470,7 @@ export class TpmPort implements Device {
         if (--this.wait <= 0) {
           this.phase = 'idle';
           this.done = true;
-          this.wait = this.span = 0;
+          this.countDown(0);
           this.note(this.worked);
         }
         break;

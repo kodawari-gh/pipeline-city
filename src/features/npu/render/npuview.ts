@@ -81,6 +81,14 @@ const glyphAreas = (blocks: readonly NpuBlock[]): { b: NpuBlock; a: Rect }[] =>
 /** A route's hops, as the board's live layer lights the card's copper from them (`board/three/accelbus.ts`). */
 export type TrafficHops = readonly { link: { from: string; to: string }; reverse: boolean }[];
 
+/** The time a descriptor's packets take along their route (ms). */
+function hopTime(show: npuglyph.NpuShow): number {
+  if (!show.replay) {
+    return LIVE_HOP_MS;
+  }
+  return show.phase === 'run' ? replayStepMs(show.step!) : REPLAY_HOP_MS;
+}
+
 export class NpuCardView {
   readonly root = new Container();
   /** A route is sent (a launch crossing the host link, a descriptor reaching card memory, the CPU's word into it): the card's slot and the hops, for the copper lit on the PCB. */
@@ -229,7 +237,7 @@ export class NpuCardView {
   }
 
   /** Per frame. `inner` is false while the case's exterior covers the board (nothing to draw). `lod`: the view, and who may show counters; a card out of view is not drawn. */
-  frame(dt: number, inner: boolean, paused = false, lod?: lodLib.CardLod): void {
+  frame(dt: number, inner: boolean, { paused = false, lod }: lodLib.FrameOpts = {}): void {
     this.root.visible = inner && this.cards.length > 0;
     if (!this.root.visible || !this.T) {
       return;
@@ -256,8 +264,10 @@ export class NpuCardView {
         continue;
       }
       const { ta, da, showText, showDetail } = cardText(z, lod, `npu:${c.slot}`, TEXT_Z, DETAIL_Z);
-      c.names.visible = c.texts.visible = showText;
-      c.names.alpha = c.texts.alpha = ta;
+      c.names.visible = showText;
+      c.texts.visible = showText;
+      c.names.alpha = ta;
+      c.texts.alpha = ta;
       c.subs.visible = showDetail;
       c.subs.alpha = da;
       // an idle card only needs a redraw when something it shows changes (the clock lane blinks every 160 ms)
@@ -289,15 +299,21 @@ export class NpuCardView {
 
   /** The colour of a descriptor's packets: loads amber, products purple, the bias cyan, the relu pink, stores green. */
   private stepColor(T: Theme, op: number): string {
-    return op === NpuOp.Load
-      ? T.ld
-      : op === NpuOp.Bias
-        ? T.alu
-        : op === NpuOp.Relu
-          ? T.br
-          : op === NpuOp.Store
-            ? T.st
-            : T.mul;
+    const colors: Partial<Record<number, string>> = {
+      [NpuOp.Load]: T.ld,
+      [NpuOp.Bias]: T.alu,
+      [NpuOp.Relu]: T.br,
+      [NpuOp.Store]: T.st,
+    };
+    return colors[op] ?? T.mul;
+  }
+
+  /** The colour of the packets of a launch in the phase it is in. */
+  private phaseColor(T: Theme, phase: npuglyph.NpuShow['phase'], op: number): string {
+    if (phase === 'in') {
+      return T.alu;
+    }
+    return phase === 'out' ? T.st : this.stepColor(T, op);
   }
 
   /** Send the step the launch has reached along its route: a packet on each wire in turn, in its colour (once per launch, phase and descriptor). */
@@ -322,8 +338,8 @@ export class NpuCardView {
       return;
     }
     this.onTraffic?.(c.slot, route);
-    const color = phase === 'in' ? T.alu : phase === 'out' ? T.st : this.stepColor(T, op);
-    const total = !show.replay ? LIVE_HOP_MS : phase === 'run' ? replayStepMs(show.step!) : REPLAY_HOP_MS,
+    const color = this.phaseColor(T, phase, op);
+    const total = hopTime(show),
       sp = (total * 0.9) / route.length,
       dur = Math.max(sp * 1.1, 200);
     route.forEach((h, i) => {

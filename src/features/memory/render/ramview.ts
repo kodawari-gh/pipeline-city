@@ -73,6 +73,30 @@ const vmSig = (m: RamMap): string =>
     ? m.vm.spaces.map((s) => `${s.table}:${s.pages.length}:${s.pages.reduce((a, b) => (a * 31 + b) | 0, 0)}`).join(',')
     : '';
 
+/** A mapped page's color, by its flags (bit 1: write, bit 2: execute). */
+function pageColor(T: Theme, flags: number): string {
+  if (!(flags & 4)) {
+    return T.br;
+  }
+  return flags & 2 ? T.ld : T.alu;
+}
+
+/** Who a region belongs to, as the key names it. */
+function ownerName(r: RamRegion): string {
+  if (r.kind === 'rom') {
+    return 'ROM';
+  }
+  return r.kind === 'app' || r.kind === 'work' ? r.name.replace(/ data$/u, '') : 'OS';
+}
+
+/** A region as its owner's: data and work areas take the color of the OS or the app. */
+function ownerRegion(r: RamRegion): RamRegion {
+  if (r.kind === 'osdata') {
+    return { ...r, kind: 'os' };
+  }
+  return r.kind === 'work' ? { ...r, kind: 'app' } : r;
+}
+
 /** What the page tables say about the page that holds `addr`: where each running program sees it (virtual address and what it may do with it), or the last fault. */
 export function vmNote(m: RamMap, addr: number): string {
   if (!m.vm) {
@@ -468,7 +492,7 @@ export class RamView {
           const x = sx.x + (off % c.slot.tilesX) * cw,
             y = sx.y + Math.floor(off / c.slot.tilesX) * ch;
           g.rect(x + 1, y + ch - Math.max(1.2, ch * 0.16) - 0.6, cw - 2, Math.max(1.2, ch * 0.16)).fill({
-            color: fl & 4 && fl & 2 ? T.ld : fl & 4 ? T.alu : T.br,
+            color: pageColor(T, fl),
             alpha: 0.95,
           });
         }
@@ -478,13 +502,11 @@ export class RamView {
       m.regions.forEach((r) => {
         const col = regionColor(r, T);
         for (const c of this.chips) {
-          const pts = spanOutline(
-            Math.floor(r.lo / PAGE),
-            Math.ceil(r.hi / PAGE),
-            c.slot.lo / PAGE,
-            c.slot.hi / PAGE,
-            c.slot.tilesX,
-          );
+          const pts = spanOutline(Math.floor(r.lo / PAGE), Math.ceil(r.hi / PAGE), {
+            lo: c.slot.lo / PAGE,
+            hi: c.slot.hi / PAGE,
+            cols: c.slot.tilesX,
+          });
           if (pts.length === 0) {
             continue;
           }
@@ -519,20 +541,13 @@ export class RamView {
           if (n <= 0) {
             continue;
           }
-          const name =
-            r.kind === 'rom' ? 'ROM' : r.kind === 'app' || r.kind === 'work' ? r.name.replace(/ data$/u, '') : 'OS';
+          const name = ownerName(r);
           const k = keys.find((q) => q.name === name);
           if (k) {
             k.bytes += n;
           } else {
-            keys.push({
-              name,
-              color: regionColor(
-                r.kind === 'osdata' ? { ...r, kind: 'os' } : r.kind === 'work' ? { ...r, kind: 'app' } : r,
-                T,
-              ),
-              bytes: n,
-            });
+            const color = regionColor(ownerRegion(r), T);
+            keys.push({ name, color, bytes: n });
           }
         }
         // the key is colour only: a swatch per owner on this stick, then the read and write colours
@@ -695,7 +710,7 @@ export class RamView {
       return;
     }
     this.lensSig = sig;
-    const rows = lensRows(m.image, m.regions, addr, LENS_ROWS);
+    const rows = lensRows(m.image, m.regions, { addr, count: LENS_ROWS });
     const g = this.lensG;
     g.clear();
     g.roundRect(0, 0, LENS_W, LENS_H, 5)

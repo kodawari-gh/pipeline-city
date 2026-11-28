@@ -4,15 +4,16 @@
 import { Counter } from '../../cpu/sim/engines';
 import type * as enginesTypes from '../../cpu/sim/engines';
 import { JobState, KSLOT_BYTES, PAGED_HEAP, PAGED_TABLES } from '@/core/sim/memmap';
-import { jobTableFor, FMAP, FRAME_END, FRAME_FIRST, KBUMP, KFAULTS, PCB, PCBS, RESERVED_FRAME } from '../../os/sim';
+import { jobTableFor, FMAP, FRAME_END, KBUMP, KFAULTS, PCB, PCBS } from '../../os/sim';
 import type { Game } from '@/worker/game/game';
 import type { KernelJob } from '@/worker/game/internal';
 import { pipeSnapOf, ramMapOf } from '../../cpu/sim/pipesnap';
 import type * as pipesnapTypes from '../../cpu/sim/pipesnap';
 import { protectedPage, ramRegionsOf } from './ramregions';
 import type * as ramregionsTypes from './ramregions';
-import type { HealthItem } from '@/worker/game/types';
 import { walkTable } from './vmmap';
+
+export { health } from './health';
 
 export function ramSnap(this: Game, jobs: KernelJob[]): pipesnapTypes.RamMap {
   const m = ramMapOf(this.installedMemory(), this.ramRegions(jobs));
@@ -100,13 +101,8 @@ export function ramRegions(this: Game, jobs: KernelJob[]): ramregionsTypes.RamRe
 export function ramJob(this: Game, jobs: KernelJob[]): ramregionsTypes.RamContext['job'] {
   const osUp = this.os !== null && this.pch.osMode && !this.postError;
   const running = jobs.find((j) => j.state === JobState.Running);
-  const key = running
-    ? this.plugged?.id === running.key
-      ? this.plugged
-      : this.spool.find((k) => k.id === running.key)
-    : !osUp
-      ? this.plugged
-      : null;
+  const idleKey = osUp ? null : this.plugged;
+  const key = running ? [this.plugged, ...this.spool].find((k) => k?.id === running.key) : idleKey;
   if (!key || key.done || !(running || this.pch.key)) {
     return null;
   }
@@ -132,7 +128,8 @@ export function pipeSnap(this: Game, eng: enginesTypes.PipelineEngine, withStore
 /** Choose the logical core the die's detailed view and the Trace panel follow (clamped to the cores there are). */
 export function setViewCore(this: Game, core: number): number {
   const n = this.machine.cores.length;
-  this.viewCore = Math.max(0, Math.min(n - 1, Math.floor(Number.isFinite(core) ? core : 0)));
+  const wanted = Math.floor(Number.isFinite(core) ? core : 0);
+  this.viewCore = Math.max(0, Math.min(n - 1, wanted));
   return this.viewCore;
 }
 
@@ -290,73 +287,4 @@ export function trackPages(this: Game): void {
     }
   }
   dirty.fill(0);
-}
-
-/**
- * Checks that should always hold while the OS runs, and the session's trouble so far. A check has to fail on several snapshots in a row before it
- * is reported (the kernel is mid-update at some instants), so a line here means something is really wrong.
- */
-export function health(this: Game): HealthItem[] {
-  const out: HealthItem[] = [];
-  const tier = this.os?.spec.tier ?? 0;
-  if (this.powered && this.pch.osMode && !this.postError && tier >= 3) {
-    const { bus } = this.machine,
-      jobs = this.kernelJobs();
-    const running = jobs.filter((j) => j.state === JobState.Running).length;
-    let used = 0,
-      leaked = 0,
-      reserved = 0;
-    for (let f = FRAME_FIRST; f < FRAME_END; f++) {
-      const w = bus.load32(FMAP + 4 * f);
-      if (w === 0) {
-        continue;
-      }
-      if (w === RESERVED_FRAME) {
-        reserved++;
-        continue;
-      }
-      used++;
-      const j = jobs.find((x) => x.slot === (w & 255) - 1);
-      if (!j || (j.state !== JobState.Running && j.state !== JobState.Queued)) {
-        leaked++;
-      }
-    }
-    this.leakSeen = leaked > 0 ? this.leakSeen + 1 : 0;
-    this.timerSeen = running > 0 && this.machine.timer.interval === 0 ? this.timerSeen + 1 : 0;
-    if (this.leakSeen >= 3) {
-      out.push({
-        level: 'bad',
-        text: `${leaked} frames are owned by a job that is not running: the kernel did not give them back`,
-      });
-    }
-    if (this.timerSeen >= 3) {
-      out.push({ level: 'bad', text: 'programs are running but the timer is off: none will be preempted' });
-    }
-    const free = FRAME_END - FRAME_FIRST - reserved - used;
-    if (free < 16) {
-      out.push({ level: 'warn', text: `only ${free} free frames: a new program may have to wait` });
-    }
-    if (out.length === 0) {
-      out.push({
-        level: 'ok',
-        text: `${used} of ${FRAME_END - FRAME_FIRST - reserved} frames in use, ${running} running, ${this.machine.timer.fired} timer interrupts`,
-      });
-    }
-  }
-  if (this.faults > 0) {
-    out.push({
-      level: 'warn',
-      text: `${this.faults} job${this.faults === 1 ? '' : 's'} killed by the OS this session`,
-    });
-  }
-  if (this.bitFlips > 0) {
-    out.push({ level: 'warn', text: `${this.bitFlips} bit flip${this.bitFlips === 1 ? '' : 's'} in memory (no ECC)` });
-  }
-  if (this.eccCorrected > 0) {
-    out.push({
-      level: 'ok',
-      text: `ECC corrected ${this.eccCorrected} flipped bit${this.eccCorrected === 1 ? '' : 's'}`,
-    });
-  }
-  return out;
 }

@@ -208,13 +208,9 @@ export function layoutSpool(this: Game): number[] {
     .sort((a, b) => boardSim.deviceSpec(b).tier - boardSim.deviceSpec(a).tier)) {
     const disk = this.diskFor(d);
     const port = STORAGE_PORTS.indexOf(d.slot);
-    const n = Math.min(
-      alloc[d.id] !== undefined ? Math.min(alloc[d.id]!, cap - map.length) : target - map.length,
-      Math.floor(
-        Math.max(0, disk.capacityBytes - disk.usedBytes - this.reserveLeft(d.id) * BLOCK_BYTES) /
-          (osSim.SPOOL_BLOCKS_PER_JOB * BLOCK_BYTES),
-      ),
-    );
+    const wanted = alloc[d.id] !== undefined ? Math.min(alloc[d.id]!, cap - map.length) : target - map.length;
+    const free = Math.max(0, disk.capacityBytes - disk.usedBytes - this.reserveLeft(d.id) * BLOCK_BYTES);
+    const n = Math.min(wanted, Math.floor(free / (osSim.SPOOL_BLOCKS_PER_JOB * BLOCK_BYTES)));
     const run = spoolRun(disk, n, port);
     if (run.length > 0) {
       map.push(...run);
@@ -562,7 +558,8 @@ export function mountTick(this: Game): void {
       continue;
     }
     m.left--;
-    m.phase = m.left > m.repairTicks ? 'scanning' : m.left > 0 ? 'repairing' : 'mounted';
+    const late = m.left > 0 ? 'repairing' : 'mounted';
+    m.phase = m.left > m.repairTicks ? 'scanning' : late;
     if (m.left === 0 && m.repairTicks > 0) {
       const disk = this.disks.get(id);
       if (disk?.mount === 'dirty') {

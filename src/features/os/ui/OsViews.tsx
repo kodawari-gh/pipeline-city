@@ -73,6 +73,35 @@ function Tile({ r, h, on, onPick }: { r: osui.ResRow; h: number[]; on: boolean; 
   );
 }
 
+const CORE_TEXT = { parked: 'parked by the OS', busy: 'running a job', idle: 'waiting for work' } as const;
+
+function coreState(c: CoreLive): keyof typeof CORE_TEXT {
+  if (c.parked) {
+    return 'parked';
+  }
+  return c.job !== 0 ? 'busy' : 'idle';
+}
+
+/** The line over the graphs: the bottleneck, or why there is none. */
+function Banner({ powered, b }: { powered: boolean; b: ReturnType<typeof osui.bottleneck> }) {
+  if (!powered) {
+    return (
+      <div class="os-banner off">
+        <span class="os-pulse" />
+        <b>The machine is off</b>
+        <span>Switch it on to see live numbers. The graphs fill in as it works.</span>
+      </div>
+    );
+  }
+  return (
+    <div class={`os-banner ${b ? b.level : 'ok'}`}>
+      <span class="os-pulse" />
+      <b>{b ? `Bottleneck: ${b.label}` : 'Nothing holds the machine back'}</b>
+      {b && <span>{b.text}</span>}
+    </div>
+  );
+}
+
 /**
  * The processor's logical cores, the ones that share a hardware core side by side: lit while a job runs on one, dim while the OS has it parked, outlined while it waits for work. A
  * job on several lit cores at once is a threaded job; several jobs on several cores are a machine that runs programs side by side.
@@ -96,11 +125,7 @@ function CoreStrip({ s }: { s: Snapshot }) {
         {[...hw.entries()].map(([k, cs]) => (
           <span key={k} class="os-core" title={cs.length > 1 ? `Core ${k}: ${cs.length} logical cores` : `Core ${k}`}>
             {cs.map((c) => (
-              <i
-                key={c.core}
-                class={c.parked ? 'parked' : c.job !== 0 ? 'busy' : 'idle'}
-                title={`Logical core ${c.core}: ${c.parked ? 'parked by the OS' : c.job !== 0 ? 'running a job' : 'waiting for work'}`}
-              />
+              <i key={c.core} class={coreState(c)} title={`Logical core ${c.core}: ${CORE_TEXT[coreState(c)]}`} />
             ))}
           </span>
         ))}
@@ -151,15 +176,7 @@ function Monitor({ s, history }: { s: Snapshot; history: OsHistory }) {
         ))}
       </div>
       <div class="os-main">
-        <div class={`os-banner ${!s.powered ? 'off' : b ? b.level : 'ok'}`}>
-          <span class="os-pulse" />
-          <b>{!s.powered ? 'The machine is off' : b ? `Bottleneck: ${b.label}` : 'Nothing holds the machine back'}</b>
-          {s.powered && b ? (
-            <span>{b.text}</span>
-          ) : (
-            !s.powered && <span>Switch it on to see live numbers. The graphs fill in as it works.</span>
-          )}
-        </div>
+        <Banner powered={s.powered} b={b} />
         {cur && <Detail r={cur} h={of(cur)} s={s} />}
       </div>
     </div>

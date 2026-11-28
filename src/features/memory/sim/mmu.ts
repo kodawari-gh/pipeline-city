@@ -72,7 +72,13 @@ export class Mmu implements Device {
   reset(): void {
     this.enabled = false;
     this.saved = false;
-    this.table = this.vector = this.cause = this.faultAddr = this.faults = this.hits = this.misses = 0;
+    this.table = 0;
+    this.vector = 0;
+    this.cause = 0;
+    this.faultAddr = 0;
+    this.faults = 0;
+    this.hits = 0;
+    this.misses = 0;
     this.flush();
   }
 
@@ -126,58 +132,11 @@ export class Mmu implements Device {
       return VmFault.Range;
     }
     const vpn = va >>> 8;
-    let flags = 0,
-      frame = 0;
-    const n = this.tlbEntries;
-    for (let i = 0; i < n; i++) {
-      if (this.tVpn[i] === vpn) {
-        flags = this.tFlags[i]!;
-        frame = this.tFrame[i]!;
-        this.slot = i;
-        this.tUsed[i] = ++this.useClock;
-        break;
-      }
+    const entry = this.tlbEntry(vpn) ?? this.walk(va);
+    if (!entry) {
+      return VmFault.NotPresent;
     }
-    if (this.slot < 0) {
-      this.hit = false;
-      const l1 = (this.table + ((va >>> 14) & 63) * 4) >>> 0;
-      this.walkAt[0] = l1;
-      this.walkN = 1;
-      const e1 = this.word(l1);
-      if (!(e1 & PteBit.Valid)) {
-        return VmFault.NotPresent;
-      }
-      const l2 = ((e1 >>> 8) * 256 + ((va >>> 8) & 63) * 4) >>> 0;
-      this.walkAt[1] = l2;
-      this.walkN = 2;
-      const e2 = this.word(l2);
-      if (!(e2 & PteBit.Valid)) {
-        return VmFault.NotPresent;
-      }
-      flags = e2 & 0xff;
-      frame = e2 >>> 8;
-      // fill: an empty entry, else the least recently used
-      let v = 0,
-        best = Infinity;
-      for (let i = 0; i < n; i++) {
-        if (this.tVpn[i]! < 0) {
-          v = i;
-          best = -1;
-          break;
-        }
-        if (this.tUsed[i]! < best) {
-          best = this.tUsed[i]!;
-          v = i;
-        }
-      }
-      if (n > 0) {
-        this.tVpn[v] = vpn;
-        this.tFlags[v] = flags;
-        this.tFrame[v] = frame;
-        this.tUsed[v] = ++this.useClock;
-        this.slot = v;
-      }
-    }
+    const { flags, frame } = entry;
     if (write && !(flags & PteBit.Write)) {
       return VmFault.Write;
     }
@@ -186,6 +145,68 @@ export class Mmu implements Device {
     }
     this.pa = (frame * 256 + (va & 255)) >>> 0;
     return 0;
+  }
+
+  /** The TLB's entry for page `vpn`, marked used, or null on a miss. */
+  private tlbEntry(vpn: number): { flags: number; frame: number } | null {
+    for (let i = 0; i < this.tlbEntries; i++) {
+      if (this.tVpn[i] === vpn) {
+        this.slot = i;
+        this.tUsed[i] = ++this.useClock;
+        return { flags: this.tFlags[i]!, frame: this.tFrame[i]! };
+      }
+    }
+    return null;
+  }
+
+  /** The two-level table walk after a miss: fills the TLB, or null if the page is not present. */
+  private walk(va: number): { flags: number; frame: number } | null {
+    this.hit = false;
+    const l1 = (this.table + ((va >>> 14) & 63) * 4) >>> 0;
+    this.walkAt[0] = l1;
+    this.walkN = 1;
+    const e1 = this.word(l1);
+    if (!(e1 & PteBit.Valid)) {
+      return null;
+    }
+    const l2 = ((e1 >>> 8) * 256 + ((va >>> 8) & 63) * 4) >>> 0;
+    this.walkAt[1] = l2;
+    this.walkN = 2;
+    const e2 = this.word(l2);
+    if (!(e2 & PteBit.Valid)) {
+      return null;
+    }
+    const entry = { flags: e2 & 0xff, frame: e2 >>> 8 };
+    this.fill(va >>> 8, entry.flags, entry.frame);
+    return entry;
+  }
+
+  /** Fill an empty entry, else the least recently used. */
+  private fill(vpn: number, flags: number, frame: number): void {
+    if (this.tlbEntries === 0) {
+      return;
+    }
+    const v = this.victim();
+    this.tVpn[v] = vpn;
+    this.tFlags[v] = flags;
+    this.tFrame[v] = frame;
+    this.tUsed[v] = ++this.useClock;
+    this.slot = v;
+  }
+
+  private victim(): number {
+    let v = 0,
+      best = Infinity;
+    for (let i = 0; i < this.tlbEntries; i++) {
+      if (this.tVpn[i]! < 0) {
+        return i;
+      }
+      if (this.tUsed[i]! < best) {
+        best = this.tUsed[i]!;
+        v = i;
+      }
+    }
+    return v;
   }
 
   /** A translation without side effects (the die and the game read it): the physical address of `va`, or -1. */
@@ -212,32 +233,16 @@ export class Mmu implements Device {
   }
 
   private reg(off: number): number {
-    switch (off) {
-      case MMU_REG.STATUS: {
-        return (this.tlbEntries > 0 ? 1 : 0) | (this.enabled ? 2 : 0);
-      }
-      case MMU_REG.TABLE: {
-        return this.table;
-      }
-      case MMU_REG.VECTOR: {
-        return this.vector;
-      }
-      case MMU_REG.FAULT_ADDR: {
-        return this.faultAddr;
-      }
-      case MMU_REG.FAULT_CAUSE: {
-        return this.cause;
-      }
-      case MMU_REG.TLB_ENTRIES: {
-        return this.tlbEntries;
-      }
-      case MMU_REG.FAULTS: {
-        return this.faults;
-      }
-      default: {
-        return 0;
-      }
-    }
+    const values: Partial<Record<number, number>> = {
+      [MMU_REG.STATUS]: (this.tlbEntries > 0 ? 1 : 0) | (this.enabled ? 2 : 0),
+      [MMU_REG.TABLE]: this.table,
+      [MMU_REG.VECTOR]: this.vector,
+      [MMU_REG.FAULT_ADDR]: this.faultAddr,
+      [MMU_REG.FAULT_CAUSE]: this.cause,
+      [MMU_REG.TLB_ENTRIES]: this.tlbEntries,
+      [MMU_REG.FAULTS]: this.faults,
+    };
+    return values[off] ?? 0;
   }
 
   read(off: number): number {

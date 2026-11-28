@@ -126,6 +126,12 @@ export interface CardLod {
   top: ReadonlySet<string>;
 }
 
+/** What a card view's frame may be told beside its time step: whether the game is paused, and the level of detail. */
+export interface FrameOpts {
+  paused?: boolean;
+  lod?: CardLod | undefined;
+}
+
 /**
  * Which devices may sit in their top tier. At most `max` at once, the ones nearest the focus; a holder keeps its slot until a challenger
  * leads it by more than `margin`, so two cards at equal distance do not swap on every frame. A tier that is not wanted is dropped at once.

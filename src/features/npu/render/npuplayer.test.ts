@@ -52,7 +52,7 @@ describe('replayShow', () => {
   it('walks in, each descriptor in turn, then out; the registers and the tiles follow the launch', () => {
     const steps = sampleRun(),
       v = sampleView(),
-      at = (t: number) => replayShow(steps, v, t, 0);
+      at = (t: number) => replayShow(steps, v, { t, ms: 0 });
     expect(at(10)).toMatchObject({ phase: 'in', index: -1, step: null, replay: true, count: 3 });
     const t0 = REPLAY_HOP_MS,
       len = steps.map((s) => replayStepMs(s));
@@ -76,7 +76,7 @@ describe('replayShow', () => {
     const steps = [sampleStep(1, { index: 0, count: 1, op: NpuOp.Load, cost: 0, fault: true })];
     assert.exists(steps[0]);
     expect(replayLength(steps)).toBe(2 * REPLAY_HOP_MS + replayStepMs(steps[0]));
-    expect(replayShow(steps, sampleView(), replayLength(steps) - 10, 0)).toMatchObject({
+    expect(replayShow(steps, sampleView(), { t: replayLength(steps) - 10, ms: 0 })).toMatchObject({
       phase: 'out',
       error: true,
       done: false,
@@ -85,7 +85,10 @@ describe('replayShow', () => {
   });
   it('knows the size of a layer from the block it writes', () => {
     const steps = [sampleStep(1, { index: 0, count: 1, op: NpuOp.Layer, cost: 300, writes: [[0x8_00, 0x9_00]] })];
-    expect(replayShow(steps, sampleView(), REPLAY_HOP_MS + 10, 0).step).toMatchObject({ op: NpuOp.Layer, n: 8 });
+    expect(replayShow(steps, sampleView(), { t: REPLAY_HOP_MS + 10, ms: 0 }).step).toMatchObject({
+      op: NpuOp.Layer,
+      n: 8,
+    });
   });
 });
 
