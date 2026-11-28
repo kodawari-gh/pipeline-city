@@ -72,7 +72,7 @@ function flatProblems(maxRadius: number): string[] {
 async function openAt(w: number, h: number): ReturnType<typeof harness.openBooted> {
   assert.exists(browser);
   assert.exists(dev);
-  return harness.openBooted(browser, dev, w, h, []);
+  return harness.openBooted(browser, dev, { w, h, errors: [] });
 }
 
 describe.skipIf(!harness.GATE)('Gallery flat look in the browser (ticket #71)', () => {

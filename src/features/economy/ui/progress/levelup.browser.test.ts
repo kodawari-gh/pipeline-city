@@ -248,14 +248,14 @@ function scrimProblems(scrim: Inspect['scrim'], who: string): string[] {
 /** The popup and every button on it stay on the screen, do not overlap, and sit inside the tab; nothing clips or scrolls. */
 function layoutProblems(s: Inspect, vp: Viewport, who: string): string[] {
   const problems: string[] = [];
-  if (outsideViewport(s.tab, s.viewport.w, s.viewport.h)) {
+  if (outsideViewport(s.tab, s.viewport)) {
     problems.push(`${who}: the tab is outside the window`);
   }
   if (s.controls.length === 0) {
     problems.push(`${who}: no button on the popup`);
   }
   for (const c of s.controls) {
-    if (outsideViewport(c.box, s.viewport.w, s.viewport.h)) {
+    if (outsideViewport(c.box, s.viewport)) {
       problems.push(`${who}: "${c.label}" is outside the window`);
     }
     if (!containedIn(c.box, s.tab)) {
@@ -272,7 +272,7 @@ function layoutProblems(s: Inspect, vp: Viewport, who: string): string[] {
   for (const c of s.clipped) {
     problems.push(`${who}: ${c} cuts off its content with no scroll`);
   }
-  if (pageOverflows(s.scroll.w, s.scroll.h, vp.w, vp.h)) {
+  if (pageOverflows(s.scroll, vp)) {
     problems.push(`${who}: the page scrolls (${s.scroll.w} x ${s.scroll.h} in ${vp.w} x ${vp.h})`);
   }
   return problems;
@@ -315,7 +315,7 @@ describe.skipIf(!GATE)('level-up popup as an edge tab in the browser (ticket #77
     async (vp) => {
       const errors: string[] = [];
       const problems: string[] = [];
-      const { page, ctxClose } = await openBooted(must(browser), must(dev), vp.w, vp.h, errors);
+      const { page, ctxClose } = await openBooted(must(browser), must(dev), { w: vp.w, h: vp.h, errors });
       try {
         problems.push(...problemsOf(await openPopup(page), vp, errors));
       } catch (error) {

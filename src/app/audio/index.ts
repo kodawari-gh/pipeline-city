@@ -15,7 +15,13 @@ export function sceneOf(s: { booted: boolean; build: boolean; gallery: boolean; 
   if (!s.booted) {
     return 'boot';
   }
-  return s.build ? 'build' : s.gallery ? 'gallery' : s.game ? 'game' : 'menu';
+  if (s.build) {
+    return 'build';
+  }
+  if (s.gallery) {
+    return 'gallery';
+  }
+  return s.game ? 'game' : 'menu';
 }
 
 /** Loads the sounds once the boot screen has gone (once), and with `?debug` in `query` the cue board too. */

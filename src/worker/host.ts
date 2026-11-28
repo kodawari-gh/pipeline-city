@@ -42,21 +42,101 @@ export function takeCrash(state: HostState): FromSim[] {
   return report ? [{ type: 'crash', report }] : [];
 }
 
+type Action = Exclude<ToSim, { type: 'init' }>;
+type Handler<M> = (g: Game, msg: M, state: HostState) => FromSim[];
+
+/** Each message by its type. */
+type Messages = { [K in Action['type']]: Extract<Action, { type: K }> };
+
+/** What each message does to a started game. */
+const HANDLERS: { [K in keyof Messages]: Handler<Messages[K]> } = {
+  setSpeed: (g, msg, state) => {
+    if (msg.speed === 64 && !g.sandbox) {
+      return [{ type: 'error', message: 'setSpeed: 64x is for the sandbox only' }];
+    }
+    state.speed = msg.speed;
+    return [];
+  },
+  step: (g, msg) => {
+    const ran = g.stepCycles(msg.cycles);
+    return [{ type: 'snapshot', snapshot: g.snapshotAfterStep(ran) }];
+  },
+  stepTick: (g) => {
+    const c0 = g.cycleNow();
+    g.advanceBaseTick();
+    return [{ type: 'snapshot', snapshot: g.snapshotAfterStep(g.cycleNow() - c0) }];
+  },
+  stepGpu: (g, msg) => {
+    g.stepGpu(msg.slot, msg.cycles);
+    return [{ type: 'snapshot', snapshot: g.snapshot() }];
+  },
+  viewCore: (g, msg) => {
+    g.setViewCore(msg.core);
+    return [{ type: 'snapshot', snapshot: g.snapshot() }];
+  },
+  spawnKey: (g, msg) => refusable(g, 'spawnKey', g.spawnKey(msg.template, msg.scale)),
+  clearQueue: (g) => refusable(g, 'clearQueue', g.clearQueue()),
+  repairAll: (g) => refusable(g, 'repairAll', g.repairAll()),
+  setReputation: (g, msg) => refusable(g, 'setReputation', g.setReputation(msg.value)),
+  setLevel: (g, msg) => refusable(g, 'setLevel', g.setLevel(msg.level)),
+  setJobClasses: (g, msg) => refusable(g, 'setJobClasses', g.setJobClasses(msg.off)),
+  setJobKinds: (g, msg) => refusable(g, 'setJobKinds', g.setJobKinds(msg.off)),
+  purchase: (g, msg) => refusable(g, `purchase ${msg.id}`, g.purchase(msg.id)),
+  sell: (g, msg) => refusable(g, 'sell', g.sell(msg.invId)),
+  cancelSwap: (g, msg) => refusable(g, 'cancelSwap', g.cancelSwap(msg.invId)),
+  setCpuClock: (g, msg) => refusable(g, 'setCpuClock', g.setCpuClock(msg.clock)),
+  setRamClock: (g, msg) => refusable(g, 'setRamClock', g.setRamClock(msg.deviceId, msg.clock)),
+  install: (g, msg) => refusable(g, 'install', g.swapInstall(msg.invId, msg.slotId)),
+  uninstall: (g, msg) => refusable(g, 'uninstall', g.uninstall(msg.deviceId)),
+  connectCable: (g, msg) => refusable(g, 'connectCable', g.connectCable(msg.cable, msg.port)),
+  disconnectCable: (g, msg) => refusable(g, 'disconnectCable', g.disconnectCable(msg.cable)),
+  powerButton: (g) => refusable(g, 'powerButton', g.powerButton()),
+  plugKey: (g, msg) => refusable(g, 'plugKey', g.plugAndBoot(msg.keyId)),
+  ejectKey: (g) => refusable(g, 'ejectKey', g.ejectKey()),
+  declineKey: (g, msg) => refusable(g, 'declineKey', g.declineKey(msg.keyId)),
+  declineJob: (g, msg) => refusable(g, 'declineJob', g.declineJob(msg.id)),
+  uninstallOs: (g) => refusable(g, 'uninstallOs', g.uninstallOs()),
+  formatDrive: (g, msg) => refusable(g, 'formatDrive', g.formatDrive(msg.deviceId, msg.confirm)),
+  setSpoolSlots: (g, msg) => refusable(g, 'setSpoolSlots', g.setSpoolSlots(msg.slots)),
+  setDataReserve: (g, msg) => refusable(g, 'setDataReserve', g.setDataReserve(msg.deviceId, msg.blocks)),
+  setSpoolAlloc: (g, msg) => refusable(g, 'setSpoolAlloc', g.setSpoolAlloc(msg.deviceId, msg.slots)),
+  setSpoolDrive: (g, msg) => refusable(g, 'setSpoolDrive', g.setSpoolDrive(msg.deviceId, msg.on)),
+  acceptContract: (g, msg) => refusable(g, 'acceptContract', g.acceptContract(msg.offerId, msg.deviceId)),
+  ignoreContract: (g, msg) => refusable(g, 'ignoreContract', g.ignoreContract(msg.offerId)),
+  powerCycle: (g) => {
+    g.powerCycle();
+    return [{ type: 'snapshot', snapshot: g.snapshot() }];
+  },
+  requestSave: (g) => [{ type: 'saved', save: g.toSave() }],
+};
+
+function startGame(msg: Extract<ToSim, { type: 'init' }>): Game {
+  if (msg.save) {
+    return Game.fromSave(msg.save, { powerRatePerWh: CAMPAIGN_POWER_RATE });
+  }
+  return new Game({
+    seed: msg.seed ?? 1,
+    sandbox: Boolean(msg.sandbox),
+    preassembled: Boolean(msg.preassembled),
+    maxed: Boolean(msg.maxed),
+    ...(msg.sandbox ? {} : { economy: { startMoney: CAMPAIGN_START_MONEY, powerRatePerWh: CAMPAIGN_POWER_RATE } }),
+  });
+}
+
+/** Runs the handler of `type`; the type parameter ties the handler to its message. */
+function dispatch<K extends keyof Messages>(
+  type: K,
+  msg: Messages[K],
+  { g, state }: { g: Game; state: HostState },
+): FromSim[] {
+  return HANDLERS[type](g, msg, state);
+}
+
 /** Apply one message; returns the replies to post. Never throws; a throw inside the sim also pauses it and adds a `crash` reply. */
 export function handleMessage(state: HostState, msg: ToSim): FromSim[] {
   try {
     if (msg.type === 'init') {
-      state.game = msg.save
-        ? Game.fromSave(msg.save, { powerRatePerWh: CAMPAIGN_POWER_RATE })
-        : new Game({
-            seed: msg.seed ?? 1,
-            sandbox: Boolean(msg.sandbox),
-            preassembled: Boolean(msg.preassembled),
-            maxed: Boolean(msg.maxed),
-            ...(msg.sandbox
-              ? {}
-              : { economy: { startMoney: CAMPAIGN_START_MONEY, powerRatePerWh: CAMPAIGN_POWER_RATE } }),
-          });
+      state.game = startGame(msg);
       state.owed = 0;
       state.speed = 1;
       return [{ type: 'ready' }, { type: 'snapshot', snapshot: state.game.snapshot() }];
@@ -65,126 +145,7 @@ export function handleMessage(state: HostState, msg: ToSim): FromSim[] {
     if (!g) {
       return [{ type: 'error', message: `${msg.type}: sim not started` }];
     }
-    switch (msg.type) {
-      case 'setSpeed': {
-        if (msg.speed === 64 && !g.sandbox) {
-          return [{ type: 'error', message: 'setSpeed: 64x is for the sandbox only' }];
-        }
-        state.speed = msg.speed;
-        return [];
-      }
-      case 'step': {
-        const ran = g.stepCycles(msg.cycles);
-        return [{ type: 'snapshot', snapshot: g.snapshotAfterStep(ran) }];
-      }
-      case 'stepTick': {
-        const c0 = g.cycleNow();
-        g.advanceBaseTick();
-        return [{ type: 'snapshot', snapshot: g.snapshotAfterStep(g.cycleNow() - c0) }];
-      }
-      case 'stepGpu': {
-        g.stepGpu(msg.slot, msg.cycles);
-        return [{ type: 'snapshot', snapshot: g.snapshot() }];
-      }
-      case 'viewCore': {
-        g.setViewCore(msg.core);
-        return [{ type: 'snapshot', snapshot: g.snapshot() }];
-      }
-      case 'spawnKey': {
-        return refusable(g, 'spawnKey', g.spawnKey(msg.template, msg.scale));
-      }
-      case 'clearQueue': {
-        return refusable(g, 'clearQueue', g.clearQueue());
-      }
-      case 'repairAll': {
-        return refusable(g, 'repairAll', g.repairAll());
-      }
-      case 'setReputation': {
-        return refusable(g, 'setReputation', g.setReputation(msg.value));
-      }
-      case 'setLevel': {
-        return refusable(g, 'setLevel', g.setLevel(msg.level));
-      }
-      case 'setJobClasses': {
-        return refusable(g, 'setJobClasses', g.setJobClasses(msg.off));
-      }
-      case 'setJobKinds': {
-        return refusable(g, 'setJobKinds', g.setJobKinds(msg.off));
-      }
-      case 'purchase': {
-        return refusable(g, `purchase ${msg.id}`, g.purchase(msg.id));
-      }
-      case 'sell': {
-        return refusable(g, 'sell', g.sell(msg.invId));
-      }
-      case 'cancelSwap': {
-        return refusable(g, 'cancelSwap', g.cancelSwap(msg.invId));
-      }
-      case 'setCpuClock': {
-        return refusable(g, 'setCpuClock', g.setCpuClock(msg.clock));
-      }
-      case 'setRamClock': {
-        return refusable(g, 'setRamClock', g.setRamClock(msg.deviceId, msg.clock));
-      }
-      case 'install': {
-        return refusable(g, 'install', g.swapInstall(msg.invId, msg.slotId));
-      }
-      case 'uninstall': {
-        return refusable(g, 'uninstall', g.uninstall(msg.deviceId));
-      }
-      case 'connectCable': {
-        return refusable(g, 'connectCable', g.connectCable(msg.cable, msg.port));
-      }
-      case 'disconnectCable': {
-        return refusable(g, 'disconnectCable', g.disconnectCable(msg.cable));
-      }
-      case 'powerButton': {
-        return refusable(g, 'powerButton', g.powerButton());
-      }
-      case 'plugKey': {
-        return refusable(g, 'plugKey', g.plugAndBoot(msg.keyId));
-      }
-      case 'ejectKey': {
-        return refusable(g, 'ejectKey', g.ejectKey());
-      }
-      case 'declineKey': {
-        return refusable(g, 'declineKey', g.declineKey(msg.keyId));
-      }
-      case 'declineJob': {
-        return refusable(g, 'declineJob', g.declineJob(msg.id));
-      }
-      case 'uninstallOs': {
-        return refusable(g, 'uninstallOs', g.uninstallOs());
-      }
-      case 'formatDrive': {
-        return refusable(g, 'formatDrive', g.formatDrive(msg.deviceId, msg.confirm));
-      }
-      case 'setSpoolSlots': {
-        return refusable(g, 'setSpoolSlots', g.setSpoolSlots(msg.slots));
-      }
-      case 'setDataReserve': {
-        return refusable(g, 'setDataReserve', g.setDataReserve(msg.deviceId, msg.blocks));
-      }
-      case 'setSpoolAlloc': {
-        return refusable(g, 'setSpoolAlloc', g.setSpoolAlloc(msg.deviceId, msg.slots));
-      }
-      case 'setSpoolDrive': {
-        return refusable(g, 'setSpoolDrive', g.setSpoolDrive(msg.deviceId, msg.on));
-      }
-      case 'acceptContract': {
-        return refusable(g, 'acceptContract', g.acceptContract(msg.offerId, msg.deviceId));
-      }
-      case 'ignoreContract': {
-        return refusable(g, 'ignoreContract', g.ignoreContract(msg.offerId));
-      }
-      case 'powerCycle': {
-        g.powerCycle();
-        return [{ type: 'snapshot', snapshot: g.snapshot() }];
-      }
-      case 'requestSave': {
-        return [{ type: 'saved', save: g.toSave() }];
-      }
-    }
+    return dispatch(msg.type, msg, { g, state });
   } catch (e) {
     // A refused action returns a reason; a throw after the game started is a bug or a machine fault, so keep the state it died in.
     if (state.game && msg.type !== 'init') {

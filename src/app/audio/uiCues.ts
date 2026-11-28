@@ -34,10 +34,13 @@ export function uiCueFor(ev: UiEvent, attr: string | null, on = false): tokens.C
     }
     // A slider's tick comes from its input event (one per 5 % step), so a click on it plays nothing extra.
     case 'click': {
-      return attr === 'ui_slider_tick' ? null : isCueId(attr) ? attr : null;
+      return attr !== 'ui_slider_tick' && isCueId(attr) ? attr : null;
     }
     case 'toggle': {
-      return attr === 'ui_toggle' ? (on ? 'ui_toggle_on' : 'ui_toggle_off') : null;
+      if (attr !== 'ui_toggle') {
+        return null;
+      }
+      return on ? 'ui_toggle_on' : 'ui_toggle_off';
     }
     case 'value': {
       return attr === 'ui_value_change' ? 'ui_value_change' : null;

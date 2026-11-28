@@ -111,7 +111,7 @@ async function openNewGame(page: Page, lists: RegExp[]): Promise<void> {
 async function openAt(w: number, h: number, errors: string[]) {
   assert.exists(browser);
   assert.exists(dev);
-  return harness.openBooted(browser, dev, w, h, errors);
+  return harness.openBooted(browser, dev, { w, h, errors });
 }
 
 describe.skipIf(!harness.GATE)('toasts never cover a row in the in-game menus or the HUD (ticket #72)', () => {

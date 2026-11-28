@@ -14,9 +14,15 @@ export function overlaps(a: Box, c: Box, eps = 0.5): boolean {
   return a.x < c.r - eps && c.x < a.r - eps && a.y < c.b - eps && c.y < a.b - eps;
 }
 
+/** A width and a height in CSS pixels: a viewport or a page. */
+export interface Size {
+  readonly w: number;
+  readonly h: number;
+}
+
 /** A box reaches past the viewport (a 1 px slack for rounding). */
-export function outsideViewport(box: Box, vw: number, vh: number, eps = 1): boolean {
-  return box.x < -eps || box.y < -eps || box.r > vw + eps || box.b > vh + eps;
+export function outsideViewport(box: Box, view: Size, eps = 1): boolean {
+  return box.x < -eps || box.y < -eps || box.r > view.w + eps || box.b > view.h + eps;
 }
 
 /** A box reaches past a clipping box, such as an ancestor with `overflow: hidden`. */
@@ -25,8 +31,8 @@ export function outsideClip(box: Box, clip: Box, eps = 1): boolean {
 }
 
 /** A page is wider or taller than its window (it scrolls where the layout should fit). */
-export function pageOverflows(scrollW: number, scrollH: number, vw: number, vh: number, eps = 1): boolean {
-  return scrollW > vw + eps || scrollH > vh + eps;
+export function pageOverflows(scroll: Size, view: Size, eps = 1): boolean {
+  return scroll.w > view.w + eps || scroll.h > view.h + eps;
 }
 
 /** One control as the page reports it: its box, the ids of its controls ancestors, and the boxes that clip it. */
@@ -80,7 +86,7 @@ export function overlappingControls(controls: readonly Control[]): [string, stri
 export function controlProblems(c: Control, vw: number, vh: number): string[] {
   const problems: string[] = [];
   const scrolls = c.clips.some((k) => k.scrolls);
-  if (!scrolls && outsideViewport(c.box, vw, vh)) {
+  if (!scrolls && outsideViewport(c.box, { w: vw, h: vh })) {
     problems.push(`${c.label} is outside the viewport`);
   }
   if (c.clips.some((k) => !k.scrolls && outsideClip(c.box, k.box))) {

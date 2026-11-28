@@ -8,7 +8,7 @@ Figures are for `03fe0bc` (origin/main, 2026-11-14), on an RTX 5080 at 1920x1080
 
 ## Presets
 
-`PRESETS` in `src/app/graphics.ts`. High is the default.
+`PRESETS` in `src/app/graphicsOptions.ts` (`graphics.ts` re-exports it). High is the default.
 
 | Option                            | Low     | Medium | High | Ultra |
 | --------------------------------- | ------- | ------ | ---- | ----- |

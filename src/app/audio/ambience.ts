@@ -75,75 +75,84 @@ export interface Ambience {
   onStudio(s: { powered: boolean; devices: readonly FanDevice[] } | null): void;
 }
 
-export function createAmbience(sink: AmbienceSink): Ambience {
+/** A machine's power and devices, or null (no machine shows). */
+type Machine = Parameters<Ambience['onSnapshot']>[0];
+
+const switchLoop = (sink: AmbienceSink, id: LoopId, on: boolean): void => {
+  if (on) {
+    sink.startLoop(id, MIX.ambience[id].fadeInMs);
+  } else {
+    sink.stopLoop(id, MIX.ambience[id].fadeOutMs);
+  }
+};
+
+/** The room loop plays while the room scene shows and after the gesture. */
+function createRoomLoop(sink: AmbienceSink) {
   let room = false;
   let unlocked = false;
   let roomOn = false;
-  let powered = false;
-  let fan = 0.5;
-  let stopped = false;
-  let lastHum: { gainDb: number; rate: number } | null = null;
-  /** The game's machine (each snapshot) and the studio's machine (null: no studio shows). */
-  let game: { powered: boolean; devices: readonly FanDevice[] } | null = null;
-  let studio: { powered: boolean; devices: readonly FanDevice[] } | null = null;
-
-  /** The room loop plays while the room scene shows and after the gesture. */
-  const syncRoom = () => {
+  const sync = () => {
     const want = room && unlocked;
-    if (want === roomOn) {
-      return;
-    }
-    roomOn = want;
-    if (want) {
-      sink.startLoop(ROOM, MIX.ambience[ROOM].fadeInMs);
-    } else {
-      sink.stopLoop(ROOM, MIX.ambience[ROOM].fadeOutMs);
+    if (want !== roomOn) {
+      roomOn = want;
+      switchLoop(sink, ROOM, want);
     }
   };
-
-  /** The hum follows the mean fan speed. Sent only when its level or rate changes. */
-  const syncHum = () => {
-    const gainDb = humGainDb(fan);
-    const rate = humRate(fan);
-    if (lastHum?.gainDb === gainDb && lastHum.rate === rate) {
-      return;
-    }
-    lastHum = { gainDb, rate };
-    sink.setHum(gainDb, rate, hum().smoothMs);
+  return {
+    show(visible: boolean): void {
+      room = visible;
+      sync();
+    },
+    unlock(): void {
+      unlocked = true;
+      sync();
+    },
   };
+}
 
-  /** The hum follows the studio's machine while one shows, else the game's. */
-  const syncMachine = () => {
-    const s = studio ?? game;
+/** The hum plays while the machine has power and follows its mean fan speed. Sent only when its level or rate changes. */
+function createHumFollower(sink: AmbienceSink) {
+  let powered = false;
+  let lastHum: { gainDb: number; rate: number } | null = null;
+  return (s: Machine): void => {
     const on = s !== null && s.powered;
-    fan = fanSpeed(s?.devices ?? []);
+    const fan = fanSpeed(s?.devices ?? []);
     if (on !== powered) {
       powered = on;
-      if (on) {
-        sink.startLoop(HUM, MIX.ambience[HUM].fadeInMs);
-      } else {
-        sink.stopLoop(HUM, MIX.ambience[HUM].fadeOutMs);
-      }
+      switchLoop(sink, HUM, on);
     }
-    syncHum();
+    const gainDb = humGainDb(fan);
+    const rate = humRate(fan);
+    if (lastHum?.gainDb !== gainDb || lastHum.rate !== rate) {
+      lastHum = { gainDb, rate };
+      sink.setHum(gainDb, rate, hum().smoothMs);
+    }
   };
+}
+
+export function createAmbience(sink: AmbienceSink): Ambience {
+  const room = createRoomLoop(sink);
+  const follow = createHumFollower(sink);
+  let stopped = false;
+  /** The game's machine (each snapshot) and the studio's machine (null: no studio shows). */
+  let game: Machine = null;
+  let studio: Machine = null;
 
   return {
+    // The hum follows the studio's machine while one shows, else the game's.
     onSnapshot(s) {
       game = s;
-      syncMachine();
+      follow(studio ?? game);
     },
     onStudio(s) {
       studio = s;
-      syncMachine();
+      follow(studio ?? game);
     },
     onRoom(visible) {
-      room = visible;
-      syncRoom();
+      room.show(visible);
     },
     onUnlock() {
-      unlocked = true;
-      syncRoom();
+      room.unlock();
     },
     onSpeed(speed) {
       const now = speed === 0;

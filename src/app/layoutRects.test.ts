@@ -45,17 +45,17 @@ describe('overlaps', () => {
 
 describe('outsideViewport', () => {
   it('passes a box inside the window, and the window edge itself', () => {
-    expect(layoutRects.outsideViewport(box(0, 0, 390, 844), 390, 844)).toBe(false);
+    expect(layoutRects.outsideViewport(box(0, 0, 390, 844), { w: 390, h: 844 })).toBe(false);
   });
 
   it('flags a box that reaches past the right or bottom edge', () => {
-    expect(layoutRects.outsideViewport(box(300, 0, 120, 40), 390, 844)).toBe(true);
-    expect(layoutRects.outsideViewport(box(0, 800, 40, 80), 390, 844)).toBe(true);
+    expect(layoutRects.outsideViewport(box(300, 0, 120, 40), { w: 390, h: 844 })).toBe(true);
+    expect(layoutRects.outsideViewport(box(0, 800, 40, 80), { w: 390, h: 844 })).toBe(true);
   });
 
   it('flags a box that starts left of or above the window', () => {
-    expect(layoutRects.outsideViewport(box(-20, 0, 40, 40), 390, 844)).toBe(true);
-    expect(layoutRects.outsideViewport(box(0, -20, 40, 40), 390, 844)).toBe(true);
+    expect(layoutRects.outsideViewport(box(-20, 0, 40, 40), { w: 390, h: 844 })).toBe(true);
+    expect(layoutRects.outsideViewport(box(0, -20, 40, 40), { w: 390, h: 844 })).toBe(true);
   });
 });
 
@@ -71,12 +71,12 @@ describe('outsideClip', () => {
 
 describe('pageOverflows', () => {
   it('is false when the page fits the window', () => {
-    expect(layoutRects.pageOverflows(844, 390, 844, 390)).toBe(false);
+    expect(layoutRects.pageOverflows({ w: 844, h: 390 }, { w: 844, h: 390 })).toBe(false);
   });
 
   it('is true when the page is wider or taller than the window', () => {
-    expect(layoutRects.pageOverflows(900, 390, 844, 390)).toBe(true);
-    expect(layoutRects.pageOverflows(844, 480, 844, 390)).toBe(true);
+    expect(layoutRects.pageOverflows({ w: 900, h: 390 }, { w: 844, h: 390 })).toBe(true);
+    expect(layoutRects.pageOverflows({ w: 844, h: 480 }, { w: 844, h: 390 })).toBe(true);
   });
 });
 
@@ -142,8 +142,8 @@ describe('toast against Paused rows (SPEC 4.10, 9 step 9)', () => {
 
 describe('pinned controls on screen (SPEC 6.5)', () => {
   it('a bottom dock inside 844 x 390 is on screen, one that sinks below it is not', () => {
-    expect(layoutRects.outsideViewport(box(300, 340, 244, 44), 844, 390)).toBe(false);
-    expect(layoutRects.outsideViewport(box(300, 360, 244, 44), 844, 390)).toBe(true);
+    expect(layoutRects.outsideViewport(box(300, 340, 244, 44), { w: 844, h: 390 })).toBe(false);
+    expect(layoutRects.outsideViewport(box(300, 360, 244, 44), { w: 844, h: 390 })).toBe(true);
   });
 });
 

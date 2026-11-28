@@ -51,7 +51,7 @@ function solo(cfg: engineTypes.EngineConfig, p: Uint32Array): number {
 function run(cfg: engineTypes.EngineConfig, cores = 2): Machine {
   const m = new Machine({ cores });
   m.attach(createEngine(cfg), A);
-  m.attachCore(1, createEngine(cfg), B, { entry: B_AT, stackTop: m.ram.length - 0x10_00 });
+  m.attachCore(1, createEngine(cfg), { program: B, entry: B_AT, stackTop: m.ram.length - 0x10_00 });
   for (let i = 0; i < 5000 && m.cores.some((c) => !must(c.engine).halted); i++) {
     m.stepCpu();
   }
@@ -105,7 +105,7 @@ describe('Machine cores', () => {
   it('each core has its own timer and interrupt line', () => {
     const m = new Machine({ cores: 2 });
     m.attach(createEngine({ kind: 'ref' }), A);
-    m.attachCore(1, createEngine({ kind: 'ref' }), B, { entry: B_AT, stackTop: m.ram.length - 0x10_00 });
+    m.attachCore(1, createEngine({ kind: 'ref' }), { program: B, entry: B_AT, stackTop: m.ram.length - 0x10_00 });
     must(m.cores[1]).timer.interval = 3;
     for (let i = 0; i < 4; i++) {
       m.stepCpu();
@@ -119,7 +119,7 @@ describe('Machine cores', () => {
     const core0 = must(run(cfg, 2).cores[0]);
     expect(must(core0.engine).cycle).toBe(solo(cfg, A));
     expect(() => {
-      new Machine().attachCore(1, createEngine(cfg), B);
+      new Machine().attachCore(1, createEngine(cfg), { program: B });
     }).toThrow(RangeError);
   });
 });

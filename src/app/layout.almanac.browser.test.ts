@@ -163,7 +163,7 @@ async function openAlmanac(page: Page): Promise<void> {
 async function openAt(w: number, h: number) {
   assert.exists(browser);
   assert.exists(dev);
-  return harness.openBooted(browser, dev, w, h, []);
+  return harness.openBooted(browser, dev, { w, h, errors: [] });
 }
 
 describe.skipIf(!harness.GATE)('the Almanac edge tab in the browser (ticket #74)', () => {
@@ -195,7 +195,7 @@ describe.skipIf(!harness.GATE)('the Almanac edge tab in the browser (ticket #74)
         const [p] = await page.evaluate(boxesOf, '.almanac');
         assert.exists(p, 'the Almanac panel is visible');
         expect(touchesAnEdge(p, vp.w, vp.h), `the panel ${JSON.stringify(p)} touches no screen edge`).toBe(true);
-        expect(layoutRects.outsideViewport(p, vp.w, vp.h), 'the panel reaches past the window').toBe(false);
+        expect(layoutRects.outsideViewport(p, vp), 'the panel reaches past the window').toBe(false);
         await expect(
           page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
           'no horizontal page scroll',
@@ -222,7 +222,7 @@ describe.skipIf(!harness.GATE)('the Almanac edge tab in the browser (ticket #74)
         expect(overlapPairs(flat), 'overlapping controls').toStrictEqual([]);
         // a control outside the scrolling list must be on screen; inside it the list scrolls
         const fixed = flat.filter((c) => !c.inList);
-        const cut = fixed.filter((c) => layoutRects.outsideViewport(c.box, vp.w, vp.h)).map((c) => c.name);
+        const cut = fixed.filter((c) => layoutRects.outsideViewport(c.box, vp)).map((c) => c.name);
         expect(cut, 'controls cut off by the window').toStrictEqual([]);
         await expect(
           page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1),

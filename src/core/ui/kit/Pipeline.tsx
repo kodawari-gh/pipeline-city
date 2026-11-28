@@ -26,6 +26,15 @@ export function DisplayTitle({
   lit?: number;
 }) {
   const ink = share === undefined ? [] : stripInk(share);
+  const stripClass = (i: number): string => {
+    if (i === 0) {
+      return 'brand';
+    }
+    if (i === lit) {
+      return 'lit';
+    }
+    return ink[i - 1] ? 'ink' : '';
+  };
   return (
     <header class="pl-head">
       <h1 class="pl-title">
@@ -38,7 +47,7 @@ export function DisplayTitle({
           {lines.at(-1)}
           <span class="pl-strip" aria-hidden="true">
             {[0, 1, 2, 3, 4].map((i) => (
-              <i key={i} class={i === 0 ? 'brand' : i === lit ? 'lit' : ink[i - 1] ? 'ink' : ''} />
+              <i key={i} class={stripClass(i)} />
             ))}
           </span>
         </span>
@@ -78,7 +87,7 @@ export function TraceLayer({
     if (!el) {
       return;
     }
-    const draw = () => traceScreen(el, at, source ?? 0, tp);
+    const draw = () => traceScreen(el, { at, source: source ?? 0, tp });
     draw();
     const { fonts } = document as Document & { fonts?: { ready: Promise<unknown> } };
     void fonts?.ready.then(draw);
@@ -93,10 +102,24 @@ export function TraceLayer({
   );
 }
 
-type Box = { x: number; y: number; w: number; h: number };
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
-/** Draws the trace of one screen into the layer inside `root`. Exported for the tests of the route. */
-function traceScreen(root: HTMLElement, at: number, source: number, tp: boolean): void {
+/** The screen's sizes in pixels, its element boxes relative to the root, and the x of the spine. */
+interface Frame {
+  root: HTMLElement;
+  rel: (e: Element) => Box;
+  rem: number;
+  gap: number;
+  sx: number;
+}
+
+/** Draws the trace of one screen into the layer inside `root`. */
+function traceScreen(root: HTMLElement, { at, source, tp }: { at: number; source: number; tp: boolean }): void {
   const svg = root.querySelector<SVGSVGElement>('svg.pl-trace');
   const unlit = svg?.querySelector<SVGPathElement>('[data-u]');
   const lit = svg?.querySelector<SVGPathElement>('[data-l]');
@@ -127,13 +150,31 @@ function traceScreen(root: HTMLElement, at: number, source: number, tp: boolean)
     return;
   }
   const sx = tags[0]!.x + tags[0]!.w / 2;
+  const screen: Frame = { root, rel, rem, gap, sx };
+  unlit.setAttribute('d', spinePath(screen, tags, tp));
 
-  // The unlit spine: the gaps between the tags, and the stub and test point under the last one.
-  let d = '';
-  for (let i = 0; i + 1 < n; i++) {
-    d += `M${sx} ${tags[i]!.y + tags[i]!.h + gap}L${sx} ${tags[i + 1]!.y - gap}`;
+  // The lit path: down from the strip cell, 16 px under the meta, a 45 degree chamfer to the spine, down to the focused tag.
+  const cell = cells[Math.min(Math.max(source, 0), cells.length - 1)] ?? cells[0];
+  const focus = tags[Math.min(Math.max(at, 0), n - 1)]!;
+  if (!cell) {
+    lit.setAttribute('d', '');
+    return;
   }
-  const last = tags[n - 1]!;
+  const top = cell.y + cell.h;
+  const y1 = Math.max(top, (meta ? rel(meta).y + rel(meta).h : top) + rem);
+  lit.setAttribute('d', litPath({ cx: cell.x + cell.w / 2, top, y1, sx, leg, to: focus.y - gap }));
+}
+
+/** The unlit spine: the gaps between the tags, and the stub and test point under the last one. */
+function spinePath({ root, rel, rem, gap, sx }: Frame, tags: Box[], tp: boolean): string {
+  let d = '';
+  for (const [i, tag] of tags.entries()) {
+    const next = tags[i + 1];
+    if (next) {
+      d += `M${sx} ${tag.y + tag.h + gap}L${sx} ${next.y - gap}`;
+    }
+  }
+  const last = tags.at(-1)!;
   if (tp) {
     const stubEnd = last.y + last.h + (20 / 16.2) * rem;
     const r = (4 / 16.2) * rem;
@@ -149,18 +190,11 @@ function traceScreen(root: HTMLElement, at: number, source: number, tp: boolean)
     // the test point ring: a circle of radius r under the stub
     d += `M${sx + r} ${stubEnd + r}a${r} ${r} 0 1 0 ${-2 * r} 0a${r} ${r} 0 1 0 ${2 * r} 0`;
   }
-  unlit.setAttribute('d', d);
+  return d;
+}
 
-  // The lit path: down from the strip cell, 16 px under the meta, a 45 degree chamfer to the spine, down to the focused tag.
-  const cell = cells[Math.min(Math.max(source, 0), cells.length - 1)] ?? cells[0];
-  const focus = tags[Math.min(Math.max(at, 0), n - 1)]!;
-  if (!cell) {
-    lit.setAttribute('d', '');
-    return;
-  }
-  const cx = cell.x + cell.w / 2;
-  const top = cell.y + cell.h;
-  const y1 = Math.max(top, (meta ? rel(meta).y + rel(meta).h : top) + rem);
+function litPath(at: { cx: number; top: number; y1: number; sx: number; leg: number; to: number }): string {
+  const { cx, top, y1, sx, leg, to } = at;
   const dx = sx - cx;
   let p = `M${cx} ${top}L${cx} ${y1}`;
   if (Math.abs(dx) >= 6) {
@@ -168,9 +202,8 @@ function traceScreen(root: HTMLElement, at: number, source: number, tp: boolean)
     const s = Math.sign(dx);
     p += `L${sx - s * c} ${y1}L${sx} ${y1 + c}`;
   }
-  const to = focus.y - gap;
   if (to > y1) {
     p += `L${sx} ${to}`;
   }
-  lit.setAttribute('d', p);
+  return p;
 }

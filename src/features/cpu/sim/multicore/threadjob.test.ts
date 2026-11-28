@@ -44,7 +44,7 @@ function runThreads(
     if (k === 0) {
       m.attach(createEngine(cfg), g.program);
     } else {
-      m.attachCore(k, createEngine(cfg), g.program, { entry: 0, stackTop: top - k * 0x10_00 });
+      m.attachCore(k, createEngine(cfg), { program: g.program, entry: 0, stackTop: top - k * 0x10_00 });
     }
     must(m.cores[k]).regs[A0] = k;
     must(m.cores[k]).regs[A1] = threads;

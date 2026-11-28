@@ -25,8 +25,56 @@ async function copyReport(text: string) {
   }
 }
 
-export function CrashPanel() {
-  const r = crash.value;
+type Report = NonNullable<typeof crash.value>;
+
+/** The facts of the crash as chips. */
+function CrashChips({ r }: { r: Report }) {
+  const [core0] = r.cores;
+  return (
+    <div class="chips">
+      <span class="chip bad">tick {r.tick}</span>
+      <span class="chip">{r.phase}</span>
+      {r.os && <span class="chip">{r.os.name}</span>}
+      {core0?.pc != null && <span class="chip">pc 0x{(core0.pc >>> 0).toString(16)}</span>}
+      {r.cores.length > 1 && <span class="chip">{r.cores.length} cores</span>}
+      {r.keys.plugged !== null && <span class="chip">key {r.keys.plugged} plugged</span>}
+    </div>
+  );
+}
+
+/** A render function, not a component: the test calls `CrashPanel` and reads the buttons from the tree it returns. */
+function crashActions(r: Report) {
+  return (
+    <div class="pactions">
+      <button
+        onClick={() => {
+          showText.value = !showText.value;
+        }}
+      >
+        {showText.value ? 'Hide details' : 'Show details'}
+      </button>
+      <button onClick={() => copyReport(r.text)}>
+        {copied.value ? (
+          <>
+            <Icon name="check" size={11} /> Copied
+          </>
+        ) : (
+          'Copy report'
+        )}
+      </button>
+      <button onClick={() => exportCrash(r)}>Download report</button>
+      {r.save && (
+        <button onClick={() => exportCrashSave(r)} title="The game as it was when it crashed, as a normal save file">
+          Download save
+        </button>
+      )}
+      <button onClick={closeCrash}>Close</button>
+    </div>
+  );
+}
+
+/** Esc closes the screen while a report shows. */
+function useEscapeCloses(r: Report | null) {
   useEffect(() => {
     if (!r) {
       return;
@@ -39,10 +87,14 @@ export function CrashPanel() {
     globalThis.addEventListener('keydown', onKey);
     return () => globalThis.removeEventListener('keydown', onKey);
   }, [r]);
+}
+
+export function CrashPanel() {
+  const r = crash.value;
+  useEscapeCloses(r);
   if (!r) {
     return null;
   }
-  const [core0] = r.cores;
   return (
     <div
       class="modal-back"
@@ -65,47 +117,13 @@ export function CrashPanel() {
           It is paused so nothing is lost. This is a bug: please copy or download the report and send it.
         </p>
         <p class="crash-line">{r.headline}</p>
-        <div class="chips">
-          <span class="chip bad">tick {r.tick}</span>
-          <span class="chip">{r.phase}</span>
-          {r.os && <span class="chip">{r.os.name}</span>}
-          {core0?.pc != null && <span class="chip">pc 0x{(core0.pc >>> 0).toString(16)}</span>}
-          {r.cores.length > 1 && <span class="chip">{r.cores.length} cores</span>}
-          {r.keys.plugged !== null && <span class="chip">key {r.keys.plugged} plugged</span>}
-        </div>
+        <CrashChips r={r} />
         {showText.value && (
           <pre class="crash-text" tabIndex={0} aria-label="Crash report">
             {r.text}
           </pre>
         )}
-        <div class="pactions">
-          <button
-            onClick={() => {
-              showText.value = !showText.value;
-            }}
-          >
-            {showText.value ? 'Hide details' : 'Show details'}
-          </button>
-          <button onClick={() => copyReport(r.text)}>
-            {copied.value ? (
-              <>
-                <Icon name="check" size={11} /> Copied
-              </>
-            ) : (
-              'Copy report'
-            )}
-          </button>
-          <button onClick={() => exportCrash(r)}>Download report</button>
-          {r.save && (
-            <button
-              onClick={() => exportCrashSave(r)}
-              title="The game as it was when it crashed, as a normal save file"
-            >
-              Download save
-            </button>
-          )}
-          <button onClick={closeCrash}>Close</button>
-        </div>
+        {crashActions(r)}
       </div>
     </div>
   );

@@ -217,7 +217,7 @@ describe.each(ENGINES)('park and wake on %s', (_n, cfg) => {
   function run(second: Uint32Array, early = false): Machine {
     const m = new Machine({ cores: 2 });
     m.attach(createEngine(cfg), WAKER);
-    m.attachCore(1, createEngine(cfg), second, { entry: B_AT, stackTop: m.ram.length - 0x10_00 });
+    m.attachCore(1, createEngine(cfg), { program: second, entry: B_AT, stackTop: m.ram.length - 0x10_00 });
     if (early) {
       must(m.cores[1]).intc.raise(IRQ.IPI);
     } // already pending when the core masks it in
@@ -248,7 +248,7 @@ describe.each(ENGINES)('park and wake on %s', (_n, cfg) => {
   it('without a wake the core sleeps on', () => {
     const m = new Machine({ cores: 2 });
     m.attach(createEngine(cfg), assemble('ecall').program);
-    m.attachCore(1, createEngine(cfg), SNOOZER, { entry: B_AT, stackTop: m.ram.length - 0x10_00 });
+    m.attachCore(1, createEngine(cfg), { program: SNOOZER, entry: B_AT, stackTop: m.ram.length - 0x10_00 });
     for (let i = 0; i < 2000; i++) {
       m.stepCpu();
     }

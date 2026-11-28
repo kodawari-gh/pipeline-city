@@ -128,7 +128,7 @@ async function openNewGame(page: Page, lists: RegExp[]): Promise<void> {
 async function openAt(w: number, h: number, errors: string[]) {
   assert.exists(browser);
   assert.exists(dev);
-  return harness.openBooted(browser, dev, w, h, errors);
+  return harness.openBooted(browser, dev, { w, h, errors });
 }
 
 describe.skipIf(!harness.GATE)('in-game menus and HUD: no rule 5 or 6 breaks (ticket #72)', () => {

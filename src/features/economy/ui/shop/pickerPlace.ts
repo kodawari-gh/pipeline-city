@@ -58,7 +58,7 @@ function reposition(el: HTMLElement, inner: HTMLElement, id: string): void {
   const pl =
     anchor === null
       ? place.dockPlacement({ w: width, h }, free)
-      : place.placePopup(anchor, { w: width, h }, free, rem * GAP_REM, order);
+      : place.placePopup(anchor, { w: width, h }, { free, gap: rem * GAP_REM, order });
   el.dataset['side'] = pl.side;
   el.style.setProperty('--tail', `${pl.tail}px`);
   el.style.transform = `translate(${Math.round(pl.x)}px, ${Math.round(pl.y)}px)`;

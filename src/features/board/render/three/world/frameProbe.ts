@@ -66,7 +66,7 @@ export const tierStep = (
   }
   clock.meter.tick(now, stage.canvas.width, stage.canvas.height);
   if (draw && tierRecord.peek().mode === 'auto' && document.visibilityState === 'visible' && !awayHeld(p.fps, g.fps)) {
-    const dir = clock.tierWatch.tick(p.rawDt, performance.now() - p.t0, now, watchFps(g, g.fps));
+    const dir = clock.tierWatch.tick({ real: p.rawDt, workMs: performance.now() - p.t0, now }, watchFps(g, g.fps));
     if (dir !== null) {
       stepTier(dir);
     }

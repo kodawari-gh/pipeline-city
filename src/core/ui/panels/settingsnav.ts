@@ -29,7 +29,8 @@ export const SETTINGS_ROWS: Record<SettingsTabId, readonly string[]> = {
  * The tab selected for a key. ← → step through the tabs and wrap; Home and End jump to the ends. Only the tab list takes them:
  * with a row focused, the tab stays. ↑ ↓ never move the tab.
  */
-export function railMove(at: number, count: number, key: string, railFocused: boolean): number {
+export function railMove(rail: { at: number; count: number }, key: string, railFocused: boolean): number {
+  const { at, count } = rail;
   if (!railFocused || count < 1) {
     return at;
   }

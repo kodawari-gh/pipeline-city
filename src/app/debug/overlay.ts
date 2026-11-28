@@ -4,7 +4,6 @@
  * rAF loop. Loaded only by `whenDebug` (`board3d.ts`): without `?debug` this module never runs.
  */
 import type { WebGLRenderer } from 'three';
-import type { OutsideView } from '@/features/room/render/three/outside/view';
 import { CHOICES, effective, tierRecord } from '../graphics';
 import {
   backToAuto,
@@ -15,17 +14,14 @@ import {
   SCALES,
   setLights,
   setPost,
-  setRootHidden,
   setScale,
   setShadowsOn,
   shadowsOn,
 } from './controls';
-import { debugLayer, debugStats } from './city-layers';
+import { debugStats } from './city-layers';
 import * as stats from './stats';
 import { BTN, ON, debugButton } from './buttons';
-
-/** A root the overlay can hide: its visibility only. */
-export type HideRoot = { visible: boolean };
+import { createLayerHides, createRootHides } from './hides';
 
 /** The city's layer toggles: the layer's key (`debugLayer`, `city-layers.ts`) and its button's label. Each is its own button; lit when the layer is off. */
 export const CITY_LAYERS: readonly (readonly [string, string])[] = [
@@ -52,30 +48,20 @@ const SHOW_MS = 250;
  */
 export const PANEL_MAX_WIDTH = 'calc(50vw - 9.5rem)';
 
-/**
- * `roots`: the city's and the machine's roots, now (the machine's changes when it is rebuilt). Without it the hides have nothing to hide.
- */
-export function mountDebug({
-  renderer,
-  canvas,
-  roots,
-}: {
+/** What the overlay reads. */
+interface Scene {
   renderer: WebGLRenderer;
   canvas: HTMLCanvasElement;
-  roots?: () => { city: HideRoot | null; machine: HideRoot | null; layers?: OutsideView | null };
-}): void {
-  // the city's layers that are off, and the city they were last applied to. Not saved.
-  const layerOff = new Set<string>();
-  let layersAt: OutsideView | null = null;
-  const drawn = new stats.DrawnFrames();
-  // the hides: on or off, and the root each was last applied to (a hidden root that is replaced is hidden again). Not saved.
-  const hide = { city: false, machine: false };
-  const applied: Record<'city' | 'machine', HideRoot | null> = { city: null, machine: null };
-  // the draw calls are read and reset each frame by this loop (the game's own frames add up until then)
-  renderer.info.autoReset = false;
-  // the draw calls of the last frame that drew (a still frame draws nothing and keeps the last count)
-  let drawCalls = 0;
+  roots?: Parameters<typeof createLayerHides>[0];
+}
 
+interface Hides {
+  layers: ReturnType<typeof createLayerHides>;
+  roots: ReturnType<typeof createRootHides>;
+}
+
+/** The panel and its readout. The panel's own pointer and wheel events never reach the game. */
+function createPanel() {
   const panel = document.createElement('div');
   panel.style.cssText =
     `position:fixed;top:4.5rem;left:0.25rem;z-index:10000;box-sizing:border-box;max-width:${PANEL_MAX_WIDTH};padding:0.4rem;border-radius:0.4rem;` +
@@ -83,199 +69,179 @@ export function mountDebug({
   const readout = document.createElement('pre');
   readout.style.cssText = 'margin:0 0 0.25rem;font:inherit;white-space:pre;';
   panel.append(readout);
-
-  const postBtn = debugButton('Post', () => {
-    setPost(!postOn(effective.peek()));
-    show();
+  panel.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
   });
-  const scaleBtns = SCALES.map((v) =>
-    debugButton(String(v), () => {
-      setScale(v);
-      show();
-    }),
+  panel.addEventListener(
+    'wheel',
+    (e) => {
+      e.stopPropagation();
+    },
+    { passive: true },
   );
-  const shadowBtn = debugButton('Shadows', () => {
-    setShadowsOn(!shadowsOn(effective.peek()));
-    show();
-  });
-  const lightsBtn = debugButton('Lights', () => {
-    setLights(nextLights(lightsNow()));
-    show();
-  });
-  const cityBtn = debugButton('Hide city', () => {
-    hideRoot('city');
-    show();
-  });
-  const machineBtn = debugButton('Hide machine', () => {
-    hideRoot('machine');
-    show();
-  });
-  const layerBtns = CITY_LAYERS.map(([k, label]) =>
+  return { panel, readout };
+}
+
+/** The controls. Each press changes one thing, then redraws (`show`). Copy only copies. */
+function createButtons(hides: Hides, { show, copy }: { show: () => void; copy: () => void }) {
+  const act = (label: string, change: () => void) =>
     debugButton(label, () => {
-      toggleLayer(k);
+      change();
       show();
+    });
+  return {
+    post: act('Post', () => {
+      setPost(!postOn(effective.peek()));
     }),
-  );
-  const autoBtn = debugButton('Auto', () => {
-    backToAuto();
-    showRoots();
-    layersOn();
-    show();
-  });
-  const copyBtn = debugButton('Copy', () => {
-    void copy();
-  });
+    scales: SCALES.map((v) =>
+      act(String(v), () => {
+        setScale(v);
+      }),
+    ),
+    shadows: act('Shadows', () => {
+      setShadowsOn(!shadowsOn(effective.peek()));
+    }),
+    lights: act('Lights', () => {
+      setLights(nextLights(lightsNow()));
+    }),
+    city: act('Hide city', () => {
+      hides.roots.toggle('city');
+    }),
+    machine: act('Hide machine', () => {
+      hides.roots.toggle('machine');
+    }),
+    layers: CITY_LAYERS.map(([k, label]) =>
+      act(label, () => {
+        hides.layers.toggle(k);
+      }),
+    ),
+    // (Auto undoes every toggle)
+    auto: act('Auto', () => {
+      backToAuto();
+      hides.roots.showAll();
+      hides.layers.clear();
+    }),
+    copy: debugButton('Copy', copy),
+  };
+}
+
+type Buttons = ReturnType<typeof createButtons>;
+
+/** The buttons in the order the panel shows them. */
+function controlsOf(b: Buttons): HTMLDivElement {
   const controls = document.createElement('div');
-  controls.append(postBtn, ...scaleBtns, shadowBtn, lightsBtn, cityBtn, ...layerBtns, machineBtn, autoBtn, copyBtn);
-  panel.append(controls);
+  controls.append(b.post, ...b.scales, b.shadows, b.lights, b.city, ...b.layers, b.machine, b.auto, b.copy);
+  return controls;
+}
 
-  /** Flips one city layer and applies it to the city now (a city not built yet gets it when it is: `syncHides`). */
-  const toggleLayer = (k: string) => {
-    const off = !layerOff.has(k);
-    if (off) {
-      layerOff.add(k);
-    } else {
-      layerOff.delete(k);
-    }
-    const now = roots?.().layers ?? null;
-    if (now) {
-      debugLayer(now, k, off);
-    }
-    layersAt = now;
-  };
-  /** Auto: every city layer on again. */
-  const layersOn = () => {
-    const now = roots?.().layers ?? null;
-    for (const k of layerOff) {
-      if (now) {
-        debugLayer(now, k, false);
-      }
-    }
-    layerOff.clear();
-    layersAt = now;
-  };
+/** Lights one button when `on`. */
+function light(button: HTMLElement, on: boolean): void {
+  button.style.cssText = BTN + (on ? ON : '');
+}
 
-  /** Flips one hide and applies it to that root now. */
-  const hideRoot = (k: 'city' | 'machine') => {
-    hide[k] = !hide[k];
-    const root = roots?.()[k] ?? null;
-    setRootHidden(root, hide[k]);
-    applied[k] = root;
-  };
-  /** Auto: both hides off, and both roots shown now (Auto undoes every toggle). */
-  const showRoots = () => {
-    hide.city = false;
-    hide.machine = false;
-    const now = roots?.();
-    for (const k of ['city', 'machine'] as const) {
-      setRootHidden(now?.[k] ?? null, false);
-      applied[k] = now?.[k] ?? null;
-    }
-  };
-  /** Each frame: a hidden root that is new (the machine was rebuilt, the city was built after the hide) is hidden. A shown one is left to the game. */
-  const syncHides = () => {
-    if (roots && layerOff.size > 0) {
-      const l = roots().layers ?? null;
-      if (l && l !== layersAt) {
-        for (const k of layerOff) {
-          debugLayer(l, k, true);
-        }
-      }
-      layersAt = l;
-    }
-    if (!roots || !(hide.city || hide.machine)) {
-      return;
-    }
-    const now = roots();
-    for (const k of ['city', 'machine'] as const) {
-      if (hide[k] && now[k] !== applied[k]) {
-        setRootHidden(now[k], true);
-      }
-      applied[k] = now[k];
-    }
-  };
+/** The buttons' labels and lights, from the readout's numbers and the hides. */
+function paintButtons(b: Buttons, hides: Hides, s: stats.StatsSnapshot): void {
+  const g = effective.peek();
+  b.post.textContent = `Post ${s.post ? 'on' : 'off'}`;
+  light(b.post, s.post);
+  SCALES.forEach((v, i) => {
+    light(b.scales[i]!, Math.abs(g.scale - v) < 1e-3);
+  });
+  const shadowOn = shadowsOn(g);
+  b.shadows.textContent = `Shadows ${shadowOn ? 'on' : 'off'}`;
+  light(b.shadows, shadowOn);
+  // (the lamp cap's name as the panel shows it: 4, All for 0)
+  b.lights.textContent = `Lights ${CHOICES.lights.find(([v]) => v === s.lights)?.[1] ?? s.lights}`;
+  light(b.city, hides.roots.hidden.city);
+  light(b.machine, hides.roots.hidden.machine);
+  CITY_LAYERS.forEach(([k], i) => {
+    light(b.layers[i]!, hides.layers.off.has(k));
+  });
+  light(b.auto, tierRecord.peek().mode === 'auto' && !overridden());
+}
 
-  // the panel's own pointer and wheel never reach the game
-  panel.addEventListener('pointerdown', (e) => e.stopPropagation());
-  panel.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
-
-  const snap = (): stats.StatsSnapshot => {
-    const g = effective.peek(),
-      t = tierRecord.peek();
-    const v = roots?.().layers;
-    const city = v ? debugStats(v) : null;
-    return {
-      ...(city ? { cityTris: city.tris, cityCalls: city.calls } : {}),
-      fps: drawn.fps(),
-      avgMs: drawn.avg(),
-      p95Ms: drawn.p95(),
-      tier: t.tier,
-      reason: t.reason,
-      mode: t.mode,
-      dpr: window.devicePixelRatio || 1,
-      ratio: renderer.getPixelRatio(),
-      w: canvas.width,
-      h: canvas.height,
-      calls: drawCalls,
-      scale: g.scale,
-      post: postOn(g),
-      shadows: g.shadows,
-      lights: lightsNow(),
-      ...stats.viewportOf(globalThis.window, globalThis.window.screen ?? {}),
-    };
+/** The readout's numbers now. `calls`: the draw calls of the last frame that drew. */
+function snapshotOf({ renderer, canvas, roots }: Scene, drawn: stats.DrawnFrames, calls: number): stats.StatsSnapshot {
+  const g = effective.peek(),
+    t = tierRecord.peek();
+  const v = roots?.().layers;
+  const city = v ? debugStats(v) : null;
+  return {
+    ...(city ? { cityTris: city.tris, cityCalls: city.calls } : {}),
+    fps: drawn.fps(),
+    avgMs: drawn.avg(),
+    p95Ms: drawn.p95(),
+    tier: t.tier,
+    reason: t.reason,
+    mode: t.mode,
+    dpr: window.devicePixelRatio || 1,
+    ratio: renderer.getPixelRatio(),
+    w: canvas.width,
+    h: canvas.height,
+    calls,
+    scale: g.scale,
+    post: postOn(g),
+    shadows: g.shadows,
+    lights: lightsNow(),
+    ...stats.viewportOf(globalThis.window, globalThis.window.screen ?? {}),
   };
+}
 
+/** The way with no clipboard API: select a hidden textarea and copy it. Returns whether it was copied. */
+function copyByTextarea(text: string): boolean {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+  document.body.append(ta);
+  ta.select();
+  let done = false;
+  try {
+    done = document.execCommand('copy');
+  } catch {
+    /* not copied */
+  }
+  ta.remove();
+  return done;
+}
+
+/** Copies `text` and shows the result on `button` for a second. */
+async function copyAndTell(text: string, button: { textContent: string | null }): Promise<void> {
+  let done = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    done = true;
+  } catch {
+    /* no clipboard API here: the fallback below */
+  }
+  done ||= copyByTextarea(text);
+  button.textContent = done ? 'Copied' : 'Copy';
+  setTimeout(() => {
+    button.textContent = 'Copy';
+  }, 1000);
+}
+
+/**
+ * `roots`: the city's and the machine's roots, now (the machine's changes when it is rebuilt). Without it the hides have nothing to hide.
+ */
+export function mountDebug({ renderer, canvas, roots }: Scene): void {
+  const hides = { layers: createLayerHides(roots), roots: createRootHides(roots) };
+  const drawn = new stats.DrawnFrames();
+  // the draw calls are read and reset each frame by this loop (the game's own frames add up until then)
+  renderer.info.autoReset = false;
+  // the draw calls of the last frame that drew (a still frame draws nothing and keeps the last count)
+  let drawCalls = 0;
+  const { panel, readout } = createPanel();
+  const snap = () => snapshotOf({ renderer, canvas, roots }, drawn, drawCalls);
   const show = () => {
-    const s = snap(),
-      g = effective.peek();
+    const s = snap();
     readout.textContent = stats.statsText(s);
-    postBtn.textContent = `Post ${s.post ? 'on' : 'off'}`;
-    postBtn.style.cssText = BTN + (s.post ? ON : '');
-    SCALES.forEach((v, i) => {
-      const on = Math.abs(g.scale - v) < 1e-3;
-      scaleBtns[i]!.style.cssText = BTN + (on ? ON : '');
-    });
-    const shadowOn = shadowsOn(g);
-    shadowBtn.textContent = `Shadows ${shadowOn ? 'on' : 'off'}`;
-    shadowBtn.style.cssText = BTN + (shadowOn ? ON : '');
-    // (the lamp cap's name as the panel shows it: 4, All for 0)
-    lightsBtn.textContent = `Lights ${CHOICES.lights.find(([v]) => v === s.lights)?.[1] ?? s.lights}`;
-    cityBtn.style.cssText = BTN + (hide.city ? ON : '');
-    machineBtn.style.cssText = BTN + (hide.machine ? ON : '');
-    CITY_LAYERS.forEach(([k], i) => {
-      layerBtns[i]!.style.cssText = BTN + (layerOff.has(k) ? ON : '');
-    });
-    autoBtn.style.cssText = BTN + (tierRecord.peek().mode === 'auto' && !overridden() ? ON : '');
+    paintButtons(buttons, hides, s);
   };
-
-  const copy = async () => {
-    const text = stats.statsText(snap());
-    let done = false;
-    try {
-      await navigator.clipboard.writeText(text);
-      done = true;
-    } catch {
-      /* no clipboard API here: the fallback below */
-    }
-    if (!done) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
-      document.body.append(ta);
-      ta.select();
-      try {
-        done = document.execCommand('copy');
-      } catch {
-        /* not copied */
-      }
-      ta.remove();
-    }
-    copyBtn.textContent = done ? 'Copied' : 'Copy';
-    setTimeout(() => {
-      copyBtn.textContent = 'Copy';
-    }, 1000);
+  const copy = () => {
+    void copyAndTell(stats.statsText(snap()), buttons.copy);
   };
-
+  const buttons = createButtons(hides, { show, copy });
+  panel.append(controlsOf(buttons));
   document.body.append(panel);
 
   let lastShow = -Infinity;
@@ -287,7 +253,8 @@ export function mountDebug({
     if (n > 0) {
       drawCalls = n;
     }
-    syncHides();
+    hides.layers.sync();
+    hides.roots.sync();
     if (now - lastShow >= SHOW_MS) {
       lastShow = now;
       show();

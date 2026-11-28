@@ -17,12 +17,17 @@ export class Display implements Device {
   /** False while no monitor is wired up: writes go nowhere (the game sets this; default true). */
   connected = true;
 
+  readonly cols: number;
+  readonly rows: number;
+
   constructor(
     readonly clock: Rate = { mul: 1, div: 1 },
     readonly writeLatency = 0,
-    readonly cols = DISPLAY_COLS,
-    readonly rows = DISPLAY_ROWS,
-  ) {}
+    grid: { cols?: number; rows?: number } = {},
+  ) {
+    this.cols = grid.cols ?? DISPLAY_COLS;
+    this.rows = grid.rows ?? DISPLAY_ROWS;
+  }
 
   /** Rows the access in progress is moved down (the row base of the core making it, set by the machine; none by default). */
   rowShift: () => number = () => 0;

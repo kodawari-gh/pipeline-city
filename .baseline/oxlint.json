@@ -39,7 +39,6 @@
   "unicorn(prefer-top-level-await)": 1
  },
  "src/app/audio/ambience.ts": {
-  "eslint(max-lines-per-function)": 1,
   "typescript(method-signature-style)": 9,
   "unicorn(prefer-set-has)": 1
  },
@@ -49,45 +48,21 @@
   "unicorn(consistent-function-scoping)": 1
  },
  "src/app/audio/director.ts": {
-  "eslint(complexity)": 1,
-  "eslint(eqeqeq)": 2,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 2,
   "eslint(no-empty-function)": 10,
-  "eslint(no-eq-null)": 2,
-  "eslint(no-nested-ternary)": 1,
   "typescript(method-signature-style)": 9,
-  "typescript(no-non-null-assertion)": 1,
   "typescript(no-redundant-type-constituents)": 1,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "unicorn(prefer-set-has)": 1
+  "typescript(no-unsafe-type-assertion)": 1
  },
  "src/app/audio/engine.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-params)": 8,
-  "eslint(no-await-in-loop)": 1,
-  "eslint(no-console)": 2,
   "eslint(no-empty-function)": 3,
-  "eslint(no-use-before-define)": 6,
-  "import(no-mutable-exports)": 1,
-  "promise(always-return)": 2,
-  "promise(prefer-await-to-then)": 6,
-  "typescript(method-signature-style)": 1,
-  "typescript(no-confusing-void-expression)": 5,
-  "typescript(no-non-null-assertion)": 3,
-  "typescript(no-unnecessary-type-assertion)": 2,
-  "typescript(no-unsafe-type-assertion)": 4,
-  "typescript(promise-function-async)": 1,
-  "unicorn(catch-error-name)": 1,
-  "unicorn(no-array-sort)": 1,
-  "unicorn(prefer-add-event-listener)": 4
+  "promise(prefer-await-to-then)": 3,
+  "typescript(no-unsafe-type-assertion)": 1
  },
  "src/app/audio/events.ts": {
   "typescript(explicit-module-boundary-types)": 1,
   "typescript(no-non-null-assertion)": 2
  },
  "src/app/audio/index.ts": {
-  "eslint(no-nested-ternary)": 2,
   "promise(prefer-await-to-then)": 1,
   "typescript(no-confusing-void-expression)": 3
  },
@@ -96,43 +71,28 @@
   "typescript(no-unnecessary-type-assertion)": 1
  },
  "src/app/audio/music.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 4,
-  "eslint(no-use-before-define)": 8,
   "typescript(method-signature-style)": 18,
-  "typescript(no-non-null-assertion)": 2,
-  "typescript(switch-exhaustiveness-check)": 1,
-  "unicorn(no-useless-spread)": 1
+  "typescript(no-non-null-assertion)": 2
  },
  "src/app/audio/musicNotes.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 1,
-  "eslint(no-negated-condition)": 1,
-  "eslint(no-nested-ternary)": 1,
   "typescript(explicit-module-boundary-types)": 1,
   "typescript(method-signature-style)": 2,
   "typescript(no-non-null-assertion)": 2,
-  "typescript(prefer-string-starts-ends-with)": 3,
-  "unicorn(prefer-string-starts-ends-with)": 3
+  "typescript(prefer-string-starts-ends-with)": 1,
+  "unicorn(prefer-string-starts-ends-with)": 1
  },
  "src/app/audio/uiCues.ts": {
   "eslint(default-case)": 1,
   "eslint(eqeqeq)": 1,
   "eslint(no-eq-null)": 1,
-  "eslint(no-nested-ternary)": 2,
   "typescript(consistent-return)": 1
  },
  "src/app/audio/uiListener.ts": {
-  "eslint(max-lines-per-function)": 1,
-  "typescript(no-unnecessary-type-assertion)": 3,
-  "typescript(no-unsafe-type-assertion)": 7,
+  "typescript(no-unsafe-type-assertion)": 5,
   "typescript(strict-boolean-expressions)": 3,
   "unicorn(consistent-function-scoping)": 2
  },
  "src/app/audio/voices.ts": {
-  "eslint(no-nested-ternary)": 1,
   "typescript(prefer-readonly)": 1,
   "unicorn(no-array-reduce)": 2,
   "unicorn(no-useless-undefined)": 2
@@ -157,10 +117,7 @@
   "typescript(no-non-null-assertion)": 1
  },
  "src/app/debug/overlay.ts": {
-  "eslint(max-lines-per-function)": 1,
-  "eslint(no-use-before-define)": 14,
-  "typescript(consistent-type-definitions)": 1,
-  "typescript(no-confusing-void-expression)": 2,
+  "eslint(no-use-before-define)": 2,
   "typescript(no-deprecated)": 1,
   "typescript(no-non-null-assertion)": 2,
   "unicorn(no-array-for-each)": 2
@@ -176,26 +133,11 @@
   "typescript(no-confusing-void-expression)": 1
  },
  "src/app/graphics.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-classes-per-file)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-params)": 3,
   "eslint(no-empty-function)": 1,
-  "eslint(no-negated-condition)": 1,
-  "eslint(no-nested-ternary)": 1,
-  "eslint(no-shadow)": 1,
-  "eslint(no-use-before-define)": 3,
-  "typescript(explicit-module-boundary-types)": 10,
-  "typescript(no-non-null-assertion)": 3,
-  "typescript(no-unnecessary-type-assertion)": 1,
-  "typescript(no-unsafe-type-assertion)": 14,
-  "typescript(prefer-nullish-coalescing)": 1,
-  "typescript(strict-boolean-expressions)": 4,
-  "unicorn(no-object-as-default-parameter)": 1,
-  "unicorn(prefer-set-has)": 1
+  "typescript(explicit-module-boundary-types)": 7,
+  "typescript(no-non-null-assertion)": 1
  },
  "src/app/layout.harness.ts": {
-  "eslint(max-params)": 1,
   "eslint(no-await-in-loop)": 2,
   "eslint(no-promise-executor-return)": 1,
   "promise(param-names)": 3,
@@ -217,7 +159,6 @@
   "unicorn(no-await-expression-member)": 1
  },
  "src/app/layoutRects.ts": {
-  "eslint(max-params)": 2,
   "typescript(no-non-null-assertion)": 2,
   "unicorn(no-array-callback-reference)": 1,
   "unicorn(no-array-sort)": 1
@@ -234,24 +175,17 @@
   "eslint(no-use-before-define)": 3
  },
  "src/app/store.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
   "eslint(no-empty-function)": 1,
   "eslint(no-promise-executor-return)": 1,
-  "eslint(no-shadow)": 1,
   "promise(always-return)": 1,
   "promise(param-names)": 1,
   "promise(prefer-await-to-then)": 1,
-  "typescript(explicit-module-boundary-types)": 41,
-  "typescript(no-confusing-void-expression)": 6,
-  "typescript(no-unnecessary-boolean-literal-compare)": 1,
+  "typescript(explicit-module-boundary-types)": 39,
+  "typescript(no-confusing-void-expression)": 3,
   "typescript(promise-function-async)": 1,
-  "typescript(strict-boolean-expressions)": 4,
   "typescript(strict-void-return)": 2,
-  "unicorn(catch-error-name)": 1,
   "unicorn(no-array-for-each)": 1,
   "unicorn(prefer-add-event-listener)": 2,
-  "unicorn(prefer-dom-node-append)": 1,
   "unicorn(require-post-message-target-origin)": 1
  },
  "src/app/touchguard.ts": {
@@ -606,7 +540,6 @@
  },
  "src/core/sim/hw/display.ts": {
   "eslint(class-methods-use-this)": 1,
-  "eslint(max-params)": 1,
   "typescript(no-non-null-assertion)": 3,
   "unicorn(no-array-for-each)": 1,
   "unicorn(no-object-as-default-parameter)": 1,
@@ -616,54 +549,31 @@
   "eslint(class-methods-use-this)": 1,
   "eslint(max-classes-per-file)": 1,
   "eslint(no-empty-function)": 1,
-  "eslint(no-multi-assign)": 7,
   "typescript(no-non-null-assertion)": 4,
   "unicorn(prefer-math-trunc)": 1
  },
  "src/core/sim/hw/timer.ts": {
   "eslint(class-methods-use-this)": 1,
   "eslint(no-empty-function)": 1,
-  "eslint(no-multi-assign)": 2,
-  "eslint(no-nested-ternary)": 1,
   "typescript(prefer-readonly)": 1
  },
  "src/core/sim/index.ts": {
   "oxc(no-barrel-file)": 1
  },
  "src/core/sim/machine.ts": {
-  "eslint(class-methods-use-this)": 2,
-  "eslint(max-depth)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-params)": 2,
   "import(max-dependencies)": 1,
   "typescript(no-confusing-void-expression)": 3,
-  "typescript(no-non-null-assertion)": 16,
-  "typescript(strict-boolean-expressions)": 4,
+  "typescript(no-non-null-assertion)": 11,
   "unicorn(no-array-for-each)": 1,
   "unicorn(prefer-math-trunc)": 1
  },
- "src/core/sim/memmap.ts": {
-  "eslint(max-lines)": 1
- },
  "src/core/ui/Hud.tsx": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 4,
-  "eslint(no-nested-ternary)": 2,
   "import(max-dependencies)": 1,
   "import(no-unassigned-import)": 1,
-  "jsx-a11y(click-events-have-key-events)": 1,
-  "jsx-a11y(no-noninteractive-element-interactions)": 1,
-  "jsx-a11y(prefer-tag-over-role)": 5,
-  "react(button-has-type)": 7,
-  "react(only-export-components)": 1,
-  "typescript(explicit-module-boundary-types)": 2,
-  "typescript(no-confusing-void-expression)": 2,
-  "typescript(no-non-null-assertion)": 2,
-  "typescript(no-unsafe-type-assertion)": 6,
-  "typescript(strict-boolean-expressions)": 2,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(prefer-number-coercion)": 1,
-  "unicorn(prefer-query-selector)": 1
+  "jsx-a11y(prefer-tag-over-role)": 3,
+  "react(button-has-type)": 3,
+  "typescript(explicit-module-boundary-types)": 1,
+  "typescript(strict-boolean-expressions)": 1
  },
  "src/core/ui/kit/Hover.tsx": {
   "typescript(explicit-module-boundary-types)": 2,
@@ -683,16 +593,12 @@
   "typescript(strict-boolean-expressions)": 1
  },
  "src/core/ui/kit/Pipeline.tsx": {
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 1,
-  "eslint(no-nested-ternary)": 2,
   "promise(prefer-await-to-then)": 1,
   "react(only-export-components)": 2,
   "typescript(consistent-return)": 1,
-  "typescript(consistent-type-definitions)": 1,
   "typescript(explicit-module-boundary-types)": 3,
   "typescript(no-confusing-void-expression)": 2,
-  "typescript(no-non-null-assertion)": 7,
+  "typescript(no-non-null-assertion)": 4,
   "typescript(strict-boolean-expressions)": 2,
   "unicorn(no-array-callback-reference)": 2,
   "unicorn(prefer-number-coercion)": 2
@@ -704,25 +610,7 @@
   "typescript(no-non-null-assertion)": 2,
   "typescript(strict-boolean-expressions)": 3
  },
- "src/core/ui/logic.ts": {
-  "eslint(complexity)": 4,
-  "eslint(default-case)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 4,
-  "eslint(no-negated-condition)": 1,
-  "eslint(no-nested-ternary)": 8,
-  "eslint(no-param-reassign)": 1,
-  "eslint(no-shadow)": 1,
-  "typescript(consistent-return)": 1,
-  "typescript(explicit-module-boundary-types)": 4,
-  "typescript(no-non-null-assertion)": 6,
-  "typescript(no-unnecessary-template-expression)": 1,
-  "typescript(no-unnecessary-type-assertion)": 1,
-  "typescript(strict-boolean-expressions)": 14,
-  "unicorn(prefer-single-call)": 1
- },
  "src/core/ui/panels/Controls.tsx": {
-  "eslint(max-lines-per-function)": 1,
   "jsx-a11y(click-events-have-key-events)": 1,
   "jsx-a11y(no-static-element-interactions)": 1,
   "jsx-a11y(prefer-tag-over-role)": 1,
@@ -735,7 +623,6 @@
  },
  "src/core/ui/panels/CrashPanel.tsx": {
   "eslint(eqeqeq)": 1,
-  "eslint(max-lines-per-function)": 1,
   "eslint(no-eq-null)": 1,
   "jsx-a11y(click-events-have-key-events)": 1,
   "jsx-a11y(no-noninteractive-tabindex)": 1,
@@ -749,66 +636,43 @@
   "typescript(strict-void-return)": 1
  },
  "src/core/ui/panels/LoadConfirm.tsx": {
-  "eslint(max-lines-per-function)": 1,
-  "eslint(no-negated-condition)": 1,
-  "eslint(no-nested-ternary)": 1,
   "jsx-a11y(control-has-associated-label)": 2,
   "jsx-a11y(no-noninteractive-element-interactions)": 1,
   "react(button-has-type)": 2,
-  "react(immutability)": 2,
-  "react(purity)": 1,
+  "react(immutability)": 1,
   "typescript(explicit-module-boundary-types)": 1,
   "typescript(no-confusing-void-expression)": 4,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "unicorn(consistent-function-scoping)": 1
+  "typescript(no-unsafe-type-assertion)": 1
  },
  "src/core/ui/panels/LogPanel.tsx": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 3,
-  "eslint(no-negated-condition)": 2,
-  "eslint(no-nested-ternary)": 1,
   "import(max-dependencies)": 1,
   "jsx-a11y(click-events-have-key-events)": 1,
   "jsx-a11y(no-static-element-interactions)": 1,
-  "jsx-a11y(prefer-tag-over-role)": 7,
-  "react(button-has-type)": 7,
+  "jsx-a11y(prefer-tag-over-role)": 4,
+  "react(button-has-type)": 4,
   "react(only-export-components)": 2,
   "typescript(consistent-return)": 1,
-  "typescript(explicit-module-boundary-types)": 2,
+  "typescript(explicit-module-boundary-types)": 1,
   "typescript(no-confusing-void-expression)": 1,
-  "typescript(no-non-null-assertion)": 2,
-  "typescript(strict-boolean-expressions)": 3,
-  "unicorn(no-array-sort)": 2
+  "unicorn(no-array-sort)": 1
  },
  "src/core/ui/panels/MainMenu.tsx": {
-  "eslint(max-lines-per-function)": 1,
   "import(max-dependencies)": 1,
   "jsx-a11y(no-static-element-interactions)": 1,
   "react(button-has-type)": 4,
-  "react(immutability)": 2,
-  "react(purity)": 2,
-  "typescript(consistent-type-definitions)": 1,
+  "react(immutability)": 1,
   "typescript(explicit-module-boundary-types)": 1,
-  "typescript(no-confusing-void-expression)": 9,
-  "typescript(no-non-null-assertion)": 3,
-  "typescript(no-unsafe-type-assertion)": 2,
-  "typescript(non-nullable-type-assertion-style)": 1,
-  "typescript(prefer-nullish-coalescing)": 1,
-  "typescript(strict-boolean-expressions)": 2,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(prefer-single-call)": 2
+  "typescript(no-confusing-void-expression)": 7,
+  "typescript(no-non-null-assertion)": 1,
+  "typescript(strict-boolean-expressions)": 2
  },
  "src/core/ui/panels/NewGame.tsx": {
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 1,
-  "eslint(no-nested-ternary)": 6,
   "jsx-a11y(control-has-associated-label)": 1,
   "jsx-a11y(no-static-element-interactions)": 1,
   "jsx-a11y(prefer-tag-over-role)": 1,
   "react(button-has-type)": 3,
-  "react(immutability)": 2,
+  "react(immutability)": 1,
   "react(only-export-components)": 3,
-  "react(purity)": 1,
   "typescript(explicit-module-boundary-types)": 2,
   "typescript(no-confusing-void-expression)": 4,
   "typescript(no-non-null-assertion)": 1,
@@ -816,52 +680,24 @@
   "typescript(strict-boolean-expressions)": 4
  },
  "src/core/ui/panels/Paused.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 2,
-  "eslint(no-empty-function)": 1,
-  "eslint(no-nested-ternary)": 2,
   "eslint(no-shadow)": 1,
   "import(max-dependencies)": 1,
   "react(hook-use-state)": 1,
-  "react(immutability)": 3,
-  "react(purity)": 1,
-  "react(refs)": 1,
   "typescript(consistent-return)": 1,
-  "typescript(consistent-type-definitions)": 2,
   "typescript(explicit-module-boundary-types)": 1,
-  "typescript(no-confusing-void-expression)": 7,
-  "typescript(no-non-null-assertion)": 2,
-  "typescript(no-unsafe-type-assertion)": 5,
-  "typescript(non-nullable-type-assertion-style)": 1,
-  "typescript(strict-boolean-expressions)": 5,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(max-nested-calls)": 7,
-  "unicorn(no-array-callback-reference)": 1
+  "typescript(no-confusing-void-expression)": 1,
+  "typescript(no-unsafe-type-assertion)": 1
  },
  "src/core/ui/panels/Settings.tsx": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 3,
-  "eslint(max-params)": 2,
-  "import(max-dependencies)": 1,
   "jsx-a11y(no-noninteractive-element-interactions)": 2,
   "jsx-a11y(prefer-tag-over-role)": 4,
-  "typescript(consistent-return)": 1,
   "typescript(explicit-module-boundary-types)": 2,
-  "typescript(no-confusing-void-expression)": 17,
-  "typescript(no-non-null-assertion)": 5,
-  "typescript(no-unsafe-type-assertion)": 6,
-  "typescript(strict-boolean-expressions)": 1,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(max-nested-calls)": 1
+  "typescript(no-confusing-void-expression)": 6,
+  "typescript(no-non-null-assertion)": 3
  },
  "src/core/ui/panels/Stats.tsx": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(no-nested-ternary)": 1,
   "typescript(explicit-module-boundary-types)": 1,
-  "typescript(no-non-null-assertion)": 1,
-  "typescript(strict-boolean-expressions)": 1
+  "typescript(no-non-null-assertion)": 1
  },
  "src/core/ui/panels/Toasts.tsx": {
   "jsx-a11y(prefer-tag-over-role)": 1,
@@ -876,32 +712,12 @@
   "typescript(no-non-null-assertion)": 1
  },
  "src/core/ui/panels/loadgame.ts": {
-  "eslint(no-nested-ternary)": 1,
   "typescript(strict-boolean-expressions)": 2
  },
- "src/core/ui/panels/settingsnav.ts": {
-  "eslint(max-params)": 1
- },
  "src/core/ui/place.ts": {
-  "eslint(max-params)": 2,
   "typescript(explicit-module-boundary-types)": 1
  },
- "src/core/ui/regions.ts": {
-  "eslint(max-lines)": 1
- },
- "src/core/ui/state.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(no-nested-ternary)": 2,
-  "eslint(no-use-before-define)": 2,
-  "typescript(explicit-module-boundary-types)": 27,
-  "typescript(no-confusing-void-expression)": 11,
-  "typescript(no-unsafe-assignment)": 1,
-  "typescript(strict-boolean-expressions)": 2,
-  "unicorn(max-nested-calls)": 1
- },
  "src/core/ui/testdata.ts": {
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 2,
   "typescript(no-non-null-assertion)": 3,
   "typescript(no-unsafe-type-assertion)": 1
  },
@@ -2329,8 +2145,6 @@
   "unicorn(prefer-set-has)": 2
  },
  "src/worker/crash.ts": {
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 1,
   "oxc(no-map-spread)": 1,
   "typescript(no-unnecessary-type-conversion)": 1,
   "typescript(strict-boolean-expressions)": 2,
@@ -2340,10 +2154,6 @@
   "unicorn(prefer-single-call)": 7
  },
  "src/worker/game/game.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(no-duplicate-imports)": 1,
   "import(max-dependencies)": 1,
   "oxc(no-barrel-file)": 1,
   "typescript(consistent-type-imports)": 1,
@@ -2358,57 +2168,28 @@
   "unicorn(prefer-export-from)": 1
  },
  "src/worker/game/persist.ts": {
-  "eslint(complexity)": 2,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 2,
-  "eslint(no-negated-condition)": 3,
-  "import(max-dependencies)": 1,
-  "typescript(no-non-null-assertion)": 1,
-  "typescript(no-unsafe-type-assertion)": 10,
-  "typescript(strict-boolean-expressions)": 4,
-  "unicorn(catch-error-name)": 1,
-  "unicorn(consistent-function-scoping)": 1,
+  "eslint(no-negated-condition)": 2,
+  "typescript(no-unsafe-type-assertion)": 4,
+  "typescript(strict-boolean-expressions)": 1,
   "unicorn(no-array-callback-reference)": 2,
   "unicorn(no-array-sort)": 2,
-  "unicorn(prefer-structured-clone)": 8
+  "unicorn(prefer-structured-clone)": 4
  },
  "src/worker/game/save.ts": {
-  "eslint(complexity)": 2,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(no-nested-ternary)": 1,
-  "eslint(no-use-before-define)": 39,
-  "typescript(consistent-type-imports)": 1,
-  "typescript(no-confusing-void-expression)": 4,
   "typescript(no-dynamic-delete)": 1,
   "typescript(no-explicit-any)": 3,
   "typescript(no-non-null-assertion)": 2,
-  "typescript(no-unnecessary-type-assertion)": 6,
-  "typescript(no-unnecessary-type-conversion)": 2,
+  "typescript(no-unnecessary-type-assertion)": 2,
+  "typescript(no-unnecessary-type-conversion)": 1,
   "typescript(no-unsafe-assignment)": 2,
   "typescript(no-unsafe-member-access)": 1,
-  "typescript(no-unsafe-type-assertion)": 17,
-  "typescript(strict-boolean-expressions)": 2,
-  "unicorn(catch-error-name)": 1,
-  "unicorn(consistent-function-scoping)": 4,
-  "unicorn(no-array-for-each)": 7,
-  "unicorn(no-array-sort)": 1,
-  "unicorn(prefer-set-has)": 2
+  "typescript(no-unsafe-type-assertion)": 2,
+  "typescript(strict-boolean-expressions)": 1,
+  "unicorn(consistent-function-scoping)": 2,
+  "unicorn(no-array-sort)": 1
  },
  "src/worker/game/snapshot.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 2,
-  "eslint(no-negated-condition)": 2,
-  "eslint(no-nested-ternary)": 7,
-  "import(max-dependencies)": 1,
-  "oxc(no-map-spread)": 2,
-  "typescript(no-non-null-assertion)": 7,
-  "typescript(no-unsafe-type-assertion)": 1,
-  "typescript(prefer-nullish-coalescing)": 1,
-  "typescript(strict-boolean-expressions)": 6,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(no-array-for-each)": 1
+  "typescript(no-unsafe-type-assertion)": 1
  },
  "src/worker/game/testkit.ts": {
   "eslint(no-negated-condition)": 1,
@@ -2416,14 +2197,9 @@
   "typescript(no-non-null-assertion)": 2
  },
  "src/worker/game/types.ts": {
-  "eslint(max-lines)": 1,
   "import(max-dependencies)": 1
  },
  "src/worker/host.ts": {
-  "eslint(complexity)": 1,
-  "eslint(default-case)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "typescript(consistent-return)": 1,
   "typescript(no-unsafe-type-assertion)": 1,
   "typescript(strict-boolean-expressions)": 1,
   "unicorn(catch-error-name)": 2

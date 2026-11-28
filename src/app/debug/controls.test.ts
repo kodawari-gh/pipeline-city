@@ -275,7 +275,7 @@ describe('the toggles are never saved', () => {
 
   it('every toggle leaves storage untouched, and a load without ?debug starts as before', () => {
     const stored = new Map(store),
-      start = loadStart(stub, '', detect);
+      start = loadStart(stub, { search: '', detect });
     setScale(0.5);
     setPost(false);
     setShadowsOn(false);
@@ -285,7 +285,7 @@ describe('the toggles are never saved', () => {
     expect(overridden()).toBe(true);
     expect(writes).toStrictEqual([]);
     expect(new Map(store)).toStrictEqual(stored);
-    const after = loadStart(stub, '', detect);
+    const after = loadStart(stub, { search: '', detect });
     expect(after).toStrictEqual(start);
     expect(after.g).toStrictEqual(graphics.value);
     expect(after.g.shadows).toBe(PRESETS.high.shadows);

@@ -1,6 +1,6 @@
 # Save / load and the worker protocol
 
-Code: `src/worker/game/save.ts` (format, `parseSave`, `migrate`), `Game.toSave()` / `Game.fromSave(save, economy?)` (`persist.ts`, `game.ts`), `src/worker/protocol.ts` (messages), `src/worker/host.ts` (pure worker logic), `src/worker/worker.ts` (thin wiring), `src/app/store.ts` (main thread).
+Code: `src/worker/game/save.ts` (`parseSave`, `migrate`, `MIGRATIONS`), `saveTypes.ts` (the shapes), `saveProgress.ts` (milestones), `saveDefaults.ts` (defaults of older saves), `saveChecks.ts` and `saveCheck*.ts` (validation, with `saveGuards.ts`), `Game.toSave()` / `Game.fromSave(save, economy?)` (`persist.ts`, `game.ts`), `src/worker/protocol.ts` (messages), `src/worker/host.ts` (pure worker logic), `src/worker/worker.ts` (thin wiring), `src/app/store.ts` (main thread).
 
 ## Shape (`SaveV5`, `SAVE_VERSION` = 5)
 

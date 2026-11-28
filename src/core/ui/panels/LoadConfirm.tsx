@@ -11,25 +11,27 @@ import { loadOffer, saveFacts } from './loadgame';
 const CANCEL = 0;
 const REPLACE = 1;
 
-export function LoadConfirm() {
-  const save = loadOffer.value;
+/** The autosave facts, with the age of the save when it is known. */
+function autosaveLine(offer: typeof autosaveOffer.value, savedAt: number | null): string {
+  if (!offer) {
+    return 'none';
+  }
+  const facts = saveFacts(offer);
+  return savedAt === null ? facts : `${facts} · saved ${fmtAgo(Date.now() - savedAt)}`;
+}
+
+type Offer = NonNullable<typeof loadOffer.value>;
+
+const cancel = () => {
+  loadOffer.value = null;
+};
+
+/** Which row is chosen: it follows the focus, the pointer and ↑ ↓, and opens on Cancel for each file. */
+function useRows(save: typeof loadOffer.value) {
   const root = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(CANCEL);
   const lastKey = useRef<number | null>(null);
-  const offer = autosaveOffer.value;
-  const tp = !matchMedia(PHONE_QUERY).matches;
-
   const focusRow = (g: number) => root.current?.querySelector<HTMLElement>(`[data-group="${g}"]`)?.focus();
-  const cancel = () => {
-    loadOffer.value = null;
-  };
-  const replace = () => {
-    if (!save) {
-      return;
-    }
-    loadOffer.value = null;
-    startSim(save);
-  };
 
   // Each time a file is read, the screen opens on Cancel.
   useEffect(() => {
@@ -41,10 +43,6 @@ export function LoadConfirm() {
     // (runs once per file)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [save]);
-
-  if (!save) {
-    return null;
-  }
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -67,13 +65,65 @@ export function LoadConfirm() {
       setAt(g);
     }
   };
+  return { root, at, setAt, onKey, hover };
+}
+
+/** The two rows: Cancel and Replace. */
+function ConfirmRows({ rows, save, tp }: { rows: ReturnType<typeof useRows>; save: Offer; tp: boolean }) {
+  const { at, setAt, hover } = rows;
+  const replace = () => {
+    loadOffer.value = null;
+    startSim(save);
+  };
+  return (
+    <nav class="pl-spine" aria-label="Load this game">
+      <button
+        class={`pl-row ${at === CANCEL ? 'pl-chip' : ''}`}
+        data-group={CANCEL}
+        data-tag="NOP"
+        data-cue="ui_back"
+        onClick={cancel}
+        onFocus={() => setAt(CANCEL)}
+        onPointerEnter={() => hover(CANCEL)}
+      >
+        <span class="pl-tag" data-tag="NOP" aria-hidden="true" />
+        <span class="pl-text">
+          <span class="pl-label">Cancel</span>
+          <span class="pl-meta-row">keep your save</span>
+        </span>
+      </button>
+      <button
+        class={`pl-row hero bad ${at === REPLACE ? 'pl-chip' : ''}`}
+        data-group={REPLACE}
+        data-tag="WB"
+        data-cue="ui_confirm"
+        onClick={replace}
+        onFocus={() => setAt(REPLACE)}
+        onPointerEnter={() => hover(REPLACE)}
+      >
+        <span class="pl-tag" data-tag="WB" aria-hidden="true" />
+        <span class="pl-text">
+          <span class="pl-label">Replace save and load</span>
+        </span>
+      </button>
+      {tp && <TestPoint />}
+    </nav>
+  );
+}
+
+export function LoadConfirm() {
+  const save = loadOffer.value;
+  const offer = autosaveOffer.value;
+  const tp = !matchMedia(PHONE_QUERY).matches;
+  const rows = useRows(save);
+  const { root, at, onKey } = rows;
+
+  if (!save) {
+    return null;
+  }
 
   // SAVE is the autosave the replacement takes the place of; FILE is the picked file.
-  const saveLine = !offer
-    ? 'none'
-    : autosaveAt.value === null
-      ? saveFacts(offer)
-      : `${saveFacts(offer)} · saved ${fmtAgo(Date.now() - autosaveAt.value)}`;
+  const saveLine = autosaveLine(offer, autosaveAt.value);
 
   return (
     <div class="pl-menu loadconfirm" ref={root} onKeyDown={onKey} role="alertdialog" aria-label="Load this game?">
@@ -89,38 +139,7 @@ export function LoadConfirm() {
             {saveFacts(save)}
           </p>
         </div>
-        <nav class="pl-spine" aria-label="Load this game">
-          <button
-            class={`pl-row ${at === CANCEL ? 'pl-chip' : ''}`}
-            data-group={CANCEL}
-            data-tag="NOP"
-            data-cue="ui_back"
-            onClick={cancel}
-            onFocus={() => setAt(CANCEL)}
-            onPointerEnter={() => hover(CANCEL)}
-          >
-            <span class="pl-tag" data-tag="NOP" aria-hidden="true" />
-            <span class="pl-text">
-              <span class="pl-label">Cancel</span>
-              <span class="pl-meta-row">keep your save</span>
-            </span>
-          </button>
-          <button
-            class={`pl-row hero bad ${at === REPLACE ? 'pl-chip' : ''}`}
-            data-group={REPLACE}
-            data-tag="WB"
-            data-cue="ui_confirm"
-            onClick={replace}
-            onFocus={() => setAt(REPLACE)}
-            onPointerEnter={() => hover(REPLACE)}
-          >
-            <span class="pl-tag" data-tag="WB" aria-hidden="true" />
-            <span class="pl-text">
-              <span class="pl-label">Replace save and load</span>
-            </span>
-          </button>
-          {tp && <TestPoint />}
-        </nav>
+        <ConfirmRows rows={rows} save={save} tp={tp} />
         <p class="pl-hints">↑ ↓ choose Enter confirm Esc cancel</p>
         <TraceLayer root={root} at={at} source={4} tp={tp} />
       </div>

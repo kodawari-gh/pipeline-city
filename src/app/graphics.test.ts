@@ -18,7 +18,7 @@ const watchRun = (w: graphicsTier.TierWatch, f: { frameS: number; workMs: number
   w.reset(0);
   let out: Decision = null;
   for (let t = 5000, i = 0; i < 600 && !out; i++, t += f.frameS * 1000) {
-    out = w.tick(f.frameS, f.workMs, t, f.fps ?? 60);
+    out = w.tick({ real: f.frameS, workMs: f.workMs, now: t }, f.fps ?? 60);
   }
   return out;
 };
@@ -29,7 +29,7 @@ const replay = (gapMs: number, f: { rawDtMs: number; workMs: number }) => {
   w.reset(0);
   let out: Decision = null;
   for (let t = 5000, i = 0; i < 2000 && !out; i++, t += gapMs) {
-    out = w.tick(f.rawDtMs / 1000, f.workMs, t, 60);
+    out = w.tick({ real: f.rawDtMs / 1000, workMs: f.workMs, now: t }, 60);
   }
   return out;
 };
@@ -42,7 +42,7 @@ const unfocusedRun = () => {
   for (let t = 5000, i = 0; i < 600; i++, t += 1000 / 30) {
     const limit = graphicsTier.loopLimit(60, false);
     if (!graphicsTier.awayHeld(limit, 60)) {
-      out = w.tick(1 / 30, 3, t, 60) ?? out;
+      out = w.tick({ real: 1 / 30, workMs: 3, now: t }, 60) ?? out;
     }
   }
   return out;
@@ -61,7 +61,11 @@ const envAt = (now: number) => ({ now, fp: () => 'gpu|1920x1080' });
 
 /** The tier record that a start at `now` on the device `fp` makes from the record `r`. */
 const startRec = (r: object, now: number, fp = 'gpu|1920x1080') =>
-  graphicsTier.resolveStart({ ...graphicsTier.DEFAULTS, v: 2 }, r, '', detect('high'), { now, fp: () => fp }).rec;
+  graphicsTier.resolveStart({ ...graphicsTier.DEFAULTS, v: 2 }, r, {
+    search: '',
+    detect: detect('high'),
+    env: { now, fp: () => fp },
+  }).rec;
 
 const detectHigh = () => ({ tier: 'high' as const, reason: '' });
 
@@ -112,7 +116,7 @@ const tierDecision = (fps: number, f: { workMs: number; limit: number; g: graphi
   w.reset(0);
   let out: Decision = null;
   for (let t = 5000, i = 0; i < 600 && !out; i++, t += 1000 / fps) {
-    out = w.tick(1 / fps, f.workMs, t, graphicsTier.watchFps(f.g, f.limit));
+    out = w.tick({ real: 1 / fps, workMs: f.workMs, now: t }, graphicsTier.watchFps(f.g, f.limit));
   }
   return out;
 };
@@ -179,7 +183,7 @@ describe('TierWatch', () => {
     const w = new graphicsTier.TierWatch();
     w.reset(0);
     for (let t = 0; t < 4900; t += 50) {
-      expect(w.tick(0.05, 40, t, 60)).toBeNull();
+      expect(w.tick({ real: 0.05, workMs: 40, now: t }, 60)).toBeNull();
     }
   });
   it('steps down on slow frames', () => {
@@ -191,13 +195,13 @@ describe('TierWatch', () => {
   it('does not step up when the work is heavy, and stops after one window', () => {
     const w = new graphicsTier.TierWatch();
     expect(watchRun(w, { frameS: 1 / 60, workMs: 10 })).toBeNull();
-    expect(w.tick(0.05, 45, 20_000, 60)).toBeNull();
+    expect(w.tick({ real: 0.05, workMs: 45, now: 20_000 }, 60)).toBeNull();
   });
   it('makes one decision and then stops', () => {
     const w = new graphicsTier.TierWatch();
     expect(watchRun(w, { frameS: 1 / 20, workMs: 45 })).toBe('down');
     for (let t = 20_000; t < 40_000; t += 50) {
-      expect(w.tick(0.05, 45, t, 60)).toBeNull();
+      expect(w.tick({ real: 0.05, workMs: 45, now: t }, 60)).toBeNull();
     }
   });
   it('reads a 30 fps limit against the limit, not 60', () => {
@@ -247,17 +251,15 @@ describe('tier persistence', () => {
   });
 
   it('a first start applies the detected tier, in auto mode', () => {
-    const s = graphicsTier.resolveStart(null, null, '', detect('low'));
+    const s = graphicsTier.resolveStart(null, null, { search: '', detect: detect('low') });
     expect(s.rec).toStrictEqual({ mode: 'auto', tier: 'low', reason: 'test' });
     expect(s.g).toMatchObject({ ...graphicsTier.PRESETS.low, scale: 0.75, shadows: 0, fps: 60 });
   });
   it('an old save with no tier record is manual and keeps the settings', () => {
-    const s = graphicsTier.resolveStart(
-      { ...graphicsTier.PRESETS.high, msaa: 8, fps: 120, v: 2 },
-      null,
-      '',
-      detect('low'),
-    );
+    const s = graphicsTier.resolveStart({ ...graphicsTier.PRESETS.high, msaa: 8, fps: 120, v: 2 }, null, {
+      search: '',
+      detect: detect('low'),
+    });
     expect(s.rec.mode).toBe('manual');
     expect(s.g).toMatchObject({ msaa: 8, fps: 120 });
   });
@@ -270,7 +272,7 @@ describe('tier persistence', () => {
     const saved: unknown = JSON.parse(savedText),
       rec: unknown = JSON.parse(recText);
     expect(graphicsTier.parseTierRecord(rec)).toMatchObject({ mode: 'auto' });
-    const next = graphicsTier.resolveStart(saved, rec, '', detect('high'));
+    const next = graphicsTier.resolveStart(saved, rec, { search: '', detect: detect('high') });
     expect(next.rec.tier).toBe(graphicsTier.tierRecord.value.tier);
     expect(next.g).toStrictEqual(graphicsTier.graphics.value);
   });
@@ -296,7 +298,7 @@ describe('tier persistence', () => {
     assert.exists(recText);
     const saved: unknown = JSON.parse(savedText),
       rec: unknown = JSON.parse(recText);
-    const s = graphicsTier.resolveStart(saved, rec, '', detect('low'));
+    const s = graphicsTier.resolveStart(saved, rec, { search: '', detect: detect('low') });
     expect(s.rec.tier).toBe('low');
     graphicsTier.tierRecord.value = s.rec; // the new load's state
     graphicsTier.resetTierSteps();
@@ -307,8 +309,7 @@ describe('tier persistence', () => {
     const s = graphicsTier.resolveStart(
       { ...graphicsTier.DEFAULTS, v: 2 },
       { mode: 'auto', tier: 'high', reason: '', maxUp: 'medium' },
-      '',
-      detect('high'),
+      { search: '', detect: detect('high') },
     );
     expect(s.rec.tier).toBe('medium');
     expect(graphicsTier.parseTierRecord({ mode: 'auto', tier: 'low', reason: '' })).toStrictEqual({
@@ -362,11 +363,11 @@ describe('tier persistence', () => {
         [TK, JSON.stringify({ mode: 'auto', tier: 'high', reason: '', maxUp: 'low' })],
       ]);
       const storage = mapStore(m);
-      graphicsTier.loadStart(storage, '', detect('high'), envAt(T0));
+      graphicsTier.loadStart(storage, { search: '', detect: detect('high'), env: envAt(T0) });
       const mValue = m.get(TK);
       assert.exists(mValue);
       expect(JSON.parse(mValue)).toMatchObject({ maxUp: 'low', maxUpAt: T0, maxUpFp: 'gpu|1920x1080' });
-      const later = graphicsTier.loadStart(storage, '', detect('high'), envAt(T0 + 4 * DAY));
+      const later = graphicsTier.loadStart(storage, { search: '', detect: detect('high'), env: envAt(T0 + 4 * DAY) });
       expect(later.rec.maxUp).toBeUndefined();
     });
   });
@@ -376,7 +377,7 @@ describe('tier persistence', () => {
         ['pipeline-city.graphics', JSON.stringify({ ...graphicsTier.DEFAULTS, v: 2 })],
         ['pipeline-city.graphics.tier', JSON.stringify({ mode: 'auto', tier: 'high', reason: '', maxUp: 'medium' })],
       ]);
-      graphicsTier.loadStart(mapStore(m), '', detect('high'), { now: 5, fp: () => 'f' });
+      graphicsTier.loadStart(mapStore(m), { search: '', detect: detect('high'), env: { now: 5, fp: () => 'f' } });
       const tierValue = m.get('pipeline-city.graphics.tier');
       assert.exists(tierValue);
       expect(JSON.parse(tierValue)).toStrictEqual({
@@ -407,29 +408,32 @@ describe('tier persistence', () => {
     const lowRec = { mode: 'manual', tier: 'low', reason: 'chosen' };
     it('a v3 save at the old Low parses to the new Low, which is Low', () => {
       const stored = { ...OLD_LOW, fps: 60, brightness: 1, auto: false, v: 3 };
-      const s = graphicsTier.resolveStart(stored, lowRec, '', detectHigh);
+      const s = graphicsTier.resolveStart(stored, lowRec, { search: '', detect: detectHigh });
       expect(s.g).toMatchObject({ scale: 0.75, shadows: 0, fps: 60, lights: 4 });
       expect(graphicsTier.presetOf(s.g)).toBe('low');
     });
     it('a v2 old Low at 30 fps moves to the new Low and to 60 fps', () => {
-      const s = graphicsTier.resolveStart({ ...OLD_LOW, fps: 30, v: 2 }, null, '', detectHigh);
+      const s = graphicsTier.resolveStart({ ...OLD_LOW, fps: 30, v: 2 }, null, { search: '', detect: detectHigh });
       expect(s.rec.mode).toBe('manual');
       expect(s.g).toMatchObject({ scale: 0.75, shadows: 0, fps: 60 });
       expect(graphicsTier.presetOf(s.g)).toBe('low');
     });
     it('a v2 old Low with no lamp keys moves to the new Low, lamps included', () => {
       const { lights: _l, lightShadows: _s, ...noLamps } = OLD_LOW;
-      const s = graphicsTier.resolveStart({ ...noLamps, fps: 60, v: 2 }, null, '', detectHigh);
+      const s = graphicsTier.resolveStart({ ...noLamps, fps: 60, v: 2 }, null, { search: '', detect: detectHigh });
       expect(s.g).toMatchObject({ scale: 0.75, shadows: 0, lights: 4, lightShadows: 0 });
       expect(graphicsTier.presetOf(s.g)).toBe('low');
     });
     it("a v4 Custom at 0.6 / shadows 1 stays the player's", () => {
-      const s = graphicsTier.resolveStart({ ...OLD_LOW, fps: 60, v: 4 }, lowRec, '', detectHigh);
+      const s = graphicsTier.resolveStart({ ...OLD_LOW, fps: 60, v: 4 }, lowRec, { search: '', detect: detectHigh });
       expect(s.g).toMatchObject({ scale: 0.6, shadows: 1 });
       expect(graphicsTier.presetOf(s.g)).toBeNull();
     });
     it("a v3 save at 0.6 with another shadow level stays the player's", () => {
-      const s = graphicsTier.resolveStart({ ...OLD_LOW, shadows: 2, fps: 60, v: 3 }, lowRec, '', detectHigh);
+      const s = graphicsTier.resolveStart({ ...OLD_LOW, shadows: 2, fps: 60, v: 3 }, lowRec, {
+        search: '',
+        detect: detectHigh,
+      });
       expect(s.g).toMatchObject({ scale: 0.6, shadows: 2 });
     });
   });
@@ -446,7 +450,7 @@ describe('tier persistence', () => {
     delete old['lights'];
     delete old['lightShadows'];
     it('reads as Low, auto, with 4 lamps', () => {
-      const s = graphicsTier.resolveStart(old, null, '', detect('high'));
+      const s = graphicsTier.resolveStart(old, null, { search: '', detect: detect('high') });
       expect(s.rec).toMatchObject({ mode: 'auto', tier: 'low' });
       expect(s.g).toMatchObject({ lights: 4, lightShadows: 0, scale: 0.75, shadows: 0, fps: 60 });
     });
@@ -459,7 +463,7 @@ describe('tier persistence', () => {
       ['fps', 60, 4],
       ['brightness', 1.1, 4],
     ] as const)('a save that differs in %s stays manual', (k, v, lights) => {
-      const s = graphicsTier.resolveStart({ ...old, [k]: v }, null, '', detect('low'));
+      const s = graphicsTier.resolveStart({ ...old, [k]: v }, null, { search: '', detect: detect('low') });
       expect(s.rec.mode).toBe('manual');
       expect(s.g.lights).toBe(lights);
     });
@@ -472,7 +476,7 @@ describe('tier persistence', () => {
       [null, '?tier=low'],
       [stored, '?tier=high'],
     ] as const) {
-      const s = graphicsTier.resolveStart(saved, null, search, detect('high'));
+      const s = graphicsTier.resolveStart(saved, null, { search, detect: detect('high') });
       expect(s.rec.mode).toBe('manual');
     }
     graphicsTier.setTier('low');
@@ -507,12 +511,13 @@ describe('tier persistence', () => {
     const s = graphicsTier.resolveStart(
       { ...graphicsTier.DEFAULTS, v: 2 },
       { mode: 'auto', tier: 'high', reason: '' },
-      '?tier=low',
-      detect('high'),
+      { search: '?tier=low', detect: detect('high') },
     );
     expect(s.rec).toMatchObject({ mode: 'manual', tier: 'low' });
     expect(s.g).toMatchObject({ scale: 0.75, shadows: 0, fps: 60 });
-    expect(graphicsTier.resolveStart(null, null, '?tier=bogus', detect('medium')).rec.tier).toBe('medium');
+    expect(graphicsTier.resolveStart(null, null, { search: '?tier=bogus', detect: detect('medium') }).rec.tier).toBe(
+      'medium',
+    );
     expect(store.size).toBe(0);
   });
   describe('the Low frame limit moves from 30 to 60 (save v3)', () => {
@@ -521,31 +526,38 @@ describe('tier persistence', () => {
       const s = graphicsTier.resolveStart(
         { ...graphicsTier.PRESETS.low, fps: 30, brightness: 1, auto: false, v: 2 },
         lowRec,
-        '',
-        detect('high'),
+        { search: '', detect: detect('high') },
       );
       expect(s.rec.mode).toBe('manual');
       expect(s.g).toMatchObject({ ...graphicsTier.PRESETS.low, fps: 60 });
     });
     it('a Low v2 save at 30 fps with no tier record starts at 60', () => {
-      const s = graphicsTier.resolveStart({ ...graphicsTier.PRESETS.low, fps: 30, v: 2 }, null, '', detect('high'));
+      const s = graphicsTier.resolveStart({ ...graphicsTier.PRESETS.low, fps: 30, v: 2 }, null, {
+        search: '',
+        detect: detect('high'),
+      });
       expect(s.rec.mode).toBe('manual');
       expect(s.g.fps).toBe(60);
     });
     it('a v3 Low save at 30 fps stays at 30', () => {
-      const s = graphicsTier.resolveStart({ ...graphicsTier.PRESETS.low, fps: 30, v: 3 }, lowRec, '', detect('high'));
+      const s = graphicsTier.resolveStart({ ...graphicsTier.PRESETS.low, fps: 30, v: 3 }, lowRec, {
+        search: '',
+        detect: detect('high'),
+      });
       expect(s.g.fps).toBe(30);
     });
     it('a v2 High save at 30 fps stays at 30', () => {
-      const s = graphicsTier.resolveStart({ ...graphicsTier.PRESETS.high, fps: 30, v: 2 }, null, '', detect('high'));
+      const s = graphicsTier.resolveStart({ ...graphicsTier.PRESETS.high, fps: 30, v: 2 }, null, {
+        search: '',
+        detect: detect('high'),
+      });
       expect(s.g.fps).toBe(30);
     });
     it('a v2 save keeps its auto flag', () => {
       const s = graphicsTier.resolveStart(
         { ...graphicsTier.PRESETS.high, fps: 60, auto: true, v: 2 },
         { mode: 'manual', tier: 'high', reason: 'chosen' },
-        '',
-        detect('high'),
+        { search: '', detect: detect('high') },
       );
       expect(s.g.auto).toBe(true);
     });
@@ -573,7 +585,10 @@ describe('presets', () => {
       const g = graphicsTier.parseGraphics({ ...old, fps: 60, v: 2 });
       expect(graphicsTier.presetOf(g)).toBe(id);
       expect(
-        graphicsTier.resolveStart({ ...old, fps: 60, v: 2 }, null, '', () => ({ tier: 'high', reason: '' })).rec.tier,
+        graphicsTier.resolveStart({ ...old, fps: 60, v: 2 }, null, {
+          search: '',
+          detect: () => ({ tier: 'high', reason: '' }),
+        }).rec.tier,
       ).toBe(id);
     }
   });
@@ -870,8 +885,7 @@ describe('isLow: Low alone takes the cheap materials, probe and shadows', () => 
     const old = graphicsTier.resolveStart(
       { ...graphicsTier.PRESETS.low, fps: 30, v: 2 },
       { mode: 'manual', tier: 'low', reason: 'chosen' },
-      '',
-      () => ({ tier: 'high', reason: '' }),
+      { search: '', detect: () => ({ tier: 'high', reason: '' }) },
     );
     expect(graphicsTier.isLow(old.g)).toBe(true);
   });

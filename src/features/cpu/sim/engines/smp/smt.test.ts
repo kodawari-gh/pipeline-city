@@ -130,7 +130,7 @@ function pair(a: Uint32Array, b: Uint32Array, fills: Fill[] = []) {
   const m = new Machine({ cores: 2 });
   const e = oooOf(SMT);
   m.attach(e, a);
-  m.attachThread(1, 0, b, { entry: 0x10_00, stackTop: m.ram.length - 0x10_00 });
+  m.attachThread(1, 0, { program: b, entry: 0x10_00, stackTop: m.ram.length - 0x10_00 });
   for (const f of fills) {
     fill(m, f);
   }
@@ -256,7 +256,7 @@ describe('full SMT in the out-of-order engine', () => {
     const e = oooOf(SMT);
     const top = m.ram.length;
     m.attach(e, g.program);
-    m.attachThread(1, 0, g.program, { entry: 0, stackTop: top - 0x10_00 });
+    m.attachThread(1, 0, { program: g.program, entry: 0, stackTop: top - 0x10_00 });
     for (let k = 0; k < 2; k++) {
       must(m.cores[k]).regs[A0] = k;
       must(m.cores[k]).regs[A1] = 2;

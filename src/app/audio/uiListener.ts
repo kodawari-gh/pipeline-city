@@ -22,104 +22,116 @@ function tagOf(t: Element | null): string {
 /** The part of the window the listener uses: the hover query and the capture-phase keydown. */
 type CueWindow = Pick<Window, 'matchMedia' | 'addEventListener' | 'removeEventListener'>;
 
+/** Plays the cue an element has for one kind of event, if any. */
+function playFor(ev: uiCues.UiEvent, el: HTMLElement | null, on = false): void {
+  const id = el && uiCues.uiCueFor(ev, el.getAttribute(uiCues.CUE_ATTR), on);
+  if (id) {
+    playCue(id);
+  }
+}
+
+function playClick(el: HTMLElement): void {
+  for (const s of uiCues.clickSteps(el.getAttribute(uiCues.CUE_ATTR), el.getAttribute(uiCues.NEXT_ATTR))) {
+    playCue(s.id, { delayS: s.delayS });
+  }
+}
+
+/** The slider ticks, one per 5 % step. A pointer press or focus records the step, so the first move compares with it. */
+function createSliderTicks() {
+  const steps = new WeakMap<Element, number>();
+  const rangeOf = (t: EventTarget | null) => (t instanceof HTMLInputElement && t.type === 'range' ? t : null);
+  const stepOf = (t: HTMLInputElement) => uiCues.sliderStep(Number(t.min), Number(t.max), Number(t.value));
+  return {
+    remember(target: EventTarget | null): void {
+      const t = rangeOf(target);
+      if (t) {
+        steps.set(t, stepOf(t));
+      }
+    },
+    input(e: Event): void {
+      const t = rangeOf(e.target);
+      if (!t) {
+        return;
+      }
+      const step = stepOf(t);
+      const prev = steps.get(t);
+      steps.set(t, step);
+      if (prev !== step) {
+        playCue('ui_slider_tick');
+      }
+    },
+  };
+}
+
+/** The cue of a key: Esc is Back while a dialog or menu is open, Enter or Space click a cue element, ← → change a value. */
+function keyCue(doc: Document, e: KeyboardEvent): void {
+  if (e.key === 'Escape') {
+    if (doc.querySelector(OPEN_SELECTOR)) {
+      playCue('ui_back');
+    }
+    return;
+  }
+  if (!e.repeat && uiCues.keyNeedsCue(e.key, tagOf(e.target as Element | null))) {
+    // Enter or Space on a focused cue element that makes no click of its own (a role="radio" div): play its click steps here.
+    const el = cueOf(e.target);
+    if (el && e.target === el) {
+      playClick(el);
+    }
+    return;
+  }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    playFor('value', cueOf(e.target));
+  }
+}
+
+/** Moving between the parts of one element is not a new hover: only entering it from outside plays. */
+function hoverCue(e: PointerEvent): void {
+  const el = cueOf(e.target);
+  if (el && !(e.relatedTarget instanceof Node && el.contains(e.relatedTarget))) {
+    playFor('hover', el);
+  }
+}
+
+function onClick(e: Event): void {
+  const el = cueOf(e.target);
+  if (el) {
+    playClick(el);
+  }
+}
+
+function onChange(e: Event): void {
+  const t = e.target;
+  if (t instanceof HTMLInputElement) {
+    playFor('toggle', cueOf(t), t.checked);
+  }
+}
+
 /** Installs the listeners on `doc`. Returns a function that removes them (tests). */
 export function installUiCues(doc: Document = document, win: CueWindow = globalThis): () => void {
   const hover = typeof win.matchMedia === 'function' ? win.matchMedia('(hover: hover)') : null;
   // Keyboard focus moves play the focus cue; a pointer press turns that off until the next key.
   let keyboard = false;
-  const play = (steps: uiCues.CueStep[]) => {
-    for (const s of steps) {
-      playCue(s.id, { delayS: s.delayS });
-    }
-  };
-
-  // The last 5 % step each range input showed. A pointer press or focus records it, so the first move compares with it.
-  const steps = new WeakMap<Element, number>();
-  const remember = (t: EventTarget | null) => {
-    if (t instanceof HTMLInputElement && t.type === 'range') {
-      steps.set(t, uiCues.sliderStep(Number(t.min), Number(t.max), Number(t.value)));
-    }
-  };
+  const slider = createSliderTicks();
   const onPointerDown = (e: Event) => {
     keyboard = false;
-    remember(e.target);
+    slider.remember(e.target);
   };
   const onInput = (e: Event) => {
-    const t = e.target;
-    if (!(t instanceof HTMLInputElement) || t.type !== 'range') {
-      return;
-    }
-    const step = uiCues.sliderStep(Number(t.min), Number(t.max), Number(t.value));
-    const prev = steps.get(t);
-    steps.set(t, step);
-    if (prev !== step) {
-      playCue('ui_slider_tick');
-    }
+    slider.input(e);
   };
   const onKeyDown = (e: KeyboardEvent) => {
     keyboard = true;
-    if (e.key === 'Escape') {
-      if (doc.querySelector(OPEN_SELECTOR)) {
-        playCue('ui_back');
-      }
-      return;
-    }
-    if (!e.repeat && uiCues.keyNeedsCue(e.key, tagOf(e.target as Element | null))) {
-      // Enter or Space on a focused cue element that makes no click of its own (a role="radio" div): play its click steps here.
-      const el = cueOf(e.target);
-      if (el && e.target === el) {
-        play(uiCues.clickSteps(el.getAttribute(uiCues.CUE_ATTR), el.getAttribute(uiCues.NEXT_ATTR)));
-      }
-      return;
-    }
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      const el = cueOf(e.target);
-      const id = el && uiCues.uiCueFor('value', el.getAttribute(uiCues.CUE_ATTR));
-      if (id) {
-        playCue(id);
-      }
-    }
+    keyCue(doc, e);
   };
   const onPointerOver = (e: PointerEvent) => {
-    if (!hover?.matches) {
-      return;
-    }
-    const el = cueOf(e.target);
-    // Moving between the parts of one element is not a new hover: only entering it from outside plays.
-    if (!el || (e.relatedTarget instanceof Node && el.contains(e.relatedTarget))) {
-      return;
-    }
-    const id = uiCues.uiCueFor('hover', el.getAttribute(uiCues.CUE_ATTR));
-    if (id) {
-      playCue(id);
+    if (hover?.matches) {
+      hoverCue(e);
     }
   };
   const onFocusIn = (e: FocusEvent) => {
-    remember(e.target);
-    if (!keyboard) {
-      return;
-    }
-    const el = cueOf(e.target);
-    const id = el && uiCues.uiCueFor('focus', el.getAttribute(uiCues.CUE_ATTR));
-    if (id) {
-      playCue(id);
-    }
-  };
-  const onClick = (e: MouseEvent) => {
-    const el = cueOf(e.target);
-    if (el) {
-      play(uiCues.clickSteps(el.getAttribute(uiCues.CUE_ATTR), el.getAttribute(uiCues.NEXT_ATTR)));
-    }
-  };
-  const onChange = (e: Event) => {
-    const t = e.target;
-    if (!(t instanceof HTMLInputElement)) {
-      return;
-    }
-    const el = cueOf(t);
-    const id = el && uiCues.uiCueFor('toggle', el.getAttribute(uiCues.CUE_ATTR), t.checked);
-    if (id) {
-      playCue(id);
+    slider.remember(e.target);
+    if (keyboard) {
+      playFor('focus', cueOf(e.target));
     }
   };
 
@@ -127,16 +139,16 @@ export function installUiCues(doc: Document = document, win: CueWindow = globalT
   win.addEventListener('keydown', onKeyDown, true);
   doc.addEventListener('pointerover', onPointerOver as EventListener);
   doc.addEventListener('focusin', onFocusIn as EventListener);
-  doc.addEventListener('click', onClick as EventListener);
+  doc.addEventListener('click', onClick);
   doc.addEventListener('change', onChange);
-  doc.addEventListener('input', onInput as EventListener);
+  doc.addEventListener('input', onInput);
   return () => {
-    doc.removeEventListener('input', onInput as EventListener);
-    doc.removeEventListener('pointerdown', onPointerDown as EventListener, true);
+    doc.removeEventListener('input', onInput);
+    doc.removeEventListener('pointerdown', onPointerDown, true);
     win.removeEventListener('keydown', onKeyDown, true);
     doc.removeEventListener('pointerover', onPointerOver as EventListener);
     doc.removeEventListener('focusin', onFocusIn as EventListener);
-    doc.removeEventListener('click', onClick as EventListener);
+    doc.removeEventListener('click', onClick);
     doc.removeEventListener('change', onChange);
   };
 }

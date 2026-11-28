@@ -86,15 +86,21 @@ export const launchChrome = (): Promise<playwright.Browser> =>
     ],
   });
 
+/** The page size, the error sink and an optional UI size (0.8 to 1.5) for `openBooted`. */
+export interface BootOpts {
+  readonly w: number;
+  readonly h: number;
+  readonly errors: string[];
+  readonly uiScale?: number | undefined;
+}
+
 /** Opens a page at a size (with an optional UI size, 0.8 to 1.5) and waits until the main menu is booted. */
 export async function openBooted(
   browser: playwright.Browser,
   dev: Dev,
-  w: number,
-  h: number,
-  errors: string[],
-  uiScale?: number,
+  opts: BootOpts,
 ): Promise<{ page: playwright.Page; ctxClose: () => Promise<void> }> {
+  const { w, h, errors, uiScale } = opts;
   if (dev.exited() !== null) {
     throw new Error(`the dev server is gone (exit ${dev.exited()})`);
   }

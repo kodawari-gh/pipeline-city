@@ -47,7 +47,7 @@ let browser: Browser | null = null;
 async function openAt(w: number, h: number, uiScale?: number) {
   assert.exists(browser);
   assert.exists(dev);
-  return harness.openBooted(browser, dev, w, h, [], uiScale);
+  return harness.openBooted(browser, dev, { w, h, errors: [], uiScale });
 }
 
 /** Runs in the page: the boxes of the visible elements that match a selector. */
@@ -245,7 +245,7 @@ describe.skipIf(!harness.GATE)('round 5 layout checks in the browser (ticket #47
         const pinned = await page.evaluate(pinnedControls);
         for (const p of pinned.out) {
           assert.exists(p.box, `${p.name} exists`);
-          expect(layoutRects.outsideViewport(p.box, vp.w, vp.h), `${p.name} is fully on screen`).toBe(false);
+          expect(layoutRects.outsideViewport(p.box, vp), `${p.name} is fully on screen`).toBe(false);
         }
         expect([pinned.sw <= vp.w, pinned.sh <= vp.h], 'no page scroll').toStrictEqual([true, true]);
       } finally {
@@ -335,7 +335,7 @@ describe.skipIf(!harness.GATE)('round 5 layout checks in the browser (ticket #47
         assert.exists(rail, 'the rail is visible');
         assert.exists(bar, 'the bar is visible');
         expect(
-          [layoutRects.outsideViewport(rail, 844, 390), layoutRects.outsideViewport(bar, 844, 390)],
+          [rail, bar].map((box) => layoutRects.outsideViewport(box, { w: 844, h: 390 })),
           'rail or bar is cut by the window',
         ).toStrictEqual([false, false]);
         const tabs = await page.evaluate(boxesOf, '.build .bld-bin, .build .bld-inst.open');

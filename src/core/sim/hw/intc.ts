@@ -66,15 +66,14 @@ export class Intc implements Device {
 
   /** Power-on reset: nothing pending, nothing enabled, no vector, interrupts off, not parked. Routes are the hub's and are reset with core 0. */
   reset(): void {
-    this.pending =
-      this.mask =
-      this.vector =
-      this.epc =
-      this.cause =
-      this.taken =
-      this.lastLatency =
-      this.maxLatency =
-        0;
+    this.pending = 0;
+    this.mask = 0;
+    this.vector = 0;
+    this.epc = 0;
+    this.cause = 0;
+    this.taken = 0;
+    this.lastLatency = 0;
+    this.maxLatency = 0;
     this.ie = false;
     this.parked = false;
     this.parkedCycles = 0;

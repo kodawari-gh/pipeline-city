@@ -163,7 +163,7 @@ async function openLog(page: Page): Promise<void> {
 /** The layout problems of one snapshot on a w x h window: overlaps, clipped controls, page scroll, cut lists, page errors. */
 function snapshotProblems(snap: Snap, { w, h }: { w: number; h: number }, errors: string[]): string[] {
   const label = `${w} x ${h} job log`;
-  const scroll = layoutRects.pageOverflows(snap.sw, snap.sh, w, h)
+  const scroll = layoutRects.pageOverflows({ w: snap.sw, h: snap.sh }, { w, h })
     ? [`the page scrolls (${snap.sw} x ${snap.sh})`]
     : [];
   return [
@@ -179,7 +179,7 @@ function snapshotProblems(snap: Snap, { w, h }: { w: number; h: number }, errors
 async function openAt(w: number, h: number, errors: string[]) {
   assert.exists(browser);
   assert.exists(dev);
-  return harness.openBooted(browser, dev, w, h, errors);
+  return harness.openBooted(browser, dev, { w, h, errors });
 }
 
 describe.skipIf(!harness.GATE)('the Log panel in the browser (ticket #75)', () => {

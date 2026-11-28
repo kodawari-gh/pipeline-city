@@ -49,7 +49,7 @@ function placeBeside(el: HTMLElement, { anchor, panels, gap }: Beside): void {
   const c = clearance({ left: 0, top: 0, right: vw, bottom: vh }, boxes, gap / 2);
   const free = { x: c.left, y: c.top, w: Math.max(1, vw - c.left - c.right), h: Math.max(1, vh - c.top - c.bottom) };
   const size = { w: el.offsetWidth, h: el.offsetHeight };
-  const p = anchor ? placePopup(anchor, size, free, gap) : dockPlacement(size, free);
+  const p = anchor ? placePopup(anchor, size, { free, gap }) : dockPlacement(size, free);
   // (whatever the free strip was, the card never leaves the screen)
   p.x = Math.min(Math.max(0, p.x), Math.max(0, vw - size.w));
   p.y = Math.min(Math.max(0, p.y), Math.max(0, vh - size.h));

@@ -202,7 +202,7 @@ function layerProblems(layers: Sheet['layers']): string[] {
 /** The controls that are outside the window, and the pairs of controls that overlap. */
 function controlProblems(controls: Sheet['controls'], w: number, h: number): string[] {
   const outside = controls
-    .filter((c) => layoutRects.outsideViewport(c.box, w, h))
+    .filter((c) => layoutRects.outsideViewport(c.box, { w, h }))
     .map((c) => `"${c.label}" is outside the window`);
   const overlapping = controls.flatMap((a, i) =>
     controls
@@ -215,7 +215,7 @@ function controlProblems(controls: Sheet['controls'], w: number, h: number): str
 
 /** The page does not scroll. */
 function scrollProblems(s: Sheet, w: number, h: number): string[] {
-  return layoutRects.pageOverflows(s.sw, s.sh, w, h) ? [`the page scrolls (${s.sw} x ${s.sh})`] : [];
+  return layoutRects.pageOverflows({ w: s.sw, h: s.sh }, { w, h }) ? [`the page scrolls (${s.sw} x ${s.sh})`] : [];
 }
 
 /**
@@ -239,7 +239,7 @@ async function openSheet(page: Page): Promise<void> {
 async function openAt(w: number, h: number, errors: string[]) {
   assert.exists(browser);
   assert.exists(dev);
-  return harness.openBooted(browser, dev, w, h, errors);
+  return harness.openBooted(browser, dev, { w, h, errors });
 }
 
 describe.skipIf(!harness.GATE)('OS sheet is a flat Edge tab (ticket #76)', () => {

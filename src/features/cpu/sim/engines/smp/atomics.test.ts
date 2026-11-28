@@ -147,7 +147,7 @@ const KINDS: [string, engineTypes.EngineConfig][] = [
 function twoCores(cfg: engineTypes.EngineConfig, a: Uint32Array, b: Uint32Array): Machine {
   const m = new Machine({ cores: 2 });
   m.attach(createEngine(cfg), a);
-  m.attachCore(1, createEngine(cfg), b, { entry: B_AT, stackTop: m.ram.length - 0x10_00 });
+  m.attachCore(1, createEngine(cfg), { program: b, entry: B_AT, stackTop: m.ram.length - 0x10_00 });
   for (let i = 0; i < 200_000 && m.cores.some((c) => !must(c.engine).halted); i++) {
     m.stepCpu();
   }

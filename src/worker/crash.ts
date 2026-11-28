@@ -2,79 +2,14 @@
 // Built in the worker from the live Game, after the throw. Every section is built on its own, so one that fails never loses the others.
 
 import type { Game } from './game/game';
-import type { GameEvent } from './game/types';
 import { KERNEL_BASE, KSLOT_BYTES } from '../core/sim/memmap';
 import { jobTableFor } from '../features/os/sim/kernel';
+import type { CrashCore, CrashReport, CrashWindow } from './crashTypes';
 import type { SaveV1 } from './protocol';
 import { h, hex, pcOf, wordsHex } from './dump';
 
 export { pcOf, wordsHex } from './dump';
-
-interface CrashCore {
-  core: number;
-  /** The next instruction the engine fetches, or null when the engine has none. */
-  pc: number | null;
-  /** The physical address the pc translates to now (translation on), or null. A pc in the kernel that does not map to itself is a stale or wrong table. */
-  pcPa: number | null;
-  regs: number[];
-  epc: number;
-  cause: number;
-  vector: number;
-  mask: number;
-  pending: number;
-  timerInterval: number;
-  mpu: boolean;
-  mmu: boolean;
-  mmuTable: number;
-}
-
-interface CrashWindow {
-  label: string;
-  base: number;
-  /** Hex words, eight to a line, each line starting with its address. */
-  hex: string;
-}
-
-export interface CrashReport {
-  version: 1;
-  /** One sentence a player can read: what failed and where. */
-  headline: string;
-  /** The whole report as text for a bug report (no save, no register dump beyond the cores'). */
-  text: string;
-  error: { name: string; message: string; stack?: string };
-  /** Wall-clock time of the crash (ISO). */
-  at: string;
-  tick: number;
-  phase: string;
-  cycles: number;
-  /** The address the error names, or core 0's pc, and what lives there. */
-  fault: { pc: number | null; where: string };
-  /** The core the machine was stepping when it threw (the one that faulted). */
-  faultCore: number;
-  /** The TPM's protected mode: when on, the range it guards and the address space (page table, -1 = physical) it guards it for. */
-  tpm: {
-    protected: boolean;
-    range: { lo: number; hi: number } | null;
-    space: number;
-    guardedAccesses: number;
-    lastViolation: number;
-  } | null;
-  os: { id: string; name: string; tier: number } | null;
-  /** The machine's core bookkeeping: `busCore` outside `0..cores-1` is a stale index left by a CPU swap or a core-count change. */
-  machine: { cores: number; hardwareCores: number; busCore: number; engines: string[] } | null;
-  /** The installed parts, as `slot: spec`. */
-  parts: string[];
-  cores: CrashCore[];
-  /** The kernel's job table: slot, state, key id. */
-  jobs: { slot: number; state: number; key: number }[];
-  /** Where the keys are: the plugged one, the spool and the tray. */
-  keys: { plugged: number | null; spool: number[]; tray: number };
-  regions: { name: string; lo: number; hi: number }[];
-  windows: CrashWindow[];
-  events: GameEvent[];
-  /** The game as saved right after the crash: load it to replay (the state is mid-tick, so it can differ from the last autosave). */
-  save?: SaveV1;
-}
+export type { CrashReport } from './crashTypes';
 
 function section<T>(f: () => T, fallback: T): T {
   try {
@@ -88,11 +23,10 @@ function section<T>(f: () => T, fallback: T): T {
 export function describePc(
   pc: number,
   regions: readonly { name: string; lo: number; hi: number }[],
-  ramSize: number,
-  word: number | null,
+  { size, word }: { size: number; word: number | null },
 ): string {
-  if (pc < 0 || pc + 4 > ramSize) {
-    return `${h(pc)} is outside RAM (${ramSize} bytes)`;
+  if (pc < 0 || pc + 4 > size) {
+    return `${h(pc)} is outside RAM (${size} bytes)`;
   }
   if (pc % 4 !== 0) {
     return `${h(pc)} is not word aligned`;
@@ -169,68 +103,74 @@ function crashText(r: Omit<CrashReport, 'text'>): string {
   return L.join('\n');
 }
 
-/** Everything worth knowing about the sim right after it threw. `g` may be null (the sim had not started). */
-export function crashReport(g: Game | null, err: unknown): CrashReport {
-  const e = err instanceof Error ? err : new Error(String(err));
-  const error = { name: e.name, message: e.message, ...(e.stack ? { stack: e.stack } : {}) };
-  const base = { version: 1 as const, at: new Date().toISOString(), error };
-  if (!g) {
-    const part = {
-      ...base,
-      headline: `The simulation failed to start: ${e.message}`,
-      tick: 0,
-      phase: 'none',
-      cycles: 0,
-      fault: { pc: null, where: 'no game' },
-      faultCore: 0,
-      machine: null,
-      tpm: null,
-      os: null,
-      parts: [],
-      cores: [],
-      jobs: [],
-      keys: { plugged: null, spool: [], tray: 0 },
-      regions: [],
-      windows: [],
-      events: [],
-    };
-    return { ...part, text: crashText(part) };
+type Core = Game['machine']['cores'][number];
+type Base = Pick<CrashReport, 'version' | 'at' | 'error'>;
+
+/** The report when there is no game: the sim had not started. */
+function startReport(base: Base, message: string): CrashReport {
+  const part = {
+    ...base,
+    headline: `The simulation failed to start: ${message}`,
+    tick: 0,
+    phase: 'none',
+    cycles: 0,
+    fault: { pc: null, where: 'no game' },
+    faultCore: 0,
+    machine: null,
+    tpm: null,
+    os: null,
+    parts: [],
+    cores: [],
+    jobs: [],
+    keys: { plugged: null, spool: [], tray: 0 },
+    regions: [],
+    windows: [],
+    events: [],
+  };
+  return { ...part, text: crashText(part) };
+}
+
+/** The physical address core `c`'s pc translates to, or null (no engine, translation off, or no mapping). */
+function pcPaOf(c: Core): number | null {
+  if (!c.engine || !c.mmu.enabled) {
+    return null;
   }
-  const { ram } = g.machine;
-  const cores = section<CrashCore[]>(
-    () =>
-      g.machine.cores.map((c, k) => ({
-        core: k,
-        pc: c.engine ? c.engine.pc : null,
-        pcPa:
-          c.engine && c.mmu.enabled
-            ? (() => {
-                const pa = c.mmu.peek(c.engine.pc);
-                return pa < 0 ? null : pa;
-              })()
-            : null,
-        regs: Array.from(c.regs, (v) => v >>> 0),
-        epc: c.intc.epc,
-        cause: c.intc.cause,
-        vector: c.intc.vector,
-        mask: c.intc.mask,
-        pending: c.intc.pending,
-        timerInterval: c.timer.interval,
-        mpu: c.mpu.enabled,
-        mmu: c.mmu.enabled,
-        mmuTable: c.mmu.table,
-      })),
-    [],
-  );
-  const jobsRaw = section(() => g.kernelJobs(), []);
-  const regions = section(() => g.ramRegions(jobsRaw).map((r) => ({ name: r.name, lo: r.lo, hi: r.hi })), []);
-  const pc = pcOf(e.message) ?? cores[0]?.pc ?? null;
+  const pa = c.mmu.peek(c.engine.pc);
+  return pa < 0 ? null : pa;
+}
+
+function coreOf(c: Core, k: number): CrashCore {
+  return {
+    core: k,
+    pc: c.engine ? c.engine.pc : null,
+    pcPa: pcPaOf(c),
+    regs: Array.from(c.regs, (v) => v >>> 0),
+    epc: c.intc.epc,
+    cause: c.intc.cause,
+    vector: c.intc.vector,
+    mask: c.intc.mask,
+    pending: c.intc.pending,
+    timerInterval: c.timer.interval,
+    mpu: c.mpu.enabled,
+    mmu: c.mmu.enabled,
+    mmuTable: c.mmu.table,
+  };
+}
+
+/** The address the error names (or core 0's pc), and what lives there. */
+function faultOf(ram: Uint8Array, pc: number | null, regions: CrashReport['regions']): CrashReport['fault'] {
+  if (pc === null) {
+    return { pc, where: 'no address' };
+  }
   const word =
-    pc !== null && pc >= 0 && pc % 4 === 0 && pc + 4 <= ram.length
+    pc >= 0 && pc % 4 === 0 && pc + 4 <= ram.length
       ? new DataView(ram.buffer, ram.byteOffset, ram.byteLength).getUint32(pc, true)
       : null;
-  const where = pc === null ? 'no address' : describePc(pc, regions, ram.length, word);
-  const os = g.os ? { id: g.os.spec.id, name: g.os.spec.name, tier: g.os.spec.tier } : null;
+  return { pc, where: describePc(pc, regions, { size: ram.length, word }) };
+}
+
+/** The RAM around the address, the kernel's entry and vectors, and its job table. */
+function windowsOf(ram: Uint8Array, pc: number | null, osTier: number): CrashWindow[] {
   const windows: CrashWindow[] = [];
   if (pc !== null) {
     const lo = Math.max(0, (pc & ~3) - 32 * 4);
@@ -241,41 +181,57 @@ export function crashReport(g: Game | null, err: unknown): CrashReport {
     base: KERNEL_BASE,
     hex: wordsHex(ram, KERNEL_BASE, 32),
   });
-  const tab = jobTableFor(os?.tier ?? 1);
+  const tab = jobTableFor(osTier);
   windows.push({
     label: `Kernel job table (${h(tab.base)})`,
     base: tab.base,
     hex: wordsHex(ram, tab.base, (Math.min(tab.slots, 16) * KSLOT_BYTES) / 4),
   });
+  return windows;
+}
+
+function machineOf(g: Game): CrashReport['machine'] {
+  return {
+    cores: g.machine.cores.length,
+    hardwareCores: g.machine.hardwareCores(),
+    busCore: g.machine.bus.core,
+    engines: g.machine.cores.map((c) => c.engine?.constructor.name ?? 'none'),
+  };
+}
+
+function tpmOf(g: Game): CrashReport['tpm'] {
+  const v = g.tpm.view();
+  return v
+    ? {
+        protected: v.range !== null,
+        range: v.range,
+        space: g.machine.bus.guardSpace,
+        guardedAccesses: v.guardedAccesses,
+        lastViolation: v.lastViolation,
+      }
+    : null;
+}
+
+/** The report of a live game. */
+function liveReport(g: Game, base: Base, e: Error): CrashReport {
+  const { ram } = g.machine;
+  const cores = section<CrashCore[]>(() => g.machine.cores.map(coreOf), []);
+  const jobsRaw = section(() => g.kernelJobs(), []);
+  const regions = section(() => g.ramRegions(jobsRaw).map((r) => ({ name: r.name, lo: r.lo, hi: r.hi })), []);
+  const fault = faultOf(ram, pcOf(e.message) ?? cores[0]?.pc ?? null, regions);
+  const { where } = fault;
+  const os = g.os ? { id: g.os.spec.id, name: g.os.spec.name, tier: g.os.spec.tier } : null;
+  const windows = windowsOf(ram, fault.pc, os?.tier ?? 1);
   const part = {
     ...base,
     headline: `${e.name}: ${e.message}. ${where.charAt(0).toUpperCase()}${where.slice(1)}.`,
     tick: g.baseTick,
     phase: section(() => String(g.currentPhase()), 'unknown'),
     cycles: section(() => g.cycleNow(), 0),
-    fault: { pc, where },
+    fault,
     faultCore: g.machine.bus.core,
-    machine: section(
-      () => ({
-        cores: g.machine.cores.length,
-        hardwareCores: g.machine.hardwareCores(),
-        busCore: g.machine.bus.core,
-        engines: g.machine.cores.map((c) => c.engine?.constructor.name ?? 'none'),
-      }),
-      null,
-    ),
-    tpm: section(() => {
-      const v = g.tpm.view();
-      return v
-        ? {
-            protected: v.range !== null,
-            range: v.range,
-            space: g.machine.bus.guardSpace,
-            guardedAccesses: v.guardedAccesses,
-            lastViolation: v.lastViolation,
-          }
-        : null;
-    }, null),
+    machine: section(() => machineOf(g), null),
+    tpm: section(() => tpmOf(g), null),
     os,
     parts: section(() => g.board.devices.map((d) => `${d.slot}: ${d.spec}`), []),
     cores,
@@ -290,4 +246,12 @@ export function crashReport(g: Game | null, err: unknown): CrashReport {
   };
   const save = section<SaveV1 | undefined>(() => g.toSave(), undefined);
   return { ...part, text: crashText(part), ...(save ? { save } : {}) };
+}
+
+/** Everything worth knowing about the sim right after it threw. `g` may be null (the sim had not started). */
+export function crashReport(g: Game | null, err: unknown): CrashReport {
+  const e = err instanceof Error ? err : new Error(String(err));
+  const error = { name: e.name, message: e.message, ...(e.stack ? { stack: e.stack } : {}) };
+  const base = { version: 1 as const, at: new Date().toISOString(), error };
+  return g ? liveReport(g, base, e) : startReport(base, e.message);
 }

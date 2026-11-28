@@ -112,7 +112,7 @@ function pair(a: Uint32Array, b: Uint32Array, fills: Fill[]): { m: Machine; cycl
   const m = new Machine({ cores: 2 });
   const e = inorder();
   m.attach(e, a);
-  m.attachThread(1, 0, b, { entry: 0x10_00, stackTop: m.ram.length - 0x10_00 });
+  m.attachThread(1, 0, { program: b, entry: 0x10_00, stackTop: m.ram.length - 0x10_00 });
   for (const f of fills) {
     fill(m, f);
   }

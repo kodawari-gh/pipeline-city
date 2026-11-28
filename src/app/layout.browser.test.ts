@@ -140,7 +140,7 @@ async function screenProblems(
       problems.push(`${label}: ${p}`);
     }
   }
-  if (layoutRects.pageOverflows(snap.sw, snap.sh, vp.w, vp.h)) {
+  if (layoutRects.pageOverflows({ w: snap.sw, h: snap.sh }, vp)) {
     problems.push(`${label}: the page scrolls (${snap.sw} x ${snap.sh} in ${vp.w} x ${vp.h})`);
   }
   for (const l of snap.clippedLists) {
@@ -188,7 +188,7 @@ describe.skipIf(!harness.GATE)('layout at five viewport sizes in the browser (ti
       const problems: string[] = [];
       assert.exists(browser);
       assert.exists(dev);
-      const { page, ctxClose } = await harness.openBooted(browser, dev, vp.w, vp.h, errors);
+      const { page, ctxClose } = await harness.openBooted(browser, dev, { w: vp.w, h: vp.h, errors });
       const run = { page, vp, errors };
       const check = async (screen: string): Promise<void> => {
         problems.push(...(await screenProblems(run, `${vp.name} ${screen}`)));

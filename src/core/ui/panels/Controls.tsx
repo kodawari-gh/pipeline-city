@@ -60,8 +60,8 @@ function Rows({ rows }: { rows: readonly Row[] }) {
   );
 }
 
-export function Controls() {
-  const open = controlsOpen.value;
+/** While open: Esc closes the list, and closing it gives the focus back. */
+function useEscClose(open: boolean) {
   useEffect(() => {
     if (!open) {
       return;
@@ -82,6 +82,11 @@ export function Controls() {
       }
     };
   }, [open]);
+}
+
+export function Controls() {
+  const open = controlsOpen.value;
+  useEscClose(open);
   if (!open) {
     return null;
   }

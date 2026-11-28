@@ -42,8 +42,9 @@ export class VoicePool {
     const sameVictim = same.length >= c.maxVoices ? oldest(same) : undefined;
     const rest = this.list.filter((v) => v !== sameVictim);
 
-    const cap =
-      c.bus === 'ui' ? tokens.MIX.voices.ui : c.bus === 'music' ? tokens.MIX.voices.music : tokens.MIX.voices.sfx;
+    const { ui, music, sfx } = tokens.MIX.voices;
+    const caps: Partial<Record<typeof c.bus, number>> = { ui, music };
+    const cap = caps[c.bus] ?? sfx;
     const onBus = rest.filter((v) => v.bus === c.bus);
     const busFull = onBus.length >= cap;
     const globalFull = rest.length >= tokens.MIX.voices.global;

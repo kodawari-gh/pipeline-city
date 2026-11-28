@@ -15,12 +15,12 @@ describe('crash report pieces', () => {
 
   it('says where an address lives: inside a region, past the end of one, outside RAM, or unaligned', () => {
     const regions = [{ name: 'kernel', lo: 0xc1_00, hi: 0xc2_00 }];
-    expect(describePc(0xc1_20, regions, 0x1_00_00, 0x12_34)).toMatch(/inside "kernel".*0x00001234/u);
-    expect(describePc(0xd3_10, regions, 0x1_00_00, 0)).toMatch(
+    expect(describePc(0xc1_20, regions, { size: 0x1_00_00, word: 0x12_34 })).toMatch(/inside "kernel".*0x00001234/u);
+    expect(describePc(0xd3_10, regions, { size: 0x1_00_00, word: 0 })).toMatch(
       /4368 bytes past the end of "kernel".*0xc200.*ran off the end/u,
     );
-    expect(describePc(0x2_00_00, regions, 0x1_00_00, null)).toMatch(/outside RAM/u);
-    expect(describePc(0xc1_21, regions, 0x1_00_00, null)).toMatch(/not word aligned/u);
+    expect(describePc(0x2_00_00, regions, { size: 0x1_00_00, word: null })).toMatch(/outside RAM/u);
+    expect(describePc(0xc1_21, regions, { size: 0x1_00_00, word: null })).toMatch(/not word aligned/u);
   });
 
   it('dumps RAM words eight to a line and stops at the end of RAM', () => {

@@ -7,7 +7,7 @@ const size = { w: 200, h: 300 };
 describe('placePopup', () => {
   it('prefers the right side, centred on the object, with a tail at its centre', () => {
     const a: popupPlace.Rect = { x: 300, y: 300, w: 80, h: 40 };
-    const p = popupPlace.placePopup(a, size, free, 10);
+    const p = popupPlace.placePopup(a, size, { free, gap: 10 });
     expect(p.side).toBe('right');
     expect(p.x).toBe(390);
     expect(p.y).toBe(320 - 150);
@@ -15,19 +15,19 @@ describe('placePopup', () => {
   });
   it('flips to the left near the right edge', () => {
     const a: popupPlace.Rect = { x: 900, y: 300, w: 60, h: 60 };
-    const p = popupPlace.placePopup(a, size, free, 10);
+    const p = popupPlace.placePopup(a, size, { free, gap: 10 });
     expect(p.side).toBe('left');
     expect(p.x).toBe(900 - 10 - 200);
   });
   it('falls to below, then above, when the sides do not fit', () => {
     const wide: popupPlace.Rect = { x: 50, y: 60, w: 900, h: 60 };
-    expect(popupPlace.placePopup(wide, size, free, 10).side).toBe('below');
+    expect(popupPlace.placePopup(wide, size, { free, gap: 10 }).side).toBe('below');
     const low: popupPlace.Rect = { x: 50, y: 560, w: 900, h: 60 };
-    expect(popupPlace.placePopup(low, size, free, 10).side).toBe('above');
+    expect(popupPlace.placePopup(low, size, { free, gap: 10 }).side).toBe('above');
   });
   it('clamps vertically inside the free area and moves the tail', () => {
     const a: popupPlace.Rect = { x: 100, y: 60, w: 40, h: 20 };
-    const p = popupPlace.placePopup(a, size, free, 10);
+    const p = popupPlace.placePopup(a, size, { free, gap: 10 });
     expect(p.side).toBe('right');
     expect(p.y).toBe(50);
     expect(p.tail).toBe(70 - 50);
@@ -40,7 +40,7 @@ describe('placePopup', () => {
         w: 20 + (i % 60),
         h: 20 + (i % 40),
       };
-      const p = popupPlace.placePopup(a, size, free, 8);
+      const p = popupPlace.placePopup(a, size, { free, gap: 8 });
       const box: popupPlace.Rect = { x: p.x, y: p.y, ...size };
       expect(box.x).toBeGreaterThanOrEqual(free.x);
       expect(box.y).toBeGreaterThanOrEqual(free.y);
@@ -52,32 +52,32 @@ describe('placePopup', () => {
   });
   it('docks at the bottom right when nothing fits', () => {
     const huge: popupPlace.Rect = { x: 0, y: 50, w: 1000, h: 600 };
-    const p = popupPlace.placePopup(huge, size, free, 10);
+    const p = popupPlace.placePopup(huge, size, { free, gap: 10 });
     expect(p.side).toBe('dock');
     expect(p.x).toBe(800);
     expect(p.y).toBe(350);
   });
   it('honours a custom order (above first for inventory tiles)', () => {
     const tile: popupPlace.Rect = { x: 400, y: 500, w: 100, h: 100 };
-    expect(popupPlace.placePopup(tile, size, free, 10, ['above', 'right']).side).toBe('above');
+    expect(popupPlace.placePopup(tile, size, { free, gap: 10, order: ['above', 'right'] }).side).toBe('above');
   });
 });
 
 describe('liftAbove', () => {
   const card: popupPlace.Rect = { x: 300, y: 700, w: 400, h: 100 };
   it('does nothing when the target is clear of the card', () => {
-    expect(popupPlace.liftAbove(card, { x: 100, y: 100, w: 50, h: 50 }, 10, 60)).toBe(0);
-    expect(popupPlace.liftAbove(card, null, 10, 60)).toBe(0);
+    expect(popupPlace.liftAbove(card, { x: 100, y: 100, w: 50, h: 50 }, { gap: 10, minTop: 60 })).toBe(0);
+    expect(popupPlace.liftAbove(card, null, { gap: 10, minTop: 60 })).toBe(0);
   });
   it('lifts the card above a target it covers', () => {
     const t: popupPlace.Rect = { x: 450, y: 720, w: 50, h: 40 };
-    const dy = popupPlace.liftAbove(card, t, 10, 60);
+    const dy = popupPlace.liftAbove(card, t, { gap: 10, minTop: 60 });
     expect(dy).toBeLessThan(0);
     expect(popupPlace.overlaps({ ...card, y: card.y + dy }, t)).toBe(false);
   });
   it('leaves the card alone when no position clears a tall target', () => {
     const t: popupPlace.Rect = { x: 450, y: 120, w: 50, h: 700 };
-    expect(popupPlace.liftAbove(card, t, 10, 60)).toBe(0);
+    expect(popupPlace.liftAbove(card, t, { gap: 10, minTop: 60 })).toBe(0);
   });
 });
 

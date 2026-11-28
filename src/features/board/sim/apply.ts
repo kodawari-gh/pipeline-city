@@ -191,7 +191,7 @@ export function applyEngine(board: boardTypes.Board, machine: Machine, program: 
   machine.setCores(cores * threads); // after the memory system is set: it switches the shared L2 on
   machine.attach(first, program);
   for (let k = 1; k < cores; k++) {
-    machine.attachCore(k, createEngine(cfg), new Uint32Array(0));
+    machine.attachCore(k, createEngine(cfg), { program: new Uint32Array(0) });
     machine.parkCore(k, KERNEL_SECONDARY);
   }
   // The logical cores come in turn: the first thread of every hardware core, then the second of each, so a kernel that uses the first few runs them on different cores.

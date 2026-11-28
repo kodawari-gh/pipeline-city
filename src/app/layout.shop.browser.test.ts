@@ -161,7 +161,7 @@ function shopControls(): {
 async function openAt(w: number, h: number, errors: string[]) {
   assert.exists(browser);
   assert.exists(dev);
-  return harness.openBooted(browser, dev, w, h, errors);
+  return harness.openBooted(browser, dev, { w, h, errors });
 }
 
 describe.skipIf(!harness.GATE)('Shop as Edge tabs in the browser (ticket #73)', () => {
@@ -245,7 +245,7 @@ describe.skipIf(!harness.GATE)('Shop as Edge tabs in the browser (ticket #73)', 
         await openShop(page);
         const ctl = await page.evaluate(shopControls);
         expect(ctl.boxes.length, 'the Shop has controls').toBeGreaterThan(0);
-        const off = ctl.boxes.filter((c) => layoutRects.outsideViewport(c, vp.w, vp.h)).map((c) => c.name);
+        const off = ctl.boxes.filter((c) => layoutRects.outsideViewport(c, vp)).map((c) => c.name);
         expect(off, 'Shop controls outside the window').toStrictEqual([]);
         expect(overlapPairs(ctl.boxes), 'overlapping Shop controls').toStrictEqual([]);
         expect([ctl.sw <= vp.w, ctl.sh <= vp.h], `page scroll ${ctl.sw}x${ctl.sh}`).toStrictEqual([true, true]);
