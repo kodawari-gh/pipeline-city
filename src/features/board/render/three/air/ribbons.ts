@@ -154,7 +154,8 @@ export class Ribbons {
    * Per frame: copy what the particles hold to the mesh. `lo`, `hi`: the temperatures at the two ends of the thermal scale; `pxHeight`: the view's height in
    * pixels.
    */
-  frame(cam: THREE.PerspectiveCamera, pxHeight: number, lo: number, hi: number, strength = 1): void {
+  frame(cam: THREE.PerspectiveCamera, pxHeight: number, scale: { lo: number; hi: number; strength?: number }): void {
+    const { lo, hi, strength = 1 } = scale;
     const { p } = this,
       n = p.count;
     for (let i = 0; i < n; i++) {

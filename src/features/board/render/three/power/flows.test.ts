@@ -252,7 +252,7 @@ describe('PowerFlows', () => {
 
   it('moves both clocks of the plates, the dim copy too', () => {
     const f = new PowerFlows(shape());
-    f.frame(new three.PerspectiveCamera(50, 1, 1, 1000), 400, 0, 3.5);
+    f.frame(new three.PerspectiveCamera(50, 1, 1, 1000), 400, { dt: 0, clock: 3.5 });
     const plates = asMesh(f.mesh.children[0]),
       [hidden] = meshes(plates);
     expect(clock(plates)).toBe(3.5);

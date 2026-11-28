@@ -61,7 +61,7 @@ describe('PowerView3D', () => {
     const scene = new Scene(),
       v = new PowerView3D(scene);
     expect(v.shown).toBe(false);
-    v.frame(cameraAt(0.8), 900, snap, machine, 0.016);
+    v.frame(cameraAt(0.8), 900, { snap, machine, dt: 0.016 });
     expect(v.shown).toBe(true);
     expect(must(v.shapeNow).lines.length).toBeGreaterThan(20);
     expect(must(v.drawNow).refW).toBeGreaterThanOrEqual(60);
@@ -72,7 +72,7 @@ describe('PowerView3D', () => {
 
   it('shows every word while the machine is big on the screen', () => {
     const v = new PowerView3D(new Scene());
-    v.frame(cameraAt(0.8), 900, snap, machine, 0.016);
+    v.frame(cameraAt(0.8), 900, { snap, machine, dt: 0.016 });
     const t = texts(v);
     for (const w of ['WALL', 'SUPPLY', 'CPU', 'RAM']) {
       expect(t.some((x) => x.startsWith(w))).toBe(true);
@@ -82,7 +82,7 @@ describe('PowerView3D', () => {
 
   it('leaves the words of detail out while the machine is small, and keeps the main ones and the scale', () => {
     const v = new PowerView3D(new Scene());
-    v.frame(cameraAt(0.2), 900, snap, machine, 0.016);
+    v.frame(cameraAt(0.2), 900, { snap, machine, dt: 0.016 });
     const t = texts(v);
     expect(t.some((x) => x.startsWith('WALL'))).toBe(true);
     expect(t.some((x) => x.startsWith('SUPPLY'))).toBe(true);
@@ -95,21 +95,21 @@ describe('PowerView3D', () => {
 
   it('brings the words of detail back as the machine grows, and does not flicker between the two sizes', () => {
     const v = new PowerView3D(new Scene());
-    v.frame(cameraAt(0.2), 900, snap, machine, 0.016);
+    v.frame(cameraAt(0.2), 900, { snap, machine, dt: 0.016 });
     expect(texts(v).some((x) => x.startsWith('CPU'))).toBe(false);
     // (between the two limits it stays as it was)
-    v.frame(cameraAt(0.48), 900, snap, machine, 0.016);
+    v.frame(cameraAt(0.48), 900, { snap, machine, dt: 0.016 });
     expect(texts(v).some((x) => x.startsWith('CPU'))).toBe(false);
-    v.frame(cameraAt(0.8), 900, snap, machine, 0.016);
+    v.frame(cameraAt(0.8), 900, { snap, machine, dt: 0.016 });
     expect(texts(v).some((x) => x.startsWith('CPU'))).toBe(true);
-    v.frame(cameraAt(0.48), 900, snap, machine, 0.016);
+    v.frame(cameraAt(0.48), 900, { snap, machine, dt: 0.016 });
     expect(texts(v).some((x) => x.startsWith('CPU'))).toBe(true);
     v.dispose();
   });
 
   it('hides the lens and gives the parts their own look back', () => {
     const v = new PowerView3D(new Scene());
-    v.frame(cameraAt(0.8), 900, snap, machine, 0.016);
+    v.frame(cameraAt(0.8), 900, { snap, machine, dt: 0.016 });
     v.hide();
     expect(v.shown).toBe(false);
     v.dispose();

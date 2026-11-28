@@ -25,9 +25,9 @@ const MIN: grid.V3 = [0, 0, 0],
   KF = (2 * Math.PI * R) / 3;
 
 const intake = (g: grid.AirGrid, at: grid.V3 = [8000, 2500, 2000]): solve.AirFanDef =>
-  solve.wallFan(g, 'in', 1, at, { r: R }, true, Q, KF);
+  solve.wallFan(g, 'in', { wall: 1, centre: at, shape: { r: R }, into: true, q: Q, kf: KF });
 const exhaust = (g: grid.AirGrid, at: grid.V3 = [0, 2500, 2000]): solve.AirFanDef =>
-  solve.wallFan(g, 'out', 0, at, { r: R }, false, Q, KF);
+  solve.wallFan(g, 'out', { wall: 0, centre: at, shape: { r: R }, into: false, q: Q, kf: KF });
 
 /** Total flux of the mixed field through the plane of cells at x index `i`, units cubed per second (positive toward +x). */
 function fluxAcrossX(f: solve.AirField, i: number): number {
@@ -43,7 +43,7 @@ function fluxAcrossX(f: solve.AirField, i: number): number {
 }
 
 function solved(boxes: grid.AirBox[], mk: (g: grid.AirGrid) => solve.AirFanDef[], levels?: number[]): solve.AirField {
-  const g = new grid.AirGrid(MIN, MAX, boxes, 6000),
+  const g = new grid.AirGrid(MIN, MAX, { boxes, cells: 6000 }),
     fans = mk(g),
     f = new solve.AirField(g, fans);
   expect(f.run(20_000)).toBe(true);
@@ -130,12 +130,14 @@ describe('AirField', () => {
 
   it('draws the air in through a vent when a fan only blows out, and out when it only blows in', () => {
     const inOnly = solved([], (g) => {
-      g.vent(0, [0, 2500, 2000], { r: 1500 }, 1);
+      g.vent(0, [0, 2500, 2000], { r: 1500, open: 1 });
       return [intake(g)];
     });
     const outOnly = solved([], (g) => {
-      g.vent(0, [0, 2500, 2000], { r: 1500 }, 1);
-      return [solve.wallFan(g, 'out', 1, [8000, 2500, 2000], { r: R }, false, Q, KF)];
+      g.vent(0, [0, 2500, 2000], { r: 1500, open: 1 });
+      return [
+        solve.wallFan(g, 'out', { wall: 1, centre: [8000, 2500, 2000], shape: { r: R }, into: false, q: Q, kf: KF }),
+      ];
     });
     const i = Math.floor(inOnly.grid.n[0] / 2);
     expect(fluxAcrossX(inOnly, i)).toBeLessThan(0);
@@ -144,7 +146,9 @@ describe('AirField', () => {
   });
 
   it('runs an inner fan: the air goes through its plane and returns round it', () => {
-    const f = solved([], (g) => [solve.innerFan(g, 'cooler', [4000, 2500, 2000], 0, 1, { r: 900 }, Q / 4)]),
+    const f = solved([], (g) => [
+        solve.innerFan(g, 'cooler', { at: [4000, 2500, 2000], axis: 0, dir: 1, shape: { r: 900 }, q: Q / 4 }),
+      ]),
       g = f.grid;
     // on the fan's axis the air goes east, with the fan
     expect(must(f.u[3 * g.cellAt(4000, 2500, 2000)])).toBeGreaterThan(0);
@@ -153,7 +157,9 @@ describe('AirField', () => {
   });
 
   it('runs an inner fan the other way when its direction is reversed', () => {
-    const f = solved([], (g) => [solve.innerFan(g, 'cooler', [4000, 2500, 2000], 0, -1, { r: 900 }, Q / 4)]),
+    const f = solved([], (g) => [
+        solve.innerFan(g, 'cooler', { at: [4000, 2500, 2000], axis: 0, dir: -1, shape: { r: 900 }, q: Q / 4 }),
+      ]),
       g = f.grid;
     expect(must(f.u[3 * g.cellAt(4000, 2500, 2000)])).toBeLessThan(0);
   });
@@ -169,9 +175,9 @@ describe('AirField', () => {
       exhaust(g),
     ]);
     const out: grid.V3 = [0, 0, 0];
-    f.sample(4000, 2500, 2000, out);
+    f.sample([4000, 2500, 2000], out);
     expect(Math.hypot(...out)).toBeLessThan(1);
-    f.sample(6500, 2500, 2000, out);
+    f.sample([6500, 2500, 2000], out);
     expect(out[0]).toBeLessThan(0);
   });
 });

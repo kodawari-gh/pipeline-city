@@ -24,26 +24,51 @@ export class AirSim {
     readonly plan: AirPlan,
     cells?: number,
   ) {
-    this.grid = new gridMod.AirGrid(plan.min, plan.max, plan.boxes, cells);
-    const g = this.grid,
-      defs: solve.AirFanDef[] = [];
+    this.grid = new gridMod.AirGrid(plan.min, plan.max, { boxes: plan.boxes, cells });
+    const g = this.grid;
     this.exits = new Uint8Array(g.cells);
-    for (const v of plan.vents) {
-      g.vent(v.wall, v.centre, v.shape, v.open);
+    this.openVents();
+    const defs = this.addFans();
+    for (let c = 0; c < g.cells; c++) {
+      if (g.ground[c]! > 0 && this.exits[c]) {
+        this.inlets.push({ c, fan: -1, share: g.ground[c]!, vent: true, wall: this.exits[c]! - 1 });
+      }
+    }
+    this.field = new solve.AirField(g, defs);
+  }
+
+  /** Open the case's vents in the grid and mark the cells where air leaves through them. */
+  private openVents(): void {
+    const g = this.grid;
+    for (const v of this.plan.vents) {
+      g.vent(v.wall, v.centre, { ...v.shape, open: v.open });
       const axis = (v.wall >> 1) as 0 | 1 | 2,
         hi = (v.wall & 1) === 1,
         half = g.h[axis]! / 2,
         at: gridMod.V3 = [v.centre[0], v.centre[1], v.centre[2]];
       at[axis] = hi ? g.max[axis] : g.min[axis];
-      for (const c of g.footprint(at, axis, v.shape, hi ? -half : half).cells) {
+      for (const c of g.footprint(at, axis, { ...v.shape, shift: hi ? -half : half }).cells) {
         this.exits[c] = v.wall + 1;
       }
     }
-    for (const f of plan.fans) {
+  }
+
+  /** The field fans of the plan's fans that reach a cell, with their speed ids, inlets and exits. */
+  private addFans(): solve.AirFanDef[] {
+    const g = this.grid,
+      defs: solve.AirFanDef[] = [];
+    for (const f of this.plan.fans) {
       const def =
         f.kind === 'wall'
-          ? solve.wallFan(g, f.id, f.wall, f.centre, { r: f.r }, f.into, f.q, STIFF * f.r)
-          : solve.innerFan(g, f.id, f.at, f.axis, f.dir, { r: f.r }, f.q);
+          ? solve.wallFan(g, f.id, {
+              wall: f.wall,
+              centre: f.centre,
+              shape: { r: f.r },
+              into: f.into,
+              q: f.q,
+              kf: STIFF * f.r,
+            })
+          : solve.innerFan(g, f.id, { at: f.at, axis: f.axis, dir: f.dir, shape: { r: f.r }, q: f.q });
       if (def.cells.length === 0) {
         continue;
       }
@@ -60,12 +85,7 @@ export class AirSim {
         }
       });
     }
-    for (let c = 0; c < g.cells; c++) {
-      if (g.ground[c]! > 0 && this.exits[c]) {
-        this.inlets.push({ c, fan: -1, share: g.ground[c]!, vent: true, wall: this.exits[c]! - 1 });
-      }
-    }
-    this.field = new solve.AirField(g, defs);
+    return defs;
   }
 
   /** Solve for up to `ms`: the plan's fans one by one. True when all are done. */

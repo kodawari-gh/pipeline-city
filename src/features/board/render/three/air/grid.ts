@@ -66,12 +66,14 @@ export class AirGrid {
   readonly boxStart: Int32Array;
   readonly boxList: Int32Array;
 
+  readonly boxes: readonly AirBox[];
+
   constructor(
     min: V3,
     max: V3,
-    readonly boxes: readonly AirBox[],
-    cells = GRID_CELLS,
+    { boxes, cells = GRID_CELLS }: { boxes: readonly AirBox[]; cells?: number | undefined },
   ) {
+    this.boxes = boxes;
     this.min = min;
     this.max = max;
     const shape = gridShape(min, max, cells);
@@ -179,33 +181,33 @@ export class AirGrid {
 
   /** The face conductances from the open shares: between two cells the harmonic mean, scaled by the face's area over the cells' distance. */
   private link(): void {
-    const [nx, ny, nz] = this.n,
-      [hx, hy, hz] = this.h,
-      scale = [(hy * hz) / hx, (hx * hz) / hy, (hx * hy) / hz],
-      step = [1, nx, nx * ny];
-    for (let k = 0; k < nz; k++) {
-      for (let j = 0; j < ny; j++) {
-        for (let i = 0; i < nx; i++) {
-          const c = i + nx * (j + ny * k),
-            at = [i, j, k];
-          for (let a = 0; a < 3; a++) {
-            if (at[a]! >= this.n[a]! - 1) {
-              continue;
-            }
-            const p = this.open[a]![c]!,
-              q = this.open[a]![c + step[a]!]!;
-            this.face[a]![c] = p + q > 1e-6 ? (scale[a]! * (2 * p * q)) / (p + q) : 0;
-          }
-        }
+    const [nx, ny] = this.n,
+      [hx, hy, hz] = this.h;
+    this.linkAxis(0, (hy * hz) / hx, 1);
+    this.linkAxis(1, (hx * hz) / hy, nx);
+    this.linkAxis(2, (hx * hy) / hz, nx * ny);
+  }
+
+  /** The faces toward +`a`: `step` is the index distance to the neighbour, `scale` the face's area over the cells' distance. */
+  private linkAxis(a: 0 | 1 | 2, scale: number, step: number): void {
+    const open = this.open[a],
+      face = this.face[a],
+      n = this.n[a];
+    for (let c = 0; c < this.cells; c++) {
+      if (Math.floor(c / step) % n >= n - 1) {
+        continue;
       }
+      const p = open[c]!,
+        q = open[c + step]!;
+      face[c] = p + q > 1e-6 ? (scale * (2 * p * q)) / (p + q) : 0;
     }
   }
 
   /**
-   * The cells a shape covers on the plane across `axis` through `at`, moved `shift` along the axis (to take the layer of cells next to a wall or a fan).
+   * The cells a shape covers on the plane across `axis` through `at`, moved `shape.shift` along the axis (to take the layer of cells next to a wall or a fan).
    * Each cell has the area of the shape inside it (sampled), so a fan's flow spreads over its cells by their share.
    */
-  footprint(at: V3, axis: 0 | 1 | 2, shape: Shape, shift = 0): Footprint {
+  footprint(at: V3, axis: 0 | 1 | 2, shape: Shape & { shift?: number }): Footprint {
     const [u, v] = AXES[axis]!,
       hu = 'r' in shape ? shape.r : shape.hw,
       hv = 'r' in shape ? shape.r : shape.hh;
@@ -216,7 +218,7 @@ export class AirGrid {
       dv = (2 * hv) / nv;
     const acc = new Map<number, number>(),
       p: V3 = [0, 0, 0];
-    p[axis] = at[axis] + shift;
+    p[axis] = at[axis] + (shape.shift ?? 0);
     for (let a = 0; a < nu; a++) {
       for (let b = 0; b < nv; b++) {
         const x = -hu + (a + 0.5) * du,
@@ -249,17 +251,17 @@ export class AirGrid {
 
   /**
    * An opening in the case's wall (a grille, a slot): air goes through to the room. `wall` 0..5 is -x, +x, -y, +y, -z, +z; `centre` is where on that wall
-   * (the other two axes count); `open` is the share of the area that passes air. The cells next to the wall get their conductance by their area on it.
+   * (the other two axes count); `hole.open` is the share of the area that passes air. The cells next to the wall get their conductance by their area on it.
    */
-  vent(wall: number, centre: V3, shape: Shape, open: number): void {
+  vent(wall: number, centre: V3, hole: Shape & { open: number }): void {
     const axis = (wall >> 1) as 0 | 1 | 2,
       hi = (wall & 1) === 1,
       half = this.h[axis]! / 2,
       at: V3 = [centre[0], centre[1], centre[2]];
     at[axis] = hi ? this.max[axis] : this.min[axis];
-    const f = this.footprint(at, axis, shape, hi ? -half : half);
+    const f = this.footprint(at, axis, { ...hole, shift: hi ? -half : half });
     f.cells.forEach((c, n) => {
-      this.ground[c]! += (open * f.area[n]!) / half;
+      this.ground[c]! += (hole.open * f.area[n]!) / half;
     });
   }
 }

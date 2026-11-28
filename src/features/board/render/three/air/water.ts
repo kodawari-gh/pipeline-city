@@ -76,6 +76,20 @@ const STRENGTH = 1,
 /** The water's temperature, shown from the loop's mean this many times as far (the loop's own rise is a few kelvins: on the scale the parts glow by it would not show). */
 const SPREAD = 3.5;
 
+/** What a frame of the water shows. */
+export interface WaterFrame {
+  /** The temperatures at the two ends of the thermal scale. */
+  lo: number;
+  hi: number;
+  /** The water where it leaves the pump and where it comes back. */
+  hotC: number;
+  coldC: number;
+  /** How hard the pump drives it (0 to 1; 0 is still water). */
+  flow: number;
+  /** Game seconds. */
+  dt: number;
+}
+
 /** The water of one machine, as a mesh. */
 export class Water {
   readonly mesh: THREE.Mesh;
@@ -130,20 +144,9 @@ export class Water {
     this.mesh.raycast = () => {};
   }
 
-  /**
-   * Per frame. `lo`, `hi`: the temperatures at the two ends of the thermal scale; `hotC`, `coldC`: the water where it leaves the pump and where it comes back;
-   * `flow`: how hard the pump drives it (0 to 1; 0 is still water); `dt`: game seconds; `pxHeight`: the view's height in pixels.
-   */
-  frame(
-    cam: THREE.PerspectiveCamera,
-    pxHeight: number,
-    lo: number,
-    hi: number,
-    hotC: number,
-    coldC: number,
-    flow: number,
-    dt: number,
-  ): void {
+  /** Per frame. `pxHeight`: the view's height in pixels. */
+  frame(cam: THREE.PerspectiveCamera, pxHeight: number, now: WaterFrame): void {
+    const { lo, hi, hotC, coldC, flow, dt } = now;
     const u = this.mat.uniforms,
       mean = (hotC + coldC) / 2,
       f = Math.max(0, Math.min(1, flow));

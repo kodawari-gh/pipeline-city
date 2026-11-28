@@ -145,7 +145,7 @@ function draw(
   over: Partial<net.ShapeIn> = {},
 ): { sh: net.PowerShape; d: ReturnType<typeof net.powerDraw> } {
   const sh = net.powerShape(input(s, over));
-  return { sh, d: net.powerDraw(sh, s, powerLedger(s), box) };
+  return { sh, d: net.powerDraw(sh, s, { l: powerLedger(s), box }) };
 }
 
 beforeAll(() => {
@@ -431,7 +431,7 @@ describe('a snapshot on the shape', () => {
       ...i,
       runs: [...i.runs, run('sysfan', [strand([1000, -1000, 2500], [1200, -900, 2500])])],
     });
-    const d = net.powerDraw(sh, s, powerLedger(s), box);
+    const d = net.powerDraw(sh, s, { l: powerLedger(s), box });
     expect(d.tags.find((t) => t.id === 'p.fans')).toMatchObject({ text: 'FAN HUB 2.0 W', role: 'hub', minor: true });
     expect(d.roles.get('psu')).toBe('hub');
     expect(d.roles.get('cpu')).toBe('use');

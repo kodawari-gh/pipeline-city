@@ -83,7 +83,7 @@ describe("the water's net", () => {
 
   it('is cold to the plate, heated across it, hot to the radiator, cooled along its lanes (to the middle at the far tank), and cold on the way back', () => {
     const { net } = loop('front');
-    const at = (s: number) => waternet.waterAt(net, s, 60, 40);
+    const at = (s: number) => waternet.waterAt(net, s, { hotC: 60, coldC: 40 });
     expect(at(0)).toBeCloseTo(40, 5);
     expect(at(net.length)).toBeCloseTo(40, 5);
     // (the plate's crossing is the second stage: after it the water is hot)

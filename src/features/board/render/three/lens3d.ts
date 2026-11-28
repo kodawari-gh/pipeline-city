@@ -43,12 +43,12 @@ export class Lens3D {
     machine: Machine3D | null = null,
   ): void {
     if (airflowLens.peek() && s && machine) {
-      this.air.frame(cam, H * dpr, s, machine, dt);
+      this.air.frame(cam, H * dpr, { snap: s, machine, dt });
     } else {
       this.air.hide();
     }
     if (powerLens.peek() && s && machine) {
-      this.power.frame(cam, H * dpr, s, machine, dt);
+      this.power.frame(cam, H * dpr, { snap: s, machine, dt });
     } else {
       this.power.hide();
     }

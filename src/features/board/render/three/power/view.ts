@@ -171,51 +171,57 @@ export class PowerView3D {
     return this.drawn ? this.drawn.tags.filter((t) => this.detail || !t.minor) : [];
   }
 
-  /** Per frame, after the camera. `dt`: game seconds (0 holds the pulses); `pxH`: the view's height in pixels. */
-  frame(cam: THREE.PerspectiveCamera, pxH: number, snap: Snapshot | null, machine: Machine3D | null, dt: number): void {
-    if (!snap || !machine) {
-      this.hide();
+  /** Make the shape anew when the machine, its cables or its parts changed. */
+  private follow(snap: Snapshot, machine: Machine3D): void {
+    const key = `${LAYOUT_TIER}|${LAYOUT_CASE}|${snap.devices.map((d) => `${d.spec}@${d.slot}`).join(',')}|${snap.cables.map((c) => c.id).join(',')}`;
+    if (this.shape && machine === this.machine && machine.cablesRev === this.rev && key === this.key) {
       return;
     }
-    const t0 = performance.now();
-    this.clock = t0 / 1000;
-    const key = `${LAYOUT_TIER}|${LAYOUT_CASE}|${snap.devices.map((d) => `${d.spec}@${d.slot}`).join(',')}|${snap.cables.map((c) => c.id).join(',')}`;
-    if (!this.shape || machine !== this.machine || machine.cablesRev !== this.rev || key !== this.key) {
-      if (machine !== this.machine && this.glowing) {
-        this.machine?.powerGlow(null);
-        this.glowing = false;
-      }
-      this.machine = machine;
-      this.rev = machine.cablesRev;
-      this.key = key;
-      this.rebuild(snap, machine);
+    if (machine !== this.machine && this.glowing) {
+      this.machine?.powerGlow(null);
+      this.glowing = false;
     }
+    this.machine = machine;
+    this.rev = machine.cablesRev;
+    this.key = key;
+    this.rebuild(snap, machine);
+  }
+
+  /** Put a new snapshot or a change of the held cables on the lines, the parts and the words. */
+  private apply(snap: Snapshot, machine: Machine3D): void {
     const shape = this.shape!,
       flows = this.flows!,
       held = machine.heldCables(),
       heldKey = [...held].sort().join(',');
-    if (snap !== this.seen || heldKey !== this.held) {
-      if (snap !== this.seen) {
-        this.seen = snap;
-        const draw = net.powerDraw(shape, snap, powerLedger(snap), (id) => machine.partBox(id));
-        this.drawn = draw;
-        this.tags.set(this.words(), this.clock);
-        machine.powerGlow(draw.parts, draw.warn, draw.roles);
-        this.glowing = true;
-      }
-      this.held = heldKey;
-      flows.set(this.drawn!, held);
+    if (snap === this.seen && heldKey === this.held) {
+      return;
     }
-    flows.frame(cam, pxH, dt, this.clock);
-    // (the words of detail come and go with the machine's size on the screen)
-    if (this.corners.length > 0) {
-      const share = this.share(cam),
-        detail = share > (this.detail ? SMALL : BIG);
-      if (detail !== this.detail) {
-        this.detail = detail;
-        this.tags.set(this.words(), this.clock);
-      }
+    if (snap !== this.seen) {
+      this.seen = snap;
+      const draw = net.powerDraw(shape, snap, { l: powerLedger(snap), box: (id) => machine.partBox(id) });
+      this.drawn = draw;
+      this.tags.set(this.words(), this.clock);
+      machine.powerGlow(draw.parts, draw.warn, draw.roles);
+      this.glowing = true;
     }
+    this.held = heldKey;
+    flows.set(this.drawn!, held);
+  }
+
+  /** The words of detail come and go with the machine's size on the screen. */
+  private sizeWords(cam: THREE.PerspectiveCamera): void {
+    if (this.corners.length === 0) {
+      return;
+    }
+    const detail = this.share(cam) > (this.detail ? SMALL : BIG);
+    if (detail !== this.detail) {
+      this.detail = detail;
+      this.tags.set(this.words(), this.clock);
+    }
+  }
+
+  /** Show the lens and pin its words over the view. */
+  private reveal(cam: THREE.PerspectiveCamera): void {
     this.group.visible = true;
     this.tags.show(true);
     const r = this.dom?.getBoundingClientRect();
@@ -228,6 +234,26 @@ export class PowerView3D {
         minTop: viewInset.peek().top,
       });
     }
+  }
+
+  /** Per frame, after the camera. `dt`: game seconds (0 holds the pulses); `pxH`: the view's height in pixels. */
+  frame(
+    cam: THREE.PerspectiveCamera,
+    pxH: number,
+    now: { snap: Snapshot | null; machine: Machine3D | null; dt: number },
+  ): void {
+    const { snap, machine, dt } = now;
+    if (!snap || !machine) {
+      this.hide();
+      return;
+    }
+    const t0 = performance.now();
+    this.clock = t0 / 1000;
+    this.follow(snap, machine);
+    this.apply(snap, machine);
+    this.flows?.frame(cam, pxH, { dt, clock: this.clock });
+    this.sizeWords(cam);
+    this.reveal(cam);
     this.cost += (performance.now() - t0 - this.cost) * 0.05;
   }
 

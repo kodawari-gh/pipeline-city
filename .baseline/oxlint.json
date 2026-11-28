@@ -103,13 +103,8 @@
  },
  "src/features/board/render/three/air/airtags.ts": {
   "eslint(class-methods-use-this)": 4,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 2,
-  "eslint(max-params)": 3,
-  "eslint(no-nested-ternary)": 3,
-  "eslint(no-param-reassign)": 3,
   "typescript(no-non-null-assertion)": 4,
-  "typescript(strict-boolean-expressions)": 3,
+  "typescript(strict-boolean-expressions)": 1,
   "unicorn(prefer-dom-node-append)": 11,
   "unicorn(prefer-query-selector)": 1
  },
@@ -122,89 +117,40 @@
   "unicorn(no-array-for-each)": 3
  },
  "src/features/board/render/three/air/debug.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 1,
-  "eslint(no-nested-ternary)": 2,
-  "typescript(no-non-null-assertion)": 36,
-  "typescript(no-unnecessary-type-assertion)": 17,
-  "unicorn(consistent-function-scoping)": 1
+  "typescript(no-non-null-assertion)": 10,
+  "typescript(no-unnecessary-type-assertion)": 1
  },
  "src/features/board/render/three/air/grid.ts": {
-  "eslint(max-depth)": 1,
-  "eslint(max-params)": 3,
-  "typescript(no-non-null-assertion)": 32,
+  "typescript(no-non-null-assertion)": 25,
   "typescript(no-unnecessary-type-assertion)": 1,
   "typescript(no-unsafe-type-assertion)": 1,
   "unicorn(no-array-for-each)": 2
  },
- "src/features/board/render/three/air/particles.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-depth)": 2,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 2,
-  "eslint(max-params)": 3,
-  "eslint(no-multi-assign)": 2,
-  "eslint(operator-assignment)": 1,
-  "typescript(no-non-null-assertion)": 114,
-  "typescript(no-unnecessary-type-assertion)": 2,
-  "typescript(restrict-template-expressions)": 2,
-  "unicorn(consistent-function-scoping)": 1,
-  "unicorn(no-array-for-each)": 1,
-  "unicorn(prefer-ternary)": 1
- },
  "src/features/board/render/three/air/plan.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 3,
-  "eslint(max-params)": 2,
-  "eslint(no-nested-ternary)": 1,
-  "eslint(no-use-before-define)": 1,
-  "import(max-dependencies)": 1,
-  "typescript(no-non-null-assertion)": 21,
-  "typescript(no-unsafe-type-assertion)": 7,
-  "typescript(prefer-nullish-coalescing)": 1,
   "typescript(restrict-template-expressions)": 2,
-  "typescript(strict-boolean-expressions)": 4,
-  "unicorn(consistent-function-scoping)": 2,
-  "unicorn(max-nested-calls)": 3,
-  "unicorn(prefer-single-call)": 1
+  "unicorn(consistent-function-scoping)": 1
  },
  "src/features/board/render/three/air/ribbons.ts": {
-  "eslint(max-params)": 1,
   "eslint(no-empty-function)": 2,
   "typescript(no-non-null-assertion)": 10,
   "typescript(no-unnecessary-type-assertion)": 1
  },
  "src/features/board/render/three/air/solve.ts": {
-  "eslint(class-methods-use-this)": 1,
-  "eslint(max-classes-per-file)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 5,
-  "typescript(no-non-null-assertion)": 107,
+  "typescript(no-non-null-assertion)": 32,
   "typescript(no-unnecessary-type-assertion)": 5,
   "typescript(no-unsafe-type-assertion)": 1,
   "typescript(prefer-nullish-coalescing)": 1,
   "typescript(strict-boolean-expressions)": 2,
-  "unicorn(no-array-for-each)": 6,
+  "unicorn(no-array-for-each)": 3,
   "unicorn(no-useless-undefined)": 2
  },
  "src/features/board/render/three/air/view.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 1,
-  "eslint(no-negated-condition)": 1,
   "import(max-dependencies)": 1,
-  "oxc(no-map-spread)": 1,
-  "typescript(method-signature-style)": 3,
-  "typescript(no-non-null-assertion)": 6,
-  "typescript(no-unsafe-type-assertion)": 5,
-  "unicorn(no-lonely-if)": 1
+  "typescript(method-signature-style)": 1,
+  "typescript(no-non-null-assertion)": 4,
+  "typescript(no-unsafe-type-assertion)": 2
  },
  "src/features/board/render/three/air/water.ts": {
-  "eslint(max-params)": 1,
   "eslint(no-empty-function)": 1,
   "typescript(no-non-null-assertion)": 8,
   "typescript(no-unnecessary-type-assertion)": 1,
@@ -213,12 +159,8 @@
   "unicorn(no-new-array)": 1
  },
  "src/features/board/render/three/air/waternet.ts": {
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 2,
   "typescript(no-non-null-assertion)": 22,
-  "typescript(strict-void-return)": 2,
   "unicorn(no-array-callback-reference)": 1,
-  "unicorn(no-array-for-each)": 2,
   "unicorn(no-array-reverse)": 1,
   "unicorn(prefer-spread)": 1
  },
@@ -693,42 +635,20 @@
  },
  "src/features/board/render/three/power/flows.ts": {
   "eslint(max-classes-per-file)": 1,
-  "eslint(max-lines)": 1,
-  "eslint(max-params)": 2,
-  "eslint(no-empty-function)": 4,
-  "eslint(no-multi-assign)": 2,
-  "typescript(no-confusing-void-expression)": 1,
-  "typescript(no-non-null-assertion)": 23,
+  "eslint(no-empty-function)": 1,
+  "typescript(no-non-null-assertion)": 16,
   "typescript(no-unnecessary-type-assertion)": 2,
-  "unicorn(no-array-for-each)": 4,
+  "unicorn(no-array-for-each)": 2,
   "unicorn(prefer-code-point)": 1
  },
  "src/features/board/render/three/power/ledger.ts": {
-  "eslint(complexity)": 1,
-  "eslint(max-lines-per-function)": 1,
-  "eslint(no-nested-ternary)": 2,
   "typescript(method-signature-style)": 2,
-  "typescript(no-non-null-assertion)": 3,
-  "typescript(strict-boolean-expressions)": 2,
-  "unicorn(max-nested-calls)": 3,
-  "unicorn(no-array-callback-reference)": 3
+  "typescript(no-non-null-assertion)": 1,
+  "typescript(strict-boolean-expressions)": 1,
+  "unicorn(no-array-callback-reference)": 2
  },
  "src/features/board/render/three/power/net.ts": {
-  "eslint(complexity)": 2,
-  "eslint(max-lines)": 1,
-  "eslint(max-lines-per-function)": 4,
-  "eslint(max-params)": 4,
-  "eslint(no-nested-ternary)": 8,
-  "eslint(no-shadow)": 1,
-  "import(max-dependencies)": 1,
-  "typescript(no-confusing-void-expression)": 4,
-  "typescript(no-non-null-assertion)": 10,
-  "typescript(no-unnecessary-type-assertion)": 8,
-  "typescript(strict-boolean-expressions)": 1,
-  "unicorn(consistent-function-scoping)": 5,
-  "unicorn(no-array-callback-reference)": 1,
-  "unicorn(no-array-for-each)": 9,
-  "unicorn(prefer-single-call)": 1
+  "import(max-dependencies)": 1
  },
  "src/features/board/render/three/power/runs.ts": {
   "oxc(no-map-spread)": 3,
@@ -738,8 +658,6 @@
   "unicorn(no-useless-spread)": 1
  },
  "src/features/board/render/three/power/view.ts": {
-  "eslint(max-lines-per-function)": 1,
-  "eslint(max-params)": 1,
   "import(max-dependencies)": 1,
   "typescript(method-signature-style)": 1,
   "typescript(no-non-null-assertion)": 3,
