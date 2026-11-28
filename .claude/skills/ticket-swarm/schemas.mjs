@@ -1,0 +1,64 @@
+// The structured results the agents return.
+
+const PERMISSION_FIELD = {
+  type: 'string',
+  description:
+    'empty, or the exact command or tool you need that the permission rules refused, and why. Fill it only when no allowed way exists; the runner asks the user to allow it.',
+};
+
+export const WORK_SCHEMA = {
+  type: 'object',
+  properties: {
+    commit: { type: 'string', description: 'hash of your one commit this round, or empty' },
+    summary: { type: 'string', description: 'one line: what changed, or what failed' },
+    unmet: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'per item not met: the item, why, the next action',
+    },
+    blocker: {
+      type: 'string',
+      description: 'empty, or what blocks the ticket and the decision or change that unblocks it',
+    },
+    permission: PERMISSION_FIELD,
+  },
+  required: ['commit', 'summary', 'unmet', 'blocker', 'permission'],
+};
+export const REVIEW_SCHEMA = {
+  type: 'object',
+  properties: {
+    verdict: { type: 'string', enum: ['PASS', 'FAIL'] },
+    commands: { type: 'array', items: { type: 'string' }, description: 'per check: the command and pass or fail' },
+    findings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          role: { type: 'string', enum: ['coder', 'tester'], description: 'whose branch must fix it' },
+          file: { type: 'string' },
+          line: { type: 'integer' },
+          problem: { type: 'string', description: 'what is wrong and the fix, at most 2 sentences' },
+          acceptance: { type: 'string' },
+          size: {
+            type: 'string',
+            enum: ['small', 'large'],
+            description:
+              'small: a local fix (a few lines, a moved test, a removed export); large: a design or behavior fix',
+          },
+        },
+        required: ['role', 'file', 'problem', 'size'],
+      },
+    },
+    permission: PERMISSION_FIELD,
+  },
+  required: ['verdict', 'commands', 'findings', 'permission'],
+};
+export const MERGE_SCHEMA = {
+  type: 'object',
+  properties: {
+    resolved: { type: 'boolean' },
+    summary: { type: 'string', description: 'one line: what you settled, or the decision still needed' },
+    permission: PERMISSION_FIELD,
+  },
+  required: ['resolved', 'summary', 'permission'],
+};

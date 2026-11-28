@@ -12,3 +12,6 @@ export class StopError extends Error {
     this.kind = kind;
   }
 }
+
+/** A git or tool failure. */
+export const critical = (msg) => new StopError(msg, 'critical');

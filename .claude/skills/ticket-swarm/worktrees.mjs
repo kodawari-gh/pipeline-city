@@ -1,41 +1,20 @@
-// Swarm worktrees: one per ticket role, their dependency installs, cleanup, saved work and the repo gates.
-import { existsSync, readFileSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
+// A ticket's worktrees: make, prepare for a round and remove them, and keep uncommitted work.
+import { existsSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { run } from '../update-gh-board/board.mjs';
-import { StopError } from './errors.mjs';
-import { sh, git, gitOk, takeLock } from './proc.mjs';
-import { depsHash, depsDir, depsMarker, isLink, removeDir, removeWorktree } from './deps.mjs';
-import { SELF } from './agents.mjs';
-import { SwarmBase, ticketBranch } from './base.mjs';
+import { branchName } from './base.mjs';
+import { removeWorktree } from './deps.mjs';
+import { critical } from './errors.mjs';
+import { sh, git, gitOk, cleanWorktree } from './proc.mjs';
+import { SwarmInstall } from './sharedinstall.mjs';
 
-/** Abort a merge in progress and drop uncommitted changes in worktree `p`. */
-export function cleanWorktree(p) {
-  if (existsSync(path.join(p, '.git')) && gitOk(p, 'rev-parse', '-q', '--verify', 'MERGE_HEAD')) {
-    gitOk(p, 'merge', '--abort');
-  }
-  git(p, 'reset', '--hard', 'HEAD');
-}
-
-export class SwarmWorktrees extends SwarmBase {
+export class SwarmWorktrees extends SwarmInstall {
   async ensureWorktrees(n) {
     const fresh = [];
     for (const role of this.roles(n)) {
-      const p = this.wt(n, role),
-        b = ticketBranch(n, role);
-      if (existsSync(path.join(p, '.git'))) {
-        continue;
+      if (this.addWorktree(n, role)) {
+        fresh.push(this.wt(n, role));
       }
-      // A folder without .git is a leftover of a failed removal: git there would act on the main checkout.
-      if (!removeWorktree(this.root, this.sw.shareDeps, p)) {
-        throw new StopError(`${p} is a leftover folder in use`, 'critical');
-      }
-      gitOk(this.root, 'worktree', 'prune');
-      if (gitOk(this.root, 'rev-parse', '--verify', `refs/heads/${b}`)) {
-        git(this.root, 'worktree', 'add', p, b);
-      } else {
-        git(this.root, 'worktree', 'add', p, '-b', b, this.base);
-      }
-      fresh.push(p);
     }
     if (!this.sw.install) {
       return;
@@ -47,91 +26,42 @@ export class SwarmWorktrees extends SwarmBase {
       return;
     }
     if (fresh.length > 0) {
-      this.emit(`#${n} install in ${fresh.length} worktree(s)`);
-      const rs = await Promise.all(
-        fresh.map(async (p) => sh(this.sw.install, [], { cwd: p, shell: true, timeoutMs: 20 * 60e3 })),
-      );
-      const bad = rs.findIndex((r) => r.code !== 0);
-      if (bad !== -1) {
-        throw new StopError(`install failed in ${fresh[bad]}: ${rs[bad].err.slice(-300)}`, 'critical');
-      }
+      await this.installFresh(n, fresh);
     }
   }
 
-  // ---------- shared dependencies (swarm.shareDeps: { keys, dirs }) ----------
-
-  /**
-   * Link the worktree's dependency dirs to one install per hash of its key files.
-   * The install runs once in a detached worktree at `.claude/worktrees/deps-<hash>`.
-   * A worktree that holds a private install (`swarm.mjs deps`) keeps it while its key files are unchanged.
-   */
-  async ensureDeps(n, p) {
-    if (!existsSync(path.join(p, '.git'))) {
-      throw new StopError(`${p} is not a worktree`, 'critical');
+  /** Make the role's worktree when it is missing. True when made. */
+  addWorktree(n, role) {
+    const p = this.wt(n, role);
+    const b = branchName(n, role);
+    if (existsSync(path.join(p, '.git'))) {
+      return false;
     }
-    const h = depsHash(this.sw.shareDeps, p);
-    const mark = depsMarker(p);
-    const now = existsSync(mark) ? readFileSync(mark, 'utf8') : '';
-    if (now === `private ${h}`) {
-      return;
+    // A folder without .git is a leftover of a failed removal: git there would act on the main checkout.
+    if (!removeWorktree(this.root, this.sw.shareDeps, p)) {
+      throw critical(`${p} is a leftover folder in use`);
     }
-    const cache = depsDir(this.root, h);
-    if (
-      now === `shared ${h}` &&
-      this.sw.shareDeps.dirs.every((d) => !existsSync(path.join(cache, d)) || isLink(path.join(p, d)))
-    ) {
-      return;
+    gitOk(this.root, 'worktree', 'prune');
+    if (gitOk(this.root, 'rev-parse', '--verify', `refs/heads/${b}`)) {
+      git(this.root, 'worktree', 'add', p, b);
+      this.restoreWip(n, role, p);
+    } else {
+      git(this.root, 'worktree', 'add', p, '-b', b, this.base);
     }
-    if (git(p, 'status', '--porcelain', '--', ...this.sw.shareDeps.keys)) {
-      throw new StopError(`${p}: dependency key files have uncommitted changes`, 'critical');
-    }
-    await this.depsCache(n, h, git(p, 'rev-parse', 'HEAD'));
-    for (const d of this.sw.shareDeps.dirs) {
-      const target = path.join(cache, d);
-      if (!existsSync(target)) {
-        continue;
-      }
-      removeDir(path.join(p, d));
-      symlinkSync(target, path.join(p, d), 'junction');
-    }
-    writeFileSync(mark, `shared ${h}`);
+    return true;
   }
 
-  /** Build the shared install for hash `h` from commit `rev`, once. Concurrent callers wait on the same build. */
-  depsCache(n, h, rev) {
-    this.depsJobs ??= new Map();
-    const cache = depsDir(this.root, h);
-    if (existsSync(path.join(cache, '.swarm-deps-ok'))) {
-      return Promise.resolve();
+  async installFresh(n, fresh) {
+    this.emit(`#${n} install in ${fresh.length} worktree(s)`);
+    const rs = await Promise.all(
+      fresh.map((p) => sh(this.sw.install, [], { cwd: p, shell: true, timeoutMs: 20 * 60e3 })),
+    );
+    const bad = rs.findIndex((r) => r.code !== 0);
+    if (bad !== -1) {
+      throw critical(`install failed in ${fresh[bad]}: ${rs[bad].err.slice(-300)}`);
     }
-    if (!this.depsJobs.has(h)) {
-      const job = (async () => {
-        const lockFile = `${cache}.lock`;
-        await takeLock(lockFile);
-        try {
-          if (existsSync(path.join(cache, '.swarm-deps-ok'))) {
-            return;
-          }
-          if (!removeWorktree(this.root, null, cache)) {
-            throw new StopError(`${cache} is incomplete and in use`, 'critical');
-          }
-          gitOk(this.root, 'worktree', 'prune');
-          git(this.root, 'worktree', 'add', '--detach', cache, rev);
-          this.emit(`#${n} install shared deps ${h}`);
-          const r = await sh(this.sw.install, [], { cwd: cache, shell: true, timeoutMs: 20 * 60e3 });
-          if (r.code !== 0) {
-            throw new StopError(`install failed in ${cache}: ${r.err.slice(-300)}`, 'critical');
-          }
-          writeFileSync(path.join(cache, '.swarm-deps-ok'), rev);
-        } finally {
-          rmSync(lockFile, { force: true });
-          this.depsJobs.delete(h);
-        }
-      })();
-      this.depsJobs.set(h, job);
-    }
-    return this.depsJobs.get(h);
   }
+
   removeWorktrees(n, { branches }) {
     for (const role of ['coder', 'tester', 'merge']) {
       const p = this.wt(n, role);
@@ -139,38 +69,27 @@ export class SwarmWorktrees extends SwarmBase {
         this.emit(`#${n} could not remove ${p} (in use); gc retries`);
       }
       if (branches) {
-        gitOk(this.root, 'branch', '-D', ticketBranch(n, role));
+        gitOk(this.root, 'branch', '-D', branchName(n, role));
       }
     }
     gitOk(this.root, 'worktree', 'prune');
   }
-  /** After a reset or merge: relink shared dependencies when the key files changed. */
-  async relinkDeps(n, p) {
-    if (this.sw.install && this.sw.shareDeps) {
-      await this.ensureDeps(n, p);
+
+  /** Put the work saveWip kept back into a re-made worktree, uncommitted, so a resumed agent goes on from it. */
+  restoreWip(n, role, p) {
+    const ref = `refs/swarm/wip/${n}-${role}`;
+    if (!gitOk(this.root, 'rev-parse', '--verify', ref)) {
+      return;
     }
-  }
-  /** Run `swarm.checks` in worktree `p`, in order. Returns the first failure, or null when all pass. */
-  async runChecks(n, p) {
-    for (const cmd of this.sw.checks ?? []) {
-      const shared = this.sw.locked.some((l) => cmd.startsWith(l));
-      const line = shared ? `node "${SELF}" lock -- ${cmd}` : cmd;
-      const t0 = Date.now();
-      const opts = { cwd: p, shell: true, timeoutMs: this.sw.agentTimeoutMin * 60e3 };
-      let r = await sh(line, [], opts);
-      if (r.code !== 0 && !shared && (this.sw.rerun ?? []).includes(cmd)) {
-        // `swarm.rerun` gates time out when parallel tickets load the machine: rerun once alone before a round is spent.
-        this.emit(`#${n} check failed, rerun alone: ${cmd}`);
-        r = await sh(`node "${SELF}" lock --name gates -- ${cmd}`, [], opts);
-      }
-      const secs = Math.round((Date.now() - t0) / 1000);
-      if (r.code !== 0) {
-        this.emit(`#${n} check failed (${secs}s): ${cmd}`);
-        return { cmd, tail: `${r.out}${r.err}`.trim().slice(-2500) };
-      }
-      this.emit(`#${n} check ok (${secs}s): ${cmd}`);
+    // Only when the wip sits on the branch tip: a moved branch makes the old diff unsafe to replay.
+    if (git(this.root, 'rev-parse', `${ref}^`) !== git(p, 'rev-parse', 'HEAD')) {
+      this.emit(`#${n} kept ${ref}: branch moved since it was saved`);
+      return;
     }
-    return null;
+    git(p, 'read-tree', '-m', '-u', ref);
+    git(p, 'reset', '-q');
+    git(this.root, 'update-ref', '-d', ref);
+    this.emit(`#${n} restored uncommitted ${role} work from ${ref}`);
   }
 
   /**
@@ -184,24 +103,33 @@ export class SwarmWorktrees extends SwarmBase {
       if (!existsSync(path.join(p, '.git')) || !git(p, 'status', '--porcelain')) {
         continue;
       }
-      const env = { ...process.env, GIT_INDEX_FILE: path.join(this.dir, `wip-${n}-${role}.index`) };
-      try {
-        run('git', ['read-tree', 'HEAD'], { cwd: p, env });
-        run('git', ['add', '-A'], { cwd: p, env });
-        const tree = run('git', ['write-tree'], { cwd: p, env });
-        const sha = run('git', ['commit-tree', tree, '-p', 'HEAD', '-m', `swarm wip #${n} ${role}`], { cwd: p, env });
-        const ref = `refs/swarm/wip/${n}-${role}`;
-        git(this.root, 'update-ref', ref, sha);
+      const ref = this.saveRoleWip(n, role, p);
+      if (ref) {
         kept.push(ref);
-      } catch (error) {
-        this.emit(
-          `#${n} could not save uncommitted ${role} work: ${String(error.stderr || error.message).slice(0, 200)}`,
-        );
-      } finally {
-        rmSync(env.GIT_INDEX_FILE, { force: true });
       }
     }
     return kept;
+  }
+
+  /** The ref that holds the role's uncommitted work, or null when it could not be saved. */
+  saveRoleWip(n, role, p) {
+    const env = { ...process.env, GIT_INDEX_FILE: path.join(this.dir, `wip-${n}-${role}.index`) };
+    try {
+      run('git', ['read-tree', 'HEAD'], { cwd: p, env });
+      run('git', ['add', '-A'], { cwd: p, env });
+      const tree = run('git', ['write-tree'], { cwd: p, env });
+      const sha = run('git', ['commit-tree', tree, '-p', 'HEAD', '-m', `swarm wip #${n} ${role}`], { cwd: p, env });
+      const ref = `refs/swarm/wip/${n}-${role}`;
+      git(this.root, 'update-ref', ref, sha);
+      return ref;
+    } catch (error) {
+      this.emit(
+        `#${n} could not save uncommitted ${role} work: ${String(error.stderr || error.message).slice(0, 200)}`,
+      );
+      return null;
+    } finally {
+      rmSync(env.GIT_INDEX_FILE, { force: true });
+    }
   }
 
   /**
@@ -224,5 +152,40 @@ export class SwarmWorktrees extends SwarmBase {
       git(p, 'reset', '--hard', tip);
     }
     return '';
+  }
+
+  /**
+   * Open a ticket's integration worktree. Returns true when the round resumes at the merge.
+   * After a cut-off run it saves uncommitted work first; with one worker that worktree is the coder's,
+   * so `prepare` decides what happens to the work.
+   */
+  reopen(n, workers) {
+    const T = this.t(n);
+    const int = this.intRole(n);
+    const merge = this.wt(n, int);
+    if (T.cut) {
+      this.saveWip(n);
+    }
+    // Resume after an interrupted round merge: review the role commits already made before any agent reruns.
+    // A review cut off by a stop resumes at the review: the same merge, no new round.
+    const pending = T.rounds > 0 && this.resumesAtMerge(n, merge, workers);
+    if (pending || !T.cut || int === 'merge') {
+      cleanWorktree(merge);
+    }
+    return pending;
+  }
+
+  /**
+   * True when a stop cut a round after its workers finished: a role commit is not merged yet, or the merge
+   * stopped in the gates (`gateHead`) or in the review (`reviewHead`). The round then resumes at the merge.
+   */
+  resumesAtMerge(n, merge, workers) {
+    const head = git(merge, 'rev-parse', 'HEAD');
+    const t = this.t(n);
+    return (
+      t.reviewHead === head ||
+      t.gateHead === head ||
+      workers.some((r) => !gitOk(merge, 'merge-base', '--is-ancestor', branchName(n, r), 'HEAD'))
+    );
   }
 }

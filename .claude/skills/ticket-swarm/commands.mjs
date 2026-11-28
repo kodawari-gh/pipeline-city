@@ -1,117 +1,87 @@
-// Swarm CLI commands that need no runner: gc, the parent branch, the machine-wide lock, retry.
-import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, rmSync, statSync } from 'node:fs';
+// The commands that need the board config but start no run.
+import { existsSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { tmpdir } from 'node:os';
-import { createHash } from 'node:crypto';
-import { getIssue, run } from '../update-gh-board/board.mjs';
-import { sleep, git, gitOk } from './proc.mjs';
-import { removeWorktree, gcDeps } from './deps.mjs';
+import { findClaude } from './agents.mjs';
+import { privateDeps } from './deps.mjs';
+import { gc } from './gc.mjs';
+import { MODELS, STOPPED } from './ladder.mjs';
+import { opt } from './options.mjs';
+import { probeUsage } from './proc.mjs';
+import { usageLine } from './usage.mjs';
+import { watch, WATCH_MATCH } from './watch.mjs';
 
-/** Remove the worktrees and branches of closed tickets; keep those of open ones. */
-export function gc(cfg) {
-  const { root } = cfg;
-  const out = [];
-  const branches = git(root, 'branch', '--format=%(refname:short)')
-    .split(/\r?\n/u)
-    .filter((b) => /^ticket\/\d+/u.test(b));
-  const nums = [...new Set(branches.map((b) => Number(/^ticket\/(?<n>\d+)/u.exec(b).groups.n)))];
-  for (const n of nums) {
-    if (getIssue(cfg, n).state === 'OPEN') {
-      out.push(`keep #${n} (open)`);
-      continue;
-    }
-    for (const role of ['coder', 'tester', 'merge']) {
-      const p = path.join(root, '.claude', 'worktrees', `t${n}-${role}`);
-      if (!removeWorktree(root, cfg.swarm?.shareDeps, p)) {
-        out.push(`could not remove ${p} (in use)`);
-      }
-    }
-    for (const br of branches.filter((b) => b === `ticket/${n}` || b.startsWith(`ticket/${n}-`))) {
-      gitOk(root, 'branch', '-D', br);
-    }
-    out.push(`removed #${n} worktrees and branches`);
-  }
-  const wipRefs = git(root, 'for-each-ref', '--format=%(refname)', 'refs/swarm/wip/');
-  for (const ref of wipRefs.split(/\r?\n/u).filter(Boolean)) {
-    const n = Number(/wip\/(?<n>\d+)-/u.exec(ref)?.groups?.n);
-    if (n && getIssue(cfg, n).state !== 'OPEN') {
-      gitOk(root, 'update-ref', '-d', ref);
-      out.push(`removed ${ref}`);
-    }
-  }
-  gitOk(root, 'worktree', 'prune');
-  if (cfg.swarm?.shareDeps) {
-    out.push(...gcDeps(cfg));
-  }
-  return out;
-}
-/** The parent's base branch parent/<n>, made from `from` when missing. Never checked out. */
-export function parentBranch(root, parent, from) {
-  const b = `parent/${parent}`;
-  if (!gitOk(root, 'rev-parse', '--verify', `refs/heads/${b}`)) {
-    git(root, 'branch', b, from);
-  }
-  return b;
-}
-export async function lock(name, cmd) {
-  const common = path.resolve(run('git', ['rev-parse', '--git-common-dir']));
-  const dir = path.join(tmpdir(), `swarm-${createHash('sha1').update(common).digest('hex').slice(0, 10)}-${name}.lock`);
-  const staleMs = 30 * 60e3;
-  for (let waited = 0; ; waited++) {
-    try {
-      mkdirSync(dir);
-      break;
-    } catch (error) {
-      if (error.code !== 'EEXIST') {
-        throw error;
-      }
-      let dead = false;
-      try {
-        const o = JSON.parse(readFileSync(path.join(dir, 'owner.json'), 'utf8'));
-        try {
-          process.kill(o.pid, 0);
-        } catch {
-          dead = true;
-        }
-        if (Date.now() - o.t > staleMs) {
-          dead = true;
-        }
-      } catch {
-        dead = Date.now() - statSync(dir).mtimeMs > 60e3;
-      }
-      if (dead) {
-        rmSync(dir, { recursive: true, force: true });
-        continue;
-      }
-      if (waited % 30 === 0) {
-        console.error(`[lock ${name}] waiting...`);
-      }
-      await sleep(2000);
-    }
-  }
-  writeFileSync(path.join(dir, 'owner.json'), JSON.stringify({ pid: process.pid, t: Date.now(), cmd }));
-  const release = () => rmSync(dir, { recursive: true, force: true });
-  process.on('SIGINT', () => {
-    release();
-    process.exit(130);
-  });
-  const code = await new Promise((resolve) => {
-    spawn(cmd, { shell: true, stdio: 'inherit' }).on('close', resolve);
-  });
-  release();
-  process.exit(code ?? 1);
-}
+const stateDir = (cfg) => path.join(cfg.root, '.claude', 'swarm');
+
 /** Mark a stopped ticket to resume on the next run, from the branches its stop kept. */
-export function retry(cfg, key, n) {
-  const f = path.join(cfg.root, '.claude', 'swarm', `${key}.json`);
+function retry(cfg, [key, n, ...rest]) {
+  const model = opt(rest, '--model');
+  if (model && !MODELS.includes(model)) {
+    throw new Error(`retry: --model must be one of ${MODELS.join(', ')}`);
+  }
+  const dir = stateDir(cfg);
+  const f = path.join(dir, `${key}.json`);
   const s = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null;
   const T = s?.tickets[n];
-  if (!T || ['done', 'new', 'resume', 'running'].includes(T.phase)) {
+  if (!T || !STOPPED.has(T.phase)) {
     throw new Error(`retry: #${n} in ${key} is not a stopped ticket`);
   }
-  T.phase = 'resume';
-  delete T.reason;
-  writeFileSync(f, JSON.stringify(s, null, 2));
-  console.log(`#${n} will resume at round ${T.rounds + 1} on the next run`);
+  // A request file, not a state edit: a live runner would overwrite the edit. The runner applies it on load or at its next queue scan.
+  writeFileSync(path.join(dir, `${key}.retry-${n}.json`), JSON.stringify({ model: model ?? null }));
+  console.log(
+    `#${n} will resume at round ${T.rounds + 1}${model ? ` from ${model} medium` : ''} on the next queue scan (a run in progress takes it within 2 min)`,
+  );
 }
+
+function status(cfg, [key]) {
+  const dir = stateDir(cfg);
+  const files = existsSync(dir)
+    ? readdirSync(dir).filter((f) => f.endsWith('.json') && (!key || f === `${key}.json`))
+    : [];
+  for (const f of files) {
+    const s = JSON.parse(readFileSync(path.join(dir, f), 'utf8'));
+    console.log(`${s.key} (base ${s.base})`);
+    for (const [n, T] of Object.entries(s.tickets)) {
+      console.log(
+        `  #${n} ${T.phase} rounds=${T.rounds} failures=${T.failures} cost=$${(T.cost || 0).toFixed(2)}${T.reason ? ` (${T.reason})` : ''}`,
+      );
+    }
+  }
+}
+
+function slots(cfg, [key, count]) {
+  const k = Number(count);
+  if (!key || !(k > 0)) {
+    throw new Error('slots needs a run key and a number, like: slots p115 3');
+  }
+  // A request file, as for retry: the live runner takes it at its next queue scan.
+  writeFileSync(path.join(stateDir(cfg), `${key}.slots.json`), JSON.stringify({ slots: k }));
+  console.log(`${key}: ${k} slots from the next queue scan (within 2 min); a new run uses swarm.slots or --slots`);
+}
+
+async function usage(cfg) {
+  const claude = findClaude(cfg);
+  console.log(usageLine(await probeUsage(claude)));
+}
+
+async function watchRun(cfg, a) {
+  if (!a[0]) {
+    throw new Error('watch needs a run key, like p115');
+  }
+  await watch(cfg, a[0], { match: opt(a, '--match', WATCH_MATCH), min: Number(opt(a, '--min', '29')) });
+}
+
+function collect(cfg) {
+  for (const line of gc(cfg)) {
+    console.log(line);
+  }
+}
+
+export const COMMANDS = {
+  status,
+  retry,
+  slots,
+  usage,
+  watch: watchRun,
+  gc: collect,
+  deps: privateDeps,
+};

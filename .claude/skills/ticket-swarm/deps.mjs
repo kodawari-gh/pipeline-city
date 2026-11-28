@@ -1,16 +1,8 @@
-// Shared dependency installs (swarm.shareDeps: { keys, dirs }): hashes, links, removal and gc.
-import {
-  existsSync,
-  readFileSync,
-  writeFileSync,
-  rmSync,
-  readdirSync,
-  lstatSync,
-  unlinkSync,
-  rmdirSync,
-} from 'node:fs';
+// Shared dependencies (swarm.shareDeps: { keys, dirs }) and the removal of worktrees that link to them.
+import { existsSync, readFileSync, writeFileSync, rmSync, statSync, lstatSync, unlinkSync, rmdirSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { sh, git, gitOk } from './proc.mjs';
 
 /** Short hash of the dependency key files in worktree `p`. */
@@ -49,7 +41,7 @@ export function removeDir(p) {
   }
 }
 /** Remove only the dependency links in worktree `p`, so no later recursive delete can reach the shared install. */
-export function unlinkDeps(share, p) {
+function unlinkDeps(share, p) {
   for (const d of share?.dirs ?? []) {
     if (isLink(path.join(p, d))) {
       removeDir(path.join(p, d));
@@ -71,35 +63,23 @@ export function removeWorktree(root, share, p) {
   }
   return !existsSync(p);
 }
-/** Remove shared installs no ticket worktree links to, except the one for the main checkout's key files. */
-export function gcDeps(cfg) {
-  const { root } = cfg;
-  const wtDir = path.join(root, '.claude', 'worktrees');
-  if (!existsSync(wtDir)) {
-    return [];
-  }
-  const keep = new Set([depsHash(cfg.swarm.shareDeps, root)]);
-  const names = readdirSync(wtDir);
-  for (const d of names.filter((x) => !x.startsWith('deps-'))) {
+/** Exclusive lock file; a lock older than 30 minutes is stale and taken over. */
+export async function takeLock(file) {
+  for (;;) {
     try {
-      const m = readFileSync(depsMarker(path.join(wtDir, d)), 'utf8').split(' ');
-      if (m[0] === 'shared') {
-        keep.add(m[1]);
-      }
+      writeFileSync(file, String(process.pid), { flag: 'wx' });
+      return;
     } catch {
-      // Not a worktree or no marker: it links nothing.
+      try {
+        if (Date.now() - statSync(file).mtimeMs > 30 * 60e3) {
+          rmSync(file, { force: true });
+        }
+      } catch {
+        // The holder released it between the two calls.
+      }
+      await sleep(2000);
     }
   }
-  const out = [];
-  for (const d of names.filter((x) => /^deps-[0-9a-f]+$/u.test(x))) {
-    if (keep.has(d.slice(5)) || existsSync(path.join(wtDir, `${d}.lock`))) {
-      continue;
-    }
-    const p = path.join(wtDir, d);
-    out.push(removeWorktree(root, null, p) ? `removed shared deps ${d.slice(5)}` : `could not remove ${p} (in use)`);
-  }
-  gitOk(root, 'worktree', 'prune');
-  return out;
 }
 
 /** `swarm.mjs deps`: replace the dependency links in the current worktree with a private install. */

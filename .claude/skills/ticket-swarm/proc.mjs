@@ -1,14 +1,11 @@
-// Process helpers for the swarm runner: child processes, git, a lock file, waits.
+// Child processes and git calls.
 import { spawn, spawnSync } from 'node:child_process';
-import { writeFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { run } from '../update-gh-board/board.mjs';
 import { StopError } from './errors.mjs';
-
-export const sleep = async (ms) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-export const stamp = () => new Date().toTimeString().slice(0, 5);
+import { PROBE_ARGS, parseUsageText, usageText } from './usage.mjs';
 
 /** Wait for every worker before a stop, so none is cut off mid-commit. */
 export async function settleWorkers(jobs, blockers) {
@@ -37,42 +34,46 @@ process.on('exit', () => {
   }
 });
 
-export async function sh(cmd, args, { cwd, input, timeoutMs, shell = false } = {}) {
-  return new Promise((resolve) => {
-    const p = spawn(cmd, args, { cwd, shell, windowsHide: true });
-    live.add(p);
-    let out = '',
-      err = '',
-      timedOut = false;
-    p.stdout.on('data', (d) => {
-      out += d;
-    });
-    p.stderr.on('data', (d) => {
-      err += d;
-    });
-    const t = timeoutMs
-      ? setTimeout(() => {
-          timedOut = true;
-          killTree(p);
-        }, timeoutMs)
-      : null;
-    p.on('error', (e) => {
-      err += String(e);
-    });
-    p.on('close', (code) => {
-      live.delete(p);
-      if (t) {
-        clearTimeout(t);
-      }
-      resolve({ code: timedOut ? -1 : code, out, err, timedOut });
-    });
-    if (input === undefined || input === null) {
-      p.stdin.end();
-    } else {
-      p.stdin.end(input);
-    }
+/** Run a command to its end. Never rejects: the result holds the exit code and the output. */
+export function sh(cmd, args, { cwd, input, timeoutMs, shell = false } = {}) {
+  const { promise, resolve } = Promise.withResolvers();
+  const p = spawn(cmd, args, { cwd, shell, windowsHide: true });
+  live.add(p);
+  let out = '';
+  let err = '';
+  let timedOut = false;
+  p.stdout.on('data', (d) => {
+    out += d;
   });
+  p.stderr.on('data', (d) => {
+    err += d;
+  });
+  const t = timeoutMs
+    ? setTimeout(() => {
+        timedOut = true;
+        killTree(p);
+      }, timeoutMs)
+    : null;
+  p.on('error', (error) => {
+    err += String(error);
+  });
+  p.on('close', (code) => {
+    live.delete(p);
+    if (t) {
+      clearTimeout(t);
+    }
+    resolve({ code: timedOut ? -1 : code, out, err, timedOut });
+  });
+  p.stdin.end(input ?? undefined);
+  return promise;
 }
+
+/** The plan usage from `claude -p /usage` (no model call, no cost), or null when it gives none. */
+export async function probeUsage(claude) {
+  const r = await sh(claude, PROBE_ARGS, { cwd: tmpdir(), timeoutMs: 120e3 });
+  return parseUsageText(usageText(r.out));
+}
+
 export const git = (cwd, ...args) => run('git', args, { cwd });
 export const gitOk = (cwd, ...args) => {
   try {
@@ -82,21 +83,11 @@ export const gitOk = (cwd, ...args) => {
     return false;
   }
 };
-/** Exclusive lock file; a lock older than 30 minutes is stale and taken over. */
-export async function takeLock(file) {
-  for (;;) {
-    try {
-      writeFileSync(file, String(process.pid), { flag: 'wx' });
-      return;
-    } catch {
-      try {
-        if (Date.now() - statSync(file).mtimeMs > 30 * 60e3) {
-          rmSync(file, { force: true });
-        }
-      } catch {
-        // The holder released it between the two calls.
-      }
-      await sleep(2000);
-    }
+
+/** Abort a merge in progress and drop every uncommitted change of worktree `p`. */
+export function cleanWorktree(p) {
+  if (existsSync(path.join(p, '.git')) && gitOk(p, 'rev-parse', '-q', '--verify', 'MERGE_HEAD')) {
+    gitOk(p, 'merge', '--abort');
   }
+  git(p, 'reset', '--hard', 'HEAD');
 }
