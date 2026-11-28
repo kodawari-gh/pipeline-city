@@ -4,40 +4,32 @@ Pedantic on purpose: agents write most of the code. Set up by the `setup-coding-
 
 ## Commands
 
-| Command                   | What it does                                                                                       |
-| ------------------------- | -------------------------------------------------------------------------------------------------- |
-| `npm run check`           | Every `check:*` gate, in parallel. One line per gate; fails if any gate fails. CI runs it.         |
-| `npm run fix`             | Every `fix:*` auto-fixer (oxlint safe fixes, ruff fixes, Prettier, ruff format), then `check`.     |
-| `npm run baseline:update` | `check`, but each baseline shrinks to what is left after your fixes. Commit the `.baseline/` diff. |
-| `npm run check:<gate>`    | One gate: `format types lint css md dead spell py pytypes editor`.                                 |
+| Command                | What it does                                                                                   |
+| ---------------------- | ---------------------------------------------------------------------------------------------- |
+| `npm run check`        | Every `check:*` gate, in parallel. One line per gate; fails if any gate fails. CI runs it.     |
+| `npm run fix`          | Every `fix:*` auto-fixer (oxlint safe fixes, ruff fixes, Prettier, ruff format), then `check`. |
+| `npm run check:<gate>` | One gate: `format types lint css md dead spell py pytypes editor`.                             |
 
 The pre-commit hook (lefthook) formats the staged files and runs `check:types` and `check:lint` (about 10 s). The commit-msg hook enforces a subject of 72 characters or fewer and a body of 3 lines or fewer (trailers excluded).
 
 ## Gates
 
-| Gate      | Tool and config                                                      | Baseline                      |
-| --------- | -------------------------------------------------------------------- | ----------------------------- |
-| `format`  | Prettier (`.prettierrc.json`), ruff format (Python)                  | none                          |
-| `types`   | TypeScript 7 `tsc`, every strict flag (`tsconfig.json`)              | `.baseline/tsc.json`          |
-| `lint`    | oxlint, type-aware, all categories (`.oxlintrc.json`)                | `.baseline/oxlint.json`       |
-| `css`     | stylelint, `stylelint-config-standard` (`.stylelintrc.json`)         | `.baseline/stylelint.json`    |
-| `md`      | markdownlint-cli2 (`.markdownlint-cli2.jsonc`)                       | `.baseline/markdownlint.json` |
-| `dead`    | knip: unused files, exports, types, dependencies                     | `.baseline/knip.json`         |
-| `spell`   | cspell (`cspell.json`, project words in `project-words.txt`)         | `.baseline/cspell.json`       |
-| `py`      | ruff, all rules (`pyproject.toml`)                                   | `.baseline/ruff.json`         |
-| `pytypes` | basedpyright, mode `all` (`pyproject.toml`)                          | `.basedpyright/baseline.json` |
-| `editor`  | editorconfig-checker (`.editorconfig`, `.editorconfig-checker.json`) | none                          |
+| Gate      | Tool and config                                                      |
+| --------- | -------------------------------------------------------------------- |
+| `format`  | Prettier (`.prettierrc.json`), ruff format (Python)                  |
+| `types`   | TypeScript 7 `tsc`, every strict flag (`tsconfig.json`)              |
+| `lint`    | oxlint, type-aware, all categories (`.oxlintrc.json`)                |
+| `css`     | stylelint, `stylelint-config-standard` (`.stylelintrc.json`)         |
+| `md`      | markdownlint-cli2 (`.markdownlint-cli2.jsonc`)                       |
+| `dead`    | knip: unused files, exports, types, dependencies                     |
+| `spell`   | cspell (`cspell.json`, project words in `project-words.txt`)         |
+| `py`      | ruff, all rules (`pyproject.toml`)                                   |
+| `pytypes` | basedpyright, mode `all` (`pyproject.toml`)                          |
+| `editor`  | editorconfig-checker (`.editorconfig`, `.editorconfig-checker.json`) |
+
+Every gate is strict: any violation fails it. Fix the violation, or add a reasoned suppression.
 
 Secrets: gitleaks runs in CI on the full history. Import cycles: oxlint `import/no-cycle`. Layer rules: `src/architecture.test.ts`.
-
-## Baselines
-
-A `.baseline/*.json` file counts the violations per file and rule that existed when the gate was set up (`ratchet.mjs` in the skill folder). The gate fails when:
-
-- a file gets a violation its count does not cover (new code is clean), or
-- a count went down and the baseline still has the old number (run `npm run baseline:update` and commit it).
-
-So a baseline only shrinks. The burn-down tickets fix it slice by slice. Never raise a count by hand.
 
 An inline suppression is allowed when the rule is wrong for that line. It must give a reason: `// oxlint-disable-next-line <rule> -- <why>`, `# noqa: <code>  # <why>`.
 

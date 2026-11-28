@@ -7,6 +7,3 @@ e2e/shots/
 .claude/worktrees/
 .cocoindex_code/
 package-lock.json
-**/*.baseline.json
-.baseline/
-.basedpyright/

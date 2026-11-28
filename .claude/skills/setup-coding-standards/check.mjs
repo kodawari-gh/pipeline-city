@@ -2,9 +2,8 @@
 // Runs every `check:*` script in package.json (or every `fix:*` script with --fix, then the checks),
 // all of them even when one fails, and prints one line per gate. Exit 1 if any gate failed.
 //
-//   node check.mjs [--fix] [--update-baselines] [--only <name,name>]
+//   node check.mjs [--fix] [--only <name,name>]
 //
-// --update-baselines sets RATCHET_UPDATE=1, so each ratchet gate shrinks its baseline instead of failing on fixed violations.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -15,7 +14,7 @@ const scripts = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')
 const only = argv.includes('--only') ? argv[argv.indexOf('--only') + 1].split(',') : null;
 const pick = (prefix) =>
   Object.keys(scripts).filter((s) => s.startsWith(prefix) && (!only || only.includes(s.slice(prefix.length))));
-const env = { ...process.env, ...(argv.includes('--update-baselines') ? { RATCHET_UPDATE: '1' } : {}) };
+const env = { ...process.env };
 
 async function run(name) {
   const t = Date.now();
