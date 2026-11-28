@@ -119,13 +119,14 @@ function build(i: RouterPlanInput): { tree: N; specs: cpufloor.WireSpec<RouterLi
     label: `${i.soc} SoC`,
     sub: `${i.cores} core${i.cores === 1 ? '' : 's'} · ${i.mhz} MHz`,
   };
+  const memSub = `${fmtSize(i.dram.mb)} ${i.dram.kind}`;
   const tree = cpufloor.col<K>(
     [
       cpufloor.row<K>(
         [
           L('wanmac', 'WAN MAC', { sub: "the line side: the plan's address", f: 1 }),
           L('cpu', 'CPU', { sub: 'runs the firmware', f: 1.15 }),
-          L('mem', 'MEMORY CTRL', { sub: `${fmtSize(i.dram.mb)} ${i.dram.kind}`, f: 0.95 }),
+          L('mem', 'MEMORY CTRL', { sub: memSub, f: 0.95 }),
         ],
         { f: 1 },
       ),

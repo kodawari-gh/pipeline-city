@@ -48,6 +48,23 @@ export interface Margins {
 
 const cache = new Map<string, NetPlan<string, string>>();
 
+/** The block of a placed leaf or frame. The rest tuple: `cpufloor.Maker` sets these positions. */
+function makeBlock<K extends string>(
+  ...[s, r, parent, , frame]: Parameters<cpufloor.Maker<K, NetBlock<K>>>
+): NetBlock<K> {
+  const b: NetBlock<K> = { id: s.id, kind: s.kind, label: s.label, rect: { ...r } };
+  if (s.sub) {
+    b.sub = s.sub;
+  }
+  if (parent) {
+    b.parent = parent;
+  }
+  if (frame) {
+    b.frame = true;
+  }
+  return b;
+}
+
 /**
  * Lay `tree` out in a `size` area inside the margins, route `specs` through the gutters and return the plan. `extra` adds wires the router does not
  * find (a bus that runs along the margin, off the blocks); it sees the placed blocks. The result is cached by `key`.
@@ -73,19 +90,7 @@ export function layPlan<K extends string, L extends string, I>(opts: {
     tree,
     { x: m.x, y: m.top, w: size.w - 2 * m.x, h: size.h - m.top - m.bottom },
     blocks,
-    (s: cpufloor.Spec<K>, r, parent, _zone, frame) => {
-      const b: NetBlock<K> = { id: s.id, kind: s.kind, label: s.label, rect: { ...r } };
-      if (s.sub) {
-        b.sub = s.sub;
-      }
-      if (parent) {
-        b.parent = parent;
-      }
-      if (frame) {
-        b.frame = true;
-      }
-      return b;
-    },
+    makeBlock,
   );
   const links: NetLink<L>[] = cpufloor.routeWires<NetBlock<K>, L>(die, blocks, specs, undefined, tag).map((w) => ({
     ...w,

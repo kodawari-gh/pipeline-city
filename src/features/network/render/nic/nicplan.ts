@@ -134,21 +134,18 @@ const wires = (a: W[]): cpufloor.WireSpec<NicLinkKind>[] =>
 
 function build(i: NicPlanInput): { tree: N; specs: cpufloor.WireSpec<NicLinkKind>[] } {
   const ctl: cpufloor.Spec<K> = { id: 'ctl', kind: 'ctl', label: `${i.chip} CONTROLLER`, sub: i.std };
+  const macCol = cpufloor.col<K>(
+    [
+      L({ id: 'mac', kind: 'mac', label: 'MAC', sub: 'frames, CRC, flow control', f: 1.5 }),
+      L({ id: 'stats', kind: 'stats', label: 'STATISTICS', sub: 'the port counters', f: 0.8 }),
+    ],
+    { f: 1 },
+  );
   const tree = cpufloor.col<K>(
     [
-      cpufloor.row<K>(
-        [
-          L({ id: 'phy', kind: 'phy', label: 'PHY', sub: `${i.std} line side`, f: 1.15 }),
-          cpufloor.col<K>(
-            [
-              L({ id: 'mac', kind: 'mac', label: 'MAC', sub: 'frames, CRC, flow control', f: 1.5 }),
-              L({ id: 'stats', kind: 'stats', label: 'STATISTICS', sub: 'the port counters', f: 0.8 }),
-            ],
-            { f: 1 },
-          ),
-        ],
-        { f: 1.3 },
-      ),
+      cpufloor.row<K>([L({ id: 'phy', kind: 'phy', label: 'PHY', sub: `${i.std} line side`, f: 1.15 }), macCol], {
+        f: 1.3,
+      }),
       cpufloor.row<K>(
         [
           L({ id: 'rxq', kind: 'rxq', label: 'RX QUEUE', sub: 'frames in, downloads in flight', f: 1 }),

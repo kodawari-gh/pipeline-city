@@ -3035,7 +3035,6 @@
   "unicorn(no-array-fill-with-reference-type)": 7
  },
  "src/features/network/render/nic/nicart.ts": {
-  "eslint(max-params)": 1,
   "typescript(no-confusing-void-expression)": 1,
   "typescript(no-non-null-assertion)": 1,
   "unicorn(no-array-fill-with-reference-type)": 2,
@@ -3050,8 +3049,7 @@
   "typescript(no-non-null-assertion)": 1
  },
  "src/features/network/render/nic/nicplan.ts": {
-  "typescript(no-non-null-assertion)": 6,
-  "unicorn(max-nested-calls)": 2
+  "typescript(no-non-null-assertion)": 6
  },
  "src/features/network/render/nic/nicshow.ts": {
   "typescript(no-non-null-assertion)": 1,
@@ -3071,7 +3069,6 @@
   "unicorn(no-array-sort)": 1
  },
  "src/features/network/render/plan/netplan.ts": {
-  "eslint(max-params)": 1,
   "oxc(no-map-spread)": 1,
   "typescript(no-unnecessary-type-arguments)": 2,
   "typescript(no-unnecessary-type-assertion)": 2,
@@ -3080,7 +3077,6 @@
   "unicorn(prefer-export-from)": 1
  },
  "src/features/network/render/router/routerart.ts": {
-  "eslint(max-params)": 1,
   "typescript(no-confusing-void-expression)": 1,
   "typescript(no-non-null-assertion)": 1,
   "unicorn(no-array-fill-with-reference-type)": 2,
@@ -3092,8 +3088,7 @@
   "unicorn(no-array-for-each)": 5
  },
  "src/features/network/render/router/routerplan.ts": {
-  "typescript(no-non-null-assertion)": 1,
-  "unicorn(max-nested-calls)": 1
+  "typescript(no-non-null-assertion)": 1
  },
  "src/features/network/render/router/routershow.ts": {
   "typescript(switch-exhaustiveness-check)": 1

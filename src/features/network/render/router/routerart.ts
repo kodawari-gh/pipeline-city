@@ -45,7 +45,8 @@ function routerStyle(plan: routerplan.RouterPlan): dieart.PlanStyle<routerplan.R
     linkColor: (T, l) => T[ROUTER_LINK_COLOR[l.kind]],
     frame: (b) => Boolean(b.frame),
     symbol: (b) => routerGlyphArea(b),
-    draw: (g, T, b, _a, c, put) => routerGlyph({ g, T, block: b, color: c, put, input: plan.input }),
+    // (the rest tuple: `dieart.PlanStyle` sets these positions)
+    draw: (...[g, T, block, , color, put]) => routerGlyph({ g, T, block, color, put, input: plan.input }),
     cells: () => [],
   };
 }
