@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Snapshot } from '@/worker/game/game';
 import { fmtMoney } from '@/core/ui/logic';
 import { Icon } from '@/core/ui/kit/Icons';
-import { Rung } from './PickerCard';
+import { Rung } from './PickerRung';
 import { Showcase } from './Showcase';
 
 export { Gallery } from './Gallery';

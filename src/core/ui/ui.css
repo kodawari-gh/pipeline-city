@@ -869,7 +869,7 @@ button.chip[aria-pressed='true'] {
   fill: var(--accent);
 }
 
-/* Contextual picker: a popup next to the selected object (placement in PickerCard.tsx / place.ts). The shell is moved with
+/* Contextual picker: a popup next to the selected object (placement in pickerPlace.ts / place.ts). The shell is moved with
    transform and its height is set from its content; both glide. `.glide` (a different object was picked) is the slow one. */
 .picker {
   position: fixed;
@@ -10626,7 +10626,7 @@ button.buy {
 }
 
 /* Phone: one top tab. Its first row is the money, the speed and the menu; its second row is the level. It is one flat shade with no chamfers.
-   The power bill, phase, net, OS and slow motion are rows in the menu (Hud.tsx); the dock's lenses fold into one "Lens" branch (Inventory.tsx). */
+   The power bill, phase, net, OS and slow motion are rows in the menu (Hud.tsx); the dock's lenses fold into one "Lens" branch (LensBranch.tsx). */
 .lens-branch,
 .lens-pop {
   display: contents;

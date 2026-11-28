@@ -181,7 +181,7 @@ It lights from real traffic. The die views tell the board's live layer each rout
 
 ## The network lens
 
-The lens shows the path data takes, in the room's own space: plan, router, LAN lead, port, OS drive. It opens with the `N` key or the dock's **Network** button (`NetLensButton` in `economy/ui/shop/Inventory.tsx`; the key is in the Controls list). It shares the screen with the power and airflow lenses: `networkLens` in `src/app/hover.ts` is a signal, and turning one lens on turns the other two off (`hover.test.ts`). It is ready when `netLensReady(s)` is true: unlock level 4, a router or plan, a router in the inventory, or the LAN lead plugged in. It is in the room game only (not in Build my PC).
+The lens shows the path data takes, in the room's own space: plan, router, LAN lead, port, OS drive. It opens with the `N` key or the dock's **Network** button (`NetLensButton` in `economy/ui/shop/DockButtons.tsx`; the key is in the Controls list). It shares the screen with the power and airflow lenses: `networkLens` in `src/app/hover.ts` is a signal, and turning one lens on turns the other two off (`hover.test.ts`). It is ready when `netLensReady(s)` is true: unlock level 4, a router or plan, a router in the inventory, or the LAN lead plugged in. It is in the room game only (not in Build my PC).
 
 **Layers.** `Lens3D` (board feature) hosts `NetView3D` next to the power and airflow views, draws it when `networkLens` is on and hides it otherwise. `NetView3D` owns the veil (`makeVeil(NET_VEIL)`: a cool blue that dims the room but lets the machine read), the lines (`NetFlows`) and the pinned words (`AirTags3D`, the same pills as the airflow lens).
 

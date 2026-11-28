@@ -2,7 +2,7 @@ import type { Snapshot } from '@/worker/game/game';
 import { describeId } from '@/core/ui/logic';
 import { Icon } from '@/core/ui/kit/Icons';
 import { PartArt } from './PartArt';
-import { Compare } from './PickerCard';
+import { Compare } from './PickerCompare';
 import { compareRows, kindOf } from './picker';
 import { currentSpecFor, hasModel, kindIcon, kindLabel, tierOfSpec } from './shopdata';
 

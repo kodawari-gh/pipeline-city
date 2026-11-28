@@ -1,234 +1,15 @@
-import { effect } from '@preact/signals';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { selected, viewInset } from '@/app/hover';
-import { cameraRev, highlight } from '@/app/interaction';
-import {
-  ejectKey,
-  formatDrive,
-  plugKey,
-  powerButton,
-  powerCycle,
-  purchase,
-  setCpuClock,
-  setRamClock,
-  snapshot,
-  uninstall,
-  uninstallOs,
-} from '@/app/store';
+import { useEffect, useRef } from 'preact/hooks';
+import { selected } from '@/app/hover';
+import { setCpuClock, setRamClock, snapshot } from '@/app/store';
 import * as boardSim from '@/features/board/sim/specs';
 import type { Snapshot } from '@/worker/game/game';
-import { describeId, fmtClock, fmtMoney } from '@/core/ui/logic';
+import { fmtClock } from '@/core/ui/logic';
 import * as picker from './picker';
 import * as vrm from '@/features/board/ui/vrm';
 import { Icon } from '@/core/ui/kit/Icons';
-import { DeclineButton, Deadline, NeedChips } from '@/features/jobs/ui/Jobs';
-import * as levelUi from '../progress/levelui';
-import { openMilestones, openShopAt } from '@/core/ui/state';
-import { hasModel } from './shopdata';
-import { PartArt } from './PartArt';
-import { anchorOf } from '@/features/tutorial/ui/anchor';
-import * as place from '@/core/ui/place';
-import { STAT_HELP } from './stathelp';
-
-const shortName = (name: string) => name.split(' (')[0]!;
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-
-/** The lock and "Level N" of an item the player level still gates. Pressing it opens the milestone screen at that level. */
-function LockBadge({ lock, reason }: { lock: levelUi.LevelLock; reason?: string | undefined }) {
-  return (
-    <button
-      class="lockbadge"
-      title={reason}
-      aria-label={`Locked: unlocks at Level ${lock.level}, ${lock.name}. Show the levels`}
-      onClick={(e) => {
-        e.stopPropagation();
-        openMilestones(lock.level);
-      }}
-    >
-      <Icon name="lock" size={11} /> {levelUi.lockBadge(lock)}
-    </button>
-  );
-}
-
-/** The small "+ price" on a fitted or spare tile (or board card): buy another copy, which goes into the inventory. */
-function MoreButton({ specId, more }: { specId: string; more: levelUi.MoreOffer | undefined }) {
-  if (!more || (more.state !== 'ready' && more.state !== 'poor')) {
-    return null;
-  }
-  const cost = more.free ? 'free' : fmtMoney(more.price);
-  if (more.state === 'poor') {
-    return (
-      <span class="need warn more" title={`Buy another: ${more.reason}`}>
-        + {cost}
-      </span>
-    );
-  }
-  return (
-    <button
-      class="primary buy more"
-      aria-label={more.free ? 'Take another' : `Buy another for ${cost}`}
-      title={
-        more.free
-          ? 'Take another. It goes into your inventory.'
-          : `Buy another for ${cost}. It goes into your inventory.`
-      }
-      onClick={(e) => {
-        e.stopPropagation();
-        purchase(specId);
-      }}
-    >
-      {more.free ? '+ 1' : `+ ${cost}`}
-    </button>
-  );
-}
-
-/** One upgrade rung: owned, next (buy), blocked or later. Pressing the card compares it with the current part. */
-export function Rung({
-  step,
-  picked,
-  onPick,
-}: {
-  step: picker.LadderStep;
-  picked: boolean;
-  onPick: (id: string) => void;
-}) {
-  const cost = step.free ? 'free' : fmtMoney(step.price ?? 0);
-  const foot = (() => {
-    switch (step.state) {
-      case 'installed': {
-        return (
-          <>
-            <span class="need ok" title={step.spares ? `${step.spares} more in your inventory` : undefined}>
-              <Icon name="check" size={11} /> Fitted{step.spares ? ` +${step.spares}` : ''}
-            </span>
-            <MoreButton specId={step.specId} more={step.more} />
-          </>
-        );
-      }
-      case 'crate': {
-        return (
-          <>
-            <span class="need ok">
-              <Icon name="box" size={11} /> Spare{(step.spares ?? 1) > 1 ? ` x${step.spares}` : ''}
-            </span>
-            <MoreButton specId={step.specId} more={step.more} />
-          </>
-        );
-      }
-      case 'ready': {
-        return (
-          <button
-            class="primary buy"
-            onClick={(e) => {
-              e.stopPropagation();
-              purchase(step.specId);
-            }}
-            title={
-              step.free ? 'Take one. It goes into your inventory.' : `Buy for ${cost}. It goes into your inventory.`
-            }
-          >
-            {step.free ? 'Take' : `Buy ${cost}`}
-          </button>
-        );
-      }
-      case 'poor': {
-        return (
-          <span class="need warn" title={step.reason}>
-            <Icon name="dollar" size={11} /> {cost}
-          </span>
-        );
-      }
-      case 'blocked': {
-        return (
-          <span class="need bad" title={step.reason}>
-            <Icon name="lock" size={11} /> Blocked
-          </span>
-        );
-      }
-      case 'locked': {
-        return (
-          <span class="need mute" title={step.reason}>
-            <Icon name="lock" size={11} /> Later
-          </span>
-        );
-      }
-      case 'level': {
-        return <LockBadge lock={step.lock!} reason={step.reason} />;
-      }
-    }
-  })();
-  // A spare the sim will not fit right now (e.g. the OS needs more memory fitted first): the reason is in the rung.
-  const spareBlocked = step.state === 'crate' && !step.reason?.startsWith('In your inventory');
-  const footText = spareBlocked ? (
-    <span class="need warn" title={step.reason}>
-      <Icon name="lock" size={11} /> Not yet
-    </span>
-  ) : (
-    foot
-  );
-  const title =
-    step.reason ??
-    (step.state === 'installed' ? 'Fitted in the machine' : step.state === 'crate' ? step.reason : step.name);
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      data-buy={step.specId}
-      class={`rung ${step.state} ${step.soon ? 'soon' : ''} ${picked ? 'picked' : ''} ${highlight.value.includes(`buy:${step.specId}`) ? 'pulse' : ''}`}
-      title={step.warn ? `${title}. Warning: ${step.warn}` : title}
-      aria-pressed={picked}
-      onClick={() => onPick(step.specId)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onPick(step.specId);
-        }
-      }}
-    >
-      {step.warn && (
-        <span class="rwarn" aria-label={`Warning: ${step.warn}`}>
-          <Icon name="warn" size={11} />
-        </span>
-      )}
-      <span class="rtier">Tier {step.tier}</span>
-      <PartArt id={step.specId} size={76} />
-      <span class="rname">{shortName(step.name)}</span>
-      <span class="rfoot">{footText}</span>
-    </div>
-  );
-}
-
-/** Before/after bars: grey is the current part, coloured is the option; the delta is coloured by whether it is better. */
-export function Compare({ rows, option }: { rows: picker.CompareRow[]; option: string }) {
-  if (rows.length === 0) {
-    return null;
-  }
-  return (
-    <div class="compare" aria-label={`Compared with ${shortName(boardSim.getSpec(option)?.name ?? option)}`}>
-      {rows.map((r) => (
-        <div
-          class="crow"
-          key={r.key}
-          title={`${r.curText ? `${r.label}: ${r.curText} now, ${r.optText} with this` : `${r.label}: ${r.optText}`}. ${STAT_HELP[r.key] ?? ''}`}
-        >
-          <div class="ctop">
-            <Icon name={r.icon} size={12} />
-            <span class="clabel">{r.label}</span>
-            {r.deltaText && <b class={`delta ${r.trend ?? ''}`}>{r.deltaText}</b>}
-          </div>
-          {r.cur !== null && (
-            <div class="bar cur">
-              <i style={{ width: `${r.cur * 100}%` }} />
-            </div>
-          )}
-          <div class={`bar opt ${r.trend ?? ''}`}>
-            <i style={{ width: `${r.opt * 100}%` }} />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
+import { PickerBody } from './PickerBody';
+import { usePopupPlacement } from './pickerPlace';
+import { clamp01, shortName } from './pickerText';
 
 const ZONE_WORD: Record<picker.ZoneName, string> = { safe: 'Safe', throttle: 'Throttle', unstable: 'Unstable' };
 const ZONE_HELP: Record<picker.ZoneName, string> = {
@@ -286,6 +67,14 @@ function ClockDial({ s, cpu }: { s: Snapshot; cpu: NonNullable<picker.PickerMode
   );
 }
 
+/** The zone of a memory clock: the regulator's rating limits it as the heat does. */
+function ramZone(z: { throttleAt: number; unstableAt: number; overloadAt: number }, value: number): picker.ZoneName {
+  if (value >= Math.min(z.unstableAt, z.overloadAt)) {
+    return 'unstable';
+  }
+  return value >= z.throttleAt ? 'throttle' : 'safe';
+}
+
 /** Memory overclock dial: like the processor's, with a second marker where the memory regulator runs out of rating. */
 function RamClockDial({ s, dev }: { s: Snapshot; dev: NonNullable<picker.PickerModel['device']> }) {
   const spec = boardSim.getSpec(dev.spec) as boardSim.RamSpec | undefined;
@@ -298,8 +87,7 @@ function RamClockDial({ s, dev }: { s: Snapshot; dev: NonNullable<picker.PickerM
   const pos = (x: number) => clamp01((x - z.min) / span) * 100;
   const thrPct = pos(Math.min(z.throttleAt, z.overloadAt)),
     badPct = pos(Math.min(z.unstableAt, z.overloadAt));
-  const zone: picker.ZoneName =
-    value >= Math.min(z.unstableAt, z.overloadAt) ? 'unstable' : value >= z.throttleAt ? 'throttle' : 'safe';
+  const zone = ramZone(z, value);
   const est = 25 + (spec.loadW * spec.heatFactor * (value / spec.clock.base) ** 3) / spec.thermal.passive;
   return (
     <div
@@ -335,389 +123,16 @@ function RamClockDial({ s, dev }: { s: Snapshot; dev: NonNullable<picker.PickerM
   );
 }
 
-const VRM_CLASS: Record<vrm.VrmZone, string> = { safe: 'safe', busy: 'throttle', overload: 'unstable' };
-
-/**
- * The VRM readout: a load bar with the safe, busy and overload zones (demand over the phases' rating), then the live
- * numbers as icon chips. Each chip explains itself on hover (describeId's plain line for its id).
- */
-function VrmBlock({ v, s }: { v: vrm.VrmReadout; s: Snapshot }) {
-  const zone = v.burnt ? 'overload' : vrm.vrmZone(v.loadRatio);
-  const busyPct = (vrm.VRM_BUSY_RATIO / v.barMax) * 100;
-  const overPct = (1 / v.barMax) * 100;
-  const fillPct = clamp01(v.loadRatio / v.barMax) * 100;
-  const tip = (id: string) => describeId(id, s)?.plain ?? '';
-  return (
-    <section class="pblock vrm-sec" aria-label="VRM">
-      <h3>
-        <Icon name="bolt" size={11} /> {v.rail === 'ram' ? 'Memory VRM' : 'VRM'}{' '}
-        <span class={`zchip ${VRM_CLASS[zone]}`}>{v.burnt ? 'Burnt' : vrm.VRM_ZONE_WORD[zone]}</span>
-      </h3>
-      <div
-        class="vtrack"
-        title={`${v.rail === 'ram' ? 'The memory regulator. ' : ''}${vrm.VRM_ZONE_HELP[zone]} Demand ${v.demandA.toFixed(1)} A of ${v.capacityA} A.`}
-      >
-        <i class="vz safe" style={{ left: '0%', width: `${busyPct}%` }} />
-        <i class="vz busy" style={{ left: `${busyPct}%`, width: `${Math.max(0, overPct - busyPct)}%` }} />
-        <i class="vz overload" style={{ left: `${overPct}%`, width: `${Math.max(0, 100 - overPct)}%` }} />
-        <i class="vfill" style={{ width: `${fillPct}%` }} />
-      </div>
-      <div class="vrow mute">
-        <span title={tip('vrm.load')}>
-          <Icon name="gauge" size={11} /> {v.demandA.toFixed(1)} of {v.capacityA} A
-        </span>
-        <span title={tip('vrm.phases')}>
-          <Icon name="slot" size={11} /> {v.phases} x {v.ampsPerPhase} A
-        </span>
-      </div>
-      <div class="chips">
-        <span
-          class={`chip ${v.tempLevel}`}
-          title={`Temperature. Throttles at ${v.throttleC} C, unstable at ${v.unstableC} C, burns at ${v.damageC} C.`}
-        >
-          <Icon name="flame" size={12} /> {v.tempC.toFixed(0)} °C
-        </span>
-        <span class="chip" title={tip('vrm.efficiency')}>
-          <Icon name="eff" size={12} /> {Math.round(v.efficiency * 100)}%
-        </span>
-        <span
-          class={`chip ${v.throttle < 1 ? 'warn' : ''}`}
-          title={`Throttle: the regulator's heat holds the ${v.rail === 'ram' ? 'memory' : 'processor'} back by this much (100% is none).`}
-        >
-          <Icon name="clock" size={12} /> {Math.round(v.throttle * 100)}%
-        </span>
-        <span
-          class={`chip ${v.errProb > 0.02 ? 'bad' : ''}`}
-          title="Chance per busy tick that voltage droop crashes the machine. Zero while the regulator is safe."
-        >
-          <Icon name="warn" size={12} /> {(v.errProb * 100).toFixed(1)}%
-        </span>
-        <span class="chip" title={tip('vrm.heat')}>
-          <Icon name="bolt" size={12} /> {v.lossW.toFixed(1)} W
-        </span>
-        <span class="chip" title={tip('vrm.ripple')}>
-          <Icon name="wave" size={12} /> {v.ripple.toFixed(2)}
-        </span>
-        <span
-          class="chip"
-          title={
-            v.sink
-              ? `${v.sink.name}: cools the regulator. Coolers with a fan blow over it too; liquid ones do not.`
-              : `No ${v.rail === 'ram' ? 'RAM ' : ''}VRM heatsink: drag one onto the board's ${v.rail === 'ram' ? 'memory ' : ''}heatsink slot.`
-          }
-        >
-          <Icon name="fan" size={12} /> {v.sink ? v.sink.name : 'no heatsink'}
-        </span>
-      </div>
-    </section>
-  );
-}
-
-/** Live readings of an installed part as small icon chips. */
-function Readings({ dev }: { dev: NonNullable<picker.PickerModel['device']> }) {
-  if (dev.burnt) {
-    return (
-      <div class="chips">
-        <span class="chip bad">
-          <Icon name="warn" size={12} /> burnt out
-        </span>
-      </div>
-    );
+/** The clock dial of a processor or a memory stick that has one. */
+function ClockDials({ m, s }: { m: picker.PickerModel; s: Snapshot }) {
+  if (!m.clock || !m.device) {
+    return null;
   }
-  return (
-    <div class="chips">
-      <span
-        class="chip"
-        title="Temperature right now, in degrees Celsius. Too hot and the part slows down (throttles), then becomes unstable."
-      >
-        <Icon name="flame" size={12} /> {dev.tempC.toFixed(0)} °C
-      </span>
-      <span
-        class="chip"
-        title="Power it is drawing right now, in watts. All parts together must stay under the power supply's capacity."
-      >
-        <Icon name="bolt" size={12} /> {dev.powerW.toFixed(1)} W
-      </span>
-      <span
-        class="chip"
-        title="Speed it is really running at compared with its stock clock (1.00x). Above 1 is overclocked, below 1 is throttled by heat."
-      >
-        <Icon name="clock" size={12} /> {dev.effectiveClock.toFixed(2)}x clock
-      </span>
-      {dev.throttle < 1 && (
-        <span class="chip warn" title="Throttled: too hot, running slower than asked">
-          <Icon name="warn" size={12} /> slow
-        </span>
-      )}
-      {dev.unstable && (
-        <span class="chip bad" title="Unstable: errors restart the job">
-          <Icon name="warn" size={12} /> unstable
-        </span>
-      )}
-    </div>
-  );
+  if (m.kind === 'cpu' && s.cpuClock) {
+    return <ClockDial s={s} cpu={m.device} />;
+  }
+  return m.kind === 'ram' ? <RamClockDial s={s} dev={m.device} /> : null;
 }
-
-function Action({ a }: { a: picker.PickerAction }) {
-  // Uninstalling wipes the drive: it takes two presses (the first asks, the second does it).
-  const [armed, setArmed] = useState(false);
-  const run = () => {
-    switch (a.id) {
-      case 'power': {
-        powerButton();
-        break;
-      }
-      case 'powerCycle': {
-        powerCycle();
-        break;
-      }
-      case 'plug': {
-        if (a.keyId !== undefined) {
-          plugKey(a.keyId);
-        }
-        break;
-      }
-      case 'eject': {
-        ejectKey();
-        break;
-      }
-      case 'uninstall': {
-        if (a.deviceId) {
-          uninstall(a.deviceId);
-        }
-        break;
-      }
-      case 'uninstallOs': {
-        if (!armed) {
-          setArmed(true);
-          return;
-        }
-        setArmed(false);
-        uninstallOs();
-        break;
-      }
-      case 'formatDrive': {
-        if (!armed) {
-          setArmed(true);
-          return;
-        }
-        setArmed(false);
-        if (a.deviceId) {
-          formatDrive(a.deviceId, true);
-        }
-        break;
-      }
-    }
-  };
-  const label =
-    armed && a.id === 'uninstallOs'
-      ? 'Really uninstall? The drive is wiped'
-      : armed && a.id === 'formatDrive'
-        ? 'Really format? The drive is wiped'
-        : a.label;
-  return (
-    <button
-      class={a.primary || armed ? 'primary' : ''}
-      disabled={Boolean(a.why)}
-      title={
-        a.why ??
-        (a.id === 'formatDrive'
-          ? 'Writes a fresh filesystem on the drive. Everything on it is lost, datasets too.'
-          : a.id === 'uninstallOs'
-            ? 'Takes the OS off its drive and back into your inventory. The drive is wiped.'
-            : a.id === 'uninstall'
-              ? 'Takes it out of the machine and into your inventory (a processor takes its cooler along).'
-              : undefined)
-      }
-      onClick={run}
-    >
-      {label}
-    </button>
-  );
-}
-
-/** The installed OS: status, slots, the queue, the running job, held keys to collect, the host drive and the later tiers. */
-function OsBlock({
-  sec,
-  picked,
-  onPick,
-}: {
-  sec: picker.OsSection;
-  picked: string | null;
-  onPick: (id: string) => void;
-}) {
-  return (
-    <section class="pblock os-sec" aria-label={sec.name}>
-      <h3 title={sec.name}>
-        <Icon name="cpu" size={11} /> OS <span class={`chip ${sec.level}`}>{sec.status}</span>
-      </h3>
-      <div class="chips">
-        <span class="chip" title="Operating system tier">
-          <Icon name="gauge" size={12} /> tier {sec.tier}
-        </span>
-        <span class="chip" title="Programs it runs at once">
-          <Icon name="cpu" size={12} /> {sec.programSlots} at once
-        </span>
-        <span class="chip" title="Jobs in the queue, out of its slots">
-          <Icon name="slot" size={12} /> {sec.queue.length}/{sec.queueSlots}
-        </span>
-        {sec.host && (
-          <span class="chip" title={`Space used on the drive in ${sec.host.slot}`}>
-            <Icon name="memory" size={12} /> {sec.host.usedK}/{sec.host.capK}K
-          </span>
-        )}
-      </div>
-      {sec.running && (
-        <div class="pline info">
-          <Icon name="clock" size={12} /> Running {sec.running}
-        </div>
-      )}
-      {sec.queue.map((q) => (
-        <div class={`osrow ${q.job && !q.job.runnable ? 'stuck' : ''}`} key={`q${q.keyId}`}>
-          <span class="oname">{q.label}</span>
-          <span class="mute">{q.type}</span>
-          <span class={q.state === 'result' ? 'ok' : 'mute'}>{q.text}</span>
-          {q.job && (q.job.needs.length > 0 || !q.job.runnable || q.job.declinable) && (
-            <div class="osrow-sub">
-              <NeedChips job={q.job} />
-              <Deadline job={q.job} />
-              <span class="grow" />
-              <DeclineButton job={q.job} via="job" compact />
-            </div>
-          )}
-        </div>
-      ))}
-      {sec.ladder.length > 0 && (
-        <div class="rungs">
-          {sec.ladder.map((r) => (
-            <Rung key={r.specId} step={r} picked={r.specId === picked} onPick={onPick} />
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function Body({ m, s, content }: { m: picker.PickerModel; s: Snapshot; content: { current: HTMLDivElement | null } }) {
-  // The option the bars compare against: the picked rung, else the selected part, else the first upgrade on offer.
-  const [picked, setPicked] = useState<string | null>(null);
-  const firstOffer =
-    m.ladder.find((r) => r.state === 'crate' || r.state === 'ready' || r.state === 'poor' || r.state === 'blocked')
-      ?.specId ?? null;
-  // With nothing on offer the bars still compare with the next tier up (locked or not), so its cost and delta show.
-  const next = picker.nextUpgrade(m.ladder);
-  const option = picked ?? m.focus ?? firstOffer ?? next?.specId ?? null;
-  // Operating systems have their own stats (programs, queue), so they are not compared with hardware bars.
-  const artId =
-    m.device?.spec ??
-    (m.kind === 'board' ? picker.boardId(s.boardTier) : m.kind === 'case' ? picker.caseId(s.caseTier) : m.focus);
-  // With a clock dial the overclock warnings are shown by the dial's zone, not as text.
-  const lines: picker.PickerLine[] = m.clock ? m.lines.filter((l) => l.level === 'info' || l.level === 'ok') : m.lines;
-  // Words only where something is wrong or the object has nothing else to show: warnings always, one plain line for a bare socket.
-  const calm = (l: picker.PickerLine) => l.level === 'info' || l.level === 'ok';
-  const shownLines = [
-    ...lines.filter((l) => !calm(l)),
-    ...(m.device || m.ladder.length > 0 ? [] : lines.filter(calm).slice(0, 1)),
-  ];
-  const psu = m.kind === 'psu' ? s.power : null;
-  const loadFrac = psu && psu.budgetW > 0 ? psu.totalW / psu.budgetW : 0;
-  // A CPU row the board's VRM cannot feed says so in words, once, under the bars.
-  const optWarn =
-    (m.kind === 'cpu' || m.kind === 'os') && option ? m.ladder.find((r) => r.specId === option)?.warn : undefined;
-  const optName = option ? shortName(boardSim.getSpec(option)?.name ?? option) : '';
-
-  return (
-    <div class="pk-content" ref={content} data-kind={m.kind} aria-label={m.title}>
-      <button
-        class="close"
-        aria-label="Close"
-        title="Close (Esc)"
-        onClick={() => {
-          selected.value = null;
-        }}
-      >
-        <Icon name="close" size={11} />
-      </button>
-      <header class="phead">
-        {artId &&
-          (m.kind === 'cpu' ||
-            m.kind === 'ram' ||
-            m.kind === 'psu' ||
-            m.kind === 'cooler' ||
-            m.kind === 'fan' ||
-            m.kind === 'radiator' ||
-            m.kind === 'display' ||
-            m.kind === 'board' ||
-            m.kind === 'vrm-sink' ||
-            m.kind === 'ram-sink') && (
-            <div class="part">
-              <PartArt id={artId} size={104} />
-            </div>
-          )}
-        <div class="ptext">
-          <div class="ptitle" title={m.nerd ? `${m.plain} ${m.nerd}` : m.plain}>
-            {m.title}
-            {m.tag && (
-              <>
-                {' '}
-                <span class="chip idle" title="The client is online now, so this key expires without a penalty.">
-                  {m.tag}
-                </span>
-              </>
-            )}
-          </div>
-          {artId && hasModel(m.kind) && (
-            <button class="sc-3d" title="Look at it in 3D in the shop" onClick={() => openShopAt(artId)}>
-              <Icon name="box" size={12} /> 3D view
-            </button>
-          )}
-        </div>
-      </header>
-      {m.job && (m.job.needs.length > 0 || !m.job.runnable) && (
-        <div class="jobrow">
-          <NeedChips job={m.job} />
-          <Deadline job={m.job} />
-        </div>
-      )}
-      {m.device && !m.device.burnt && m.kind !== 'psu' && m.kind !== 'cooler' && m.kind !== 'fan' && (
-        <Readings dev={m.device} />
-      )}
-      {psu && (
-        <div
-          class={`bar load ${psu.tripped ? 'bad' : loadFrac > 0.85 ? 'warn' : ''}`}
-          title={`${psu.totalW.toFixed(0)} W of ${psu.budgetW} W`}
-        >
-          <i style={{ width: `${Math.min(100, loadFrac * 100)}%` }} />
-        </div>
-      )}
-      {shownLines.map((l, i) => (
-        <div key={i} class={`pline ${l.level === 'info' ? '' : l.level}`}>
-          {l.text}
-        </div>
-      ))}
-      {m.vrm && m.kind === 'info' && <VrmBlock v={m.vrm} s={s} />}
-      {m.clock && m.device && m.kind === 'cpu' && s.cpuClock && <ClockDial s={s} cpu={m.device} />}
-      {m.clock && m.device && m.kind === 'ram' && <RamClockDial s={s} dev={m.device} />}
-      {m.vrm && (m.kind === 'cpu' || m.kind === 'ram') && <VrmBlock v={m.vrm} s={s} />}
-      {optWarn && (
-        <div class="pline warn">
-          {optName}: {optWarn}
-        </div>
-      )}
-      {m.osSection && <OsBlock sec={m.osSection} picked={option} onPick={setPicked} />}
-      {m.actions.length > 0 && (
-        <div class="pactions">
-          {m.actions.map((a) => (
-            <Action key={a.id + (a.keyId ?? '')} a={a} />
-          ))}
-          {m.job && <DeclineButton job={m.job} via="key" />}
-        </div>
-      )}
-    </div>
-  );
-}
-
-const GAP_REM = 0.9;
 
 /**
  * The contextual card for the selected id: a part (with upgrades), a key, the power button or the USB port. It is a popup
@@ -731,8 +146,6 @@ export function PickerCard() {
   const s = snapshot.value;
   const shell = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const glideTimer = useRef<number>(0);
-  const lastId = useRef<string | null>(null);
 
   // Escape closes the card. Registered while a card is open only.
   useEffect(() => {
@@ -750,86 +163,7 @@ export function PickerCard() {
 
   // A spare part in the inventory shows its stats in the shelf's own side card, not here.
   const m = id && s && !id.startsWith('inv:') ? picker.pickerFor(id, s) : null;
-  const open = m !== null;
-
-  useEffect(() => {
-    const el = shell.current,
-      inner = content.current;
-    if (!open || !el || !inner || !id) {
-      lastId.current = null;
-      return;
-    }
-    // A card that has just opened is placed at once (no glide in from the top left, where the shell starts).
-    const first = lastId.current === null;
-    if (first) {
-      el.classList.add('nomove');
-    }
-    const reposition = () => {
-      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const inset = viewInset.peek();
-      const vw = window.innerWidth,
-        vh = window.innerHeight;
-      const tile = id.startsWith('inv:') ? document.querySelector(`[data-inv~="${CSS.escape(id.slice(4))}"]`) : null;
-      let free: place.Rect = {
-        x: inset.left,
-        y: inset.top,
-        w: vw - inset.left - inset.right,
-        h: vh - inset.top - inset.bottom,
-      };
-      let anchor: place.Rect | null = null;
-      let order: place.Side[] | undefined;
-      if (tile) {
-        const r = tile.getBoundingClientRect();
-        anchor = { x: r.left, y: r.top, w: r.width, h: r.height };
-        // The popup stays above the shelf it is anchored to (the shelf's reserved space is the bottom inset).
-        free = { x: 0, y: inset.top, w: vw, h: vh - inset.top - inset.bottom };
-        order = ['above', 'right', 'left'];
-      } else {
-        const a = anchorOf(id);
-        if (a && a.visible) {
-          anchor = { x: a.x, y: a.y, w: a.w, h: a.h };
-        }
-      }
-      const margin = rem * 0.5;
-      free = { x: free.x + margin, y: free.y, w: Math.max(1, free.w - 2 * margin), h: Math.max(1, free.h - margin) };
-      const width = el.offsetWidth;
-      const maxH = Math.max(rem * 8, free.h);
-      const natural = inner.offsetHeight + 2;
-      const h = Math.min(natural, maxH);
-      el.style.height = `${h}px`;
-      const pl = anchor
-        ? place.placePopup(anchor, { w: width, h }, free, rem * GAP_REM, order)
-        : place.dockPlacement({ w: width, h }, free);
-      el.dataset['side'] = pl.side;
-      el.style.setProperty('--tail', `${pl.tail}px`);
-      el.style.transform = `translate(${Math.round(pl.x)}px, ${Math.round(pl.y)}px)`;
-    };
-    // A different object: glide (slow transition) instead of following (short one).
-    if (lastId.current !== null && lastId.current !== id) {
-      el.classList.add('glide');
-      globalThis.clearTimeout(glideTimer.current);
-      glideTimer.current = globalThis.setTimeout(() => el.classList.remove('glide'), 520);
-    }
-    lastId.current = id;
-    reposition();
-    if (first) {
-      void el.offsetWidth;
-      el.classList.remove('nomove');
-    }
-    const ro = new ResizeObserver(reposition);
-    ro.observe(inner);
-    const stop = effect(() => {
-      cameraRev.value;
-      viewInset.value;
-      reposition();
-    });
-    window.addEventListener('resize', reposition);
-    return () => {
-      ro.disconnect();
-      stop();
-      window.removeEventListener('resize', reposition);
-    };
-  }, [open, id]);
+  usePopupPlacement({ shell, content, open: m !== null, id });
 
   if (!id || !s || !m) {
     return null;
@@ -839,7 +173,7 @@ export function PickerCard() {
     <aside class="card picker part-picker" ref={shell} data-side="dock" aria-label={m.title}>
       <i class="tail" aria-hidden="true" />
       <div class="pk-body">
-        <Body key={id} m={m} s={s} content={content} />
+        <PickerBody key={id} m={m} s={s} content={content} dials={<ClockDials m={m} s={s} />} />
       </div>
     </aside>
   );
