@@ -5,7 +5,7 @@ import { loadConfig } from '../update-gh-board/board.mjs';
 import { AGENT_ALLOW, AGENT_DENY, findClaude } from './agents.mjs';
 import * as history from './history.mjs';
 import { processAlive, readJson, runnerLive } from './hud-files.mjs';
-import { STOPPED, applyRetry } from './ladder.mjs';
+import { DEFAULT_LADDER, STOPPED, applyRetry } from './ladder.mjs';
 import { changedFiles, livePeers, peerLines, pidAlive } from './peers.mjs';
 import { DEFAULT_PIPELINE, loadPipeline, resolvePipeline } from './pipeline.mjs';
 import { heartbeat } from './stream.mjs';
@@ -251,7 +251,10 @@ export class SwarmBase {
     } catch {
       pipeline = DEFAULT_PIPELINE; // gc and stop paths must work with a broken file: `run` refuses it
     }
-    return resolvePipeline(pipeline, { body: this.t(n).noTests ? 'Tests: none' : '' });
+    return resolvePipeline(pipeline, { body: this.state?.tickets[n]?.noTests ? 'Tests: none' : '' }); // makes no state entry
+  }
+  ladderOf(n) {
+    return this.pipelineOf(n).ladder ?? DEFAULT_LADDER;
   }
   /** Keep the resolved pipeline of ticket `n` for its run. */
   setPipeline(n, pipeline) {

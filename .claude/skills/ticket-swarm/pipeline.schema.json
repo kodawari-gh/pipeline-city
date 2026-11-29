@@ -25,7 +25,7 @@
       "additionalProperties": false,
       "properties": {
         "to": { "$ref": "#/$defs/name" },
-        "who": { "enum": ["roles-in-findings", "all"] }
+        "who": { "enum": ["roles-in-findings", "all-workers"] }
       }
     },
     "ladder": {

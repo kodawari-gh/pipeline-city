@@ -2,8 +2,8 @@
 import { getIssue, setStatus } from '../update-gh-board/board.mjs';
 import { branchName } from './base.mjs';
 import { StopError } from './errors.mjs';
-import { routed, findingsNote } from './findings.mjs';
-import { EFFORTS, MODELS, ladderTier, tierName } from './ladder.mjs';
+import { routed, roleNote } from './findings.mjs';
+import { ladderTier, tierName } from './ladder.mjs';
 import { loadPipeline, resolvePipeline } from './pipeline.mjs';
 import { settleWorkers, git, gitOk, cleanWorktree } from './proc.mjs';
 import { WORK_SCHEMA } from './schemas.mjs';
@@ -83,22 +83,23 @@ export class SwarmTicket extends SwarmVerdict {
     }
     const planned = issue.item?.planned;
     const workers = this.roles(n).filter((r) => r !== 'merge');
+    const [ladder, who] = [this.ladderOf(n), this.pipelineOf(n).back?.who];
     if (T.noTests) {
       this.emit(`#${n} Tests: none, no tester`);
     }
-    if (T.askSplit && (await this.splitAsked({ n, issue, tier: ladderTier(T, planned) }, workers))) {
+    if (T.askSplit && (await this.splitAsked({ n, issue, tier: ladderTier(T, planned, ladder) }, workers))) {
       return;
     }
-    let relaunch = routed(T, workers);
+    let relaunch = routed(T, workers, who);
     if (this.passedBeforeStop(n, this.wt(n, this.intRole(n)), workers)) {
       this.emit(`#${n} passed review before the stop: landing`);
-      return this.land(n, issue, ladderTier(T, planned));
+      return this.land(n, issue, ladderTier(T, planned, ladder));
     }
     // A pause cut the workers of this round before a restart: the round goes on, it is not a new one.
     let held = T.cut && T.rounds > 0 && T.heldRound === T.rounds ? 'pause' : null;
     let pending = this.reopen(n, workers) && !held;
     for (;;) {
-      const tier = ladderTier(T, planned);
+      const tier = ladderTier(T, planned, ladder);
       if (!tier) {
         throw new StopError('ladder exhausted', 'exhausted');
       }
@@ -117,7 +118,7 @@ export class SwarmTicket extends SwarmVerdict {
       // A timeout cut the round: it goes on where it was.
       held = outcome === 'work' ? 'timeout' : null;
       pending = outcome === 'merge';
-      relaunch = routed(T, workers);
+      relaunch = routed(T, workers, who);
     }
   }
 
@@ -188,7 +189,8 @@ export class SwarmTicket extends SwarmVerdict {
 
   /** The optimizer run that the owner asked for. An exhausted ladder has no tier: the top one then stands for it. */
   async splitAsked(round, workers) {
-    const tier = round.tier ?? { model: MODELS.at(-1), effort: EFFORTS.at(-1) };
+    const { models, efforts } = this.ladderOf(round.n);
+    const tier = round.tier ?? { model: models.at(-1), effort: efforts.at(-1) };
     const hit = { trigger: 'owner', reason: 'the owner asked for a split' };
     return this.checkpoint({ ...round, tier }, workers, hit);
   }
@@ -210,11 +212,11 @@ export class SwarmTicket extends SwarmVerdict {
       ? 'An earlier run timed out. Its work is committed on the branches (git log): check it, finish it, and commit after each small step.\n'
       : '';
     const workers = this.workersOf(n).map((a) => a.role);
-    const note = timedOut + findingsNote(this.t(n), relaunch, workers);
+    const noteOf = (role) => timedOut + roleNote(this.t(n), role, { relaunch, workers });
     const tip = git(this.wt(n, this.intRole(n)), 'rev-parse', 'HEAD');
     const blockers = [];
     this.setStep(n, workStep(relaunch, workers));
-    const jobs = relaunch.map(async (role) => this.runWorker(round, { role, tip, note, blockers }));
+    const jobs = relaunch.map(async (role) => this.runWorker(round, { role, tip, note: noteOf(role), blockers }));
     await settleWorkers(jobs, blockers);
   }
 
@@ -227,7 +229,7 @@ export class SwarmTicket extends SwarmVerdict {
     const agent = worker?.agent ?? `swarm-${role}`;
     // A worker that shares an agent definition with another one writes its own stream file.
     const part = agent === `swarm-${role}` ? undefined : role;
-    const out = await this.agent({ role: agent, n, cwd: p, tier, prompt, schema: WORK_SCHEMA, part });
+    const out = await this.agent({ role: agent, as: role, n, cwd: p, tier, prompt, schema: WORK_SCHEMA, part });
     if (out.blocker && worker?.owns === 'tests') {
       // A failing test is the coder's work, not a stop: the reviewer sends it back as a finding.
       this.emit(`#${n} tester note: ${out.blocker.slice(0, 200)}`);

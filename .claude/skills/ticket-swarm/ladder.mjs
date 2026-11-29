@@ -7,35 +7,52 @@ export const RESUMABLE = new Set(['running', 'critical', 'permission']);
 /** Phases `retry` can resume: every stop. */
 export const STOPPED = new Set(['critical', 'permission', 'blocked', 'exhausted']);
 
+/** The `ladder` of a pipeline that says nothing about it. `pin`: the model of a role, by role name. */
+export const DEFAULT_LADDER = { models: MODELS, efforts: EFFORTS, softFailsPerTier: 2, pin: {} };
+
+/**
+ * The place of model `name` in the `models` of a ladder. A ladder without it starts at its first stronger model,
+ * else at its last one.
+ */
+function startOf(models, name) {
+  if (models.includes(name)) {
+    return models.indexOf(name);
+  }
+  const stronger = models.findIndex((m) => MODELS.indexOf(m) > MODELS.indexOf(name));
+  return stronger === -1 ? models.length - 1 : stronger;
+}
+
 /** Tier for a ticket after `failures` reviewer FAILs, starting at the planned model. null = exhausted. */
-export function tierAt(planned, failures) {
-  const m = MODELS.indexOf(String(planned).toLowerCase());
-  if (m === -1) {
+export function tierAt(planned, failures, ladder = DEFAULT_LADDER) {
+  const name = String(planned).toLowerCase();
+  if (!MODELS.includes(name)) {
     throw new Error(`Planned model "${planned}" is not swarmable`);
   }
-  const i = m * EFFORTS.length + failures;
-  if (i >= MODELS.length * EFFORTS.length) {
+  const { models, efforts } = { ...DEFAULT_LADDER, ...ladder };
+  const i = startOf(models, name) * efforts.length + failures;
+  if (i >= models.length * efforts.length) {
     return null;
   }
-  return { model: MODELS[Math.floor(i / EFFORTS.length)], effort: EFFORTS[i % EFFORTS.length] };
+  return { model: models[Math.floor(i / efforts.length)], effort: efforts[i % efforts.length] };
 }
 export const tierName = (t) => `${t.model} ${t.effort}`;
 
 /**
  * Count a FAIL round on the ladder. A hard failure climbs one tier. A soft one (a repo gate, or only small new
- * findings) climbs only on every `perTier`-th soft failure in a row, so the ladder still ends.
+ * findings) climbs only on every `softFailsPerTier`-th soft failure in a row, so the ladder still ends.
  */
-export function softOrHardFail(T, soft, perTier) {
+export function softOrHardFail(T, soft, ladder = DEFAULT_LADDER) {
+  const { softFailsPerTier } = { ...DEFAULT_LADDER, ...ladder };
   T.softStreak = soft ? (T.softStreak ?? 0) + 1 : 0;
-  if (!soft || T.softStreak >= perTier) {
+  if (!soft || T.softStreak >= softFailsPerTier) {
     T.failures++;
     T.softStreak = 0;
   }
 }
 
 /** The ticket's tier now. A retry with a model restarts the ladder there: small findings need no top tier. */
-export function ladderTier(T, planned) {
-  return tierAt(T.restart?.model ?? planned, T.failures - (T.restart?.at ?? 0));
+export function ladderTier(T, planned, ladder = DEFAULT_LADDER) {
+  return tierAt(T.restart?.model ?? planned, T.failures - (T.restart?.at ?? 0), ladder);
 }
 
 /**

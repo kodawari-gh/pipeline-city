@@ -106,7 +106,7 @@ export class SwarmGates extends SwarmWorktrees {
     this.history.recordFindings(T, T.findings);
     // A gate failure is mostly a coder/tester mismatch, not a weak model.
     const soft = stage.fail !== 'hard';
-    softOrHardFail(T, soft, this.sw.gateFailsPerTier);
+    softOrHardFail(T, soft, this.ladderOf(n));
     this.history.closeRound(T, soft ? 'soft' : 'fail', stage.id);
     T.failRounds = (T.failRounds ?? 0) + 1;
     T.unfinished = false;
@@ -152,7 +152,7 @@ export class SwarmGates extends SwarmWorktrees {
         // Parallel reviewers write one stream file each.
         const own = a.agent === `swarm-${a.role}` ? '' : a.role;
         const part = [own, total > 1 ? index + 1 : 0].filter(Boolean).join('-') || 0;
-        return this.agent({ role: a.agent, n, cwd, tier, prompt, schema: REVIEW_SCHEMA, part });
+        return this.agent({ role: a.agent, as: a.role, n, cwd, tier, prompt, schema: REVIEW_SCHEMA, part });
       });
       // Every part ends before a failure stops the ticket: no reviewer outlives its worktree.
       const settled = await Promise.allSettled(batch);

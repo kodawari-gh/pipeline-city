@@ -69,7 +69,7 @@ export class SwarmVerdict extends SwarmOptimize {
     }
     // Small, new findings need no stronger model: they count as a soft failure, like a gate failure.
     const soft = stage?.fail === 'soft' || T.findings.every((f) => f.size === 'small' && !f.repeat);
-    softOrHardFail(T, soft, this.sw.gateFailsPerTier);
+    softOrHardFail(T, soft, this.ladderOf(n));
     this.history.closeRound(T, soft ? 'soft' : 'fail', stage?.id);
     this.save();
   }

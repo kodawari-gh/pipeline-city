@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { readJson } from './hud-files.mjs';
-import { EFFORTS, MODELS } from './ladder.mjs';
+import { DEFAULT_LADDER } from './ladder.mjs';
 import { fieldOf, isObject, schemaErrors } from './pipeline-schema.mjs';
 
 export const PIPELINE_FILE = 'docs/agents/pipeline.json';
@@ -34,7 +34,7 @@ export const DEFAULT_PIPELINE = {
     { id: 'land', kind: 'land' },
   ],
   back: { to: 'build', who: 'roles-in-findings' },
-  ladder: { models: [...MODELS], efforts: [...EFFORTS], softFailsPerTier: 2, pin: {} },
+  ladder: structuredClone(DEFAULT_LADDER),
   profiles: BUILTIN_PROFILES,
 };
 

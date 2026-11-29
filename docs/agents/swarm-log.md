@@ -339,6 +339,8 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #349 | 2 | sonnet medium | FAIL | .claude/skills/ticket-swarm/pipeline.mjs: A file stage that omits`commands`, `rerun`or`splitAbove`, with no matching board.json key, stays without the value, but PIPELINE.md 3.1 (added here) says it gets the default. Fall back to the `DEFAULT_PIPELINE` stage values after the board keys in ... |
 | #349 | 3 | sonnet high | PASS | node --test .claude/skills/ticket-swarm/pipeline.test.mjs .claude/skills/ticket-swarm/drain.test.mjs: pass (25/25); npm run check: not rerun; the runner gate passed on this HEAD |
 | #350 | 1 | opus medium | PASS | node --test pipeline-work, drain, optimizer-loop, land, history .test.mjs: PASS (29/29) |
-| #357 | 1 | haiku medium | FAIL | runner check failed: node --test ".claude/skills/**/*.test.mjs" |
+| #357 | 1 | haiku medium | FAIL | runner check failed: node --test ".claude/skills/**/\*.test.mjs" |
 | #357 | 2 | haiku medium | PASS | node --test .claude/skills/ticket-swarm/health-pipeline.test.mjs .claude/skills/ticket-swarm/health.test.mjs: pass (40 of 40); npm run check: passed on the runner's run, not rerun |
 | #351 | 1 | opus medium | PASS | node --test .claude/skills/ticket-swarm/pipeline-stages.test.mjs .claude/skills/ticket-swarm/review.test.mjs .claude/skills/ticket-swarm/drain.test.mjs .claude/skills/ticket-swarm/land.test.mjs ... |
+| #352 | 1 | sonnet medium | FAIL | runner check failed: node --test ".claude/skills/**/*.test.mjs" |
+| #352 | 2 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/pipeline-ladder.test.mjs .claude/skills/ticket-swarm/drain.test.mjs .claude/skills/ticket-swarm/review.test.mjs: pass (24/24); npm run check: not rerun; the ... |

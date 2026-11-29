@@ -1,6 +1,6 @@
 # Editable swarm pipeline: scope
 
-Status: tickets 1 to 3 of section 7 are built: the model, `pipeline show` and `check`; the `work` stage; the `merge`, `gates` and `review` stages in the order of the file. The HUD does not read the pipeline yet. Parent ticket 8 of the build order in [`SPEC.md`](SPEC.md).
+Status: tickets 1 to 4 of section 7 are built: the model, `pipeline show` and `check`; the `work` stage; the `merge`, `gates` and `review` stages in the order of the file; the way back and the ladder. The HUD does not read the pipeline yet. Parent ticket 8 of the build order in [`SPEC.md`](SPEC.md).
 
 ## 1. Problem
 
@@ -44,7 +44,7 @@ A pipeline is a **line of stages with one loop back**. It is not a free graph.
 | `land`     | 1, last   | Squash and close. Not editable in this scope                                                                       |
 
 - `gates` and `review` stages can be in any order between `merge` and `land`. Example: gates, review, then a second review by a UI reviewer.
-- A FAIL in any stage goes back to the `work` stage. The pipeline says who works again: the roles the findings name, or all workers.
+- A FAIL in any stage goes back to the `work` stage. The pipeline says who works again (`back.who`): `roles-in-findings` or `all-workers`. A finding that names no worker of the pipeline goes to all workers.
 - The ladder is part of the file: the models, the efforts, the soft fails per tier, the pinned model of a role.
 - **Profiles**: a pipeline can have named variants, chosen by a ticket label or a line of the ticket text. `Tests: none` becomes the built-in profile with no tester. Example: a `docs` profile with one worker and a cheap reviewer.
 
