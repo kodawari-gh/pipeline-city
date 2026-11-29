@@ -29,10 +29,9 @@
         --amber: light-dark(#9a6700, #d29922);
         --red: light-dark(#cf222e, #f85149);
         --grey: light-dark(#6e7781, #7d8590);
-        --teal: light-dark(#1b7c83, #39c5cf);
-        --m1: light-dark(#62c2ca, #1f7a82);
-        --m2: light-dark(#1f97a1, #2fa9b3);
-        --m3: light-dark(#0b5e66, #7fe3ea);
+        --haiku: light-dark(#4f8200, #7fae28);
+        --sonnet: light-dark(#0596b0, #2aa9bd);
+        --opus: light-dark(#b5267a, #d24d96);
         --on-solid: light-dark(#fff, #0d1117);
         --ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
         --mono: 'Cascadia Code', 'Cascadia Mono', ui-monospace, 'SF Mono', consolas, monospace;
@@ -190,10 +189,6 @@
 
       .c-grey {
         color: var(--grey);
-      }
-
-      .c-teal {
-        color: var(--teal);
       }
 
       kbd {
@@ -464,95 +459,93 @@
       }
 
       /* ---------- hex, tier, pips, phases ---------- */
-      .hex {
+      .orb {
+        display: block;
         flex: none;
-        overflow: visible;
       }
 
-      .hex .shell {
-        stroke: var(--teal);
-        stroke-width: 1.75;
-        stroke-linejoin: round;
+      svg.orb .ring {
         fill: none;
+        stroke: currentcolor;
+        stroke-width: 1.5;
+        opacity: 0.4;
       }
 
-      .hex.sonnet .shell {
-        fill: color-mix(in srgb, var(--teal) 32%, transparent);
-      }
-
-      .hex.opus .shell {
-        fill: var(--teal);
-      }
-
-      .hex.free .shell {
-        stroke: var(--faint);
-        stroke-dasharray: 2.5 2.5;
-        stroke-width: 1.25;
-      }
-
-      .hex text {
-        font: 700 11px var(--ui);
-        fill: var(--teal);
-        text-anchor: middle;
-      }
-
-      .hex.opus text {
-        fill: var(--on-solid);
-      }
-
-      .hexorb {
-        position: relative;
-        display: inline-grid;
-        place-items: center;
-        flex: none;
-        color: var(--m3);
-      }
-
-      .hexorb .hex .shell {
-        stroke-width: 1.25;
-      }
-
-      .hexorb .hex.sonnet .shell {
-        fill: color-mix(in srgb, var(--teal) 18%, transparent);
-      }
-
-      .hexorb > * {
-        grid-area: 1 / 1;
-      }
-
-      .hexorb canvas {
-        width: 70%;
-        height: 70%;
-      }
-
-      .hexorb.opus {
-        color: var(--on-solid);
-      }
-
-      .hex .orbit {
+      svg.orb .orbit {
         transform-origin: 12px 12px;
         transform-box: view-box;
         animation: spin 1.8s linear infinite;
       }
 
-      .hex .orbit circle {
-        fill: var(--blue);
+      svg.orb .orbit circle {
+        fill: currentcolor;
       }
 
-      .human {
-        display: inline-grid;
-        place-items: center;
-        width: 1.25rem;
-        height: 1.25rem;
-        border: 1.5px solid var(--muted);
+      .slot {
+        display: block;
+        flex: none;
+        border: 1.5px dashed var(--faint);
         border-radius: 50%;
-        color: var(--muted);
+      }
+
+      .c-haiku,
+      .mp.haiku {
+        --c: var(--haiku);
+      }
+
+      .c-sonnet,
+      .mp.sonnet {
+        --c: var(--sonnet);
+      }
+
+      .c-opus,
+      .mp.opus {
+        --c: var(--opus);
+      }
+
+      .c-haiku,
+      .c-sonnet,
+      .c-opus {
+        color: var(--c);
+      }
+
+      .c-ink {
+        color: var(--text);
+      }
+
+      .mp {
+        --c: var(--muted);
+
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        height: 1.125rem;
+        padding: 0 0.375rem;
+        border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+        border-radius: 0.3125rem;
+        background: color-mix(in srgb, var(--c) 15%, transparent);
+        color: var(--c);
+        font: 600 0.6875rem/1 var(--ui);
+        white-space: nowrap;
         flex: none;
       }
 
-      .human .i {
+      .mp .i {
         width: 0.75rem;
         height: 0.75rem;
+      }
+
+      .mtile {
+        display: grid;
+        place-items: center;
+        width: 2.75rem;
+        height: 2.75rem;
+        border-radius: 0.625rem;
+        background: color-mix(in srgb, var(--c) 18%, transparent);
+        border: 1px solid color-mix(in srgb, var(--c) 50%, transparent);
+        color: var(--c);
+        font: 700 1.25rem var(--ui);
+        flex: none;
       }
 
       .eff {
@@ -584,7 +577,11 @@
       .eff.e1 i:nth-child(-n + 1),
       .eff.e2 i:nth-child(-n + 2),
       .eff.e3 i {
-        background: var(--teal);
+        background: var(--c, var(--text));
+      }
+
+      .eff i {
+        background: color-mix(in srgb, var(--c, var(--muted)) 30%, transparent);
       }
 
       .tier {
@@ -744,6 +741,7 @@
       .node {
         display: grid;
         grid-template-rows: auto auto 1fr auto;
+        grid-template-columns: minmax(0, 1fr);
         gap: 0.375rem;
         padding: 0.5rem 0.625rem 0.5rem 0.875rem;
         box-shadow: var(--shadow);
@@ -1154,8 +1152,9 @@
         position: relative;
         width: 1.25rem;
         border-radius: 3px 3px 0 0;
-        border: 1px solid var(--line);
+        border: 1px solid color-mix(in srgb, var(--c) 60%, var(--line));
         border-bottom: 0;
+        background: color-mix(in srgb, var(--c) 12%, transparent);
       }
 
       .ladder .rungs i.x {
@@ -1164,8 +1163,8 @@
       }
 
       .ladder .rungs i.now {
-        background: var(--blue);
-        border-color: var(--blue);
+        background: var(--c);
+        border-color: var(--c);
       }
 
       .ladder .rungs i.x::after,
@@ -1575,7 +1574,7 @@
         display: block;
         height: 100%;
         border-radius: 1rem;
-        background: var(--teal);
+        background: var(--blue);
       }
 
       .roles {
@@ -1599,8 +1598,8 @@
         width: 1.75rem;
         height: 1.75rem;
         border-radius: 0.375rem;
-        background: color-mix(in srgb, var(--teal) 16%, transparent);
-        color: var(--teal);
+        background: var(--raised);
+        color: var(--muted);
       }
 
       .kv {
@@ -1846,7 +1845,8 @@
         map: '<circle cx="3.5" cy="4" r="1.75"/><circle cx="12.5" cy="4" r="1.75"/><circle cx="8" cy="12" r="1.75"/><path d="M5.25 4h5.5M4.4 5.5l2.7 5M11.6 5.5l-2.7 5"/>',
         inbox: '<path d="M1.75 9.5 4 3h8l2.25 6.5V13H1.75zM1.75 9.5h3.5l1 1.75h3.5l1-1.75h3.5"/>',
         plan: '<path d="M2 3h12v8H8l-3 2.5V11H2zM8 5.25v3.5M6.25 7h3.5"/>',
-        agents: '<path d="M8 1.75 13.4 4.9v6.2L8 14.25 2.6 11.1V4.9z"/><circle cx="8" cy="8" r="1.5"/>',
+        agents:
+          '<circle cx="8" cy="8" r="6.25"/><circle cx="6" cy="6.75" r="1" fill="currentColor"/><circle cx="10.25" cy="6.25" r=".75" fill="currentColor"/><circle cx="9" cy="10.25" r="1.25" fill="currentColor"/>',
         insights: '<path d="M3.5 12.5V9M7 12.5V4M10.5 12.5V7M14 12.5V5.5M1.5 14.5h13"/>',
         health: '<path d="M1.5 8h3l1.5-4 3 8 1.5-4h4"/>',
         gear: '<circle cx="8" cy="8" r="2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>',
@@ -1886,27 +1886,25 @@
       const icon = (name, cls = '') =>
         `<svg class="i ${cls}" viewBox="0 0 16 16" aria-hidden="true">${PATHS[name]}</svg>`;
 
-      // ---------- the tier language: hexagon = model, bars = effort ----------
+      // ---------- the tier language: a label in the colour of the model, bars = effort ----------
       const MODELS = ['haiku', 'sonnet', 'opus'];
       const EFF = { medium: 1, high: 2, xhigh: 3 };
-      const HEX = '12,2 20.66,7 20.66,17 12,22 3.34,17 3.34,7';
       const cap = (s) => s[0].toUpperCase() + s.slice(1);
       const rung = (m, e) => MODELS.indexOf(m) * 3 + EFF[e] - 1;
 
-      function hex(model, { size = 20, live = false } = {}) {
-        if (model === 'human') {
-          return `<span class="human" title="A person does this">${icon('person')}</span>`;
-        }
-        const letter = model ? `<text x="12" y="16">${cap(model)[0]}</text>` : '';
-        const orbit = live ? '<g class="orbit"><circle cx="12" cy="-1.5" r="1.9"/></g>' : '';
-        return `<svg class="hex ${model ?? 'free'}" width="${size}" height="${size}" viewBox="0 0 24 24"><polygon class="shell" points="${HEX}"/>${letter}${orbit}</svg>`;
-      }
-
       const eff = (e) => `<span class="eff e${EFF[e]}" title="Effort: ${e}"><i></i><i></i><i></i></span>`;
 
-      // ---------- thinking orbs: the v1 engine, drawn inside the hexagon of an agent that thinks ----------
+      /** The label of a model: its name (or its letter) and, with `effort`, the effort bars. */
+      function pill(model, { short = false, effort = null } = {}) {
+        if (model === 'human') {
+          return `<span class="mp" title="A person does this">${icon('person')}${short ? '' : 'Human'}</span>`;
+        }
+        return `<span class="mp ${model}">${short ? cap(model)[0] : cap(model)}${effort ? eff(effort) : ''}</span>`;
+      }
+
+      // ---------- thinking orbs: the v1 engine. The orb is the agent: colour = model, pattern = what it does ----------
       // The engine is a module, so it loads only over http (serve the repo root). Opened as a file, the mock
-      // falls back to the letter and the orbit dot.
+      // falls back to a ring with an orbit dot.
       let ORBS = null;
       try {
         ORBS = await import('../../.claude/skills/ticket-swarm/vendor/thinking-orbs/engine.es.js');
@@ -1924,12 +1922,15 @@
         lookup: 'searching',
       };
 
-      /** A hexagon of 24 px or more with the orb of `role` inside. */
-      function orbHex(model, role, size = 28, title = `${cap(model)} ${role}: thinking`) {
+      /** The orb of a phase of the runner, by index of PHASES. */
+      const PHASE_ORB = ['working', 'weaving', 'solving', 'searching', 'solving'];
+
+      /** An orb: `pattern` is a state of the engine, `tone` a colour class (a model, or blue, purple, ink). */
+      function orb(pattern, size, tone, title = '') {
         if (!ORBS) {
-          return hex(model, { size, live: true });
+          return `<svg class="orb c-${tone}" width="${size}" height="${size}" viewBox="0 0 24 24"><title>${title}</title><circle class="ring" cx="12" cy="12" r="8"/><g class="orbit"><circle cx="12" cy="4" r="2.25"/></g></svg>`;
         }
-        return `<span class="hexorb ${model}" style="width:${size}px;height:${size}px" title="${title}"><svg class="hex ${model}" width="${size}" height="${size}" viewBox="0 0 24 24"><polygon class="shell" points="${HEX}"/></svg><canvas data-orb="${ROLE_ORB[role]}" data-base="${size >= 72 ? 64 : 20}"></canvas></span>`;
+        return `<canvas class="orb c-${tone}" data-orb="${pattern}" data-base="${size >= 72 ? 64 : 20}" style="width:${size}px;height:${size}px" title="${title}" role="img" aria-label="${title}"></canvas>`;
       }
 
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1949,7 +1950,9 @@
           ctx.setTransform(px / base, 0, 0, px / base, 0, 0);
           ctx.clearRect(0, 0, base, base);
           ctx.fillStyle = ctx.strokeStyle = getComputedStyle(canvas).color;
-          const ink = (p) => (p.a ?? 1) * (1 - 0.8 * Math.min(1, Math.max(0, p.white)));
+          // A small orb has few pixels: it gets more ink.
+          const boost = canvas.clientWidth <= 28 ? 2 : 1.2;
+          const ink = (p) => Math.min(1, (p.a ?? 1) * (1 - 0.8 * Math.min(1, Math.max(0, p.white))) * boost);
           for (const line of lines) {
             ctx.globalAlpha = ink(line);
             ctx.lineWidth = line.w;
@@ -1970,16 +1973,16 @@
         }
       }
 
-      function tier(t, { text = true, size = 18, climbed = true } = {}) {
+      function tier(t, { text = true, climbed = true } = {}) {
         if (t.planned === 'human') {
-          return `<span class="tier">${hex('human')}${text ? '<span>Human</span>' : ''}</span>`;
+          return `<span class="tier">${pill('human', { short: !text })}</span>`;
         }
         const [m, e] = t.tier ?? [t.planned, 'medium'];
         const up = rung(m, e) - rung(t.planned, 'medium');
         const label = `${cap(m)} · ${e}`;
         const climb =
           climbed && up > 0 ? `<span class="climb" title="Climbed ${up} from the planned tier">↑${up}</span>` : '';
-        return `<span class="tier" title="${label}: rung ${rung(m, e) + 1} of 9">${hex(m, { size })}${eff(e)}${text ? `<span>${label}</span>` : ''}${climb}</span>`;
+        return `<span class="tier" title="${label}: rung ${rung(m, e) + 1} of 9">${pill(m, { short: !text, effort: e })}${text ? `<span>${e}</span>` : ''}${climb}</span>`;
       }
 
       const PIP = { f: ['✕', 'FAIL'], s: ['≈', 'soft FAIL'], p: ['✓', 'PASS'], c: ['●', 'running'] };
@@ -2000,10 +2003,17 @@
         return `<div class="phases">${cells.join('')}</div>`;
       }
 
-      function stateIcon(t) {
+      /** The orb of a ticket whose agents think now; '' when no model works on it. */
+      function ticketOrb(t, size) {
+        const a = running(t) && !t.flag && t.agents?.[0];
+        return a ? orb(ROLE_ORB[a.role], size, a.model, `${PHASES[t.phase]}: ${cap(a.model)} thinks`) : '';
+      }
+
+      function stateIcon(t, live = true) {
         if (t.flag === 'need') return icon('alert');
         if (t.flag === 'fail') return icon('stop');
         if (t.planned === 'human') return icon('person');
+        if (live && ticketOrb(t, 20)) return ticketOrb(t, 20);
         return icon({ done: 'done', review: 'eye', progress: 'prog', ready: 'issue', backlog: 'lock' }[t.st]);
       }
 
@@ -2240,13 +2250,12 @@
       const MINI = { w: 160, h: 46, gx: 32, gy: 8 };
       const FULL = { w: 264, h: 132, gx: 72, gy: 16 };
       const flagClass = (t) => (t.flag ? `f-${t.flag}` : '');
-      const liveHexes = (t, size) => (t.agents ?? []).map((a) => hex(a.model, { size, live: true })).join('');
 
       function mini(t, x, y) {
         return `<div class="mini s-${t.st} ${flagClass(t)}" style="left:${x}px;top:${y}px;width:${MINI.w}px;height:${MINI.h}px" title="#${t.n} ${t.title}">
           <span class="t"><b>#${t.n}</b><span class="cut">${t.title}</span></span>
-          <span class="row">${tier(t, { text: false, size: 15 })}${pips(t.rounds)}</span>
-          <span class="ag">${liveHexes(t, 15)}</span>
+          <span class="row">${tier(t, { text: false })}${pips(t.rounds)}</span>
+          <span class="ag">${ticketOrb(t, 20)}</span>
         </div>`;
       }
 
@@ -2264,7 +2273,7 @@
       function node(t, x, y, { list, sel }) {
         const cls = ['node', `s-${t.st}`, flagClass(t), sel === t.n ? 'sel' : '', t.pop ? 'pop' : ''].join(' ');
         const agents = (t.agents ?? [])
-          .map((a) => `${hex(a.model, { size: 16, live: true })}<span class="cut"><b>${a.role}</b> ${a.tool}</span>`)
+          .map((a) => `<span class="cut"><b>${a.role}</b> <span class="mono">${a.tool}</span></span>`)
           .join('');
         const runner = running(t) && !t.flag && !t.agents?.length ? `<span>runner · ${t.runner}</span>` : '';
         const note = t.note ? `<span class="note">${icon('alert')}${t.note}</span>` : '';
@@ -2284,13 +2293,13 @@
         const cells = busy.flatMap((t) =>
           (t.agents?.length ? t.agents : [{ role: 'runner', tool: t.runner }]).map(
             (a) =>
-              `<div>${a.model ? orbHex(a.model, a.role, 44) : icon('gear', 'muted')}<span class="who"><b>${a.role} · #${t.n}${a.model ? ` <span class="muted" style="font-weight:400">${cap(a.model)}</span>` : ''}</b><small class="cut mono">${a.tool}</small></span></div>`,
+              `<div>${a.model ? orb(ROLE_ORB[a.role], 40, a.model, `${cap(a.model)} ${a.role}: thinks`) : icon('gear', 'muted')}<span class="who"><b class="row" style="gap:.375rem">${a.role} · #${t.n}${a.model ? pill(a.model, { short: true }) : ''}</b><small class="cut mono">${a.tool}</small></span></div>`,
           ),
         );
         const free = Array.from(
           { length: Math.max(0, slots - busy.length) },
           () =>
-            `<div class="free">${hex(null, { size: 44 })}<span class="who"><b class="muted">free slot</b><small>nothing is Ready</small></span></div>`,
+            `<div class="free"><span class="slot" style="width:32px;height:32px;margin:4px"></span><span class="who"><b class="muted">free slot</b><small>nothing is Ready</small></span></div>`,
         );
         return `<div class="hive">
           <div><span class="caps">p312</span><span class="step"><button aria-label="Fewer slots">−</button><b class="num">${slots}</b><button aria-label="More slots">+</button></span></div>
@@ -2315,7 +2324,7 @@
         const tone = { live: 'blue', bad: 'red', pr: 'purple', plan: 'grey' }[f.kind];
         return `<a class="lane ${kinds[f.kind]} ${f.need ? 'need' : ''}" href="#feature" style="text-decoration:none;color:inherit">
           <div class="lh">
-            <div class="t">${icon(head, `c-${tone}`)}<b>#${f.n}</b><span>${f.title}</span></div>
+            <div class="t">${f.kind === 'live' ? orb('working', 20, 'blue', 'A runner is live') : icon(head, `c-${tone}`)}<b>#${f.n}</b><span>${f.title}</span></div>
             <div class="row"><span class="chip" style="--c:var(--${f.chip[0]})">${f.chip[1]}</span>${f.need ? `<span class="chip" style="--c:var(--amber)">${icon('alert')}${f.need} needs you</span>` : ''}</div>
             <div class="bar">${bar}</div>
             <div class="muted num" style="font-size:.75rem">${done} of ${f.tickets.length} done · $${cost.toFixed(2)}${agents ? ` · ${agents} agents` : ''} · <span class="mono">parent/${f.n}</span></div>
@@ -2366,7 +2375,7 @@
               ${shipped}
             </div>
           </div>
-          ${hive(T312, { extra: `<div>${orbHex('sonnet', 'reviewer', 44)}<span class="who"><b>reviewer · #276 <span class="muted" style="font-weight:400">Sonnet</span></b><small class="cut mono">Read tools/heavy-tests.ts</small></span></div>` })}`;
+          ${hive(T312, { extra: `<div>${orb('searching', 40, 'sonnet', 'Sonnet reviewer: thinks')}<span class="who"><b class="row" style="gap:.375rem">reviewer · #276${pill('sonnet', { short: true })}</b><small class="cut mono">Read tools/heavy-tests.ts</small></span></div>` })}`;
       }
 
       // ---------- view: Feature ----------
@@ -2404,7 +2413,7 @@
             const mark = cls === 'now' ? '●' : '✕';
             return `<i class="${cls}" data-m="${mark}" style="height:${44 + i * 7}%;${i < start ? 'opacity:.35' : ''}" title="${cap(model)} ${Object.keys(EFF)[k]}"></i>`;
           });
-          return `<div class="grp"><div class="rungs">${rungs.join('')}</div><span class="row" style="gap:.25rem">${hex(model, { size: 14 })}<small class="muted">${cap(model)}</small></span></div>`;
+          return `<div class="grp c-${model}"><div class="rungs">${rungs.join('')}</div>${pill(model)}</div>`;
         });
         return `<div class="ladder">${groups.join('')}<div class="say"><b>${cap(m)} · ${e}</b>rung ${now + 1} of 9<br />${8 - now} left before a stop</div></div>`;
       }
@@ -2418,7 +2427,7 @@
           ${ev('check', 'green', '<b>coder</b> fixed 2 findings', '5m · $0.19')}
           ${ev('skip', 'grey', '<b>tester</b> not rerun: no finding for it')}
           ${ev('check', 'green', 'merge, then gates: <span class="mono">check</span> 25 s, <span class="mono">test:fast</span> 34 s')}
-          <div class="ev" style="grid-template-columns:2.5rem 1fr auto;padding:.375rem .625rem .375rem .375rem">${orbHex('haiku', 'reviewer', 40)}<span><b>reviewer</b> <span class="mono muted">Bash npm run check</span></span><span class="muted num">3m</span></div>
+          <div class="ev" style="grid-template-columns:2rem 1fr auto;padding:.375rem .625rem .375rem .5rem">${orb('searching', 32, 'haiku', 'Haiku reviewer: thinks')}<span><b>reviewer</b> <span class="mono muted">Bash npm run check</span></span><span class="muted num">3m</span></div>
         </div>
         <div class="round">
           <header>Round 2 ${tier({ planned: 'haiku', tier: ['haiku', 'high'] })}<span class="grow"></span><span class="chip" style="--c:var(--amber)">≈ soft FAIL</span></header>
@@ -2453,7 +2462,7 @@
             ? TIMELINE_316
             : `<p class="muted" style="margin:0">The rounds of #${t.n} show here: agents, gates, findings and cost.</p>`;
         return `<div class="insp-h">
-            <div class="row"><span class="chip" style="--c:var(--${tone})">${stateIcon(t)}${label}</span><span class="mono muted">#${t.n}</span><span class="grow"></span><button class="sm ghost">${icon('ext')}GitHub</button><button class="sm ghost" data-close aria-label="Close">${icon('x')}</button></div>
+            <div class="row"><span class="chip" style="--c:var(--${tone})">${stateIcon(t, false)}${label}</span><span class="mono muted">#${t.n}</span><span class="grow"></span><button class="sm ghost">${icon('ext')}GitHub</button><button class="sm ghost" data-close aria-label="Close">${icon('x')}</button></div>
             <h2>${t.title}</h2>
             ${t.planned === 'human' ? '' : ladder(t)}
             <div class="row muted num">${t.rounds ? `Round ${t.rounds.length} ${pips(t.rounds)} ·` : ''} $${(t.cost ?? 0).toFixed(2)} · planned ${cap(t.planned)}</div>
@@ -2532,7 +2541,7 @@
           set: icon('check', 'c-green'),
           ask: icon('plan', 'c-blue'),
           lock: icon('lock', 'faint'),
-          fact: hex('sonnet', { size: 15, live: true }),
+          fact: orb('working', 20, 'sonnet', 'An agent looks it up'),
         };
         const nodes = TREE.map(
           (t) =>
@@ -2553,12 +2562,12 @@
             <div class="row"><h1 style="margin:0;font-size:.9375rem">Health view: repo readiness checks</h1><span class="grow"></span><span class="chip" style="--c:var(--blue)">Grill · round 2</span></div>
             <div class="msg">I want a view that says if the repo is ready for agents: code search, CLAUDE.md, glossary, ADRs, standards on main, the board link.</div>
             <div class="q"><header>${icon('check', 'c-green')}Round 1 · 4 answers<span class="grow"></span><span class="muted" style="font-weight:400">scope, statuses, fix actions, layout</span>${icon('chev', 'faint')}</header></div>
-            <div class="row muted" style="font-size:.75rem">${orbHex('sonnet', 'lookup', 40)}<span>An agent looks up a fact: where does the CI status of <span class="mono">main</span> come from?</span></div>
+            <div class="row muted" style="font-size:.75rem">${orb('searching', 32, 'sonnet', 'Sonnet: looks up a fact')}<span>An agent looks up a fact: where does the CI status of <span class="mono">main</span> come from?</span></div>
             ${question('Q5', 'Do blocking checks gate Start?', 'A red blocking check can stop a new run, or only warn.', 'Yes. A red blocking check disables Start. One click overrides it and the log records it.')}
             ${question('Q6', 'Where do the checks live?', 'One file for all checks, or one module per check.', 'One module per check in the HUD folder, plus custom checks in <span class="mono">board.json</span>.')}
             ${question('Q7', 'When does the slow check run?', '<span class="mono">npm run check</span> takes 30 s and needs the swarm lock.', 'On each new HEAD of main, under the lock. Not on a timer.')}
             <div class="row"><button class="sm accent">Accept all 3 recommended</button><span class="muted" style="font-size:.75rem">3 more decisions open after this round</span></div>
-            <div class="composer">${icon('plan')}<span class="grow">Answer, or change a settled decision…</span><kbd>Enter</kbd></div>
+            <div class="composer">${orb('listening', 28, 'opus', 'Opus listens')}<span class="grow">Claude listens. Answer, or change a settled decision…</span><kbd>Enter</kbd></div>
           </section>
           <section class="dots" style="padding:1rem">
             <div class="row" style="margin-bottom:1rem"><span class="caps">Design tree</span><span class="grow"></span><span class="muted" style="font-size:.75rem">${icon('check', 'c-green')} 4 settled · ${icon('plan', 'c-blue')} 3 asking · ${icon('lock')} 3 locked · 1 lookup</span></div>
@@ -2674,9 +2683,9 @@
             when,
             learned,
           ]) => `<div class="card model-card"><div class="body" style="display:grid;gap:.625rem">
-            <div class="top">${hex(m, { size: 44 })}<div class="grow"><h3>${cap(m)}</h3><span class="muted" style="font-size:.75rem">${m === 'haiku' ? 'rungs 1 to 3' : m === 'sonnet' ? 'rungs 4 to 6' : 'rungs 7 to 9'}</span></div>
+            <div class="top c-${m}" style="color:inherit"><span class="mtile">${cap(m)[0]}</span><div class="grow"><h3>${cap(m)}</h3><span class="muted" style="font-size:.75rem">${m === 'haiku' ? 'rungs 1 to 3' : m === 'sonnet' ? 'rungs 4 to 6' : 'rungs 7 to 9'}</span></div>
               <div class="stat" style="text-align:right"><b>${cost}</b><small>per agent run</small></div></div>
-            <div><div class="row" style="justify-content:space-between;font-size:.75rem"><span>Round pass rate</span><span class="num"><b>${rate}</b> <span class="muted">${of}</span></span></div><div class="rate"><i style="width:${rate}"></i></div></div>
+            <div><div class="row" style="justify-content:space-between;font-size:.75rem"><span>Round pass rate</span><span class="num"><b>${rate}</b> <span class="muted">${of}</span></span></div><div class="rate"><i style="width:${rate};background:var(--${m})"></i></div></div>
             <div class="caps">Plan it when</div><ul class="plain">${when.map((w) => `<li>${w}</li>`).join('')}</ul>
             <div class="row" style="font-size:.75rem;align-items:flex-start">${icon('spark', 'c-blue')}<span>${learned}</span></div>
           </div></div>`,
@@ -2689,7 +2698,7 @@
         );
         const roles = ROLES.map(
           ([ic, name, job, access, runs, stats]) => `<div class="role">
-            <div class="row">${ORBS ? orbHex('haiku', name.toLowerCase(), 56, `${name}: its thinking pattern`) : `<span class="ico">${icon(ic)}</span>`}<h3>${name}</h3><span class="grow"></span><button class="sm ghost" title="Open the agent definition">${icon('file')}</button></div>
+            <div class="row">${ORBS ? orb(ROLE_ORB[name.toLowerCase()], 44, 'ink', `${name}: its thinking pattern`) : `<span class="ico">${icon(ic)}</span>`}<h3>${name}</h3><span class="grow"></span><button class="sm ghost" title="Open the agent definition">${icon('file')}</button></div>
             <span class="muted">${job}</span>
             <div class="kv"><span>Access</span><span>${access}</span><span>Runs at</span><span>${runs}</span><span>Last 30 d</span><span class="num">${stats}</span></div>
           </div>`,
@@ -2699,9 +2708,9 @@
             <div class="caps">Models: the 9 rungs of the ladder</div>
             <div class="grid g3">${models}</div>
             <div class="card"><div class="body row" style="gap:1.5rem;flex-wrap:wrap">
-              <div style="max-width:17rem"><b>How to read a tier</b><div class="muted" style="font-size:.75rem">The hexagon is the model: the more filled, the stronger. The bars are the effort. A FAIL climbs one rung to the right. A FAIL on the last rung stops the ticket.</div></div>
+              <div style="max-width:17rem"><b>How to read a tier</b><div class="muted" style="font-size:.75rem">The label is the model, in its colour. The bars are the effort. A FAIL climbs one rung to the right. A FAIL on the last rung stops the ticket.</div></div>
               <div class="row" style="gap:1rem">${rungs.slice(0, 3).join('')}</div>${icon('chev', 'faint')}<div class="row" style="gap:1rem">${rungs.slice(3, 6).join('')}</div>${icon('chev', 'faint')}<div class="row" style="gap:1rem">${rungs.slice(6).join('')}</div>${icon('chev', 'faint')}<span class="chip" style="--c:var(--red)">${icon('stop')}stop</span>
-              <span class="grow"></span><span class="row muted" style="font-size:.75rem">${hex('human')} a person: never swarmed</span>
+              <span class="grow"></span><span class="row muted" style="font-size:.75rem">${pill('human')} never swarmed</span>
             </div></div>
             <div class="caps">Roles</div>
             <div class="roles">${roles}</div>
@@ -2727,7 +2736,7 @@
             y -= hgt;
             const r = k === top ? 4 : 0;
             const path = `M${x},${y + hgt - 1} V${y + r} q0,${-r} ${r},${-r} H${x + 20 - r} q${r},0 ${r},${r} V${y + hgt - 1} z`;
-            return `<path d="${path}" fill="var(--m${k + 1})" data-tip="${days[i]} Nov · ${cap(MODELS[k])} · $${v.toFixed(2)}"/>`;
+            return `<path d="${path}" fill="var(--${MODELS[k]})" data-tip="${days[i]} Nov · ${cap(MODELS[k])} · $${v.toFixed(2)}"/>`;
           });
         });
         const grid = [0, 5, 10, 15]
@@ -2772,7 +2781,7 @@
           const y = 22 + r * 28;
           const dots = Array.from({ length: 16 }, () => {
             const k = Math.max(30, mean + (rnd() + rnd() + rnd() - 1.5) * spread * 1.6);
-            return `<circle cx="${x(k)}" cy="${y}" r="5" fill="var(--teal)" fill-opacity=".7" stroke="var(--panel)" stroke-width="2" data-tip="${role} · ${Math.round(k)}K tokens"/>`;
+            return `<circle cx="${x(k)}" cy="${y}" r="5" fill="var(--blue)" fill-opacity=".7" stroke="var(--panel)" stroke-width="2" data-tip="${role} · ${Math.round(k)}K tokens"/>`;
           });
           return `<text x="58" y="${y + 4}" text-anchor="end">${role}</text><line class="gl" x1="66" x2="372" y1="${y}" y2="${y}"/>${dots.join('')}<line x1="${x(mean)}" x2="${x(mean)}" y1="${y - 9}" y2="${y + 9}" stroke="var(--text)" stroke-width="2"/>`;
         });
@@ -2795,12 +2804,9 @@
           v === null
             ? '<span class="faint" style="text-align:center">·</span>'
             : `<span class="num" data-tip="${v} tickets" style="text-align:center;padding:.4375rem 0;border-radius:.25rem;font-weight:600;background:color-mix(in srgb, var(--blue) ${8 + v}%, var(--panel))">${v}</span>`;
-        const head = `<span></span>${MODELS.map((m) => `<span class="row" style="justify-content:center;gap:.25rem">${hex(m, { size: 14 })}<small class="muted">${cap(m)}</small></span>`).join('')}`;
+        const head = `<span></span>${MODELS.map((m) => `<span class="row" style="justify-content:center">${pill(m)}</span>`).join('')}`;
         const body = rows
-          .map(
-            ([m, vs]) =>
-              `<span class="row" style="gap:.25rem">${hex(m, { size: 14 })}<small class="muted">${cap(m)}</small></span>${vs.map((v) => cell(v)).join('')}`,
-          )
+          .map(([m, vs]) => `<span class="row">${pill(m)}</span>${vs.map((v) => cell(v)).join('')}`)
           .join('');
         return `<div style="display:grid;grid-template-columns:5rem repeat(3,1fr);gap:2px;align-items:center">${head}${body}</div>`;
       }
@@ -2854,7 +2860,7 @@
               `<div class="kpi"><small>${name}</small><b class="num">${v}</b><small>${sub}</small></div>`,
           )
           .join('');
-        const legend = `<span class="legend">${MODELS.map((m, i) => `<span><i style="background:var(--m${i + 1})"></i>${cap(m)}</span>`).join('')}</span>`;
+        const legend = `<span class="legend">${MODELS.map((m) => `<span><i style="background:var(--${m})"></i>${cap(m)}</span>`).join('')}</span>`;
         const causes = [
           ['Vague test seam', 34],
           ['Repo gate: format or lint', 27],
@@ -2999,7 +3005,7 @@
 
       function shell() {
         const view = current();
-        $('#titlebar').innerHTML = `<span class="brand">${hex('opus', { size: 22 })}Swarm</span>
+        $('#titlebar').innerHTML = `<span class="brand">${orb('working', 24, 'blue', 'The swarm is live')}Swarm</span>
           <button class="repo">kodawari-gh/pipeline-city${icon('down')}</button>
           <span class="cmd">${icon('search')}<span class="grow">Go to a ticket or run a command</span><kbd>Ctrl K</kbd></span>
           <button class="ghost">${icon('pause')}Pause all</button>
@@ -3053,7 +3059,7 @@
         const [a, b] = [from.getBoundingClientRect(), to.getBoundingClientRect()];
         const el = document.createElement('div');
         el.className = 'fly';
-        el.innerHTML = hex('sonnet', { size: 26, live: true });
+        el.innerHTML = orb('working', 28, 'sonnet', 'dispatch');
         el.style.left = `${a.left + 8}px`;
         el.style.top = `${a.top + 8}px`;
         document.body.append(el);

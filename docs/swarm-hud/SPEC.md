@@ -2,7 +2,7 @@
 
 Status: proposal, not built. It replaces the one-page HUD of `.claude/skills/ticket-swarm/hud.html` (v1).
 
-- Mock: [`mock.html`](mock.html). Open the file in a browser. It has sample data and no server. Views: `#map` `#feature` `#inbox` `#plan` `#agents` `#insights` `#health`. Query: `?theme=light|dark`, `?still` (no demo loop), `?sel=316` (open the inspector). The Feature view runs a demo loop: a ticket lands, the next one is unblocked, an agent goes to it. The thinking orbs load only over http: run `python -m http.server 8765` in the repo root and open `http://127.0.0.1:8765/docs/swarm-hud/mock.html`. Opened as a file, the mock shows the orbit dot in their place.
+- Mock: [`mock.html`](mock.html). Open the file in a browser. It has sample data and no server. Views: `#map` `#feature` `#inbox` `#plan` `#agents` `#insights` `#health`. Query: `?theme=light|dark`, `?still` (no demo loop), `?sel=316` (open the inspector). The Feature view runs a demo loop: a ticket lands, the next one is unblocked, an agent goes to it. The thinking orbs load only over http: run `python -m http.server 8765` in the repo root and open `http://127.0.0.1:8765/docs/swarm-hud/mock.html`. Opened as a file, the mock shows a ring with a moving dot in their place.
 - Screenshots: [`mocks/`](mocks). The mock is the reference for sizes, colours and spacing. This file is the reference for behaviour.
 
 ## 1. Goal
@@ -33,8 +33,9 @@ One shape has one meaning in every view.
 | Shape             | Meaning                                     |
 | ----------------- | ------------------------------------------- |
 | Rounded rectangle | Work: a ticket, a feature, a decision       |
-| Hexagon           | An AI agent, and the model it runs on       |
-| Circle            | A person                                    |
+| Orb               | An AI agent that thinks now (4.9)           |
+| Coloured label    | A model: Haiku, Sonnet or Opus              |
+| Person icon       | A person                                    |
 | Pill              | A git ref or a PR                           |
 | Line              | "blocked by", drawn from blocker to blocked |
 | Left colour bar   | The state of the work                       |
@@ -43,18 +44,27 @@ One shape has one meaning in every view.
 
 One colour has one meaning. Text never uses a state colour alone: an icon or a word goes with it.
 
-| Token      | Light / dark          | Meaning, and nothing else                      |
-| ---------- | --------------------- | ---------------------------------------------- |
-| `--grey`   | `#6e7781` / `#7d8590` | Blocked or held (dashed border)                |
-| `--text`   | `#1f2328` / `#e6edf3` | Ready: waits for a slot                        |
-| `--blue`   | `#0969da` / `#4493f8` | In progress, live, the selected item           |
-| `--purple` | `#8250df` / `#a371f7` | In review, PR                                  |
-| `--green`  | `#1a7f37` / `#3fb950` | Done, PASS                                     |
-| `--amber`  | `#9a6700` / `#d29922` | Needs you. v1 also used it for Ready           |
-| `--red`    | `#cf222e` / `#f85149` | FAIL, stopped, died                            |
-| `--teal`   | `#1b7c83` / `#39c5cf` | Agents and models. The one hue not from GitHub |
+| Token      | Light / dark          | Meaning, and nothing else            |
+| ---------- | --------------------- | ------------------------------------ |
+| `--grey`   | `#6e7781` / `#7d8590` | Blocked or held (dashed border)      |
+| `--text`   | `#1f2328` / `#e6edf3` | Ready: waits for a slot              |
+| `--blue`   | `#0969da` / `#4493f8` | In progress, live, the selected item |
+| `--purple` | `#8250df` / `#a371f7` | In review, PR                        |
+| `--green`  | `#1a7f37` / `#3fb950` | Done, PASS                           |
+| `--amber`  | `#9a6700` / `#d29922` | Needs you. v1 also used it for Ready |
+| `--red`    | `#cf222e` / `#f85149` | FAIL, stopped, died                  |
 
-Surfaces: chrome `#010409`, canvas `#0d1117` with a dot grid, panel `#161b22`, line `#30363d` (light: `#eaeef2`, `#f6f8fa`, `#fff`, `#d0d7de`). Charts use the teal ramp for models (`--m1` to `--m3`; it passes the palette validator in both themes) and blue for a single series.
+Each model has one colour. The colours sit in the gaps between the state colours. A model colour shows on three things only: the label of the model, the orb of an agent on that model, and the series of that model in a chart.
+
+| Token      | Light / dark          | Model  |
+| ---------- | --------------------- | ------ |
+| `--haiku`  | `#4f8200` / `#7fae28` | Haiku  |
+| `--sonnet` | `#0596b0` / `#2aa9bd` | Sonnet |
+| `--opus`   | `#b5267a` / `#d24d96` | Opus   |
+
+The three pass the palette validator in both themes (all pairs, colour-blind checks included). The label always shows the name or the letter, so the model never depends on colour alone.
+
+Surfaces: chrome `#010409`, canvas `#0d1117` with a dot grid, panel `#161b22`, line `#30363d` (light: `#eaeef2`, `#f6f8fa`, `#fff`, `#d0d7de`). A chart with one series uses blue.
 
 ### Type, space, motion, sound
 
@@ -85,15 +95,15 @@ The lead segment of the status bar takes the colour of the worst state: red (a r
 
 The tier is the model and the effort of a round. It is the answer to "how hard is this ticket for the agents".
 
-- A **hexagon** with the letter of the model. Fill shows strength: Haiku is an outline, Sonnet is 32% filled, Opus is solid.
-- Three **bars** of rising height show the effort, like a signal meter: 1 lit is `medium`, 2 is `high`, 3 is `xhigh`.
-- A full node adds the words (`Sonnet · high`). A mini node shows the hexagon and the bars only.
+- A **label** in the colour of the model, like a GitHub label: tinted fill, thin border, the name of the model.
+- Three **bars** of rising height inside the label show the effort, like a signal meter: 1 lit is `medium`, 2 is `high`, 3 is `xhigh`.
+- A full node adds the word of the effort (`[Sonnet ▂▄▆] high`). A mini node shows the letter and the bars only (`[S ▂▄▆]`).
 - `↑2` in amber shows that the ticket climbed 2 rungs above its planned tier.
-- A ticket planned for a person shows a circle with a person icon.
+- A ticket planned for a person shows a grey label with a person icon.
 
 ### 4.2 Ladder rail
 
-The inspector shows all 9 rungs as bars of rising height in 3 groups (Haiku, Sonnet, Opus). Rungs below the planned tier are dim. A failed rung is red with `✕`. The current rung is blue with `●`. The text says the tier, `rung 2 of 9` and `7 left before a stop`.
+The inspector shows all 9 rungs as bars of rising height in 3 groups (Haiku, Sonnet, Opus), each in the colour of its model with its label below. Rungs below the planned tier are dim. A failed rung is red with `✕`. The current rung is solid with `●`. The text says the tier, `rung 2 of 9` and `7 left before a stop`.
 
 ### 4.3 Round pips
 
@@ -105,21 +115,21 @@ Five segments: build (coder and tester), merge, gates, review, land. Done segmen
 
 ### 4.5 Ticket node
 
-264 × 132 px. Rows: state icon, number and title (2 lines at most); phase track and phase line; tier badge, round count and pips, cost; then one foot line. The foot line shows the agents at work (hexagon, role, last tool), or the runner step, or the reason the ticket needs you.
+264 × 132 px. Rows: state icon, number and title (2 lines at most); phase track and phase line; tier badge, round count and pips, cost; then one foot line. While a model works on the ticket, the state icon is its orb. The foot line shows the agents at work (role, last tool), or the runner step, or the reason the ticket needs you.
 
-| State        | Look                                             |
-| ------------ | ------------------------------------------------ |
-| Blocked/held | Grey bar, dashed border, lock icon               |
-| Ready        | White bar, issue icon                            |
-| In progress  | Blue bar; a blue dot orbits each hexagon at work |
-| In review    | Purple bar, eye icon                             |
-| Done         | Green bar, content at 72% opacity                |
-| Needs you    | Amber border and a slow amber halo               |
-| Stopped      | Red border, stop icon                            |
+| State        | Look                                         |
+| ------------ | -------------------------------------------- |
+| Blocked/held | Grey bar, dashed border, lock icon           |
+| Ready        | White bar, issue icon                        |
+| In progress  | Blue bar; the orb of the agent as state icon |
+| In review    | Purple bar; the orb of the reviewer          |
+| Done         | Green bar, content at 72% opacity            |
+| Needs you    | Amber border and a slow amber halo           |
+| Stopped      | Red border, stop icon                        |
 
 ### 4.6 Mini node
 
-160 × 46 px, for the Map. Line 1: number and title, cut. Line 2: tier badge without words, pips, and the hexagons of the agents at work.
+160 × 46 px, for the Map. Line 1: number and title, cut. Line 2: tier badge without words, pips, and one orb at the right while a model works on the ticket.
 
 ### 4.7 Edges and the land node
 
@@ -130,29 +140,34 @@ Five segments: build (coder and tester), merge, gates, review, land. Done segmen
 
 ### 4.8 Hive bar
 
-One cell per agent: a 44 px hexagon with its thinking orb (4.9), role, ticket and model, last tool call in mono. One dashed hexagon per free slot, with the ticket it takes next or `nothing is Ready`. The stepper changes the slots of the run (same request as `swarm.mjs slots`). The hive bar is the stage of the orbs: all the agents that think are in one row.
+One cell per agent: its 40 px orb (4.9), role, ticket, the letter label of the model, last tool call in mono. One dashed ring per free slot, with the ticket it takes next or `nothing is Ready`. The stepper changes the slots of the run (same request as `swarm.mjs slots`). The hive bar is the stage of the orbs: all the agents that think are in one row.
 
 ### 4.9 Thinking orb
 
-v1 has animated orbs (`vendor/thinking-orbs`). v2 keeps them and gives them one job: **an orb shows that a model thinks now.** They fit because each one has a place, a colour and a reason.
+v1 has animated orbs (`vendor/thinking-orbs`). In v2 **the orb is the agent.** It has no frame: the dots are the mark. An orb shows that a model thinks now, which model, and what kind of work it does.
 
-| Rule                    | Detail                                                                                                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Always in a hexagon     | The hexagon is the agent, the orb is its mind. No frame and no glow of its own. Colour: the light teal `--m3`; on a solid Opus hexagon, the surface colour.              |
-| The pattern is the role | Coder `working`, tester `composing`, reviewer `searching`, merger `weaving`, optimizer `solving`, orchestrator `connecting`. The fill of the hexagon is still the model. |
-| Never a spinner         | A load, a gate or a git command is not thinking. It uses the phase track.                                                                                                |
-| 40 px or more           | A smaller hexagon (ticket node, mini node, tier badge) keeps the letter and the orbit dot. Many small animations on the Map are noise.                                   |
-| It stops                | Pause: the orb holds one frame. Lock wait: `breathing`, still. The agent ends: the orb fades to the letter of the model in 300 ms.                                       |
-| One loop                | One animation loop paints all orbs. It stops when the tab is hidden. Reduced motion or "animations off": one still frame.                                                |
+| Rule                    | Detail                                                                                                                                                                  |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The colour is the model | Haiku, Sonnet or Opus colour. An orb with no model (the mark of a role, the brand) is white or blue.                                                                    |
+| The pattern is the work | Coder `working`, tester `composing`, reviewer `searching`, merger `weaving`, optimizer `solving`, orchestrator `connecting`. Claude waits for you in Plan: `listening`. |
+| Never a spinner         | A load, a gate or a git command is not thinking. It uses the phase track.                                                                                               |
+| No frame, no glow       | The orb sits on the surface like an icon. It replaces the icon of the thing that thinks; it is never an extra ornament.                                                 |
+| 20 px or more           | Below 20 px the dots do not read. A small orb gets more ink (alpha × 2 at 28 px or less).                                                                               |
+| One orb per thing       | A ticket has one orb (its state icon) even with two agents. Each agent has its own orb in the hive bar.                                                                 |
+| It stops                | Pause: the orb holds one frame. Lock wait: `breathing`, still. The agent ends: the state icon comes back.                                                               |
+| One loop                | One animation loop paints all orbs. It stops when the tab is hidden. Reduced motion or "animations off": one still frame.                                               |
 
 Places and sizes:
 
-- Hive bar: 44 px, one per agent at work.
-- Inspector: 40 px on the running round, beside the role and the last tool.
-- Plan: 40 px on a fact lookup. 96 px in the session while Claude writes the next round of questions.
+- Brand mark in the title bar: 24 px, blue. It moves while a run is live.
+- Lane head on the Map: 20 px, blue, in place of the state icon of a live feature.
+- Ticket node and mini node: 20 px, in place of the state icon, in the colour of the model.
+- Hive bar: 40 px, one per agent at work.
+- Inspector: 32 px on the running round, beside the role and the last tool.
+- Plan: 32 px on a fact lookup; 28 px `listening` in the answer box while Claude waits; 96 px in the session while Claude writes the next round.
 - Insights: 96 px in the Retro card while the retro runs.
-- Agents: 56 px on each role card, as the mark of the role. It moves on hover, or while an agent of that role works.
-- A free slot has no orb. A dashed hexagon with no motion says "idle".
+- Agents: 44 px in white on each role card, as the mark of the role.
+- A free slot has no orb. A dashed ring with no motion says "idle".
 
 ## 5. Views
 
@@ -222,8 +237,8 @@ All that stops and waits for a person, in one list. It replaces the banners and 
 
 A grill session in the page. It ends in tickets on the board. Steps: **1 Grill, 2 Spec, 3 Tickets, 4 Start**. They map to the skills `grilling`, `to-spec`, `to-tickets` and to `swarm.mjs run`.
 
-- **Left, the session.** The idea of the user, then one card per question of the round. A card has the question, a recommended answer, **Accept** (`Y`) and **Other…**. "Accept all recommended" answers the round. A fact lookup by an agent shows as one line with a hexagon and its orb. While Claude writes the next round, a large orb holds the place of the cards. Earlier rounds fold to one line.
-- **Middle, the design tree.** One node per decision, as in the `grilling` skill. Settled: green tick and the answer. Asking now: blue ring. Locked: dashed, waits for its parents. Lookup: a hexagon at work. A click on a settled node changes its answer and opens the nodes after it again.
+- **Left, the session.** The idea of the user, then one card per question of the round. A card has the question, a recommended answer, **Accept** (`Y`) and **Other…**. "Accept all recommended" answers the round. A fact lookup by an agent shows as one line with its orb. The answer box shows the `listening` orb while Claude waits for the user. While Claude writes the next round, a large orb holds the place of the cards. Earlier rounds fold to one line.
+- **Middle, the design tree.** One node per decision, as in the `grilling` skill. Settled: green tick and the answer. Asking now: blue ring. Locked: dashed, waits for its parents. Lookup: an orb at work. A click on a settled node changes its answer and opens the nodes after it again.
 - **Right, the draft.** The spec outline: each section is done, waits for a question, or is locked. Then the ticket preview: title, tier badge of the planned model, one line of why. It changes as the user answers. A lesson from Insights shows as an amber warning on a draft (`test seam is vague`, `too large: split`). An estimate of cost and rounds comes from similar past tickets.
 - **Create N tickets on the board** is off until the tree has no open node. Then the view moves to the Map: the new lane grows from the trunk and its nodes appear one by one.
 - Other entries: "Grill this issue" on an open issue; **Quick ticket** (one form: title, text, planned model with the rubric beside it).
@@ -233,9 +248,9 @@ A grill session in the page. It ends in tickets on the board. Steps: **1 Grill, 
 
 ![Agents](mocks/06-agents.png)
 
-- **Models**: one card per model. Hexagon, rungs, mean cost per agent run, round pass rate with its counts, "Plan it when" (the rubric of `update-gh-board`), and "Learned here" (lessons from Insights).
-- **How to read a tier**: the 9 badges in order, then stop, and the person circle. It is the legend of the HUD.
-- **Roles**: Coder, Tester, Reviewer, Merger, Optimizer, Orchestrator. The orb pattern of the role in a hexagon, one line on the job, the access (own worktree and which files, or read-only), the tier it runs at (ladder, or pinned by `swarm.roleModels`), and 30-day numbers: runs, mean time, mean cost. A button opens the agent definition file.
+- **Models**: one card per model, in its colour. Letter tile, rungs, mean cost per agent run, round pass rate with its counts, "Plan it when" (the rubric of `update-gh-board`), and "Learned here" (lessons from Insights).
+- **How to read a tier**: the 9 badges in order, then stop, and the person label. It is the legend of the HUD.
+- **Roles**: Coder, Tester, Reviewer, Merger, Optimizer, Orchestrator. The orb pattern of the role, one line on the job, the access (own worktree and which files, or read-only), the tier it runs at (ladder, or pinned by `swarm.roleModels`), and 30-day numbers: runs, mean time, mean cost. A button opens the agent definition file.
 - Later: a table of ticket kind against model with the first-pass rate, when tickets have a kind label.
 
 ### 5.7 Insights: cost, results, lessons
@@ -282,20 +297,20 @@ A lesson is `New`, then `Applied`, then `Verified` when its number improves afte
 
 ## 6. Live choreography
 
-| Event                      | What the user sees                                                                                 |
-| -------------------------- | -------------------------------------------------------------------------------------------------- |
-| Tickets are created (Plan) | A lane grows from the trunk. The nodes appear one by one from left to right, then the edges draw.  |
-| A blocker lands            | Its edges turn green. The blocked node loses its dashed border and pops once: Ready.               |
-| A ticket is dispatched     | A hexagon leaves a free cell of the hive bar and goes to the node. The node turns blue.            |
-| An agent works             | Its orb moves in the hive bar. A blue dot orbits its hexagon on the node. Both show the last tool. |
-| The phase changes          | The next segment of the phase track starts to shimmer.                                             |
-| FAIL                       | A red `✕` joins the pips. The tier badge moves one rung up and shows `↑1`.                         |
-| Soft FAIL                  | An amber `≈` joins the pips. The tier does not move.                                               |
-| PASS                       | The node pops green. A dot goes along the edge to the land node. A toast shows rounds and cost.    |
-| Needs you                  | Amber halo on the node, chip on the lane, new Inbox item, amber lead segment, sound.               |
-| The runner died            | The branch line of the lane turns red. Red chip. Inbox item with Restart runner.                   |
-| Pause                      | The orbs and the orbit dots stop. The lane chip says `paused` and why.                             |
-| The feature lands          | The lane folds into one Shipped line with a green dot on the trunk.                                |
+| Event                      | What the user sees                                                                                |
+| -------------------------- | ------------------------------------------------------------------------------------------------- |
+| Tickets are created (Plan) | A lane grows from the trunk. The nodes appear one by one from left to right, then the edges draw. |
+| A blocker lands            | Its edges turn green. The blocked node loses its dashed border and pops once: Ready.              |
+| A ticket is dispatched     | An orb leaves a free cell of the hive bar and goes to the node. The node turns blue.              |
+| An agent works             | Its orb moves in the hive bar and as the state icon of the node. Both show the last tool.         |
+| The phase changes          | The next segment of the phase track starts to shimmer.                                            |
+| FAIL                       | A red `✕` joins the pips. The tier badge moves one rung up and shows `↑1`.                        |
+| Soft FAIL                  | An amber `≈` joins the pips. The tier does not move.                                              |
+| PASS                       | The node pops green. A dot goes along the edge to the land node. A toast shows rounds and cost.   |
+| Needs you                  | Amber halo on the node, chip on the lane, new Inbox item, amber lead segment, sound.              |
+| The runner died            | The branch line of the lane turns red. Red chip. Inbox item with Restart runner.                  |
+| Pause                      | The orbs stop on one frame. The lane chip says `paused` and why.                                  |
+| The feature lands          | The lane folds into one Shipped line with a green dot on the trunk.                               |
 
 Each change takes 600 ms or less. Two changes on one node run in order, not at the same time.
 
@@ -356,7 +371,7 @@ Each line is one parent ticket. Each one ships alone.
 Each one has a recommended answer.
 
 1. "Notify when we need a worktrees regression": this spec reads it as clean-up of stale worktrees (`gc`). Confirm.
-2. Teal is a new hue, not from GitHub. Recommended: keep it, so that the agents have one colour that no state uses.
+2. Model colours: Haiku lime, Sonnet cyan, Opus magenta. They are the only free gaps between the state colours. Lime is near the green of Done; the label and the orb keep them apart by form. Confirm the three hues.
 3. Ready changes from amber to white, so that amber means only "needs you". Recommended: yes.
 4. The hive bar is a fixed bar, not a floating dock. Recommended: fixed. A dock hides the last lane.
 5. Questions in Plan: a tool call with a schema (like `ask-mcp`), or the text format of the `grilling` skill. Recommended: the tool. The cards do not break when the wording changes.
