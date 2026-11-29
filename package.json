@@ -13,6 +13,7 @@
     "test:heavy:changed": "vitest run --project heavy --changed origin/main --passWithNoTests --reporter=dot",
     "test:fast": "vitest run --project fast --reporter=dot",
     "test:heavy": "vitest run --project heavy --reporter=dot",
+    "test:skills": "node --test .claude/skills/update-gh-board/*.test.mjs",
     "test:browser": "vitest run --project browser",
     "bench:speed": "node tools/bench-speed.mjs",
     "bench:3d": "node tools/bench3d.mjs",

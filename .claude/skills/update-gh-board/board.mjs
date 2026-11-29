@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Board CLI for a GitHub Projects board. Config: <repo>/docs/agents/board.json.
-// Usage: node board.mjs <show|status|planned|rounds|done|sync|init> ...  (run with no args for help)
+// Usage: node board.mjs <show|json|status|planned|rounds|done|sync|init> ...  (run with no args for help)
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -106,6 +106,7 @@ export function init({ owner, number, repo, root = repoRoot() }) {
 
 const HELP = `board.mjs: GitHub Projects board CLI (config docs/agents/board.json)
   show <n>                 status, planned model, rounds, open blockers, children
+  json <parent>            parent and children as one JSON document (read only)
   status <n> <Status>      ${STATUSES.join(' | ')}
   planned <n> <Model>      ${PLANNED.join(' | ')}
   rounds <n> <k>
@@ -143,9 +144,32 @@ function showSync(cfg, n, a) {
   }
 }
 
+/** The JSON document for `json <parent>`: a parent and its children, from getIssue objects. Pure. */
+const head = (is) => ({ n: is.n, title: is.title, state: is.state, status: is.item?.status ?? null });
+
+export function boardJson(parent, children) {
+  return {
+    parent: head(parent),
+    children: children.map((c) => ({
+      ...head(c),
+      planned: c.item?.planned ?? null,
+      rounds: c.item?.rounds ?? null,
+      cost: c.item?.cost ?? null,
+      openBlockers: c.openBlockers,
+    })),
+  };
+}
+
+function json(cfg, n) {
+  const p = getIssue(cfg, n);
+  const kids = p.children.map((c) => getIssue(cfg, c.number));
+  console.log(JSON.stringify(boardJson(p, kids), null, 2));
+}
+
 // Commands that act on one issue: (cfg, issue number, the other args).
 const COMMANDS = {
   show,
+  json,
   status: (cfg, n, a) => console.log(`#${n} status=${setStatus(cfg, n, a[1]).item.status}`),
   planned: (cfg, n, a) => console.log(`#${n} planned=${setPlanned(cfg, n, a[1]).item.planned}`),
   rounds: (cfg, n, a) => {

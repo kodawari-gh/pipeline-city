@@ -10,6 +10,7 @@ Use `board.mjs` (this folder) for every board read and write. It reads `docs/age
 ```text
 B=.claude/skills/update-gh-board/board.mjs
 node $B show <n>                  # status, planned, rounds, cost, open blockers, children
+node $B json <parent>             # parent and children as one JSON document (read only)
 node $B status <n> <Status>       # Backlog | Ready | In progress | In review | Done
 node $B planned <n> <Model>       # Opus | Sonnet | Haiku | Human | Parent
 node $B rounds <n> <k> / cost <n> <usd>
