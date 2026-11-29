@@ -1,4 +1,7 @@
 // The spend figures of the HUD, from the records of `usage.jsonl`.
+import path from 'node:path';
+import { readLines } from './hud-files.mjs';
+import { roster, roundsOf } from './hud-roster.mjs';
 
 const HOUR = 3600e3;
 const BUCKET = 10 * 60e3;
@@ -78,4 +81,10 @@ export function usageModel(records, key, now) {
     limitWaitMs: sum(run, (r) => r.limitWaitMs),
     rateLimit: newestLimit(all),
   };
+}
+
+/** The agent roster of the repo at `root`, from `usage.jsonl` and the rounds of the runs `runs`. */
+export function rosterModel(root, runs, now) {
+  const usage = readLines(path.join(root, '.claude', 'swarm', 'usage.jsonl'));
+  return roster({ root, usage, history: roundsOf(runs), now });
 }
