@@ -10,7 +10,7 @@ import { configPath, loadConfig } from '../update-gh-board/board.mjs';
  *   git: (cwd: string, ...args: string[]) => Promise<string>, base: string }} Tools
  */
 
-const ITEMS_Q = `query($id:ID!,$after:String){node(id:$id){... on ProjectV2{items(first:100,after:$after){
+export const ITEMS_Q = `query($id:ID!,$after:String){node(id:$id){... on ProjectV2{items(first:100,after:$after){
   pageInfo{hasNextPage endCursor}
   nodes{
     fieldValues(first:30){nodes{

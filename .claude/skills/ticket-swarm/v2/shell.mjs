@@ -7,7 +7,7 @@ import * as stage from './choreography.mjs';
 import { commandBox } from './command-box.mjs';
 import { focusMark, listenKeys } from './keys.mjs';
 import { parseHash } from './router.mjs';
-import { eventTime, inboxCount, lead, statusTexts } from './status.mjs';
+import { eventTime, healthMark, inboxCount, lead, statusTexts } from './status.mjs';
 
 const byId = (id) => document.querySelector(`#${id}`);
 // `focus` is the ticket of a new route that waits for its node.
@@ -70,10 +70,21 @@ function badge(id, count) {
   el.hidden = count === 0;
 }
 
+function renderHealth(mark) {
+  const count = byId('health-count');
+  const status = byId('status-health');
+  count.hidden = !mark;
+  status.hidden = !mark;
+  count.textContent = mark?.score ?? '';
+  count.dataset.tone = mark?.tone ?? '';
+  byId('status-health-text').textContent = mark ? `Health ${mark.score}` : '';
+  status.title = mark?.text ?? '';
+}
+
 function renderBars() {
   const { model } = state;
   badge('inbox-count', inboxCount(model));
-  badge('health-count', model.warnings.length);
+  renderHealth(healthMark(model));
   const first = lead(model);
   byId('lead').dataset.tone = first.tone;
   byId('lead-text').textContent = first.text;

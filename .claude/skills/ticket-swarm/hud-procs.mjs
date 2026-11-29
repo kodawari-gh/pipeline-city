@@ -25,7 +25,8 @@ function userLine(text, sessionId) {
   return `\n${JSON.stringify(sessionId ? { ...line, session_id: sessionId } : line)}\n`;
 }
 
-function claudeBin(root) {
+/** The `claude` program of the repo `root`. */
+export function claudeBin(root) {
   try {
     return findClaude(loadConfig(root));
   } catch {

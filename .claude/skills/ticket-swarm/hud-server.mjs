@@ -32,10 +32,12 @@ const parentOf = (base) => Number(/^parent\/(?<n>\d+)$/u.exec(base ?? '')?.group
 
 /**
  * A clean up removed folders: the cards must show it. The stale items come first, so no read still runs in
- * the repo when the cards change.
+ * the repo when the cards change. A health fix changes what the checks find.
  */
 async function rereadAfter(cache, event) {
-  if (event.action === 'gc' && event.done) {
+  if (event.action === 'health-fix' && event.done) {
+    await cache.recheckHealth();
+  } else if (event.action === 'gc' && event.done) {
     await cache.stale.refresh(true);
     await cache.refreshWorktrees();
   }
@@ -47,7 +49,8 @@ function message({ root, cache, orch }, key) {
   const closed = new Set(cache.closed.items());
   const lists = { worktrees: cache.worktrees() ?? [], peers: cache.peers(), stale: cache.stale.items() ?? [] };
   const features = { boards: cache.features.items() ?? [], boardsError: cache.features.error() };
-  const git = { ...lists, ...features, closed, branches: cache.branches.items() ?? [] };
+  const health = cache.health.items();
+  const git = { ...lists, ...features, health, closed, branches: cache.branches.items() ?? [] };
   const first = snapshot(root, now, { key, ...git });
   const selected = key ?? first.runs[0]?.key ?? null;
   const parent = parentOf(first.runs.find((r) => r.key === selected)?.base);
@@ -208,8 +211,10 @@ async function parts({ root, exec, spawn, kill, home }) {
   };
   const orch = orchestrators({ root, spawn, kill, home, changed: turnEnded });
   hub = streams(root, (changed) => dataCache(source, changed), orch);
-  const act = control({ root, exec, publish: hub.publish });
-  return { hub, act, chat: pageRoutes({ root, exec, orch, changed: hub.schedule }) };
+  const health = () => hub.cache.health.first();
+  const start = (parent, model) => orch.act({ action: 'start', parent, model });
+  const act = control({ root, exec, publish: hub.publish, health, start });
+  return { hub, act, chat: pageRoutes({ root, exec, orch, health, changed: hub.schedule }) };
 }
 
 /**
@@ -231,10 +236,12 @@ export async function startServer({ root, port, ...options }) {
   const { cache } = hub;
   const timed = [cache.stale, cache.closed, cache.branches, cache.features];
   const loaded = Promise.all([cache.refreshWorktrees(), ...timed.map((c) => c.refresh(true))]);
+  // The health checks are slow: `loaded` does not wait for them.
+  void cache.health.refresh(true);
   // The tick also shows a runner whose heartbeat grew stale: no file changes then.
   const timer = setInterval(() => {
     void cache.refreshWorktrees();
-    for (const c of timed) {
+    for (const c of [...timed, cache.health]) {
       void c.refresh(false);
     }
     hub.schedule();
@@ -244,6 +251,7 @@ export async function startServer({ root, port, ...options }) {
     clearInterval(timer);
     clearInterval(follow);
     hub.close();
+    cache.close();
     stopWatch();
     server.close();
     server.closeAllConnections();

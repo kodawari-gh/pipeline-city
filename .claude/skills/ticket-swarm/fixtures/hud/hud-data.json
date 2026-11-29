@@ -285,5 +285,103 @@
         }
       ]
     }
-  ]
+  ],
+  "health": {
+    "checks": [
+      {
+        "id": "claude-md",
+        "group": "context",
+        "title": "CLAUDE.md and its size budget",
+        "blocking": false,
+        "status": "pass",
+        "detail": "4.1 KB of 10.0 KB"
+      },
+      {
+        "id": "map-doc",
+        "group": "context",
+        "title": "Map doc",
+        "blocking": false,
+        "status": "pass",
+        "detail": "covers 14 feature folders"
+      },
+      {
+        "id": "glossary",
+        "group": "context",
+        "title": "Glossary",
+        "blocking": false,
+        "status": "warn",
+        "detail": "GLOSSARY.md is missing",
+        "fix": {
+          "skill": "/domain-modeling"
+        }
+      },
+      {
+        "id": "doc-size",
+        "group": "context",
+        "title": "Doc sizes",
+        "blocking": false,
+        "status": "warn",
+        "detail": "1 over 20.0 KB: docs/render/interact.md (31.0 KB)",
+        "fix": {
+          "open": "docs/render/interact.md"
+        }
+      },
+      {
+        "id": "mcp-config",
+        "group": "context",
+        "title": "MCP config",
+        "blocking": false,
+        "status": "skip",
+        "detail": "no .mcp.json"
+      },
+      {
+        "id": "gh-login",
+        "group": "tracker",
+        "title": "gh login",
+        "blocking": false,
+        "status": "pass",
+        "detail": "logged in"
+      },
+      {
+        "id": "board-fields",
+        "group": "tracker",
+        "title": "Board fields",
+        "blocking": false,
+        "status": "pass",
+        "detail": "the project has each field"
+      },
+      {
+        "id": "triage-labels",
+        "group": "tracker",
+        "title": "Triage labels",
+        "blocking": false,
+        "status": "warn",
+        "detail": "missing: wontfix",
+        "fix": {
+          "command": "gh label create \"wontfix\" --repo acme/shop"
+        }
+      },
+      {
+        "id": "planned-model",
+        "group": "tracker",
+        "title": "A planned model on each open ticket",
+        "blocking": true,
+        "status": "fail",
+        "detail": "no planned model: #331, #334",
+        "fix": {
+          "command": "node \"board.mjs\" planned 331 <model>"
+        }
+      },
+      {
+        "id": "db",
+        "group": "custom",
+        "title": "Database up",
+        "blocking": false,
+        "status": "pass",
+        "detail": "passed"
+      }
+    ],
+    "score": 65,
+    "blocking": 1
+  }
 }

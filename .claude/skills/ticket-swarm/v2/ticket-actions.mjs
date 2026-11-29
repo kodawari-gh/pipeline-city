@@ -32,16 +32,14 @@ function retryControl(ticket, act) {
   return menu;
 }
 
-/** A modal form; `submit` runs when the owner presses its main button. */
-export function ask(title, body, { label, submit }) {
-  const cancel = h('button', { type: 'button' }, 'Cancel');
-  const form = h(
-    'form',
-    {},
-    h('h2', {}, title),
-    ...body,
-    h('div', { class: 'buttons' }, cancel, h('button', { type: 'submit', class: 'primary' }, label)),
-  );
+/**
+ * A modal form; `submit` runs when the owner presses its main button, which `disabled` turns off. With no
+ * `label` it has no main button.
+ */
+export function ask(title, body, { label = null, submit, disabled = false }) {
+  const cancel = h('button', { type: 'button' }, label ? 'Cancel' : 'Close');
+  const main = label ? h('button', { type: 'submit', class: 'primary', disabled }, label) : null;
+  const form = h('form', {}, h('h2', {}, title), ...body, h('div', { class: 'buttons' }, cancel, main));
   const dialog = h('dialog', { class: 'ask' }, form);
   cancel.addEventListener('click', () => dialog.close());
   form.addEventListener('submit', (event) => {

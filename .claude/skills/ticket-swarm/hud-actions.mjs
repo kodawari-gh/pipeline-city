@@ -1,6 +1,8 @@
-// The actions of the HUD: each one is a `swarm.mjs` command. Checks every argument of a request.
+// The actions of the HUD: each one is a `swarm.mjs` command, or the fix of a health check. Checks every
+// argument of a request.
 import { DEBUG_ROLES } from './debug.mjs';
 import { EFFORTS, MODELS } from './ladder.mjs';
+import { needsValue, skillArgs } from './v2/fix.mjs';
 
 const DEFAULT_SLOTS_MAX = 8;
 /** Keeps a command line under the limit of Windows. */
@@ -122,15 +124,43 @@ const ACTIONS = {
 };
 
 /**
- * The arguments of `swarm.mjs` for a HUD request.
- * Only `gc` takes a null `key`: it needs no run.
- * @param {{ key: string | null, action: string, args?: Record<string, unknown> }} req
- * @param {{ tickets: number[], live: boolean } | null} run
+ * The fix of the check `id`: `['shell', <command>]`, or `['claude', ...]` for a skill. Only the registry
+ * gives the command: the request names the check and nothing else.
+ * @param {unknown} id
+ * @param {import('./health/index.mjs').Health | null} health
+ */
+function healthFix(id, health) {
+  const check = health?.checks.find((c) => c.id === id);
+  if (!check) {
+    throw new ActionError('No such health check.');
+  }
+  const { command, skill } = check.fix ?? {};
+  if (command) {
+    if (needsValue(command)) {
+      throw new ActionError(`Fill in the <values> and run it yourself: ${command}`);
+    }
+    return ['shell', command];
+  }
+  if (skill) {
+    return ['claude', ...skillArgs(skill)];
+  }
+  throw new ActionError('This check has no fix to run.');
+}
+
+/**
+ * The arguments of `swarm.mjs` for a HUD request; for `health-fix`, the fix of the check `req.id`, and `run`
+ * is then the result of the health checks.
+ * Only `gc` and `health-fix` take no run `key`.
+ * @param {{ key?: string | null, action: string, id?: string, args?: Record<string, unknown> }} req
+ * @param {{ tickets: number[], live: boolean } | import('./health/index.mjs').Health | null} run
  * @param {{ swarm?: { slotsMax?: number } }} cfg
  * @returns {string[]}
  */
 export function toArgv(req, run, cfg) {
   const { key, action, args } = req ?? {};
+  if (action === 'health-fix') {
+    return healthFix(req.id, run);
+  }
   const noRun = key === null && action === 'gc';
   if (!noRun && (typeof key !== 'string' || !/^\w[\w-]*$/u.test(key))) {
     throw new ActionError('No such run.');

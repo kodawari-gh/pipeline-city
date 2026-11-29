@@ -7,6 +7,7 @@ import { SELF } from './agents.mjs';
 import { ActionError, toArgv } from './hud-actions.mjs';
 import { answerJob } from './hud-answer.mjs';
 import { readJson, runKeys, runnerLive } from './hud-files.mjs';
+import { claudeBin } from './hud-procs.mjs';
 
 /** @typedef {(argv: string[], onOut?: (text: string) => void) => Promise<{ code: number, out: string }>} Exec */
 
@@ -23,15 +24,28 @@ class RefusalError extends Error {
   }
 }
 
+/** The `[program, args, options]` of an `argv` of `toArgv`. */
+function program(root, argv) {
+  const [first, ...rest] = argv;
+  if (first === 'shell') {
+    return [rest[0], [], { shell: true }];
+  }
+  if (first === 'claude') {
+    return [claudeBin(root), rest];
+  }
+  return [process.execPath, first === 'board.mjs' ? [BOARD, ...rest] : [SELF, ...argv]];
+}
+
 /**
- * Run `node swarm.mjs <argv>` in `root`; an `argv` that starts with `board.mjs` runs that script.
+ * Run `node swarm.mjs <argv>` in `root`; an `argv` that starts with `board.mjs` runs that script, one with
+ * `shell` runs a command line, and one with `claude` runs Claude.
  * `onOut` gets the output as it arrives.
  * @returns {Exec}
  */
 export const swarmExec = (root) => async (argv, onOut) =>
   new Promise((resolve) => {
-    const command = argv[0] === 'board.mjs' ? [BOARD, ...argv.slice(1)] : [SELF, ...argv];
-    const child = spawn(process.execPath, command, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    const [file, args, options] = program(root, argv);
+    const child = spawn(file, args, { ...options, cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     const take = (chunk) => {
       out = (out + chunk).slice(-OUT_MAX);
@@ -81,9 +95,51 @@ function boardConfig(root) {
   }
 }
 
+/** The job of a health fix: it needs no run. */
+async function fixJob(root, body, health) {
+  const argv = toArgv(body, await health(), boardConfig(root));
+  const { action, id } = body;
+  return { key: null, action, kind: `${action}/${id}`, n: null, runs: [argv], log: { id, argv } };
+}
+
+/**
+ * The job of a start: the orchestrator of the parent starts. A blocking check that fails turns Start off, unless
+ * the request sets `override: true`; the override goes to the log.
+ */
+async function startJob(body, { health, start }) {
+  if (body.override !== undefined && typeof body.override !== 'boolean') {
+    throw new RefusalError(400, 'The override flag must be true or false.');
+  }
+  const found = await health();
+  const failed = found?.checks.filter((c) => c.blocking && c.status === 'fail') ?? [];
+  if (failed.length > 0 && body.override !== true) {
+    throw new RefusalError(
+      409,
+      `Start is off: the blocking check "${failed[0].title}" fails. Start anyway to override.`,
+    );
+  }
+  const { parent, model = 'opus' } = body;
+  start(parent, model);
+  const overrode = failed.length > 0 && body.override === true;
+  const log = { parent, model, ...(overrode ? { override: true, checks: failed.map((c) => c.id) } : {}) };
+  return { key: null, action: 'start', kind: `start/${String(parent)}`, n: null, runs: [], log };
+}
+
+/** The job of a health fix or a start, or null for any other request. */
+async function ownJob(root, body, { health, start }) {
+  if (body?.action === 'health-fix') {
+    return fixJob(root, body, health);
+  }
+  return body?.action === 'start' ? startJob(body, { health, start }) : null;
+}
+
 /** The job of a request: the commands that it stands for, run one after the other. */
-async function parse(root, req) {
+async function parse(root, req, { health, start }) {
   const body = await readBody(req);
+  const own = await ownJob(root, body, { health, start });
+  if (own) {
+    return own;
+  }
   const key = typeof body?.key === 'string' && /^\w[\w-]*$/u.test(body.key) ? body.key : null;
   // A question can wait before its run has a state file.
   if (key && body.action === 'answer') {
@@ -176,9 +232,13 @@ async function perform({ root, exec, publish, running }, job, id) {
 
 /**
  * The handler of `POST /action`. It answers when the command starts; `publish` gets its output and its end.
- * @param {{ root: string, exec?: Exec, publish: (event: object) => void }} options
+ * `health` gives the result of the health checks: a health fix comes from it. `start(parent, model)` starts the
+ * orchestrator of a parent: the Start action.
+ * @param {{ root: string, exec?: Exec, publish: (event: object) => void,
+ *   health: () => Promise<import('./health/index.mjs').Health | null>,
+ *   start: (parent: number, model: string) => unknown }} options
  */
-export function control({ root, exec = swarmExec(root), publish }) {
+export function control({ root, exec = swarmExec(root), publish, health, start }) {
   /** The `<key>/<action>` of each command that runs now. */
   const running = new Set();
   let count = 0;
@@ -186,7 +246,7 @@ export function control({ root, exec = swarmExec(root), publish }) {
   return async (req, res, origin) => {
     try {
       guard(req, origin);
-      const job = await parse(root, req);
+      const job = await parse(root, req, { health, start });
       if (running.has(job.kind)) {
         throw new RefusalError(409, `A ${job.action} action${job.key ? ' of this run' : ''} still runs.`);
       }

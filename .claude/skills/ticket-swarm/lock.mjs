@@ -66,12 +66,27 @@ async function acquire(dir, name) {
   }
 }
 
-export async function lock(name, cmd) {
-  const common = path.resolve(run('git', ['rev-parse', '--git-common-dir']));
+/** Take the lock `name` of the repo at `cwd` for `cmd`. Returns the release function. */
+async function take(name, cmd, cwd = process.cwd()) {
+  const common = path.resolve(cwd, run('git', ['rev-parse', '--git-common-dir'], { cwd }));
   const dir = path.join(tmpdir(), `swarm-${createHash('sha1').update(common).digest('hex').slice(0, 10)}-${name}.lock`);
   await acquire(dir, name);
   writeFileSync(path.join(dir, 'owner.json'), JSON.stringify({ pid: process.pid, t: Date.now(), cmd }));
-  const release = () => rmSync(dir, { recursive: true, force: true });
+  return () => rmSync(dir, { recursive: true, force: true });
+}
+
+/** Run the function `job` under the lock `name` of the repo at `cwd`. */
+export async function withLock(name, job, { cwd } = {}) {
+  const release = await take(name, 'withLock', cwd);
+  try {
+    return await job();
+  } finally {
+    release();
+  }
+}
+
+export async function lock(name, cmd) {
+  const release = await take(name, cmd);
   process.on('SIGINT', () => {
     release();
     process.exit(130);

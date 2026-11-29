@@ -120,7 +120,7 @@ function fakeProcess(play) {
   p.kill = () => p.emit('close', null);
   p.stdin = {
     async end(prompt) {
-      const { out, cost = 0.01, delay = 0 } = play(String(prompt));
+      const { out, cost = 0.01, delay = 0, denials = [] } = play(String(prompt));
       await REAL.sleep(delay);
       const line = {
         type: 'result',
@@ -128,6 +128,7 @@ function fakeProcess(play) {
         is_error: false,
         total_cost_usd: cost,
         structured_output: out,
+        permission_denials: denials,
       };
       p.stdout.emit('data', `${JSON.stringify(line)}\n`);
       p.emit('close', 0);
@@ -393,7 +394,8 @@ void test('the state shows the running round, and a restart keeps the recorded r
       }
       if (r.index === 2) {
         during = state().history;
-        return { out: { ...pass, permission: 'Bash(deploy) for the check' } };
+        const denials = [{ tool_name: 'Bash', tool_input: { command: 'deploy' } }];
+        return { out: { ...pass, permission: 'Bash(deploy) for the check' }, denials };
       }
       return null;
     },
@@ -412,6 +414,14 @@ void test('the state shows the running round, and a restart keeps the recorded r
     'one entry per round',
   );
   assert.equal(T.history.at(-1).verdict, 'pass');
+});
+
+void test('a permission note with no refused call does not stop the ticket', async (t) => {
+  const note = { ...pass, permission: 'Note: delete the stray screenshots' };
+  const ctx = setup(t, { script: (r) => (r.role === 'reviewer' ? { out: note } : null) });
+  const T = await ctx.run();
+  assert.equal(T.phase, 'done', ctx.log());
+  assert.match(ctx.log(), /permission note with no refused call/u);
 });
 
 void test('a state with no history gives an empty list', (t) => {
