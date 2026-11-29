@@ -125,6 +125,14 @@ function itemsOf(feature, mine, inbox = []) {
 }
 
 /**
+ * The first blocking check that fails: while it does, Start is off for new runs. Null when none fails.
+ * @param {{ health?: { checks?: { title: string, blocking: boolean, status: string }[] } | null } | null} model
+ */
+export function blockingFailOf(model) {
+  return model?.health?.checks?.find((c) => c.blocking && c.status === 'fail') ?? null;
+}
+
+/**
  * The head of the lane of `feature`.
  * @param {object} feature a feature of the view model
  * @param {{ runs?: object[], run?: object | null, inbox?: object[],

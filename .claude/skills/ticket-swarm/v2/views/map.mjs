@@ -2,27 +2,35 @@
 // SPEC section 5.1.
 import { h, icon } from '../dom.mjs';
 import { hiveBar } from '../hive.mjs';
-import { age, FILTERS, laneInfo, STATES, ticketState } from '../lanes.mjs';
+import { age, blockingFailOf, FILTERS, laneInfo, STATES, ticketState } from '../lanes.mjs';
 import { featureGraph, looseNodes } from '../mini-graph.mjs';
 
 const LEGEND = ['blocked', 'ready', 'progress', 'review', 'done', 'need'];
 
-/** What stays between two draws: the filter, the last draw, and the start request of each parent. */
-const view = { filter: 'all', draw: null, sent: new Map() };
+/** What stays between two draws: the filter, the last draw, the start request of each parent, and the failing blocking check. */
+const view = { filter: 'all', draw: null, sent: new Map(), blocker: null };
 
 const money = (usd) => `$${(usd ?? 0).toFixed(2)}`;
 
 const plural = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
 
-/** Starts the orchestrator of `parent`: the start action of v1. A start also restarts a runner that died. */
-async function start(parent) {
+/**
+ * Starts the orchestrator of `parent`. Start swarm goes through `/action`, which checks the blocking checks; a
+ * failing one is overridden here by the click. Restart runner goes to `/orch`, as in v1: it restarts a dead runner.
+ */
+async function start(parent, action) {
   view.sent.set(parent, { busy: true });
   view.draw();
+  const override = action === 'start' && view.blocker ? { override: true } : {};
+  const request =
+    action === 'start'
+      ? ['/action', { action: 'start', parent, model: 'opus', ...override }]
+      : ['/orch', { action: 'start', parent, model: 'opus' }];
   try {
-    const response = await fetch('/orch', {
+    const response = await fetch(request[0], {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ action: 'start', parent, model: 'opus' }),
+      body: JSON.stringify(request[1]),
     });
     if (response.ok) {
       view.sent.delete(parent);
@@ -36,6 +44,14 @@ async function start(parent) {
   view.draw();
 }
 
+/** The text of the lane button: Start swarm, Start anyway while a blocking check fails, or Restart runner. */
+function startLabel(action, why) {
+  if (why) {
+    return 'Start anyway';
+  }
+  return action === 'start' ? 'Start swarm' : 'Restart runner';
+}
+
 function actionOf(feature, action) {
   if (action === 'review') {
     const { url } = feature.pr;
@@ -43,13 +59,22 @@ function actionOf(feature, action) {
     return h('a', { class: 'button accent', href, target: '_blank', rel: 'noopener' }, 'Review PR');
   }
   const sent = view.sent.get(feature.n);
+  // A failing blocking check turns Start off: the button says which one, and one click starts anyway.
+  const why = action === 'start' && view.blocker ? `Start off: "${view.blocker.title}" fails` : null;
   const button = h(
     'button',
-    { type: 'button', class: action === 'start' ? 'primary' : null, disabled: sent?.busy },
-    action === 'start' ? 'Start swarm' : 'Restart runner',
+    {
+      type: 'button',
+      class: action === 'start' ? 'primary' : null,
+      disabled: sent?.busy,
+      title: why,
+      'aria-label': why,
+    },
+    startLabel(action, why),
   );
-  button.addEventListener('click', () => void start(feature.n));
-  return [button, sent?.error ? h('span', { class: 'lane-error', role: 'alert' }, sent.error) : null];
+  button.addEventListener('click', () => void start(feature.n, action));
+  const reason = why ? h('span', { class: 'chip', 'data-tone': 'amber' }, `Off: ${view.blocker.id}`) : null;
+  return [reason, button, sent?.error ? h('span', { class: 'lane-error', role: 'alert' }, sent.error) : null];
 }
 
 function stateBar(tickets) {
@@ -197,6 +222,7 @@ function countsOf(lanes, shipped) {
 }
 
 function draw(el, model, nav) {
+  view.blocker = blockingFailOf(model);
   // Before the first read of the server, an empty list means nothing.
   const waits = !model || (model.hud?.ready === false && !model.features?.length);
   const features = model?.features ?? [];

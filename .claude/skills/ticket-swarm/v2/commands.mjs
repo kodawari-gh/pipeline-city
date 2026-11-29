@@ -1,5 +1,5 @@
 // The entries of the command box and the keys of HUD v2. SPEC section 8. No DOM.
-import { laneInfo, ticketState } from './lanes.mjs';
+import { blockingFailOf, laneInfo, ticketState } from './lanes.mjs';
 import { VIEWS } from './router.mjs';
 
 /**
@@ -61,14 +61,24 @@ function pauseActions({ runs = [] }) {
 
 /** The start of each feature whose lane has it due. */
 function startActions(model) {
+  const blocker = blockingFailOf(model);
   return (model.features ?? []).flatMap((feature) => {
     const due = laneInfo({ ...feature, tickets: feature.tickets ?? [] }, model).action;
-    if (due !== 'start' && due !== 'restart') {
+    if (due === 'restart') {
+      const body = { action: 'start', parent: feature.n, model: 'opus' };
+      return [
+        { id: `${due}:${feature.n}`, label: `Restart runner ${named(feature)}`, run: (app) => app.post('/orch', body) },
+      ];
+    }
+    if (due !== 'start') {
       return [];
     }
-    const label = `${due === 'start' ? 'Start swarm' : 'Restart runner'} ${named(feature)}`;
-    const body = { action: 'start', parent: feature.n, model: 'opus' };
-    return [{ id: `${due}:${feature.n}`, label, run: (app) => app.post('/orch', body) }];
+    // A blocking check that fails turns Start off: the command then overrides it, and the log records it.
+    const body = { action: 'start', parent: feature.n, model: 'opus', ...(blocker ? { override: true } : {}) };
+    const label = blocker
+      ? `Start anyway ${named(feature)}: "${blocker.title}" fails`
+      : `Start swarm ${named(feature)}`;
+    return [{ id: `${due}:${feature.n}`, label, run: (app) => app.post('/action', body) }];
   });
 }
 
