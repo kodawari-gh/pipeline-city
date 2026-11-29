@@ -12,7 +12,7 @@ import { heartbeat } from './stream.mjs';
 
 /**
  * @typedef {{ keys: string[], dirs: string[] }} ShareDeps
- * @typedef {{ slots: number, permissionMode: string, agentTimeoutMin: number, testFile: string, locked: string[],
+ * @typedef {{ slots: number, permissionMode: string, agentTimeoutMin: number, checkTimeoutMin: number, testFile: string, locked: string[],
  *   coAuthor: Record<string, string>, install?: string, shareDeps?: ShareDeps, log?: string, claudeBin?: string,
  *   checks?: string[], rerun?: string[], allow?: string[], gateFailsPerTier: number, reviewMaxLines: number,
  *   roleModels?: Record<string, string>, autoPause?: false | { atPercent?: number, mode?: 'soft' | 'hard' } }} SwarmConfig
@@ -24,6 +24,7 @@ const DEFAULTS = {
   slots: 2,
   permissionMode: 'auto',
   agentTimeoutMin: 60,
+  checkTimeoutMin: 20,
   testFile: String.raw`(^|/)(test_[^/]+|[^/]+_test)\.\w+$|\.(test|spec)\.\w+$`,
   gateFailsPerTier: 2,
   reviewMaxLines: 4000,

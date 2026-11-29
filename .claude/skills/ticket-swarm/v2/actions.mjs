@@ -3,6 +3,7 @@ import { dismissChat } from './chat.mjs';
 import { matchCommands } from './commands.mjs';
 import { moveFocus } from './keys.mjs';
 import { move, press } from './views/inbox.mjs';
+import { accept } from './views/plan.mjs';
 
 const byId = (id) => document.querySelector(`#${id}`);
 
@@ -44,6 +45,7 @@ function close({ route, app }) {
 }
 
 const HANDLERS = {
+  accept,
   command: ({ box }) => {
     box.open();
     return true;

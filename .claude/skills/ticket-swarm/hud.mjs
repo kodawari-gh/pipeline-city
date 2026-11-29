@@ -3,9 +3,12 @@
 // Usage: node hud.mjs [--port 4471] [--no-open] [--root <dir>]
 //   [--shot <out.png> [--view <name>] [--width N] [--theme light|dark]]
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { loadConfig, repoRoot } from '../update-gh-board/board.mjs';
+import { listSessions } from './hud-plan.mjs';
 import { startServer } from './hud-server.mjs';
 import { shoot } from './hud-shot.mjs';
 
@@ -21,6 +24,15 @@ function configPort(root) {
   } catch {
     return DEFAULT_PORT;
   }
+}
+
+/** The page hash of `--view`: `plan` opens the newest saved session of the repo, when there is one. */
+function hashOf(view, { root, home }) {
+  if (view !== 'plan') {
+    return view;
+  }
+  const [newest] = listSessions({ home, root });
+  return newest ? `plan/${newest.id}` : view;
 }
 
 function openBrowser(url) {
@@ -47,15 +59,17 @@ async function main(argv) {
     },
   });
   const root = path.resolve(values.root ?? repoRoot());
+  // A fixture (a folder with `hud-data.json`) keeps its plan sessions in its own folder.
+  const home = existsSync(path.join(root, 'hud-data.json')) ? root : homedir();
   // A screenshot takes a free port, so it runs beside an open HUD.
   const fallback = values.shot ? 0 : configPort(root);
-  const server = await startServer({ root, port: Number(values.port ?? fallback) });
+  const server = await startServer({ root, home, port: Number(values.port ?? fallback) });
   console.log(`HUD: ${server.url}`);
   if (values.shot) {
     try {
       await server.loaded();
       // With no view, `/` shows the Map.
-      const page = values.view ? `${server.url}v2#${values.view}` : server.url;
+      const page = values.view ? `${server.url}v2#${hashOf(values.view, { root, home })}` : server.url;
       await shoot(page, values.shot, { width: Number(values.width), theme: values.theme });
     } finally {
       server.close();

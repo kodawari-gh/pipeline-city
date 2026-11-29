@@ -134,6 +134,32 @@ function rowOf(key, ticket, history) {
   };
 }
 
+/** Every ticket of the swarm runs of the repo `root`, with the rounds of each. */
+function ticketsOf(root) {
+  const dir = path.join(root, '.claude', 'swarm');
+  return runKeys(dir).flatMap((key) => {
+    const state = readJson(path.join(dir, `${key}.json`));
+    return Object.entries(state?.tickets ?? {}).map(([n, T]) => ({ key, ticket: Number(n), history: roundHistory(T) }));
+  });
+}
+
+/**
+ * The landed tickets of the repo `root`: each with its planned model, its cost over all its rounds and its rounds
+ * to pass. A plan estimate reads them.
+ * @param {string} root
+ * @returns {{ model: string | null, costUsd: number, rounds: number }[]}
+ */
+export function landedOf(root) {
+  return ticketsOf(root).flatMap((t) => {
+    const row = rowOf(t.key, t.ticket, t.history);
+    if (!row) {
+      return [];
+    }
+    const costUsd = sum(t.history.flatMap((R) => R.agents ?? []).map((a) => num(a.costUsd)));
+    return [{ model: row.planned, costUsd, rounds: row.round }];
+  });
+}
+
 /**
  * The insight numbers of the repo at `root` for the range `range` (a key of RANGES) that ends at `now`.
  * @param {string} root
@@ -141,12 +167,8 @@ function rowOf(key, ticket, history) {
  * @param {Date} now
  */
 export function insightsOf(root, range, now = new Date()) {
-  const dir = path.join(root, '.claude', 'swarm');
-  const usage = readLines(path.join(dir, 'usage.jsonl'));
-  const tickets = runKeys(dir).flatMap((key) => {
-    const state = readJson(path.join(dir, `${key}.json`));
-    return Object.entries(state?.tickets ?? {}).map(([n, T]) => ({ key, ticket: Number(n), history: roundHistory(T) }));
-  });
+  const usage = readLines(path.join(root, '.claude', 'swarm', 'usage.jsonl'));
+  const tickets = ticketsOf(root);
   const rows = tickets.map((t) => rowOf(t.key, t.ticket, t.history)).filter(Boolean);
   const history = tickets.flatMap((t) => t.history);
   const to = now.getTime();
