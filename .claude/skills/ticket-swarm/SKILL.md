@@ -14,6 +14,8 @@ node .claude/skills/ticket-swarm/swarm.mjs retry <key> <n> [--model <m>]
 node .claude/skills/ticket-swarm/swarm.mjs slots <key> <k>
 node .claude/skills/ticket-swarm/swarm.mjs drain <key>
 node .claude/skills/ticket-swarm/swarm.mjs debug <key> <n> --prompt <text> [--role coder|tester|merger] [--model <m>] [--effort <e>]
+node .claude/skills/ticket-swarm/swarm.mjs pause <key>|--all [--now] [--until <ISO time>] [--reason <text>]
+node .claude/skills/ticket-swarm/swarm.mjs resume <key>|--all
 node .claude/skills/ticket-swarm/swarm.mjs status | gc [--dry] | deps | usage | peers [--json] | lock -- <cmd>
 ```
 
@@ -47,7 +49,15 @@ Per ticket, per round:
 
 **Permissions**: every agent gets git rules for its own worktree (status, diff, add, commit, restore, and so on) plus `swarm.allow` (the repo's build, test and lint commands). Push, rebase, branch and worktree changes, and issue, project and PR writes are denied. An agent that needs a refused command stops and names it in `permission`: the ticket stops with `NEED permission`, keeps its worktrees, and a rerun resumes it.
 
-**Usage pause**: each agent's stream carries the plan usage per window (5-hour, weekly) and its reset time; `swarm.mjs usage` reads it with `claude -p /usage` (no model call, no cost), and the runner does the same when its last reading is over 10 minutes old. Before an agent starts, a window at `swarm.autoPause.atPercent` (default 95; `"autoPause": false` turns it off) pauses the run: no agent starts until that window resets, and running agents finish their run. A usage-limit error does the same and is no failure. The log shows `PAUSED usage <window> <p>% until <time>` and `RESUMED usage reset`.
+**Pause**: `pause <key>|--all` writes `.claude/swarm/<key>.pause.json` (`_all.pause.json` for `--all`) as `{ mode, until, reason, by, t }`; `resume <key>` removes it, `resume --all` removes every pause file. The runner looks when it starts a ticket or a role, and with each heartbeat (10 s).
+
+- Soft (default): no new ticket, round or role starts. Running agents finish their run. Each ticket waits at its step.
+- Hard (`--now`): the runner also kills the agent process trees, saves their uncommitted work under `refs/swarm/wip/<n>-<role>` and keeps the worktrees. The cut run is no failure, attempt, round or ladder step. Its cost is added only when its stream reported one. The next run is told to keep and commit the edits.
+- The paused runner stays alive. A pause outlives a restart: a run that starts while its pause file exists starts paused. Paused time does not count toward `agentTimeoutMin`.
+- `--until <ISO time>` ends the pause at that time; without it, only `resume` does. `--reason <text>` shows in the log and the HUD.
+- The log shows `PAUSED <soft|hard> (<reason>) until <time|manual>` and `RESUMED (<why>)`; `watch` prints both.
+
+**Auto pause**: `"swarm": { "autoPause": { "atPercent": 95, "mode": "soft" } }` in the board config; omit it to turn it off. Each agent's stream carries the plan usage per window and its reset time (`swarm.mjs usage` reads it with `claude -p /usage`: no model call, no cost; the runner does the same before an agent when its reading is over 10 minutes old). A window at `atPercent` writes `_all.pause.json` (`by: "auto"`, reason `usage <p>% of <window>`, `until` its reset), so every live run pauses. A usage-limit error does the same with a hard pause and is no failure. With no reset time, the runner tries a minimal `claude -p` call every 15 min and resumes when it succeeds. At `until` the log shows `RESUMED (limit reset)`. Without `autoPause`, a usage-limit error waits 10 min and runs again.
 
 **Stops**: before a stop, the runner saves each worktree's uncommitted work as a commit under `refs/swarm/wip/<n>-<role>` (no hooks run). `gc` deletes these refs when the ticket is closed.
 
@@ -90,7 +100,7 @@ Alerts show as banners and make sounds. The bell menu has the sound switches and
 
 Slots: the Agents header has a stepper (`−` count `+`, Apply) for a live run, from 1 to `swarm.slotsMax`. Apply writes the same request file as `swarm.mjs slots` (`<key>.slots.json`); the count shows `now → pending` until the runner logs `slots now <k>` at its next queue scan (within 2 min). Lowering slots stops no agent: the extra agents finish their round first.
 
-Manual mode: each ticket row has a menu (Retry, Retry on model, Debug…) and the header has Drain, Catch up and Clean up. They send `POST /action` `{ key, action, args }`: `retry` `{ n, model? }`, `slots` `{ k }` (1 to `swarm.slotsMax`, default 8), `drain`, `catchup` `{ note? }`, `gc` `{ dry? }`, `debug` `{ n, prompt, role?, model?, effort? }`. The server takes only same-origin JSON, checks each argument (`hud-actions.mjs`), runs `swarm.mjs` with no shell, sends the output as `action` events on `/events`, and appends each action to `<key>.actions.jsonl`. One action per run and kind runs at a time.
+Manual mode: each ticket row has a menu (Retry, Retry on model, Debug…) and the header has Drain, Catch up and Clean up. They send `POST /action` `{ key, action, args }`: `retry` `{ n, model? }`, `slots` `{ k }` (1 to `swarm.slotsMax`, default 8), `drain`, `catchup` `{ note? }`, `gc` `{ dry? }`, `debug` `{ n, prompt, role?, model?, effort? }`, `pause` `{ now? }`, `resume` `{ all? }`. The header's Pause button pauses soft ("Pause now" is in its menu) and turns into Resume; a paused run shows a grey banner with the reason, who paused it and the time to the auto resume, and its held agent cards have a still orb. The server takes only same-origin JSON, checks each argument (`hud-actions.mjs`), runs `swarm.mjs` with no shell, sends the output as `action` events on `/events`, and appends each action to `<key>.actions.jsonl`. One action per run and kind runs at a time.
 
 ## Events to act on
 
@@ -103,7 +113,8 @@ Manual mode: each ticket row has a menu (Retry, Retry on model, Debug…) and th
 | `STOP exhausted`         | Every tier failed. Report the findings (on the issue) to the user. On their go, `retry` gives one more top-tier round; `retry --model <m>` restarts the ladder at that model. |
 | `STOP critical: ...`     | A git or tool failure. Worktrees are kept. Diagnose, fix, rerun to resume.                                                                                                    |
 | `permission denial(s)`   | An agent was refused a tool. If it repeats, report it to the user.                                                                                                            |
-| `PAUSED usage ...`       | No action: the run resumes by itself at the reset time (`RESUMED`). Do not restart it.                                                                                        |
+| `PAUSED ...`             | No action: wait for `RESUMED` (an auto pause ends by itself). Do not restart or kill the run. With `until manual` and your own pause, `resume` when ready.                    |
+| `RESUMED (...)`          | No action: the run goes on.                                                                                                                                                   |
 | `PEER live: ...`         | No action: another run started.                                                                                                                                               |
 | `PEER overlap: ...`      | Report the overlap to the user. The parent that merges second runs `catchup` before its PR.                                                                                   |
 | `PEER done: ...`         | No action. After an overlap, run `catchup` before your PR if that parent merged first.                                                                                        |

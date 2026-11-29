@@ -803,9 +803,30 @@
         color: var(--text);
       }
 
+      .banner.grey {
+        --hue: var(--grey);
+
+        color: var(--text);
+      }
+
       .banner > * {
         flex: 1 1 min(24rem, 100%);
         min-width: 0;
+      }
+
+      .split {
+        display: inline-flex;
+      }
+
+      .split > :has(+ :not([hidden])) {
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+      }
+
+      .split > :last-child:not(:first-child) {
+        margin-left: -1px;
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
       }
 
       #spend {
@@ -898,6 +919,10 @@
         <span id="elapsed" class="stat muted" title="Elapsed time of the run"></span>
         <span id="done" class="stat muted" title="Tickets done"></span>
         <div class="actions" id="run-actions" hidden>
+          <span class="split">
+            <button id="pause">Pause</button>
+            <button id="pause-more" aria-label="Pause options" aria-haspopup="menu">▾</button>
+          </span>
           <button id="drain" title="Start no new ticket; finish the running ones">Drain</button>
           <button id="catchup" title="Merge the current branch into the parent branch">Catch up</button>
           <button id="cleanup" title="Remove what closed tickets left behind">Clean up</button>
@@ -1332,26 +1357,31 @@
 
       function agentCard(a) {
         if (a.state === 'free') {
-          const next = a.next ? `next #${a.next}` : 'nothing waits';
+          const held = Boolean(view.model?.run?.pause);
+          const next = held ? 'paused' : a.next ? `next #${a.next}` : 'nothing waits';
           return h(
             'article',
             { class: 'agent' },
-            orb('shaping', 64, 'grey', 'free slot', { speed: 0.5 }),
+            orb('shaping', 64, 'grey', 'free slot', { speed: 0.5, still: held }),
             h('div', {}, cut('Free slot', '', 'strong'), cut(next, 'muted')),
           );
         }
         const lock = a.state === 'lock';
-        const hue = lock || a.state === 'idle' ? 'grey' : a.role === 'reviewer' ? 'purple' : 'blue';
+        const paused = a.state === 'paused';
+        const hue = lock || paused || a.state === 'idle' ? 'grey' : a.role === 'reviewer' ? 'purple' : 'blue';
         const tool = a.lastTool ? `${a.lastTool.name} ${a.lastTool.target ?? ''}` : 'no tool call yet';
+        const shape = lock || !a.role ? 'breathing' : ROLE_ORB[a.role];
+        const name = a.role ?? 'held';
+        const tier = a.role ? `${a.model ?? '?'} ${a.effort ?? ''}` : `waits at ${a.step ?? 'start'}`;
         return h(
           'article',
           { class: 'agent' },
-          orb(lock ? 'breathing' : ROLE_ORB[a.role], 64, hue, `${a.role} ${a.state}`),
+          orb(shape, 64, hue, `${name} ${a.state}`, { still: paused }),
           h(
             'div',
             {},
-            cut(`${a.role} · #${a.ticket}`, '', 'strong'),
-            cut(`${a.model ?? '?'} ${a.effort ?? ''} · round ${a.round}`, 'muted'),
+            cut(`${name} · #${a.ticket}`, '', 'strong'),
+            cut(`${tier} · round ${a.round}`, 'muted'),
             cut(tool, 'muted'),
             h('span', { class: `pill ${hue}` }, lock ? 'lock wait' : a.state),
           ),
@@ -1595,14 +1625,46 @@
 
       let bannerText = '';
 
+      /** The time left to `until`, or what ends a pause with no time. */
+      function countdown(pause) {
+        if (!pause.until) return pause.by === 'auto' ? 'resumes when a probe call succeeds' : 'until you resume';
+        const s = Math.max(0, Math.round((Date.parse(pause.until) - Date.now()) / 1000));
+        const two = (n) => String(n).padStart(2, '0');
+        return `resumes in ${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
+      }
+
+      function pauseBanner(pause) {
+        const who = pause.by === 'auto' ? 'by the auto pause' : 'by the owner';
+        const how = pause.mode === 'hard' ? 'Paused now' : 'Paused';
+        return h(
+          'div',
+          { class: 'banner grey', 'data-pause': pause.mode },
+          h(
+            'div',
+            {},
+            h('strong', {}, `${how} ${who}${pause.all ? ' (all runs)' : ''}`),
+            ` · ${pause.reason} · `,
+            h('span', { class: 'num', id: 'countdown' }, countdown(pause)),
+          ),
+        );
+      }
+
+      setInterval(() => {
+        const pause = view.model?.run?.pause;
+        const left = $('countdown');
+        if (pause && left) left.textContent = countdown(pause);
+      }, 1000);
+
       function banners(run) {
         const list = run?.alerts ?? [];
+        const pause = run?.pause ?? null;
         // Unchanged banners stay, so a "Copied" button keeps its text.
-        const text = JSON.stringify(list);
+        const text = JSON.stringify([pause, list]);
         if (text === bannerText) return;
         bannerText = text;
-        $('banners').hidden = list.length === 0;
+        $('banners').hidden = !pause && list.length === 0;
         $('banners').replaceChildren(
+          ...(pause ? [pauseBanner(pause)] : []),
           ...list.map((a) =>
             h(
               'div',
@@ -1753,6 +1815,8 @@
         catchup: 'Catch up',
         gc: 'Clean up',
         debug: 'Debug',
+        pause: 'Pause',
+        resume: 'Resume',
       };
       const MODELS = ['haiku', 'sonnet', 'opus'];
       const EFFORTS = ['medium', 'high', 'xhigh'];
@@ -1977,7 +2041,30 @@
         $('run-actions').hidden = !run;
         $('drain').disabled = !run?.live;
         $('catchup').disabled = !/^p\d+(-catchup)?$/.test(hud.selected ?? '');
+        const pause = run?.pause;
+        $('pause').textContent = pause ? 'Resume' : 'Pause';
+        $('pause').title = pause ? 'Go on from where the run holds' : 'Start nothing new; running agents finish';
+        $('pause-more').hidden = pause?.mode === 'hard';
       }
+
+      $('pause').addEventListener('click', () => {
+        const pause = view.model?.run?.pause;
+        if (pause) act('resume', { all: pause.all });
+        else act('pause');
+      });
+      $('pause-more').addEventListener('click', () => {
+        for (const id of Object.keys(POPS)) show(id, false);
+        const now = () => {
+          closeMenu();
+          const note = 'This cuts the running agents. Their uncommitted work stays and is saved to a wip ref.';
+          ask('Pause now?', [h('p', {}, note)], 'Pause now', () => act('pause', { now: true }));
+        };
+        const menu = $('menu');
+        menu.replaceChildren(h('button', { role: 'menuitem', onclick: now }, 'Pause now'));
+        menu.hidden = false;
+        placeMenu($('pause-more').getBoundingClientRect());
+        menu.querySelector('button').focus();
+      });
 
       $('drain').addEventListener('click', () => {
         const note = 'The run starts no new ticket. It finishes the running ones and exits.';

@@ -25,6 +25,9 @@ const HELP = `swarm.mjs: ticket swarm runner (config docs/agents/board.json)
   slots <key> <k>                                run k tickets at once in a live run, from its next queue scan
   peers [--json]                                 live runs: key, base, pid, running tickets and the files they change
   drain <key>                                    the live run starts no new ticket, finishes the running ones and exits
+  pause <key>|--all [--now] [--until <ISO time>] [--reason <text>]
+                                                 hold the run in place (--now: cut its agents and keep their work)
+  resume <key>|--all                             remove the pause
   debug <key> <n> --prompt <text> [--role coder|tester|merger] [--model <m>] [--effort <e>]
                                                  one agent in the ticket's worktree with your guidance; no squash, no close
   usage                                          plan usage per window and its reset time (claude -p /usage: no model call, no cost)

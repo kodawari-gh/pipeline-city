@@ -12,7 +12,7 @@ import { heartbeat } from './stream.mjs';
  * @typedef {{ slots: number, permissionMode: string, agentTimeoutMin: number, testFile: string, locked: string[],
  *   coAuthor: Record<string, string>, install?: string, shareDeps?: ShareDeps, log?: string, claudeBin?: string,
  *   checks?: string[], rerun?: string[], allow?: string[], gateFailsPerTier: number, reviewMaxLines: number,
- *   roleModels?: Record<string, string>, autoPause?: false | { atPercent: number } }} SwarmConfig
+ *   roleModels?: Record<string, string>, autoPause?: false | { atPercent?: number, mode?: 'soft' | 'hard' } }} SwarmConfig
  */
 
 const stamp = () => new Date().toTimeString().slice(0, 5);
@@ -86,9 +86,11 @@ export class SwarmBase {
     // A drain request is for the run that was live then: a new run does not take an old one.
     rmSync(path.join(this.dir, `${this.key}.drain.json`), { force: true });
     beat();
+    this.tick(); // a run that starts during a pause starts paused
     const timer = setInterval(() => {
       try {
         beat();
+        this.tick();
       } catch (error) {
         // A reader can lock the file: the next beat writes it. A missed beat must not end the run.
         console.error(`heartbeat not written: ${error.message}`);
@@ -101,6 +103,10 @@ export class SwarmBase {
     } finally {
       clearInterval(timer);
     }
+  }
+  /** What a runner does with each heartbeat besides the beat; the pause layer fills it. */
+  tick() {
+    this.ticks = (this.ticks ?? 0) + 1;
   }
   /** Tell this run and the other live runs about each other. Only the first call of a run does it. */
   joinPeers(running) {

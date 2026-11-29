@@ -61,12 +61,15 @@ class SwarmDebug extends SwarmTicket {
     const T = this.debuggable(n);
     const lock = path.join(this.dir, `${this.key}.debug-${n}.json`);
     writeFileSync(lock, JSON.stringify({ pid: process.pid }));
+    // A debug run has no heartbeat: this tick lets a hard pause cut its agent too.
+    const timer = setInterval(() => this.tick(), 10e3);
     try {
       await this.debugRun(n, T, request);
     } catch (error) {
       this.emit(`#${n} debug ${request.role} failed: ${error.message.split('\n')[0].slice(0, 300)}`);
       throw error;
     } finally {
+      clearInterval(timer);
       rmSync(lock, { force: true });
     }
   }

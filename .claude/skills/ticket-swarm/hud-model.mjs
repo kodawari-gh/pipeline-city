@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { loadConfig, STATUSES } from '../update-gh-board/board.mjs';
 import { slotsMax } from './hud-actions.mjs';
-import { agentList } from './hud-agents.mjs';
+import { agentList, pauseModel } from './hud-agents.mjs';
 import { changedMs, listFiles, readJson, readLines, readText, runnerLive } from './hud-files.mjs';
 import {
   alertId,
@@ -133,7 +133,7 @@ function worktreeOf(a, tickets) {
 }
 
 function worktreeModels(worktrees, agents, tickets) {
-  const busy = new Set(agents.filter((a) => a.state !== 'free').map((a) => worktreeOf(a, tickets)));
+  const busy = new Set(agents.filter((a) => !['free', 'paused'].includes(a.state)).map((a) => worktreeOf(a, tickets)));
   return worktrees.map(({ name, branch, sha, subject, dirtyFiles, added, deleted, wipRef }) => ({
     name,
     branch,
@@ -180,10 +180,12 @@ function runModel(root, run, { now, board, worktrees }) {
   const cards = new Map((board?.children ?? []).map((c) => [c.n, c]));
   const tickets = Object.entries(states).map((entry) => ticketModel(lines, entry, cards));
   const slots = slotsModel(root, dir, run);
-  const agents = live ? agentList({ dir: path.join(dir, key), tickets, slots: slots.now, board }) : [];
+  const pause = pauseModel(dir, key, now);
+  const agents = live ? agentList({ dir: path.join(dir, key), tickets, slots: slots.now, board, pause }) : [];
   return {
     live,
     died,
+    pause,
     slots,
     startedAt: startedAt(lines),
     tickets,

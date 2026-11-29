@@ -110,6 +110,9 @@ export class SwarmLand extends SwarmCatchUp {
     const T = this.t(n);
     T.phase = err instanceof StopError ? err.kind : 'critical';
     T.reason = err.message;
+    // A retry after a stop is a new round, also when a pause had cut this one.
+    delete T.heldRound;
+    delete T.roundDone;
     this.setStep(n, null); // saves the state
     this.emit(
       T.phase === 'permission'

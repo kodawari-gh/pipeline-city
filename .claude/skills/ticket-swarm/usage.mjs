@@ -69,6 +69,19 @@ export function hhmm(ms, now = Date.now()) {
 /** `claude -p /usage`: the built-in usage command. It makes no model call, so it costs nothing. */
 export const PROBE_ARGS = ['-p', '/usage', '--output-format', 'json', '--setting-sources', '', '--tools', ''];
 
+/** The smallest model call: it fails while a usage limit holds. */
+export const LIMIT_PROBE_ARGS = [
+  '-p',
+  'Reply: ok',
+  '--model',
+  'haiku',
+  '--system-prompt',
+  'Reply: ok',
+  '--strict-mcp-config',
+  '--disable-slash-commands',
+  ...PROBE_ARGS.slice(2),
+];
+
 /** The text of a `/usage` call: the `result` of its JSON output, else the raw output. */
 export function usageText(out) {
   try {

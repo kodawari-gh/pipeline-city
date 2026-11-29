@@ -3,6 +3,8 @@ import path from 'node:path';
 import { changedMs, listFiles, readText } from './hud-files.mjs';
 import { readStream, streamEvents } from './stream.mjs';
 
+export { pauseModel } from './pause.mjs';
+
 /** The roles that run in each step. */
 const STEP_ROLES = {
   code: ['coder'],
@@ -79,15 +81,29 @@ function waiting(tickets, board) {
 }
 
 /**
+ * The cards of one running ticket. In a paused run, a ticket with no running agent holds at its step; a hard
+ * pause cut the agents whose streams have no result.
+ */
+function ticketAgents({ dir, ticket, pause }) {
+  const cards = (STEP_ROLES[ticket.step] ?? []).flatMap((role) => agent({ dir, ticket }, role));
+  if (!pause) {
+    return cards;
+  }
+  if (cards.length === 0) {
+    const { n, step, round, stepAt } = ticket;
+    return [{ ticket: n, role: null, step, round, since: stepAt, state: 'paused', lastTool: null }];
+  }
+  return pause.mode === 'hard' ? cards.map((c) => ({ ...c, state: 'paused' })) : cards;
+}
+
+/**
  * One entry per running role, then one per free slot with the ticket it takes next.
  * `dir` holds the run's streams; `tickets` are the model's tickets.
  */
-export function agentList({ dir, tickets, slots, board }) {
+export function agentList({ dir, tickets, slots, board, pause = null }) {
   const running = tickets.filter((T) => T.phase === 'running');
-  const agents = running.flatMap((ticket) =>
-    (STEP_ROLES[ticket.step] ?? []).flatMap((role) => agent({ dir, ticket }, role)),
-  );
-  const next = waiting(tickets, board);
+  const agents = running.flatMap((ticket) => ticketAgents({ dir, ticket, pause }));
+  const next = pause ? [] : waiting(tickets, board);
   const free = Array.from({ length: Math.max(0, slots - running.length) }, (_, i) => ({
     state: 'free',
     next: next[i] ?? null,

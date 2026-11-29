@@ -1,8 +1,10 @@
 // The commands of manual mode: the owner drives a run with them, from the CLI or from the HUD.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { debug } from './debug.mjs';
 import { readJson, runnerLive } from './hud-files.mjs';
+import { opt } from './options.mjs';
+import { ALL, clearPause, readPauseFile, writePause } from './pause.mjs';
 
 const stateDir = (root) => path.join(root, '.claude', 'swarm');
 
@@ -39,4 +41,44 @@ function slots(cfg, [key, count]) {
   console.log(`${key}: ${k} slots from the next queue scan (within 2 min); a new run uses swarm.slots or --slots`);
 }
 
-export const MANUAL_COMMANDS = { drain, slots, debug };
+/** The pause file name that `<key>|--all` stands for. */
+function pauseTarget(cmd, target) {
+  if (target === '--all') {
+    return ALL;
+  }
+  if (!/^[a-z]\w*(?:-\w+)*$/u.test(target ?? '')) {
+    throw new Error(`${cmd} needs a run key or --all, like: ${cmd} p115`);
+  }
+  return target;
+}
+
+function pause(cfg, [target, ...a]) {
+  const key = pauseTarget('pause', target);
+  const until = opt(a, '--until');
+  if (a.includes('--until') && Number.isNaN(Date.parse(until))) {
+    throw new Error('pause: --until needs an ISO time, like 2027-01-31T14:00:00Z');
+  }
+  const request = {
+    mode: a.includes('--now') ? 'hard' : 'soft',
+    until: until ? new Date(until).toISOString() : null,
+    reason: opt(a, '--reason', 'paused by the owner'),
+    by: 'user',
+  };
+  writePause(stateDir(cfg.root), key, request);
+  const what = request.mode === 'hard' ? 'running agents are cut' : 'running agents finish their run';
+  console.log(`${target}: ${request.mode} pause; ${what} (a live run takes it within 10 s)`);
+}
+
+/** `resume --all` removes every pause file; `resume <key>` that of one run. */
+function resume(cfg, [target]) {
+  const key = pauseTarget('resume', target);
+  const dir = stateDir(cfg.root);
+  const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.pause.json')) : [];
+  for (const k of key === ALL ? [ALL, ...files.map((f) => f.slice(0, -'.pause.json'.length))] : [key]) {
+    clearPause(dir, k);
+  }
+  const held = key !== ALL && readPauseFile(dir, ALL);
+  console.log(held ? `${target}: still paused by --all; run: resume --all` : `${target}: resumed`);
+}
+
+export const MANUAL_COMMANDS = { drain, slots, pause, resume, debug };

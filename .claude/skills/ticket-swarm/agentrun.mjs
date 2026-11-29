@@ -5,10 +5,10 @@ import { SELF, AGENT_TOOLS, agentsJson } from './agents.mjs';
 import { branchName } from './base.mjs';
 import { StopError, critical } from './errors.mjs';
 import { tierName } from './ladder.mjs';
+import { SwarmPause } from './pause-gate.mjs';
 import { sh, git } from './proc.mjs';
 import { readStream, usageRecord } from './stream.mjs';
 import { parseStream } from './usage.mjs';
-import { SwarmUsage } from './usagegate.mjs';
 
 /** Why a run failed, in one line. */
 function failureText(r, s) {
@@ -18,7 +18,25 @@ function failureText(r, s) {
   return (s.resultText || r.err || r.out).trim().split(/\r?\n/u).slice(-3).join(' | ').slice(0, 300);
 }
 
-export class SwarmAgents extends SwarmUsage {
+/** Writes an agent's output to its stream file and gives each rate-limit event to `onLimit` as it arrives. */
+function streamSink(file, onLimit) {
+  let rest = '';
+  return (d) => {
+    appendFileSync(file, d);
+    const lines = (rest + d).split('\n');
+    rest = lines.pop() ?? '';
+    for (const line of lines.filter((l) => l.includes('"rate_limit_event"'))) {
+      try {
+        onLimit(parseStream(line).limit);
+      } catch (error) {
+        // A failed pause write must not end the runner from inside a stream handler.
+        console.error(`usage reading not taken: ${error.message}`);
+      }
+    }
+  };
+}
+
+export class SwarmAgents extends SwarmPause {
   /** The model and effort an agent of `role` runs with at `tier`. */
   agentTier(role, tier) {
     return {
@@ -81,20 +99,30 @@ export class SwarmAgents extends SwarmUsage {
     let attempt = 1;
     let limitWaitMs = 0; // waited on a usage limit since the last run
     while (attempt <= 2) {
-      limitWaitMs += await this.usageGate();
+      await this.readStaleUsage();
+      // Last before the start: no pause can come between the gate and the spawn.
+      limitWaitMs += await this.pauseGate(() => this.holdRole(n, role));
       const head = git(cwd, 'rev-parse', 'HEAD');
       const file = this.newStreamFile(n, role, part);
-      const onOut = (d) => appendFileSync(file, d);
-      const r = await sh(this.claude, args, { cwd, input: ask, timeoutMs: this.sw.agentTimeoutMin * 60e3, onOut });
+      const onOut = streamSink(file, (info) => this.noteLimit(info));
+      const timeoutMs = this.sw.agentTimeoutMin * 60e3;
+      const r = await sh(this.claude, args, { cwd, input: ask, timeoutMs, onOut, cuttable: true });
       this.logUsage(r.out, { ticket: n, role, tier, limitWaitMs });
       limitWaitMs = 0;
       const s = this.takeResult(n, r.out);
       if (r.code === 0 && s.structured && !s.isError) {
         return this.accept(n, role, s);
       }
+      // A run that a hard pause killed is no failure and no attempt.
+      if (r.cut) {
+        ask = prompt + this.cutNote({ n, role, cwd }, head);
+        continue;
+      }
       const why = failureText(r, s);
       const t0 = Date.now();
-      if (await this.limitWait(why, limit)) {
+      if (await this.limitPause(why, limit)) {
+        // The failed run may have left edits: they are kept and saved like those of a cut run.
+        ask = prompt + this.cutNote({ n, role, cwd }, head);
         limitWaitMs += Date.now() - t0;
         continue;
       }
@@ -108,6 +136,31 @@ export class SwarmAgents extends SwarmUsage {
       }
     }
     throw critical(`${role} agent failed twice`);
+  }
+
+  /** Note that a pause holds a worker of this round, so a restart goes on with the round and counts no new one. */
+  holdRole(n, role) {
+    if (role === 'swarm-coder' || role === 'swarm-tester') {
+      const T = this.t(n);
+      T.heldRound = T.rounds;
+      this.save();
+    }
+  }
+
+  /** After a cut run: save its uncommitted work, and tell the next run to keep it. */
+  cutNote({ n, role, cwd }, head) {
+    this.holdRole(n, role);
+    this.saveCut(n, cwd);
+    const committed = git(cwd, 'rev-parse', 'HEAD') !== head;
+    if (!committed && !git(cwd, 'status', '--porcelain')) {
+      return '';
+    }
+    return `\nA pause cut your previous attempt. Its work is still in this worktree: commits (git log) and uncommitted edits (git status). Keep it: check the edits, commit them first, then go on.`;
+  }
+
+  /** Keep a copy of the uncommitted work of worktree `cwd`; the worktree layer does it. */
+  saveCut(n, cwd) {
+    throw new Error(`no worktree layer in ${this.key} to save the work of #${n} in ${cwd}`);
   }
 
   /** Append the record of one agent run to `usage.jsonl`. */

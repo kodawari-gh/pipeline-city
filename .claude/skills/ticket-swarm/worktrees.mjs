@@ -111,6 +111,17 @@ export class SwarmWorktrees extends SwarmInstall {
     return kept;
   }
 
+  /** Keep the uncommitted work of a cut agent's worktree under its wip ref; the worktree stays as it is. */
+  saveCut(n, cwd) {
+    if (!git(cwd, 'status', '--porcelain')) {
+      return;
+    }
+    const ref = this.saveRoleWip(n, path.basename(cwd).replace(/^[pt]\d+-/u, ''), cwd);
+    if (ref) {
+      this.emit(`#${n} cut by the pause; a copy of its uncommitted work is at ${ref}`);
+    }
+  }
+
   /** The ref that holds the role's uncommitted work, or null when it could not be saved. */
   saveRoleWip(n, role, p) {
     const env = { ...process.env, GIT_INDEX_FILE: path.join(this.dir, `wip-${n}-${role}.index`) };
@@ -146,6 +157,11 @@ export class SwarmWorktrees extends SwarmInstall {
       (T.rounds === 1 || gitOk(p, 'merge', '--ff-only', tip));
     if (keep) {
       return 'An earlier run was cut off. Its uncommitted work is in your worktree: check it, finish it, and commit after each few files.\n';
+    }
+    // A pause cut this round: its commits and edits are the round's work so far.
+    if (T.cut && T.heldRound === T.rounds) {
+      gitOk(p, 'merge', '--ff-only', tip);
+      return 'A pause cut this round. Keep the commits and edits in your worktree, commit them, and finish.\n';
     }
     cleanWorktree(p);
     if (T.rounds > 1) {

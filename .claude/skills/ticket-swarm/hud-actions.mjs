@@ -39,6 +39,14 @@ function choiceArg(args, name, list) {
   return [`--${name}`, value];
 }
 
+/** An optional true or false. */
+function flagArg(args, name) {
+  if (![undefined, true, false].includes(args[name])) {
+    throw new ActionError(`The ${name} flag must be true or false.`);
+  }
+  return Boolean(args[name]);
+}
+
 /** A free text of the owner. One that starts like an option would change how `swarm.mjs` reads the command. */
 function textArg(value, name) {
   if (typeof value !== 'string' || value.length > TEXT_MAX || value.includes('\0')) {
@@ -69,6 +77,8 @@ const ACTIONS = {
     }
     return ['drain', key];
   },
+  pause: ({ key, args }) => ['pause', key, ...(flagArg(args, 'now') ? ['--now'] : [])],
+  resume: ({ key, args }) => ['resume', flagArg(args, 'all') ? '--all' : key],
   catchup: ({ key, args }) => {
     const parent = /^p(?<n>\d+)(?:-catchup)?$/u.exec(key)?.groups.n;
     if (!parent) {
@@ -77,12 +87,7 @@ const ACTIONS = {
     const note = textArg(args.note ?? '', 'note');
     return ['catchup', parent, ...(note ? ['--note', note] : [])];
   },
-  gc: ({ args }) => {
-    if (![undefined, true, false].includes(args.dry)) {
-      throw new ActionError('The dry flag must be true or false.');
-    }
-    return ['gc', ...(args.dry ? ['--dry'] : [])];
-  },
+  gc: ({ args }) => ['gc', ...(flagArg(args, 'dry') ? ['--dry'] : [])],
   debug: ({ key, args, run }) => {
     const n = ticketArg(args, run);
     const prompt = textArg(args.prompt, 'prompt');

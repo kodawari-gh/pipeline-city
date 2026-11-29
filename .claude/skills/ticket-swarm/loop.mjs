@@ -15,16 +15,23 @@ export class Swarm extends SwarmTicket {
       this.takeSlots();
       this.takeCosts();
       this.takeDrain();
-      const queue = this.draining ? [] : this.queue(this.readyTickets(parent, only), running, warned);
+      this.checkPause();
+      const idle = this.draining || this.paused;
+      const queue = idle ? [] : this.queue(this.readyTickets(parent, only), running, warned);
       while (running.size < this.sw.slots && queue.length > 0) {
+        this.checkPause();
+        if (this.paused) {
+          break;
+        }
         const n = queue.shift();
         running.set(n, this.runSlot(n, running));
       }
       this.joinPeers([...running.keys()]); // after the first queue scan: the run knows its tickets
-      if (running.size === 0) {
+      // A paused run stays alive with nothing to do, until the resume.
+      if (running.size === 0 && (this.draining || !this.paused)) {
         break;
       }
-      await Promise.race([...running.values(), sleep(120e3)]);
+      await Promise.race([...running.values(), sleep(this.paused ? 5e3 : 120e3)]);
     }
     this.finish(warned);
   }
