@@ -4,8 +4,21 @@ import { spawn as nodeSpawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { ownHost } from './hud-chat.mjs';
 import { guard, readBody, reply } from './hud-control.mjs';
+import { estimate, warnings } from './hud-draft-hints.mjs';
 import { draftPosts } from './hud-draft-routes.mjs';
+import { landedOf } from './hud-insights.mjs';
+import { listLessons } from './hud-lessons.mjs';
 import { answer, createSession, listSessions, loadSession, reopen } from './hud-plan.mjs';
+
+/** The session with the hints of its draft (SPEC 5.5): the warnings of each ticket and the estimate of the draft. */
+function hintsOf(session, { root, home }) {
+  if (!session.draft) {
+    return session;
+  }
+  const lessons = listLessons({ root, home });
+  const tickets = (session.draft.tickets ?? []).map((t) => Object.assign(t, { warnings: warnings(t, lessons) }));
+  return { ...session, draft: { ...session.draft, tickets }, estimate: estimate(tickets, landedOf(root)) };
+}
 
 async function post(req, res, run) {
   try {
@@ -30,7 +43,7 @@ function read({ root, home }, { req, res, url }) {
       return;
     }
     const session = loadSession({ home, id });
-    reply(res, session ? 200 : 404, session ?? { error: 'No such session.' });
+    reply(res, session ? 200 : 404, session ? hintsOf(session, { root, home }) : { error: 'No such session.' });
   } catch (error) {
     reply(res, error.status ?? 500, { error: error.message });
   }

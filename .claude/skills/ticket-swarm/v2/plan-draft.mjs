@@ -13,6 +13,9 @@ function blockers(tickets, ticket) {
   return names.length > 0 ? h('small', {}, `Blocked by: ${names.join(', ')}`) : null;
 }
 
+/** The warnings of a draft ticket, each in amber; nothing for none. */
+const warned = (ticket) => (ticket.warnings ?? []).map((w) => h('small', { class: 'draft-warn' }, w));
+
 function row(tickets, ticket, number) {
   return h(
     'li',
@@ -21,7 +24,16 @@ function row(tickets, ticket, number) {
     tierBadge(null, ticket.model, { mini: true }),
     ticket.why ? h('small', {}, ticket.why) : null,
     blockers(tickets, ticket),
+    ...warned(ticket),
   );
+}
+
+/** The estimate of the draft from similar past tickets: its cost and rounds, or no data. */
+function estimateLine(estimate) {
+  const text = estimate
+    ? `Estimate: $${estimate.costUsd.toFixed(2)} and ${estimate.rounds.toFixed(1)} rounds, from similar tickets.`
+    : 'Estimate: no data.';
+  return h('p', { class: 'plan-note', 'data-item': 'estimate' }, text);
 }
 
 const rows = (draft, published) =>
@@ -74,13 +86,14 @@ function partial({ published }) {
 
 /** The ticket preview below the spec outline. */
 export function preview(ui, session) {
-  const { draft, published } = session;
+  const { draft, published, estimate } = session;
   const empty = h('p', { class: 'plan-note' }, 'The tickets come when no question is left.');
   return h(
     'div',
     { class: 'plan-tickets' },
     h('h2', {}, 'Ticket preview'),
     draft?.tickets.length ? h('ul', { class: 'draft-list' }, ...rows(draft, published)) : empty,
+    draft?.tickets.length ? estimateLine(estimate ?? null) : null,
     ui.state.publishing ? null : partial(session),
     action(ui, session),
   );

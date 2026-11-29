@@ -149,6 +149,7 @@ export function loadSession({ home = homedir(), id }) {
 
 /**
  * The saved sessions of the repo `root` (each repo when `root` is not given), the newest first.
+ * A folder that is its own home (a fixture) keeps sessions of any root: they all show.
  * @param {{ home?: string, root?: string }} input
  */
 export function listSessions({ home = homedir(), root } = {}) {
@@ -158,7 +159,7 @@ export function listSessions({ home = homedir(), root } = {}) {
   } catch {
     return [];
   }
-  const repo = root ? path.resolve(root) : null;
+  const repo = root && path.resolve(root) !== path.resolve(home) ? path.resolve(root) : null;
   return names
     .map((name) => loadSession({ home, id: name.slice(0, -'.json'.length) }))
     .filter((s) => s && (repo === null || s.root === repo))

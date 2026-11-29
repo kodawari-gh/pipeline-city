@@ -5,6 +5,8 @@ import { swarmExec } from './hud-control.mjs';
 import { PlanError } from './hud-plan.mjs';
 import { TICKET_MODELS } from './v2/rubric.mjs';
 
+export { estimate, warnings } from './hud-draft-hints.mjs';
+
 const TITLE_MAX = 250;
 /** Keeps a command line under the limit of Windows. */
 const BODY_MAX = 20_000;
