@@ -120,6 +120,7 @@ The page has a title bar (command box `Ctrl K`, New feature), an activity bar (M
 - **Map**: one lane per feature (state chip, `needs you` chip, child states, graph, and Start swarm, Restart runner or Review PR), then the loose and the shipped tickets.
 - **Feature** (`#feature/<n>`): the ticket graph, with Pause (now or drain), Resume, Catch up and the orchestrator Chat. A node opens the inspector: actions, branches (with Clean up for a stale one), Timeline, Brief, Diff and Transcripts. The agents, branches, slots and log are those of the run of the feature.
 - **Inbox**: all that waits for the owner. **Health**: what finished work left behind.
+- **Insights** Retro: `POST /retro { range }` runs `claude -p` (schema, prompt on stdin) on the rounds, findings, stops, usage and optimizer counts of the range. A bad result stores nothing. Lessons for all repos: `~/.claude/swarm/lessons.jsonl`; repo lessons: the Lessons section of `docs/agents/board.md`. `POST /lesson { id, status }`: Apply (`applied`, `preview: true` first shows the line) or Dismiss. `GET /lessons` marks an applied lesson Verified when its tile improves.
 - Below 900 px the activity bar is at the bottom with the Inbox first, the inspector is a full sheet, and the Map is a list of lanes.
 
 A closed issue (`gh issue list`) asks for nothing: it has no decision and no alert. A run with no runner and a closed parent, or with no parent and all its tickets done or closed, is old: it asks for nothing.

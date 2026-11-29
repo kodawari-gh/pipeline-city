@@ -5,10 +5,29 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chatRoutes, ownHost } from './hud-chat.mjs';
 import { reply, swarmExec } from './hud-control.mjs';
+import { insightsOf, RANGES } from './hud-insights.mjs';
+import { lessonRoutes } from './hud-lesson-routes.mjs';
 import { definitions } from './hud-roster.mjs';
 import { ticketDetail } from './hud-ticket.mjs';
 
 export { ownHost } from './hud-chat.mjs';
+
+const SCOPES = new Set(['repo', 'all']);
+
+/** `GET /insights?range=&scope=`: the insight numbers of a time range. Scope `all` reads the same repo for now. */
+function insightsRoute({ root }, { res, url }) {
+  const range = url.searchParams.get('range') ?? '7d';
+  const scope = url.searchParams.get('scope') ?? 'repo';
+  if (!Object.hasOwn(RANGES, range) || !SCOPES.has(scope)) {
+    reply(res, 400, { error: 'The range is 24h, 7d, 30d or all, and the scope is repo or all.' });
+    return;
+  }
+  try {
+    reply(res, 200, insightsOf(root, range));
+  } catch (error) {
+    reply(res, 500, { error: error.message });
+  }
+}
 
 /** `GET /ticket?key=&n=`: the ticket text, its diff and its transcripts. */
 async function ticket({ root, exec }, { req, res, url }) {
@@ -67,24 +86,26 @@ async function agentFile({ root }, { req, res, url }) {
 }
 
 /**
- * The chat routes, `GET /ticket`, `GET /health-file` and `GET /agent-file`. The handler returns true when it took
- * the request.
+ * The chat routes, the lesson routes, `GET /ticket`, `GET /health-file` and `GET /agent-file`. The handler
+ * returns true when it took the request. `spawn` runs the retro; `home` holds the lessons for all repos.
  * @param {{ root: string, exec?: import('./hud-control.mjs').Exec,
  *   orch: ReturnType<import('./hud-orch.mjs').orchestrators>, changed: () => void,
- *   health: () => Promise<import('./health/index.mjs').Health | null> }} options
+ *   health: () => Promise<import('./health/index.mjs').Health | null>, spawn?: Function, home?: string }} options
  */
-export function pageRoutes({ root, exec = swarmExec(root), orch, health, changed }) {
+export function pageRoutes({ root, exec = swarmExec(root), orch, health, changed, spawn, home }) {
   const chat = chatRoutes(orch, changed);
+  const lessons = lessonRoutes({ root, home, spawn });
   const reads = {
     '/ticket': async (request) => ticket({ root, exec }, request),
     '/health-file': async (request) => healthFile({ root, health }, request),
     '/agent-file': async (request) => agentFile({ root }, request),
+    '/insights': (request) => insightsRoute({ root }, request),
   };
   return (req, res, url) => {
     if (req.method === 'GET' && Object.hasOwn(reads, url.pathname)) {
       void reads[url.pathname]({ req, res, url });
       return true;
     }
-    return chat(req, res, url);
+    return lessons(req, res, url) || chat(req, res, url);
   };
 }
