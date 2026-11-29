@@ -59,9 +59,11 @@ export class SwarmGates extends SwarmWorktrees {
     if (shared) {
       lockName = 'browser';
     }
-    const line = lockName ? `node "${SELF}" lock --name ${lockName} -- ${cmd}` : cmd;
+    // A hung check is killed at `checkTimeoutMin`; under a lock the limit starts when the lock is taken.
+    const limit = this.sw.checkTimeoutMin;
+    const line = lockName ? `node "${SELF}" lock --name ${lockName} --timeout ${limit} -- ${cmd}` : cmd;
     const t0 = Date.now();
-    const opts = { cwd: p, shell: true, timeoutMs: this.sw.agentTimeoutMin * 60e3 };
+    const opts = { cwd: p, shell: true, timeoutMs: (lockName ? this.sw.agentTimeoutMin : limit) * 60e3 };
     let r = await sh(line, [], opts);
     if (r.code !== 0 && heavy) {
       // Agents still load the machine: rerun once before a round is spent.
@@ -74,7 +76,8 @@ export class SwarmGates extends SwarmWorktrees {
     this.save();
     if (r.code !== 0) {
       this.emit(`#${n} check failed (${secs}s): ${cmd}`);
-      return { cmd, tail: gateTail(`${r.out}${r.err}`) };
+      const killed = r.timedOut ? `\nKilled: it ran over ${opts.timeoutMs / 60e3} min.` : '';
+      return { cmd, tail: gateTail(`${r.out}${r.err}${killed}`) };
     }
     this.emit(`#${n} check ok (${secs}s): ${cmd}`);
     return null;

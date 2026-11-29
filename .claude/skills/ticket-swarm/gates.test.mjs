@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 // oxlint-disable-next-line vitest/no-import-node-test -- vitest excludes .claude/; skill scripts run on node:test
 import { test } from 'node:test';
 import { gateTail } from './gates.mjs';
+import { TIMED_OUT } from './lock.mjs';
 
 void test('gateTail names a failed test that is far above the end of the output', () => {
   const pass = Array.from({ length: 400 }, (_, i) => `✔ test number ${i} (0.1ms)`);
@@ -20,4 +23,17 @@ void test('gateTail with no failed test line keeps the end and drops progress do
   assert.equal(tail.length, 2500);
   assert.match(tail, /Cannot find name 'foo'\.$/u);
   assert.doesNotMatch(tail, /\.{40}/u);
+});
+
+void test('a locked check that hangs is killed at its time limit and exits 124', () => {
+  const swarm = path.join(import.meta.dirname, 'swarm.mjs');
+  const hang = `node -e "setInterval(() => {}, 1000)"`;
+  const t0 = Date.now();
+  const r = spawnSync('node', [swarm, 'lock', '--name', `test-hang-${process.pid}`, '--timeout', '0.02', '--', hang], {
+    encoding: 'utf8',
+    timeout: 30e3,
+  });
+  assert.equal(r.status, TIMED_OUT);
+  assert.match(r.stderr, /ran over 0\.02 min and was killed/u);
+  assert.ok(Date.now() - t0 < 20e3);
 });

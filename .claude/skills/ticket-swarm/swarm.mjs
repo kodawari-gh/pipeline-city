@@ -51,7 +51,10 @@ async function lockCommand(a) {
   if (i === -1) {
     throw new Error('lock needs -- <command>');
   }
-  await lock(opt(a.slice(0, i), '--name', 'browser'), shellJoin(a.slice(i + 1)));
+  const before = a.slice(0, i);
+  await lock(opt(before, '--name', 'browser'), shellJoin(a.slice(i + 1)), {
+    timeoutMin: Number(opt(before, '--timeout', '0')),
+  });
 }
 
 async function main(argv) {

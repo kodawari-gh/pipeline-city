@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { run } from '../update-gh-board/board.mjs';
+import { killTree } from './proc.mjs';
 
 const STALE_MS = 30 * 60e3;
 
@@ -85,15 +86,32 @@ export async function withLock(name, job, { cwd } = {}) {
   }
 }
 
-export async function lock(name, cmd) {
+/** Exit code of a command the lock killed at its time limit, as `timeout(1)` gives. */
+export const TIMED_OUT = 124;
+
+/**
+ * Run `cmd` under the lock `name`. With `timeoutMin`, the command tree is killed that long after the lock
+ * is taken (the wait does not count): a hung command must not hold the lock for every other ticket.
+ */
+export async function lock(name, cmd, { timeoutMin = 0 } = {}) {
   const release = await take(name, cmd);
   process.on('SIGINT', () => {
     release();
     process.exit(130);
   });
   const closed = Promise.withResolvers();
-  spawn(cmd, { shell: true, stdio: 'inherit' }).on('close', closed.resolve);
+  const child = spawn(cmd, { shell: true, stdio: 'inherit' }).on('close', closed.resolve);
+  let timedOut = false;
+  const timer =
+    timeoutMin > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          console.error(`swarm lock: "${cmd}" ran over ${timeoutMin} min and was killed.`);
+          killTree(child);
+        }, timeoutMin * 60e3)
+      : null;
   const code = await closed.promise;
+  clearTimeout(timer);
   release();
-  process.exit(code ?? 1);
+  process.exit(timedOut ? TIMED_OUT : (code ?? 1));
 }
