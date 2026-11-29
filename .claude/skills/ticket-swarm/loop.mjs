@@ -13,15 +13,25 @@ export class Swarm extends SwarmTicket {
     for (;;) {
       this.takeRetries(running);
       this.takeSlots();
-      const queue = this.queue(this.readyTickets(parent, only), running, warned);
+      this.takeCosts();
+      this.takeDrain();
+      this.checkPause();
+      const idle = this.draining || this.paused;
+      const queue = idle ? [] : this.queue(this.readyTickets(parent, only), running, warned);
       while (running.size < this.sw.slots && queue.length > 0) {
+        this.checkPause();
+        if (this.paused) {
+          break;
+        }
         const n = queue.shift();
         running.set(n, this.runSlot(n, running));
       }
-      if (running.size === 0) {
+      this.joinPeers([...running.keys()]); // after the first queue scan: the run knows its tickets
+      // A paused run stays alive with nothing to do, until the resume.
+      if (running.size === 0 && (this.draining || !this.paused)) {
         break;
       }
-      await Promise.race([...running.values(), sleep(120e3)]);
+      await Promise.race([...running.values(), sleep(this.paused ? 5e3 : 120e3)]);
     }
     this.finish(warned);
   }
@@ -29,6 +39,9 @@ export class Swarm extends SwarmTicket {
   /** A critical or permission stop keeps its worktrees; a rerun resumes it once the cause is fixed. */
   resumeStopped() {
     for (const [n, T] of Object.entries(this.state.tickets)) {
+      // A crashed runner leaves its last step in the state; no step runs now.
+      T.step = null;
+      T.stepAt = null;
       if (RESUMABLE.has(T.phase)) {
         T.phase = 'resume';
         delete T.reason;
@@ -68,7 +81,9 @@ export class Swarm extends SwarmTicket {
     const resume = Object.entries(this.state.tickets)
       .filter(([, T]) => T.phase === 'resume')
       .map(([n]) => Number(n));
-    return [...new Set([...resume, ...ready])].filter((n) => !running.has(n) && this.canStart(n, warned));
+    return [...new Set([...resume, ...ready])].filter(
+      (n) => !running.has(n) && !this.debugging(n) && this.canStart(n, warned),
+    );
   }
 
   canStart(n, warned) {
@@ -104,6 +119,7 @@ export class Swarm extends SwarmTicket {
   }
 
   finish(warned) {
+    this.takeCosts();
     const ts = Object.entries(this.state.tickets).map(
       ([n, T]) => `#${n} ${T.phase}${T.phase === 'done' ? ` ${T.commit?.slice(0, 8)} r${T.rounds}` : ''}`,
     );

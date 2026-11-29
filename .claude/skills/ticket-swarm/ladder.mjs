@@ -1,7 +1,7 @@
 // The model and effort ladder, and the ticket phases.
 
 export const MODELS = ['haiku', 'sonnet', 'opus'];
-const EFFORTS = ['medium', 'high', 'xhigh'];
+export const EFFORTS = ['medium', 'high', 'xhigh'];
 /** Phases a rerun resumes: their worktrees are kept. */
 export const RESUMABLE = new Set(['running', 'critical', 'permission']);
 /** Phases `retry` can resume: every stop. */

@@ -1,0 +1,235 @@
+// The view model of the swarm HUD, built from the files in `.claude/swarm/`. Git and board data come in as
+// arguments.
+import path from 'node:path';
+import { loadConfig, STATUSES } from '../update-gh-board/board.mjs';
+import { slotsMax } from './hud-actions.mjs';
+import { agentList, pauseModel } from './hud-agents.mjs';
+import { changedMs, listFiles, readJson, readLines, readText, runnerLive } from './hud-files.mjs';
+import {
+  alertId,
+  events,
+  failures,
+  logLines,
+  loggedTier,
+  rerunCommand,
+  slotCount,
+  startedAt,
+  ticketAlerts,
+  unfinished,
+} from './hud-log.mjs';
+import { usageModel } from './hud-usage.mjs';
+import { ladderTier, tierAt, MODELS } from './ladder.mjs';
+import { REQUEST_FILE } from './options.mjs';
+import { overlap, pidAlive as processAlive } from './peers.mjs';
+
+/** @typedef {import('./peers.mjs').Peer} Peer */
+
+export { newAlerts } from './hud-alerts.mjs';
+
+/**
+ * @typedef {{ name: string, branch: string, sha: string, subject: string, dirtyFiles: number, added: number,
+ *   deleted: number, wipRef: string | null }} Worktree
+ */
+
+/** Every tier, haiku medium first. */
+const LADDER = Array.from({ length: MODELS.length * 3 }, (_, i) => tierAt(MODELS[0], i));
+
+/** The keys of every run with a state file, a log or a heartbeat. */
+function runKeys(dir) {
+  const keys = listFiles(dir)
+    .filter((f) => !REQUEST_FILE.test(f))
+    .map((f) => /^(?<key>.+)\.(?:json|log|alive)$/u.exec(f)?.groups.key)
+    .filter(Boolean);
+  return [...new Set(keys)];
+}
+
+/** What the files of run `key` say. */
+function readRun(dir, key, { now, pidAlive }) {
+  const files = ['json', 'log', 'alive'].map((ext) => path.join(dir, `${key}.${ext}`));
+  const [stateFile, logFile, aliveFile] = files;
+  const state = readJson(stateFile);
+  const tickets = Object.fromEntries(
+    Object.entries(state?.tickets ?? {}).filter(([, T]) => T && typeof T === 'object'),
+  );
+  const lines = logLines(readText(logFile));
+  const alive = readJson(aliveFile);
+  const live = runnerLive(alive, now, pidAlive);
+  // With no log and no heartbeat file there is no sign that a runner ever ran.
+  const ran = lines.length > 0 || changedMs(aliveFile) > 0;
+  const changed = Math.max(...files.map((f) => changedMs(f)));
+  return {
+    key,
+    base: state?.base ?? null,
+    tickets,
+    lines,
+    live,
+    died: !live && ran && unfinished(lines),
+    changedAt: new Date(changed).toISOString(),
+  };
+}
+
+function summary({ key, base, live, died, changedAt, tickets }) {
+  const all = Object.values(tickets);
+  return {
+    key,
+    base,
+    live,
+    died,
+    changedAt,
+    done: all.filter((T) => T.phase === 'done').length,
+    total: all.length,
+    costUsd: all.reduce((sum, T) => sum + (T.cost || 0), 0),
+  };
+}
+
+/** The place of a tier on the ladder: haiku medium is 0, opus xhigh is 8. Null for no known tier. */
+function ladderIndex(tier) {
+  const i = LADDER.findIndex((t) => t.model === tier?.model && t.effort === tier.effort);
+  return i === -1 ? null : i;
+}
+
+/** The tier of the last logged round; before the first round, the one the board's planned model gives. */
+function ticketTier(logged, T, planned) {
+  if (logged || !MODELS.includes(String(planned).toLowerCase())) {
+    return logged;
+  }
+  return ladderTier({ failures: T.failures ?? 0, restart: T.restart }, planned);
+}
+
+function ticketModel(lines, [key, T], cards) {
+  const n = Number(key);
+  const card = cards.get(n);
+  const tier = ticketTier(loggedTier(lines, n), T, card?.planned);
+  return {
+    n,
+    title: card?.title ?? null,
+    phase: T.phase ?? null,
+    step: T.step ?? null,
+    stepAt: T.stepAt ?? null,
+    round: T.rounds ?? 0,
+    tier,
+    ladderIndex: ladderIndex(tier),
+    softFails: T.softStreak ?? 0,
+    costUsd: T.cost ?? 0,
+    commit: T.commit ?? null,
+    reason: T.reason ?? null,
+  };
+}
+
+/** The number of the parent's children in each board column; null with no board. */
+function columns(board) {
+  if (!board) {
+    return null;
+  }
+  const children = board.children ?? [];
+  return Object.fromEntries(STATUSES.map((s) => [s, children.filter((c) => c.status === s).length]));
+}
+
+/** The worktree role an agent works in. */
+function worktreeOf(a, tickets) {
+  const integration = tickets[a.ticket]?.noTests ? 'coder' : 'merge';
+  const role = a.role === 'coder' || a.role === 'tester' ? a.role : integration;
+  return `t${a.ticket}-${role}`;
+}
+
+function worktreeModels(worktrees, { agents, tickets, stale }) {
+  const busy = new Set(agents.filter((a) => !['free', 'paused'].includes(a.state)).map((a) => worktreeOf(a, tickets)));
+  const items = stale && new Map(stale.filter((i) => i.path).map((i) => [path.basename(i.path), i]));
+  return worktrees.map(({ name, branch, sha, subject, dirtyFiles, added, deleted, wipRef }) => {
+    const card = { name, branch, sha, subject, dirtyFiles, added, deleted, busy: busy.has(name), wipRef };
+    if (!items) {
+      return card;
+    }
+    const item = items.get(name);
+    return { ...card, stale: Boolean(item && !item.keep), reason: item?.reason ?? null };
+  });
+}
+
+function alerts({ key, base, lines, tickets, died }) {
+  const rerun = rerunCommand(key, base, lines);
+  const list = ticketAlerts({ key, lines, tickets, rerun });
+  if (died) {
+    const text = 'The runner died: no live heartbeat, and the log has no FINISHED line.';
+    const id = alertId(key, { t: lines.at(-1)?.t, kind: 'died', ticket: null });
+    list.unshift({ id, kind: 'died', ticket: null, text, command: rerun });
+  }
+  return list;
+}
+
+/** The slot limit of the board config; a root with no config has the default one. */
+function maxSlots(root) {
+  try {
+    return slotsMax(loadConfig(root));
+  } catch {
+    return slotsMax(null);
+  }
+}
+
+/** The slot count the runner has, the one an untaken request asks for, and the limit. */
+function slotsModel(root, dir, { key, lines }) {
+  const asked = readJson(path.join(dir, `${key}.slots.json`))?.slots;
+  const pending = Number.isInteger(asked) && asked > 0 ? asked : null;
+  return { now: slotCount(lines), pending, max: maxSlots(root) };
+}
+
+function runModel(root, run, { now, board, worktrees, stale }) {
+  const dir = path.join(root, '.claude', 'swarm');
+  const { key, lines, tickets: states, live, died } = run;
+  const cards = new Map((board?.children ?? []).map((c) => [c.n, c]));
+  const tickets = Object.entries(states).map((entry) => ticketModel(lines, entry, cards));
+  const slots = slotsModel(root, dir, run);
+  const pause = pauseModel(dir, key, now);
+  const agents = live ? agentList({ dir: path.join(dir, key), tickets, slots: slots.now, board, pause }) : [];
+  return {
+    live,
+    died,
+    pause,
+    slots,
+    startedAt: startedAt(lines),
+    tickets,
+    agents,
+    failures: failures(lines, states),
+    events: events(lines),
+    alerts: alerts(run),
+    worktrees: worktreeModels(worktrees, { agents, tickets: states, stale }),
+    board: columns(board),
+    usage: usageModel(readLines(path.join(dir, 'usage.jsonl')), key, now),
+  };
+}
+
+/** Each live run, with the files it shares with each other live run. */
+function liveRuns(peers) {
+  return peers.map(({ key, pid, running, files }) => ({
+    key,
+    pid,
+    running,
+    overlaps: peers
+      .filter((p) => p.key !== key)
+      .map((p) => ({ key: p.key, files: overlap(files, p.files) }))
+      .filter((o) => o.files.length > 0),
+  }));
+}
+
+/**
+ * Everything the HUD page shows: every run, newest change first, the run `key` (default: the first),
+ * the live runs (`peers`) and the stale and kept items of `gc` (`stale`). `run` is null when there is no
+ * such run.
+ * @param {string} root the repo root
+ * @param {Date} now
+ * @param {{ key?: string, board?: object | null, worktrees?: Worktree[], peers?: Peer[],
+ *   stale?: import('./stale.mjs').StaleItem[], pidAlive?: (pid: number) => boolean }} opts
+ */
+export function snapshot(root, now, opts = {}) {
+  const { key, board = null, worktrees = [], peers = [], stale, pidAlive = processAlive } = opts;
+  const dir = path.join(root, '.claude', 'swarm');
+  const found = runKeys(dir)
+    .map((k) => readRun(dir, k, { now, pidAlive }))
+    .toSorted((a, b) => b.changedAt.localeCompare(a.changedAt));
+  const selected = key ? found.find((r) => r.key === key) : found[0];
+  return {
+    runs: found.map((r) => summary(r)),
+    run: selected ? runModel(root, selected, { now, board, worktrees, stale }) : null,
+    peers: liveRuns(peers),
+    stale: stale ?? [],
+  };
+}

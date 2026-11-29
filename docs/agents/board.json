@@ -49,10 +49,13 @@
       "Bash(npx vite:*)",
       "Bash(node tools/:*)",
       "Bash(node e2e/:*)",
+      "Bash(node --test:*)",
+      "Bash(node .claude/skills/ticket-swarm/:*)",
       "Bash(uv run:*)",
       "Bash(gh issue view:*)"
     ],
     "slots": 3,
+    "autoPause": { "atPercent": 95, "mode": "soft" },
     "permissionMode": "auto",
     "agentTimeoutMin": 60,
     "coAuthor": {

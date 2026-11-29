@@ -113,7 +113,8 @@ export class SwarmGates extends SwarmWorktrees {
       const batch = indexes.map(async (index) => {
         const extra = this.reviewTask(n) + partTask(parts, index);
         const prompt = this.facts({ n, issue, role: 'reviewer', tier, extra });
-        return this.agent({ role: 'swarm-reviewer', n, cwd, tier, prompt, schema: REVIEW_SCHEMA });
+        const part = total > 1 ? index + 1 : 0; // parallel reviewers write one stream file each
+        return this.agent({ role: 'swarm-reviewer', n, cwd, tier, prompt, schema: REVIEW_SCHEMA, part });
       });
       // Every part ends before a failure stops the ticket: no reviewer outlives its worktree.
       const settled = await Promise.allSettled(batch);

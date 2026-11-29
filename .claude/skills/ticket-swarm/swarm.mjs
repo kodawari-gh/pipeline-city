@@ -4,11 +4,18 @@
 // Config: <repo>/docs/agents/board.json (see update-gh-board). Run with no args for help.
 import path from 'node:path';
 import { loadConfig, repoRoot } from '../update-gh-board/board.mjs';
+import { allow, ask } from './ask.mjs';
 import { COMMANDS } from './commands.mjs';
 import { lock, shellJoin } from './lock.mjs';
+import { MANUAL_COMMANDS } from './manual.mjs';
 import { opt } from './options.mjs';
+import { showPeers } from './peers.mjs';
 import { git } from './proc.mjs';
 import { STARTS } from './start.mjs';
+
+export { requestDrain, requestSlots } from './manual.mjs';
+
+const ALL_COMMANDS = { ...COMMANDS, ...MANUAL_COMMANDS, ask, allow };
 
 const HELP = `swarm.mjs: ticket swarm runner (config docs/agents/board.json)
   run <parent> [--base <branch>] [--from <ref>] [--slots <k>]   swarm every ready child until none is left
@@ -17,9 +24,20 @@ const HELP = `swarm.mjs: ticket swarm runner (config docs/agents/board.json)
   status [<key>]                                 phase, rounds and tier of each ticket in a run
   retry <key> <n>                                [--model <m>]  resume a stopped ticket from its kept branches (--model: restart the ladder at <m>; else exhausted: one more top-tier round)
   slots <key> <k>                                run k tickets at once in a live run, from its next queue scan
+  peers [--json]                                 live runs: key, base, pid, running tickets and the files they change
+  drain <key>                                    the live run starts no new ticket, finishes the running ones and exits
+  pause <key>|--all [--now] [--until <ISO time>] [--reason <text>]
+                                                 hold the run in place (--now: cut its agents and keep their work)
+  resume <key>|--all                             remove the pause
+  ask --key <key> --question <text> [--option <label>]... [--default <label>] [--timeout <min>] [--ticket <n>]
+                                                 ask the owner in the HUD; print the answer, or the default after the timeout (30)
+  allow <rule>                                   add a permission rule to swarm.allow
+  debug <key> <n> --prompt <text> [--role coder|tester|merger] [--model <m>] [--effort <e>]
+                                                 one agent in the ticket's worktree with your guidance; no squash, no close
   usage                                          plan usage per window and its reset time (claude -p /usage: no model call, no cost)
   watch <key> [--match <regex>] [--min <m>]      print new event-log lines that match (default: stops, needs, failures); exit at FINISHED or after <m> min (29)
-  gc                                             remove worktrees and branches of closed tickets, and unused shared installs
+  gc [--dry] [--only <name>] [--json]            remove stale worktrees and ticket branches, and unused shared installs (--dry: list only;
+                                                 --only: one worktree or branch; --json: print the stale items)
   deps                                           in a swarm worktree: replace shared dependency links with a private install
   lock [--name <name>] -- <command...>           run a command under a machine-wide mutex (default name: browser)
 run: base defaults to parent/<parent>, made from --from (default: the current branch) when missing; gc runs at the end.
@@ -46,8 +64,9 @@ async function main(argv) {
   }
   const root = repoRoot();
   const cfg = loadConfig(root);
-  if (Object.hasOwn(COMMANDS, cmd)) {
-    await COMMANDS[cmd](cfg, a);
+  const commands = { ...ALL_COMMANDS, peers: showPeers };
+  if (Object.hasOwn(commands, cmd)) {
+    await commands[cmd](cfg, a);
     return;
   }
   if (a.includes('--no-install')) {

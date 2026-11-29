@@ -21,6 +21,12 @@ function findingLine(f, i) {
   return `${i + 1}. ${f.file}${at} ${f.problem}${acceptance}${repeat}`;
 }
 
+/** The step name of a work round that runs `roles`; null when it runs none. */
+function workStep(roles) {
+  const names = ['coder', 'tester'].filter((r) => roles.includes(r)).map((r) => (r === 'coder' ? 'code' : 'test'));
+  return names.join('+') || null;
+}
+
 /** The prompt text with the findings of the roles in `relaunch`. */
 function findingsNote(T, relaunch) {
   if (T.findings.length === 0) {
@@ -82,7 +88,9 @@ export class SwarmTicket extends SwarmLand {
       this.emit(`#${n} passed review before the stop: landing`);
       return this.land(n, issue, ladderTier(T, planned));
     }
-    let pending = this.reopen(n, workers);
+    // A pause cut the workers of this round before a restart: the round goes on, it is not a new one.
+    let held = T.cut && T.rounds > 0 && T.heldRound === T.rounds;
+    let pending = this.reopen(n, workers) && !held;
     for (;;) {
       const tier = ladderTier(T, planned);
       if (!tier) {
@@ -91,21 +99,40 @@ export class SwarmTicket extends SwarmLand {
       if (pending) {
         this.emit(`#${n} round ${T.rounds} resumes at the round merge`);
         relaunch = [];
+      } else if (held) {
+        relaunch = relaunch.filter((r) => !T.roundDone?.includes(r));
+        this.emit(`#${n} round ${T.rounds} resumes after the pause: ${relaunch.join(' + ') || 'round merge'}`);
       } else {
+        await this.pauseGate();
         T.rounds++;
         this.save();
         this.emit(`#${n} round ${T.rounds} ${tierName(tier)}: ${relaunch.join(' + ')}`);
       }
       pending = false;
+      held = false;
       const round = { n, issue, tier };
       await this.workRound(round, relaunch);
       T.cut = false;
+      delete T.roundDone;
+      delete T.heldRound;
+      await this.holdBefore(n, 'gateHead');
       await this.roundMerge(round, workers);
       if (await this.roundPasses(round)) {
+        await this.pauseGate();
         return this.land(n, issue, tier);
       }
       relaunch = routed(T, workers);
     }
+  }
+
+  /**
+   * Hold a step on the integration branch while the run is paused. `mark` keeps its head in the state, so a
+   * restart resumes at the round merge and loses no round.
+   */
+  async holdBefore(n, mark) {
+    this.t(n)[mark] = git(this.wt(n, this.intRole(n)), 'rev-parse', 'HEAD');
+    this.save();
+    await this.pauseGate();
   }
 
   /** Run the round's workers side by side. */
@@ -114,6 +141,7 @@ export class SwarmTicket extends SwarmLand {
     const note = findingsNote(this.t(n), relaunch);
     const tip = git(this.wt(n, this.intRole(n)), 'rev-parse', 'HEAD');
     const blockers = [];
+    this.setStep(n, workStep(relaunch));
     const jobs = relaunch.map(async (role) => this.runWorker(round, { role, tip, note, blockers }));
     await settleWorkers(jobs, blockers);
   }
@@ -131,6 +159,9 @@ export class SwarmTicket extends SwarmLand {
       blockers.push(`${role} blocker: ${out.blocker}`);
       return;
     }
+    const T = this.t(n);
+    T.roundDone = [...(T.roundDone ?? []), role];
+    this.save();
     this.emit(`#${n} ${role} ${workerLine(p, out)}`);
   }
 
@@ -138,6 +169,7 @@ export class SwarmTicket extends SwarmLand {
   async roundMerge({ n, issue, tier }, workers) {
     const int = this.intRole(n);
     const merge = this.wt(n, int);
+    this.setStep(n, 'merge');
     cleanWorktree(merge);
     await this.mergeBranch({ n, tier, issue, ref: this.base, side: 'base' });
     // Merge every role branch the integration branch does not hold yet (covers commits from an earlier, interrupted run).
@@ -156,7 +188,8 @@ export class SwarmTicket extends SwarmLand {
     const merge = this.wt(n, this.intRole(n));
     // Repo gates run here, by the runner: a failure goes back to the workers without a reviewer run.
     T.gateHead = git(merge, 'rev-parse', 'HEAD');
-    this.save();
+    this.setStep(n, 'gates'); // saves the state
+    await this.pauseGate();
     const failed = await this.runChecks(n, merge);
     delete T.gateHead;
     if (failed) {
@@ -178,7 +211,7 @@ export class SwarmTicket extends SwarmLand {
     const T = this.t(n);
     const head = git(merge, 'rev-parse', 'HEAD');
     T.reviewHead = head;
-    this.save();
+    this.setStep(n, 'review'); // saves the state
     setStatus(this.cfg, n, 'In review');
     const rv = await this.review({ n, issue, cwd: merge, tier });
     delete T.reviewHead;

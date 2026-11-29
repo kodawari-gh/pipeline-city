@@ -12,7 +12,13 @@ node .claude/skills/ticket-swarm/swarm.mjs ticket <n>[,<n>...] [--base <branch>]
 node .claude/skills/ticket-swarm/swarm.mjs run <parent> [--base <branch>] [--from <ref>] [--slots <k>]
 node .claude/skills/ticket-swarm/swarm.mjs retry <key> <n> [--model <m>]
 node .claude/skills/ticket-swarm/swarm.mjs slots <key> <k>
-node .claude/skills/ticket-swarm/swarm.mjs status | gc | deps | usage | lock -- <cmd>
+node .claude/skills/ticket-swarm/swarm.mjs drain <key>
+node .claude/skills/ticket-swarm/swarm.mjs debug <key> <n> --prompt <text> [--role coder|tester|merger] [--model <m>] [--effort <e>]
+node .claude/skills/ticket-swarm/swarm.mjs pause <key>|--all [--now] [--until <ISO time>] [--reason <text>]
+node .claude/skills/ticket-swarm/swarm.mjs resume <key>|--all
+node .claude/skills/ticket-swarm/swarm.mjs ask --key <key> --question <text> [--option <label>]... [--default <label>] [--timeout <min>] [--ticket <n>]
+node .claude/skills/ticket-swarm/swarm.mjs allow <rule>
+node .claude/skills/ticket-swarm/swarm.mjs status | gc [--dry] [--only <name>] | deps | usage | peers [--json] | lock -- <cmd>
 ```
 
 `run` base defaults to `parent/<parent>`, which the script makes from `--from` (default: the current branch) when missing. At the end of a run it removes the worktrees and branches of closed tickets. `ticket` base defaults to the current branch: confirm it with the user before the first run.
@@ -43,11 +49,23 @@ Per ticket, per round:
 
 **Lock**: agents wrap the commands in `swarm.locked` with `swarm.mjs lock`, so only one runs on the machine at a time. The runner does the same for its gates.
 
-**Permissions**: every agent gets git rules for its own worktree (status, diff, add, commit, restore, and so on) plus `swarm.allow` (the repo's build, test and lint commands). Push, rebase, branch and worktree changes, and issue, project and PR writes are denied. An agent that needs a refused command stops and names it in `permission`: the ticket stops with `NEED permission`, keeps its worktrees, and a rerun resumes it.
+**Permissions**: every agent gets git rules for its own worktree (status, diff, add, commit, restore, and so on) plus `swarm.allow` (the repo's build, test and lint commands). Push, rebase, branch and worktree changes, and issue, project and PR writes are denied. An agent that needs a refused command stops and names it in `permission`: the ticket stops with `NEED permission`, keeps its worktrees, and a rerun resumes it. `allow <rule>` adds a rule (for example `Bash(npm run build:*)`) to `swarm.allow`; a live run reads the list again when it takes a retry. Add a rule only on the owner's approval.
 
-**Usage pause**: each agent's stream carries the plan usage per window (5-hour, weekly) and its reset time; `swarm.mjs usage` reads it with `claude -p /usage` (no model call, no cost), and the runner does the same when its last reading is over 10 minutes old. Before an agent starts, a window at `swarm.autoPause.atPercent` (default 95; `"autoPause": false` turns it off) pauses the run: no agent starts until that window resets, and running agents finish their run. A usage-limit error does the same and is no failure. The log shows `PAUSED usage <window> <p>% until <time>` and `RESUMED usage reset`.
+**Ask**: `ask` puts a question in the Decisions inbox of the HUD and waits. It writes `.claude/swarm/ask/<id>.json`, waits for `<id>.answer.json`, and prints only the answer. With no answer after `--timeout` minutes (default 30), it prints `--default` (or the first option, or `OK`). With no `--option`, the one option is the default. The command blocks, so run it with a time limit longer than `--timeout`. A question from an interactive session cannot be answered in the HUD: its card says "answer in your terminal".
 
-**Stops**: before a stop, the runner saves each worktree's uncommitted work as a commit under `refs/swarm/wip/<n>-<role>` (no hooks run). `gc` deletes these refs when the ticket is closed.
+**Pause**: `pause <key>|--all` writes `.claude/swarm/<key>.pause.json` (`_all.pause.json` for `--all`) as `{ mode, until, reason, by, t }`; `resume <key>` removes it, `resume --all` removes every pause file. The runner looks when it starts a ticket or a role, and with each heartbeat (10 s).
+
+- Soft (default): no new ticket, round or role starts. Running agents finish their run. Each ticket waits at its step.
+- Hard (`--now`): the runner also kills the agent process trees, saves their uncommitted work under `refs/swarm/wip/<n>-<role>` and keeps the worktrees. The cut run is no failure, attempt, round or ladder step. Its cost is added only when its stream reported one. The next run is told to keep and commit the edits.
+- The paused runner stays alive. A pause outlives a restart: a run that starts while its pause file exists starts paused. Paused time does not count toward `agentTimeoutMin`.
+- `--until <ISO time>` ends the pause at that time; without it, only `resume` does. `--reason <text>` shows in the log and the HUD.
+- The log shows `PAUSED <soft|hard> (<reason>) until <time|manual>` and `RESUMED (<why>)`; `watch` prints both.
+
+**Auto pause**: `"swarm": { "autoPause": { "atPercent": 95, "mode": "soft" } }` in the board config; omit it to turn it off. Each agent's stream carries the plan usage per window and its reset time (`swarm.mjs usage` reads it with `claude -p /usage`: no model call, no cost; the runner does the same before an agent when its reading is over 10 minutes old). A window at `atPercent` writes `_all.pause.json` (`by: "auto"`, reason `usage <p>% of <window>`, `until` its reset), so every live run pauses. A usage-limit error does the same with a hard pause and is no failure. With no reset time, the runner tries a minimal `claude -p` call every 15 min and resumes when it succeeds. At `until` the log shows `RESUMED (limit reset)`. Without `autoPause`, a usage-limit error waits 10 min and runs again.
+
+**Stops**: before a stop, the runner saves each worktree's uncommitted work as a commit under `refs/swarm/wip/<n>-<role>` (no hooks run). `gc` deletes these refs when the ticket is closed, unless the ref alone holds commits that no base has.
+
+**Stale** (`stale.mjs`; `gc` and the HUD use the same rules): a `t<n>-<role>` worktree or `ticket/*` branch is stale when its ticket is closed, its branch is in a base (as an ancestor, or its changes), or no runner of its run is live and the ticket is open in no run. A `p<n>-catchup` worktree is stale with no merge in progress and its HEAD in a base. Uncommitted work, or a commit in no base and no wip ref, keeps the item (`keep: unsaved work`). `gc` skips what a live runner or a `debug` agent may use.
 
 **Agent failures**: a failed or timed-out agent run gets one retry, then the ticket stops as critical. A timeout that made a new commit costs no retry (at most 3 per agent call). The retry is told to keep the work in its worktree.
 
@@ -55,11 +73,57 @@ Per ticket, per round:
 
 **Big diff**: a review of more than `swarm.reviewMaxLines` changed lines (default 4000) is split by file into parts, one reviewer per part, 3 at a time. A FAIL in any part fails the review.
 
+**Drain**: `drain <key>` writes `<key>.drain.json`. The live run takes it at its next queue scan: it starts no new ticket, finishes the running ones, and ends with `FINISHED`. A new run ignores an old request.
+
+**Debug**: `debug <key> <n> --prompt <text>` runs one agent (default role `coder`, at the ticket's ladder step) in that ticket's worktree. It gets the ticket text, your text as "Guidance from the owner", and the permissions of its role. The command logs `#<n> debug <role>: <summary>` and adds the cost to the ticket (a live run takes it at its next scan). It never squashes or closes: a later `retry` takes the work in. It refuses a done or closed ticket and one that a live run works on; no run starts the ticket while the agent works.
+
 **Resume**: after a cut-off run, a role worktree keeps its uncommitted work when the round tip fast-forwards over it, and the agent is told to finish it. The wip ref holds a copy. The runner does not run a ticket whose issue is closed.
 
-State and events live in `.claude/swarm/<key>.{json,log}`. A rerun of the same command resumes from the state file.
+State and events live in `.claude/swarm/<key>.{json,log}`. A rerun of the same command resumes from the state file. Each agent run writes its stream to `.claude/swarm/<key>/<n>-<role>.jsonl` as the lines arrive (a split review adds `-<part>`); the next run of that role resets the file. `stream.mjs` reads it.
+
+Live data for a HUD: each ticket in the state file has `step` (`code`, `test`, `code+test`, `merge`, `merger`, `gates`, `review`, `squash` or `null`) and `stepAt`. A runner writes `.claude/swarm/<key>.alive` (`{ pid, t, cmd }`) every 10 s and removes it on a normal exit; a crash leaves it stale. Each agent run appends one line to `.claude/swarm/usage.jsonl`. `hud-model.mjs` (`snapshot`) reads these files into the HUD's view model.
+
+**Peers**: several runs can be live at once, one per parent. `swarm.mjs peers` lists those with a fresh heartbeat and a live process: key, base, pid, running tickets, and the files the base and the ticket branches change against the default branch. A starting run logs `PEERS` and writes `PEER live` into each other live run's log; both sides get `PEER overlap` when files overlap. A finishing run writes `PEER done`.
+
+## HUD
+
+```text
+node .claude/skills/ticket-swarm/hud.mjs [--port 4471] [--no-open] [--root <dir>] [--shot <out.png> [--width N] [--theme light|dark]]
+```
+
+It serves one live page on 127.0.0.1 and opens the browser.
+
+- `--port`: the port. It falls back to `swarm.hudPort` of `docs/agents/board.json`, then 4471.
+- `--no-open`: do not open the browser.
+- `--root`: the repo root. Use `--root .claude/skills/ticket-swarm/fixtures/hud` without a live run.
+- `--shot`: save a screenshot (real GPU) and exit. `--width` and `--theme` set its width and theme.
+
+It reads the run files in `.claude/swarm/`, the git worktrees, the live runs (`peers`) and the parent's board. A root that is no git checkout takes its worktrees, live runs and boards from `<root>/hud-data.json`. It is read-only apart from `POST /action`.
+
+The header lists the live runs (key, tickets, pid), with a badge on those that change the same files.
+
+Alerts show as banners and make sounds. The bell menu has the sound switches and asks for desktop notifications ("needs you" and "runner died", while the tab is hidden). `vendor/thinking-orbs/` holds the `thinking-orbs` 0.3.1 engine (MIT): do not edit it.
+
+Slots: the Agents header has a stepper (`−` count `+`, Apply) for a live run, from 1 to `swarm.slotsMax`. Apply writes the same request file as `swarm.mjs slots` (`<key>.slots.json`); the count shows `now → pending` until the runner logs `slots now <k>` at its next queue scan (within 2 min). Lowering slots stops no agent: the extra agents finish their round first.
+
+Manual mode: each ticket row has a menu (Retry, Retry on model, Debug…) and the header has Drain, Catch up and Clean up all. A stale worktree card shows its reason and its own Clean up button; the header shows the stale count. They send `POST /action` `{ key, action, args }`: `retry` `{ n, model? }`, `slots` `{ k }` (1 to `swarm.slotsMax`, default 8), `drain`, `catchup` `{ note? }`, `gc` `{ dry?, only? }`, `debug` `{ n, prompt, role?, model?, effort? }`, `pause` `{ now? }`, `resume` `{ all? }`, `answer` `{ id, label }`. The header's Pause button pauses soft ("Pause now" is in its menu) and turns into Resume; a paused run shows a grey banner with the reason, who paused it and the time to the auto resume, and its held agent cards have a still orb. The server takes only same-origin JSON, checks each argument (`hud-actions.mjs`), runs `swarm.mjs` with no shell, sends the output as `action` events on `/events`, and appends each action to `<key>.actions.jsonl`. One action per run and kind runs at a time.
+
+Auto mode: turn on "Show orchestrator chats" in Settings (off by default) to get the chat panel. "Start orchestrator" runs `claude -p "/orchestrate-parent <n>"` (stream-json) detached from the repo root, with the stream in `.claude/swarm/orch/p<n>-<stamp>.jsonl` and its record in `p<n>.json`; one per parent. A message resumes the session between turns; during a turn it waits in the server's queue (lost when the HUD stops). Stop ends that process only; Drain stops its runner. The panel can also follow, read-only, an interactive session of this repo changed in the last 24 h. Routes (`hud-orch.mjs`): `POST /orch` `{ action: start|send|stop, parent, model?, text? }`, `POST /settings` `{ chats }`, `GET /sessions`, `GET /transcript?chat=p<n>|s:<session>`, and `chat` events on `/events?chat=`. While the setting is off, no transcript text leaves the server (403). A headless orchestrator gets `--permission-prompt-tool` and the MCP server `ask-mcp.mjs`: each permission prompt becomes a decision ("Allow once" or "Deny"), and with no answer after 30 min it is denied.
+
+Decisions: the header badge counts the open decisions, and each new one shows a banner. The panel lists the source, run, ticket, age, question and answer buttons. An answered or timed-out decision leaves the inbox, and each answer goes to `<key>.actions.jsonl`. Runner events become decisions from the log:
+
+| Event                | Buttons (what they run)                                                         |
+| -------------------- | ------------------------------------------------------------------------------- |
+| `NEED planned model` | Haiku, Sonnet, Opus (`board.mjs planned`)                                       |
+| `NEED permission`    | Allow (`swarm.mjs allow <rule>`, then `retry`); Deny (the ticket stays stopped) |
+| `STOP exhausted`     | Retry, Retry on model (`retry`, `retry --model`); Hold (nothing runs)           |
+| `STOP blocked`       | The coder's reason, with Edit ticket (opens the issue) and Retry                |
+
+`retry` only writes the request: with no live runner, rerun the run command.
 
 ## Events to act on
+
+The owner can answer `NEED planned model`, `NEED permission`, `STOP blocked` and `STOP exhausted` in the Decisions inbox. Check that the event is still open before you act.
 
 | Event line               | Action                                                                                                                                                                        |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -70,5 +134,9 @@ State and events live in `.claude/swarm/<key>.{json,log}`. A rerun of the same c
 | `STOP exhausted`         | Every tier failed. Report the findings (on the issue) to the user. On their go, `retry` gives one more top-tier round; `retry --model <m>` restarts the ladder at that model. |
 | `STOP critical: ...`     | A git or tool failure. Worktrees are kept. Diagnose, fix, rerun to resume.                                                                                                    |
 | `permission denial(s)`   | An agent was refused a tool. If it repeats, report it to the user.                                                                                                            |
-| `PAUSED usage ...`       | No action: the run resumes by itself at the reset time (`RESUMED`). Do not restart it.                                                                                        |
+| `PAUSED ...`             | No action: wait for `RESUMED` (an auto pause ends by itself). Do not restart or kill the run. With `until manual` and your own pause, `resume` when ready.                    |
+| `RESUMED (...)`          | No action: the run goes on.                                                                                                                                                   |
+| `PEER live: ...`         | No action: another run started.                                                                                                                                               |
+| `PEER overlap: ...`      | Report the overlap to the user. The parent that merges second runs `catchup` before its PR.                                                                                   |
+| `PEER done: ...`         | No action. After an overlap, run `catchup` before your PR if that parent merged first.                                                                                        |
 | `FINISHED`               | Report each ticket's result, rounds and cost.                                                                                                                                 |

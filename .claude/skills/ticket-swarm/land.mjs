@@ -36,7 +36,9 @@ export class SwarmLand extends SwarmCatchUp {
     const T = this.t(n);
     setStatus(this.cfg, n, 'In review');
     const merge = this.wt(n, this.intRole(n));
+    this.setStep(n, 'merge');
     await this.mergeBranch({ n, tier, issue, ref: this.base, side: 'base' });
+    this.setStep(n, 'squash');
     // Swarm log rows land with the squash.
     if (this.sw.log) {
       this.commitLog(n, merge);
@@ -54,7 +56,7 @@ export class SwarmLand extends SwarmCatchUp {
     this.removeWorktrees(n, { branches: true });
     T.phase = 'done';
     T.commit = sha;
-    this.save();
+    this.setStep(n, null); // saves the state
     this.emit(`#${n} DONE rounds=${T.rounds} cost=$${cost.toFixed(2)}`);
   }
 
@@ -108,7 +110,10 @@ export class SwarmLand extends SwarmCatchUp {
     const T = this.t(n);
     T.phase = err instanceof StopError ? err.kind : 'critical';
     T.reason = err.message;
-    this.save();
+    // A retry after a stop is a new round, also when a pause had cut this one.
+    delete T.heldRound;
+    delete T.roundDone;
+    this.setStep(n, null); // saves the state
     this.emit(
       T.phase === 'permission'
         ? `#${n} NEED permission: ${err.message} (add a rule to swarm.allow in board.json, then rerun)`

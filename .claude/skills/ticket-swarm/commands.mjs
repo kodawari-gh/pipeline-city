@@ -3,9 +3,9 @@ import { existsSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { findClaude } from './agents.mjs';
 import { privateDeps } from './deps.mjs';
-import { gc } from './gc.mjs';
+import { gc, staleList } from './gc.mjs';
 import { MODELS, STOPPED } from './ladder.mjs';
-import { opt } from './options.mjs';
+import { opt, REQUEST_FILE } from './options.mjs';
 import { probeUsage } from './proc.mjs';
 import { usageLine } from './usage.mjs';
 import { watch, WATCH_MATCH } from './watch.mjs';
@@ -35,7 +35,7 @@ function retry(cfg, [key, n, ...rest]) {
 function status(cfg, [key]) {
   const dir = stateDir(cfg);
   const files = existsSync(dir)
-    ? readdirSync(dir).filter((f) => f.endsWith('.json') && (!key || f === `${key}.json`))
+    ? readdirSync(dir).filter((f) => f.endsWith('.json') && !REQUEST_FILE.test(f) && (!key || f === `${key}.json`))
     : [];
   for (const f of files) {
     const s = JSON.parse(readFileSync(path.join(dir, f), 'utf8'));
@@ -46,16 +46,6 @@ function status(cfg, [key]) {
       );
     }
   }
-}
-
-function slots(cfg, [key, count]) {
-  const k = Number(count);
-  if (!key || !(k > 0)) {
-    throw new Error('slots needs a run key and a number, like: slots p115 3');
-  }
-  // A request file, as for retry: the live runner takes it at its next queue scan.
-  writeFileSync(path.join(stateDir(cfg), `${key}.slots.json`), JSON.stringify({ slots: k }));
-  console.log(`${key}: ${k} slots from the next queue scan (within 2 min); a new run uses swarm.slots or --slots`);
 }
 
 async function usage(cfg) {
@@ -70,8 +60,13 @@ async function watchRun(cfg, a) {
   await watch(cfg, a[0], { match: opt(a, '--match', WATCH_MATCH), min: Number(opt(a, '--min', '29')) });
 }
 
-function collect(cfg) {
-  for (const line of gc(cfg)) {
+function collect(cfg, a) {
+  if (a.includes('--json')) {
+    // The HUD reads the items: a JSON list removes nothing.
+    console.log(JSON.stringify(staleList(cfg)));
+    return;
+  }
+  for (const line of gc(cfg, { dry: a.includes('--dry'), only: opt(a, '--only') })) {
     console.log(line);
   }
 }
@@ -79,7 +74,6 @@ function collect(cfg) {
 export const COMMANDS = {
   status,
   retry,
-  slots,
   usage,
   watch: watchRun,
   gc: collect,

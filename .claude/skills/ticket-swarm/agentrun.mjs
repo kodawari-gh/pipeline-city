@@ -1,24 +1,52 @@
 // One agent run: the `claude -p` call with its retries, and the prompt facts every role gets.
-import { existsSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { SELF, AGENT_TOOLS, agentsJson } from './agents.mjs';
 import { branchName } from './base.mjs';
 import { StopError, critical } from './errors.mjs';
 import { tierName } from './ladder.mjs';
+import { SwarmPause } from './pause-gate.mjs';
 import { sh, git } from './proc.mjs';
+import { readStream, usageRecord } from './stream.mjs';
 import { parseStream } from './usage.mjs';
-import { SwarmUsage } from './usagegate.mjs';
 
 /** Why a run failed, in one line. */
-function failureText(r, j) {
+function failureText(r, s) {
   if (r.timedOut) {
     return 'timed out';
   }
-  return (j?.result || r.err || r.out).toString().trim().split(/\r?\n/u).slice(-3).join(' | ').slice(0, 300);
+  return (s.resultText || r.err || r.out).trim().split(/\r?\n/u).slice(-3).join(' | ').slice(0, 300);
 }
 
-export class SwarmAgents extends SwarmUsage {
+/** Writes an agent's output to its stream file and gives each rate-limit event to `onLimit` as it arrives. */
+function streamSink(file, onLimit) {
+  let rest = '';
+  return (d) => {
+    appendFileSync(file, d);
+    const lines = (rest + d).split('\n');
+    rest = lines.pop() ?? '';
+    for (const line of lines.filter((l) => l.includes('"rate_limit_event"'))) {
+      try {
+        onLimit(parseStream(line).limit);
+      } catch (error) {
+        // A failed pause write must not end the runner from inside a stream handler.
+        console.error(`usage reading not taken: ${error.message}`);
+      }
+    }
+  };
+}
+
+export class SwarmAgents extends SwarmPause {
+  /** The model and effort an agent of `role` runs with at `tier`. */
+  agentTier(role, tier) {
+    return {
+      model: this.sw.roleModels?.[role.replace(/^swarm-/u, '')] ?? tier.model, // a pinned role skips the ladder's model
+      effort: (role === 'swarm-coder' && process.env.SWARM_EFFORT) || tier.effort,
+    };
+  }
+
   agentArgs(role, tier, schema) {
+    const { model, effort } = this.agentTier(role, tier);
     const mcp = path.join(this.root, '.mcp.json'); // the repo's MCP servers only, not the user's
     return [
       '-p',
@@ -27,9 +55,9 @@ export class SwarmAgents extends SwarmUsage {
       '--agent',
       role,
       '--model',
-      this.sw.roleModels?.[role.replace(/^swarm-/u, '')] ?? tier.model, // a pinned role skips the ladder's model
+      model,
       '--effort',
-      (role === 'swarm-coder' && process.env.SWARM_EFFORT) || tier.effort,
+      effort,
       '--output-format',
       'stream-json', // carries the plan usage (rate_limit_event) for the usage pause; the last line is the result
       '--verbose',
@@ -49,23 +77,53 @@ export class SwarmAgents extends SwarmUsage {
     ];
   }
 
-  /** Run agent `role` for ticket `n` until it returns a result; two failed attempts stop the ticket. */
-  async agent({ role, n, cwd, tier, prompt, schema }) {
+  /** The empty stream file of a new agent run: `.claude/swarm/<key>/<n>-<role>[-<part>].jsonl`. */
+  newStreamFile(n, role, part) {
+    const dir = path.join(this.dir, this.key);
+    mkdirSync(dir, { recursive: true });
+    const name = [n, role.replace(/^swarm-/u, ''), part].filter(Boolean).join('-');
+    const file = path.join(dir, `${name}.jsonl`);
+    writeFileSync(file, '');
+    return file;
+  }
+
+  /**
+   * Run agent `role` for ticket `n` until it returns a result; two failed attempts stop the ticket.
+   * `part` keeps the stream files of agents apart that run the same role at the same time.
+   */
+  async agent({ role, n, cwd, tier, prompt, schema, part }) {
     const args = this.agentArgs(role, tier, schema);
     const limit = { who: `#${n} ${role}`, why: '', waits: 0 };
     let ask = prompt;
     let extra = 3; // timeouts that made a commit and so cost no attempt
     let attempt = 1;
+    let limitWaitMs = 0; // waited on a usage limit since the last run
     while (attempt <= 2) {
-      await this.usageGate();
+      await this.readStaleUsage();
+      // Last before the start: no pause can come between the gate and the spawn.
+      limitWaitMs += await this.pauseGate(() => this.holdRole(n, role));
       const head = git(cwd, 'rev-parse', 'HEAD');
-      const r = await sh(this.claude, args, { cwd, input: ask, timeoutMs: this.sw.agentTimeoutMin * 60e3 });
-      const j = this.takeResult(n, r.out);
-      if (r.code === 0 && j?.structured_output && !j.is_error) {
-        return this.accept(n, role, j);
+      const file = this.newStreamFile(n, role, part);
+      const onOut = streamSink(file, (info) => this.noteLimit(info));
+      const timeoutMs = this.sw.agentTimeoutMin * 60e3;
+      const r = await sh(this.claude, args, { cwd, input: ask, timeoutMs, onOut, cuttable: true });
+      this.logUsage(r.out, { ticket: n, role, tier, limitWaitMs });
+      limitWaitMs = 0;
+      const s = this.takeResult(n, r.out);
+      if (r.code === 0 && s.structured && !s.isError) {
+        return this.accept(n, role, s);
       }
-      const why = failureText(r, j);
-      if (await this.limitWait(why, limit)) {
+      // A run that a hard pause killed is no failure and no attempt.
+      if (r.cut) {
+        ask = prompt + this.cutNote({ n, role, cwd }, head);
+        continue;
+      }
+      const why = failureText(r, s);
+      const t0 = Date.now();
+      if (await this.limitPause(why, limit)) {
+        // The failed run may have left edits: they are kept and saved like those of a cut run.
+        ask = prompt + this.cutNote({ n, role, cwd }, head);
+        limitWaitMs += Date.now() - t0;
         continue;
       }
       this.emit(`#${n} ${role} attempt ${attempt} failed: ${why}`);
@@ -80,21 +138,65 @@ export class SwarmAgents extends SwarmUsage {
     throw critical(`${role} agent failed twice`);
   }
 
-  /** The result of an agent stream. Notes its usage reading and adds its cost to the ticket. */
-  takeResult(n, out) {
-    const { result: j, limit: usage } = parseStream(out);
-    this.noteUsage(usage);
-    if (j?.total_cost_usd) {
+  /** Note that a pause holds a worker of this round, so a restart goes on with the round and counts no new one. */
+  holdRole(n, role) {
+    if (role === 'swarm-coder' || role === 'swarm-tester') {
       const T = this.t(n);
-      T.cost = (T.cost || 0) + j.total_cost_usd;
+      T.heldRound = T.rounds;
       this.save();
     }
-    return j;
   }
 
-  accept(n, role, j) {
-    const so = j.structured_output;
-    this.reportDenials(n, role, j.permission_denials ?? []);
+  /** After a cut run: save its uncommitted work, and tell the next run to keep it. */
+  cutNote({ n, role, cwd }, head) {
+    this.holdRole(n, role);
+    this.saveCut(n, cwd);
+    const committed = git(cwd, 'rev-parse', 'HEAD') !== head;
+    if (!committed && !git(cwd, 'status', '--porcelain')) {
+      return '';
+    }
+    return `\nA pause cut your previous attempt. Its work is still in this worktree: commits (git log) and uncommitted edits (git status). Keep it: check the edits, commit them first, then go on.`;
+  }
+
+  /** Keep a copy of the uncommitted work of worktree `cwd`; the worktree layer does it. */
+  saveCut(n, cwd) {
+    throw new Error(`no worktree layer in ${this.key} to save the work of #${n} in ${cwd}`);
+  }
+
+  /** Append the record of one agent run to `usage.jsonl`. */
+  logUsage(out, { ticket, role, tier, limitWaitMs }) {
+    const ctx = {
+      t: new Date().toISOString(),
+      key: this.key,
+      ticket,
+      role: role.replace(/^swarm-/u, ''),
+      ...this.agentTier(role, tier),
+      limitWaitMs,
+    };
+    const record = usageRecord(readStream(out), ctx);
+    appendFileSync(path.join(this.dir, 'usage.jsonl'), `${JSON.stringify(record)}\n`);
+  }
+
+  /** What an agent stream says.Notes its usage reading and adds its cost to the ticket. */
+  takeResult(n, out) {
+    const s = readStream(out);
+    this.noteUsage(parseStream(out).limit); // the usage pause needs every window, not the short form
+    if (s.costUsd) {
+      this.addCost(n, s.costUsd);
+    }
+    return s;
+  }
+
+  /** Add the cost of an agent run to ticket `n`. */
+  addCost(n, usd) {
+    const T = this.t(n);
+    T.cost = (T.cost || 0) + usd;
+    this.save();
+  }
+
+  accept(n, role, s) {
+    const so = s.structured;
+    this.reportDenials(n, role, s.denials);
     if (so.permission) {
       throw new StopError(`${role} needs permission: ${so.permission}`, 'permission');
     }

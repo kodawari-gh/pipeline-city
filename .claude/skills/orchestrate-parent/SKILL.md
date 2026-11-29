@@ -12,8 +12,8 @@ Every run is also a pilot of the swarm: keep a **run log** of each problem you s
 ## Steps
 
 1. **Check the parent.** `node .claude/skills/update-gh-board/board.mjs sync <parent> --dry`. Set every missing planned model (rubric in `update-gh-board`).
-2. **Start the runner** in the background from the default branch. First list the `parent/*` branches the default branch does not hold yet (`git branch --no-merged`). If one changes the same files as this parent, ask the user to merge its PR first. Then run `node .claude/skills/ticket-swarm/swarm.mjs run <parent>`. It makes `parent/<parent>` from the current branch if missing (`--from <ref>` to pick another) and uses it as the base. One runner per parent: when one is already running, watch it.
-3. **Watch it** with the Monitor tool running `node .claude/skills/ticket-swarm/swarm.mjs watch p<parent>`, with a 30-minute timeout. It prints the stop, need and failure lines and exits by itself after 29 minutes. Never use `tail -F` (on Windows it outlives the Monitor). Re-arm it each time it expires. Check progress at each expiry only (the log tail, and `git status` in a busy worktree); between expiries, wait for events.
+2. **Start the runner** in the background from the default branch. First run `node .claude/skills/ticket-swarm/swarm.mjs peers`. If a live run changes files that this parent will change (from its tickets and its branch), tell the user about the overlap before you start. Then run `node .claude/skills/ticket-swarm/swarm.mjs run <parent>`. It makes `parent/<parent>` from the current branch if missing (`--from <ref>` to pick another) and uses it as the base. One runner per parent: when one is already running, watch it.
+3. **Watch it** with the Monitor tool running `node .claude/skills/ticket-swarm/swarm.mjs watch p<parent>`, with a 30-minute timeout. It prints the stop, need, failure and `PEER` lines and exits by itself after 29 minutes. Never use `tail -F` (on Windows it outlives the Monitor). Re-arm it each time it expires. Check progress at each expiry only (the log tail, and `git status` in a busy worktree); between expiries, wait for events.
 4. **Act on events** as the table in `ticket-swarm` says. A stopped ticket leaves the others running. On `STOP critical`: read the log and the issue comment, find the cause, fix `swarm.mjs`, commit it, and rerun the same command. It resumes from its state file.
 5. **When the runner exits**, read `swarm.mjs status p<parent>`. If tickets are still open and unblocked (a planned model was set late, a blocker was fixed), start the runner again: it resumes from its state file. Its `gc:` lines show the cleanup it did.
 
@@ -51,4 +51,6 @@ The runner makes and removes all of these. Do not make or delete them by hand: a
 - Feature code comes only from the swarm agents.
 - The base is `parent/<parent>`, never the default branch. Merging it into the default branch is the user's call.
 - Report a refused command as it is. Run only what the permission guard allows.
+- Headless (`SWARM_HEADLESS=1`): do not stop to ask the owner. Run `node .claude/skills/ticket-swarm/swarm.mjs ask --key p<parent> --question <text> --option <label>... --default <safe label>` and act on the printed answer. It waits up to 30 minutes (`--timeout <min>`), so run it in the background. The question shows in the Decisions inbox of the HUD. Your permission prompts show there too.
+- Run `swarm.mjs allow <rule>` only after the owner approves the rule. See `ask` and Decisions in `ticket-swarm`.
 - Commit fixes with explicit paths and with every hook running.

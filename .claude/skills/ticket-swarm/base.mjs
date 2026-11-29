@@ -1,15 +1,19 @@
 // Swarm runner state: config, the state file, the event log and the names of a ticket's worktrees.
 import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import { loadConfig } from '../update-gh-board/board.mjs';
 import { AGENT_ALLOW, AGENT_DENY, findClaude } from './agents.mjs';
+import { processAlive, readJson, runnerLive } from './hud-files.mjs';
 import { STOPPED, applyRetry } from './ladder.mjs';
+import { changedFiles, livePeers, peerLines, pidAlive } from './peers.mjs';
+import { heartbeat } from './stream.mjs';
 
 /**
  * @typedef {{ keys: string[], dirs: string[] }} ShareDeps
  * @typedef {{ slots: number, permissionMode: string, agentTimeoutMin: number, testFile: string, locked: string[],
  *   coAuthor: Record<string, string>, install?: string, shareDeps?: ShareDeps, log?: string, claudeBin?: string,
  *   checks?: string[], rerun?: string[], allow?: string[], gateFailsPerTier: number, reviewMaxLines: number,
- *   roleModels?: Record<string, string>, autoPause?: false | { atPercent: number } }} SwarmConfig
+ *   roleModels?: Record<string, string>, autoPause?: false | { atPercent?: number, mode?: 'soft' | 'hard' } }} SwarmConfig
  */
 
 const stamp = () => new Date().toTimeString().slice(0, 5);
@@ -26,7 +30,16 @@ const DEFAULTS = {
 /** The branch of a ticket role. The merge role holds the ticket branch itself. */
 export const branchName = (n, role) => (role === 'merge' ? `ticket/${n}` : `ticket/${n}-${role}`);
 
+/** The `--settings` of every agent: the swarm rules and the repo's `swarm.allow`. */
+const permissionSettings = (allow = []) =>
+  JSON.stringify({ permissions: { allow: [...AGENT_ALLOW, ...allow], deny: AGENT_DENY } });
+
 export class SwarmBase {
+  /** True for a process that must not write the state file (`debug`). */
+  readOnly = false;
+  /** True after a `drain` request: no new ticket starts. */
+  draining = false;
+
   constructor(cfg, key, base) {
     this.cfg = cfg;
     /** @type {string} */
@@ -47,13 +60,91 @@ export class SwarmBase {
     this.state.base ||= base;
     this.base = this.state.base;
     this.claude = findClaude(cfg);
-    this.agentSettings = JSON.stringify({
-      permissions: { allow: [...AGENT_ALLOW, ...(this.sw.allow ?? [])], deny: AGENT_DENY },
-    });
+    this.agentSettings = permissionSettings(this.sw.allow);
     this.testRe = new RegExp(this.sw.testFile, 'u');
   }
   save() {
-    writeFileSync(this.statePath, JSON.stringify(this.state, null, 2));
+    if (!this.readOnly) {
+      writeFileSync(this.statePath, JSON.stringify(this.state, null, 2));
+    }
+  }
+  /** Save what ticket `n` does now (`null`: no step runs) and when that step started. */
+  setStep(n, step) {
+    const T = this.t(n);
+    T.step = step;
+    T.stepAt = step ? new Date().toISOString() : null;
+    this.save();
+  }
+  /**
+   * Run `work` while `<key>.alive` says that this runner holds the run, with a new beat every 10 s.
+   * Only a normal end removes the file: a crash leaves it stale.
+   */
+  async holdRun(work) {
+    const file = path.join(this.dir, `${this.key}.alive`);
+    const cmd = process.argv.slice(2).join(' ');
+    const beat = () => {
+      const content = heartbeat(process.pid, new Date(), cmd);
+      writeFileSync(file, JSON.stringify(content));
+    };
+    // A drain request is for the run that was live then: a new run does not take an old one.
+    rmSync(path.join(this.dir, `${this.key}.drain.json`), { force: true });
+    beat();
+    this.tick(); // a run that starts during a pause starts paused
+    const timer = setInterval(() => {
+      try {
+        beat();
+        this.tick();
+      } catch (error) {
+        // A reader can lock the file: the next beat writes it. A missed beat must not end the run.
+        console.error(`heartbeat not written: ${error.message}`);
+      }
+    }, 10e3);
+    try {
+      await work();
+      this.leavePeers();
+      rmSync(file, { force: true });
+    } finally {
+      clearInterval(timer);
+    }
+  }
+  /** What a runner does with each heartbeat besides the beat; the pause layer fills it. */
+  tick() {
+    this.ticks = (this.ticks ?? 0) + 1;
+  }
+  /** Tell this run and the other live runs about each other. Only the first call of a run does it. */
+  joinPeers(running) {
+    if (this.joined) {
+      return;
+    }
+    this.joined = true;
+    this.save(); // the other runs read the base of this run from its state file
+    this.tellPeers(() => {
+      const files = changedFiles(this.root, this.base, running);
+      const self = { key: this.key, base: this.base, pid: process.pid, running, files };
+      const { own, others } = peerLines(self, livePeers(this.dir, new Date(), pidAlive));
+      for (const line of own) {
+        this.emit(line);
+      }
+      return others;
+    });
+  }
+  /** Tell the other live runs that this run is done. */
+  leavePeers() {
+    this.tellPeers(() => {
+      const peers = livePeers(this.dir, new Date(), pidAlive).filter((p) => p.key !== this.key);
+      return Object.fromEntries(peers.map((p) => [p.key, [`PEER done: ${this.key}`]]));
+    });
+  }
+  /** Append the lines `make` returns to the log of each named run. A failed notice must not end the run. */
+  tellPeers(make) {
+    try {
+      for (const [key, lines] of Object.entries(make())) {
+        const text = lines.map((l) => `${stamp()} ${l}\n`).join('');
+        appendFileSync(path.join(this.dir, `${key}.log`), text);
+      }
+    } catch (error) {
+      console.error(`peers not told: ${error.message}`);
+    }
   }
   /** Apply the `retry` requests a CLI call left while this runner holds the state (it would overwrite a direct edit). */
   takeSlots() {
@@ -68,6 +159,41 @@ export class SwarmBase {
       this.emit(`slots now ${slots}`);
     }
   }
+  /** Take a `drain` request: from then on this run starts no new ticket. */
+  takeDrain() {
+    const f = path.join(this.dir, `${this.key}.drain.json`);
+    if (!existsSync(f)) {
+      return;
+    }
+    rmSync(f);
+    if (!this.draining) {
+      this.draining = true;
+      this.emit('drain: no new ticket starts; the running ones finish');
+    }
+  }
+  /** True when a runner holds this run now. */
+  runnerLive() {
+    return runnerLive(readJson(path.join(this.dir, `${this.key}.alive`)));
+  }
+  /** True when a `debug` agent works in the worktrees of ticket `n`. */
+  debugging(n) {
+    const lock = readJson(path.join(this.dir, `${this.key}.debug-${n}.json`));
+    return Boolean(lock && processAlive(lock.pid));
+  }
+  /** Add the costs that `debug` runs left in files to their tickets. */
+  takeCosts() {
+    const pre = `${this.key}.cost-`;
+    for (const f of readdirSync(this.dir).filter((x) => x.startsWith(pre) && x.endsWith('.json'))) {
+      const file = path.join(this.dir, f);
+      const cost = readJson(file);
+      const T = this.state.tickets[cost?.n];
+      if (T) {
+        T.cost = (T.cost || 0) + cost.usd;
+        this.save();
+      }
+      rmSync(file);
+    }
+  }
   takeRetries(running = new Map()) {
     const pre = `${this.key}.retry-`;
     for (const f of readdirSync(this.dir).filter((x) => x.startsWith(pre) && x.endsWith('.json'))) {
@@ -79,10 +205,19 @@ export class SwarmBase {
       if (T && STOPPED.has(T.phase)) {
         const req = readFileSync(path.join(this.dir, f), 'utf8');
         applyRetry(T, JSON.parse(req));
+        this.reloadAllow(); // a retry can follow a new rule in swarm.allow
         this.save();
         this.emit(`#${n} retry taken: resumes at round ${T.rounds + 1}${T.restart ? ` from ${T.restart.model}` : ''}`);
       }
       rmSync(path.join(this.dir, f));
+    }
+  }
+  reloadAllow() {
+    try {
+      this.sw.allow = loadConfig(this.root).swarm?.allow;
+      this.agentSettings = permissionSettings(this.sw.allow);
+    } catch (error) {
+      console.error(`swarm.allow was not read again: ${error.message}`);
     }
   }
   emit(line) {

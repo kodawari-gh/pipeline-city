@@ -7,3 +7,4 @@ e2e/shots/
 .claude/worktrees/
 .cocoindex_code/
 package-lock.json
+.claude/skills/ticket-swarm/vendor/

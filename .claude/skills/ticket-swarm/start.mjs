@@ -31,14 +31,18 @@ async function run({ cfg, current }, a) {
     s.sw.slots = Number(opt(a, '--slots'));
   }
   s.emit(`START parent #${parent} base ${s.base} slots ${s.sw.slots}`);
-  await s.loop({ parent });
+  await s.holdRun(async () => s.loop({ parent }));
 }
 
 async function catchup({ cfg, current }, a) {
   const parent = parentNumber('catchup', a);
   const s = new Swarm(cfg, `p${parent}-catchup`, `parent/${parent}`);
   const tier = { model: opt(a, '--model', 'opus'), effort: opt(a, '--effort', 'high') };
-  await s.catchUp(parent, opt(a, '--from', current === '' ? 'HEAD' : current), { tier, note: opt(a, '--note', '') });
+  const from = opt(a, '--from', current === '' ? 'HEAD' : current);
+  await s.holdRun(async () => {
+    s.joinPeers([]);
+    await s.catchUp(parent, from, { tier, note: opt(a, '--note', '') });
+  });
 }
 
 async function ticket({ cfg, current }, a) {
@@ -50,7 +54,7 @@ async function ticket({ cfg, current }, a) {
   const s = new Swarm(cfg, `t${only.join('-')}`, base);
   s.sw.slots = Math.max(s.sw.slots, only.length);
   s.emit(`START tickets ${only.map((n) => `#${n}`).join(' ')} base ${s.base}`);
-  await s.loop({ only });
+  await s.holdRun(async () => s.loop({ only }));
 }
 
 export const STARTS = { run, catchup, ticket };
