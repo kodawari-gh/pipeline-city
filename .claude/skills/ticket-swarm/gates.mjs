@@ -8,14 +8,26 @@ import { reviewParts, partTask, mergeReviews } from './review.mjs';
 import { REVIEW_SCHEMA } from './schemas.mjs';
 import { SwarmWorktrees } from './worktrees.mjs';
 
-/** The end of a gate's output, without a test runner's progress-dot lines: they push the failure out. */
-function gateTail(out) {
-  return out
-    .split('\n')
-    .filter((line) => !/^[·.x*-]{20,}\s*$/u.test(line))
+const FAILED_TEST = /^\s*(?:✖|×|not ok\b|FAIL\b)/u;
+
+/**
+ * The failed tests of a gate's output, then its end, without a test runner's progress-dot lines.
+ * A long run prints its failures far above the summary, so the end alone does not name them.
+ */
+export function gateTail(out) {
+  const lines = out.split('\n').filter((line) => !/^[·.x*-]{20,}\s*$/u.test(line));
+  const blocks = [];
+  for (const [i, line] of lines.entries()) {
+    if (FAILED_TEST.test(line)) {
+      blocks.push(lines.slice(i, i + 12).join('\n'));
+    }
+  }
+  const failed = blocks.join('\n…\n').slice(0, 2000);
+  const end = lines
     .join('\n')
     .trim()
-    .slice(-2500);
+    .slice(failed ? -800 : -2500);
+  return failed ? `Failed tests:\n${failed}\n…\nEnd of the output:\n${end}` : end;
 }
 
 // The merged source is the contract: only the tester adapts to a name or shape. Else both rename to match each other, and swap places each round.
@@ -47,9 +59,11 @@ export class SwarmGates extends SwarmWorktrees {
     if (shared) {
       lockName = 'browser';
     }
-    const line = lockName ? `node "${SELF}" lock --name ${lockName} -- ${cmd}` : cmd;
+    // A hung check is killed at `checkTimeoutMin`; under a lock the limit starts when the lock is taken.
+    const limit = this.sw.checkTimeoutMin;
+    const line = lockName ? `node "${SELF}" lock --name ${lockName} --timeout ${limit} -- ${cmd}` : cmd;
     const t0 = Date.now();
-    const opts = { cwd: p, shell: true, timeoutMs: this.sw.agentTimeoutMin * 60e3 };
+    const opts = { cwd: p, shell: true, timeoutMs: (lockName ? this.sw.agentTimeoutMin : limit) * 60e3 };
     let r = await sh(line, [], opts);
     if (r.code !== 0 && heavy) {
       // Agents still load the machine: rerun once before a round is spent.
@@ -62,7 +76,8 @@ export class SwarmGates extends SwarmWorktrees {
     this.save();
     if (r.code !== 0) {
       this.emit(`#${n} check failed (${secs}s): ${cmd}`);
-      return { cmd, tail: gateTail(`${r.out}${r.err}`) };
+      const killed = r.timedOut ? `\nKilled: it ran over ${opts.timeoutMs / 60e3} min.` : '';
+      return { cmd, tail: gateTail(`${r.out}${r.err}${killed}`) };
     }
     this.emit(`#${n} check ok (${secs}s): ${cmd}`);
     return null;

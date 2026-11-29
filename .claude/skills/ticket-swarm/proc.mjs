@@ -41,7 +41,7 @@ function descendants(pid) {
   return found.slice(1);
 }
 
-function killTree(p) {
+export function killTree(p) {
   if (process.platform === 'win32') {
     spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true });
     return;
