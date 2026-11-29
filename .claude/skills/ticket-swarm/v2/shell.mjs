@@ -17,6 +17,7 @@ const navigation = () => ({
     location.hash = hash;
   },
   inspector: byId('inspector'),
+  post: (path, body) => void post(path, body),
 });
 
 async function renderView() {
@@ -31,7 +32,7 @@ async function renderView() {
   // A new draw replaces the nodes: the focus stays on the same one.
   const mark = focusMark(view);
   module.render(view, state.model, navigation());
-  const wanted = state.focus ? view.querySelector(`.mini[data-n="${CSS.escape(state.focus)}"]`) : null;
+  const wanted = state.focus ? view.querySelector(`:is(.mini, .node)[data-n="${CSS.escape(state.focus)}"]`) : null;
   if (wanted) {
     state.focus = null;
     wanted.focus();

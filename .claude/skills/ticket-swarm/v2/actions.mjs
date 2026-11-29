@@ -6,7 +6,7 @@ const byId = (id) => document.querySelector(`#${id}`);
 
 /** The ticket in focus, else the one of the route. */
 function selected(view, route) {
-  const node = document.activeElement?.closest('.mini[data-n]');
+  const node = document.activeElement?.closest(':is(.mini, .node)[data-n]');
   return Number((node && view.contains(node) ? node.dataset.n : route.query.sel) ?? 0) || null;
 }
 
@@ -52,12 +52,13 @@ const HANDLERS = {
   close,
   open: ({ route }) => {
     const n = selected(byId('view'), route);
-    const node = n && byId('view').querySelector(`a.mini[data-n="${n}"]`);
+    const node = n && byId('view').querySelector(`a:is(.mini, .node)[data-n="${n}"]`);
     node?.click();
     return Boolean(node);
   },
-  // The graph has no zoom yet: to fit is to show it from its start.
+  // A graph with a zoom fits itself; the Map shows its start.
   fit: () => {
+    byId('view').querySelector('.canvas')?.dispatchEvent(new CustomEvent('fit'));
     byId('view').scrollTo(0, 0);
     return true;
   },

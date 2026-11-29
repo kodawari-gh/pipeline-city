@@ -55,7 +55,10 @@ export function listenKeys({ view, busy, perform }) {
   });
 }
 
-const nodesOf = (group) => [...group.querySelectorAll('.mini')];
+/** A node of a graph, mini or full. */
+const NODES = ':is(.mini, .node)';
+
+const nodesOf = (group) => [...group.querySelectorAll(NODES)];
 
 /** The nodes that an edge joins with `node` on the side `direction`, the nearest row first. */
 function along(group, node, direction) {
@@ -68,7 +71,7 @@ function along(group, node, direction) {
   const edges = group.querySelectorAll(`path[data-${own}="${node.dataset.n ?? 0}"]`);
   return Array.from(edges, (edge) => {
     const n = edge.getAttribute(`data-${other}`);
-    return group.querySelector(n === '0' ? '.mini.fold' : `.mini[data-n="${n}"]`);
+    return group.querySelector(n === '0' ? '.mini.fold' : `${NODES}[data-n="${n}"]`);
   })
     .filter(Boolean)
     .toSorted((a, b) => Math.abs(a.offsetTop - node.offsetTop) - Math.abs(b.offsetTop - node.offsetTop));
@@ -92,9 +95,9 @@ function across(root, node, direction) {
 
 /** Moves the focus from its node in `direction`; with no node in focus, to the first one. */
 export function moveFocus(root, direction) {
-  const node = document.activeElement?.closest('.mini');
+  const node = document.activeElement?.closest(NODES);
   if (!node || !root.contains(node)) {
-    const first = root.querySelector('.mini');
+    const first = root.querySelector(NODES);
     first?.focus();
     return Boolean(first);
   }
@@ -111,8 +114,8 @@ export function focusMark(root) {
   if (!el || !root.contains(el)) {
     return null;
   }
-  if (el.dataset.n && el.matches('.mini')) {
-    return `.mini[data-n="${el.dataset.n}"]`;
+  if (el.dataset.n && el.matches(NODES)) {
+    return `${NODES}[data-n="${el.dataset.n}"]`;
   }
   if (el.dataset.filter) {
     return `[data-filter="${el.dataset.filter}"]`;

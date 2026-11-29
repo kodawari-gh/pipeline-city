@@ -2,6 +2,7 @@
 // the shipped parents. Pure but for the run files of a run that comes without its content. SPEC section 10.
 import path from 'node:path';
 import { readJson, readText } from './hud-files.mjs';
+import { roundHistory } from './hud-history.mjs';
 import { loggedTier, logLines, ticketAlerts } from './hud-log.mjs';
 import { ladderTier, MODELS } from './ladder.mjs';
 
@@ -21,7 +22,9 @@ import { ladderTier, MODELS } from './ladder.mjs';
  * `tier` is that of the run: null with no run.
  * @typedef {{ n: number, title: string | null, state: string | null, status: string | null,
  *   phase: string | null, run: string | null, planned: string | null, round: number, costUsd: number,
- *   tier: { model: string, effort: string } | null, blockedBy: number[] }} Ticket
+ *   tier: { model: string, effort: string } | null, blockedBy: number[], openBlockers: number[],
+ *   step: string | null, stepAt: string | null, reason: string | null,
+ *   history: import('./hud-history.mjs').Round[] }} Ticket
  */
 /** @typedef {'needs-you' | 'live' | 'pr' | 'planned'} Lane */
 /**
@@ -65,6 +68,14 @@ function tierOf(card, run) {
   return ladderTier({ failures, restart }, card.planned);
 }
 
+/** What the state of a run says of the work on a ticket. */
+const runFields = (T) => ({
+  step: T?.step ?? null,
+  stepAt: T?.stepAt ?? null,
+  reason: T?.reason ?? null,
+  history: roundHistory(T),
+});
+
 /** The first run holds the ticket: the runs come newest first and the old ones last. */
 function ticketOf(card, { runs, closed }) {
   const run = runs.find((r) => r.tickets[card.n]);
@@ -83,10 +94,17 @@ function ticketOf(card, { runs, closed }) {
     round: T?.rounds ?? card.rounds ?? 0,
     costUsd: T?.cost ?? card.cost ?? 0,
     blockedBy: card.blockedBy ?? card.openBlockers ?? [],
+    ...runFields(T),
   };
 }
 
 const isDone = (t, closed) => closed.has(t.n) || ['done', 'closed', 'Done'].includes(t.state);
+
+/** `tickets`, each with its blockers that are still open. */
+function withOpen(tickets, closed) {
+  const done = new Set([...closed, ...tickets.filter((t) => isDone(t, closed)).map((t) => t.n)]);
+  return tickets.map((t) => ({ ...t, openBlockers: t.blockedBy.filter((n) => !done.has(n)) }));
+}
 
 /** True when a ticket of the feature stopped and waits for a person, or a runner of it died. */
 function needsYou({ n, tickets }, runs) {
@@ -120,7 +138,8 @@ function laneOf(feature, { runs, closed }) {
 }
 
 function featureOf({ parent, children = [] }, context) {
-  const tickets = children.map((c) => ticketOf(c, context));
+  const cards = children.map((c) => ticketOf(c, context));
+  const tickets = withOpen(cards, context.closed);
   const run = context.runs.find((r) => r.key === `p${parent.n}`);
   const feature = {
     n: parent.n,
@@ -165,11 +184,12 @@ export function featuresModel({ root, runs = [], boards = [], closed = new Set()
     .filter((b) => !shut(b))
     .map((b) => featureOf(b, context))
     .toSorted((a, b) => LANES.indexOf(a.lane) - LANES.indexOf(b.lane) || a.n - b.n);
-  const loose = all
+  const alone = all
     .filter((b) => !b.parent)
     .flatMap((b) => b.children ?? [])
     .filter((c) => !isClosed(c, closed))
     .map((c) => ticketOf(c, context));
+  const loose = withOpen(alone, closed);
   const shipped = parents
     .filter((b) => shut(b))
     .map((b) => shippedOf(b, context))

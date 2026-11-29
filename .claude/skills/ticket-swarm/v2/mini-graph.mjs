@@ -1,11 +1,12 @@
-// The small graph of a lane: mini nodes, edges and the land node. SPEC sections 4.6 and 4.7.
+// The graph of a feature: nodes, edges and the land node. The Map has mini nodes; the Feature view has its own
+// sizes and nodes. SPEC sections 4.6 and 4.7.
 import { h, icon, s } from './dom.mjs';
 import { layout, nodeLabel } from './graph.mjs';
 import { isDone, STATES, ticketState } from './lanes.mjs';
 
 // The sizes of the mock, in px of a 16 px rem.
-const NODE = { w: 160, h: 46, gx: 32, gy: 8 };
-const LAND = { w: 120, h: 40 };
+const MINI = { node: { w: 160, h: 46, gx: 32, gy: 8 }, land: { w: 120, h: 40 } };
+const FULL = { node: { w: 264, h: 132, gx: 72, gy: 16 }, land: { w: 136, h: 48 } };
 /** The room between two edges that go around the nodes. */
 const CHANNEL = 6;
 /** A lane with more columns or rows than this folds its done tickets. */
@@ -38,28 +39,28 @@ function folded(tickets) {
 }
 
 /** The top left corner of each node; each column is centred. */
-function places(nodes) {
+function places(nodes, size) {
   const { cols, rows } = extent(nodes);
-  const height = rows * (NODE.h + NODE.gy) - NODE.gy;
+  const height = rows * (size.h + size.gy) - size.gy;
   const sizes = Array.from({ length: cols }, (_, col) => nodes.filter((n) => n.col === col).length);
   const at = new Map(
     nodes.map(({ n, col, row }) => {
-      const top = (height - (sizes[col] * (NODE.h + NODE.gy) - NODE.gy)) / 2;
-      return [n, { col, x: col * (NODE.w + NODE.gx), y: top + row * (NODE.h + NODE.gy) }];
+      const top = (height - (sizes[col] * (size.h + size.gy) - size.gy)) / 2;
+      return [n, { col, x: col * (size.w + size.gx), y: top + row * (size.h + size.gy) }];
     }),
   );
-  return { at, cols, height: Math.max(height, LAND.h) };
+  return { at, cols, height };
 }
 
 /** A curve between two neighbour columns. */
-function curve(a, b) {
-  const k = NODE.gx * 0.55;
+function curve(a, b, gx) {
+  const k = gx * 0.55;
   return `M${a.x},${a.y} C${a.x + k},${a.y} ${b.x - k},${b.y} ${b.x},${b.y}`;
 }
 
 /** Down from `a` in the gap after its column, along `y` below all nodes, and up in the gap before `b`. */
-function around(a, b, y) {
-  const half = NODE.gx / 2;
+function around(a, b, { y, gx }) {
+  const half = gx / 2;
   const first = a.x + half;
   const last = b.x - half;
   return [
@@ -71,8 +72,8 @@ function around(a, b, y) {
 }
 
 /** The ends of an edge: the middle of the left and of the right side of a node. */
-const left = ({ x, y }) => ({ x, y: y + NODE.h / 2 });
-const right = ({ x, y }) => ({ x: x + NODE.w, y: y + NODE.h / 2 });
+const left = ({ x, y }, { h: height }) => ({ x, y: y + height / 2 });
+const right = ({ x, y }, { w, h: height }) => ({ x: x + w, y: y + height / 2 });
 
 /** `wait` while the blocker is open, `flow` while the blocked ticket runs, else `ok`. */
 function edgeKind(from, to) {
@@ -83,11 +84,11 @@ function edgeKind(from, to) {
 }
 
 /** The lines of the graph: one per blocked-by link, and one from each last ticket to the land node. */
-function lines({ edges, tickets, at, land }) {
+function lines({ edges, tickets, at, land, size }) {
   const state = new Map(tickets.map((t) => [t.n, t.fold ? 'done' : ticketState(t, tickets)]));
   const links = edges.map(({ from, to, skips }) => {
     const kind = edgeKind(state.get(from), state.get(to));
-    return { from, to, skips, kind, a: right(at.get(from)), b: left(at.get(to)) };
+    return { from, to, skips, kind, a: right(at.get(from), size), b: left(at.get(to), size) };
   });
   const blockers = new Set(edges.map((e) => e.from));
   const ends = tickets
@@ -97,7 +98,7 @@ function lines({ edges, tickets, at, land }) {
       to: 'land',
       skips: land.col - at.get(n).col > 1,
       kind: state.get(n) === 'done' ? 'ok' : 'wait',
-      a: right(at.get(n)),
+      a: right(at.get(n), size),
       b: { x: land.x, y: land.y },
     }));
   return [...links, ...ends];
@@ -159,30 +160,50 @@ function graphList({ n, tickets }) {
   return h('ul', { class: 'sr-only', 'aria-label': `Tickets of #${n}` }, ...items);
 }
 
-/** The graph of the tickets of `feature`, with its land node and its list form. */
-export function featureGraph(feature) {
-  const tickets = folded(feature.tickets);
+/** The width of the graph of `tickets` in px, with mini nodes or with `full` ones. */
+export function graphWidth(tickets, full = false) {
+  const { node, land } = full ? FULL : MINI;
+  return extent(layout(tickets).nodes).cols * (node.w + node.gx) + land.w;
+}
+
+/** The graph of `tickets`, with its land node and its list form. */
+function graphOf(feature, tickets, { sizes, draw }) {
+  const { node: size, land: landSize } = sizes;
   const { nodes, edges } = layout(tickets);
-  const { at, cols, height } = places(nodes);
-  const land = { col: cols, x: cols * (NODE.w + NODE.gx), y: height / 2 };
+  const placed = places(nodes, size);
+  const { at, cols } = placed;
+  const height = Math.max(placed.height, landSize.h);
+  const land = { col: cols, x: cols * (size.w + size.gx), y: height / 2 };
   let channels = 0;
-  const paths = lines({ edges, tickets, at, land }).map(({ from, to, skips, kind, a, b }) => {
+  const paths = lines({ edges, tickets, at, land, size }).map(({ from, to, skips, kind, a, b }) => {
     channels += skips ? 1 : 0;
-    const d = skips ? around(a, b, height + CHANNEL * channels) : curve(a, b);
+    const d = skips ? around(a, b, { y: height + CHANNEL * channels, gx: size.gx }) : curve(a, b, size.gx);
     return s('path', { class: `edge ${kind}`, d, 'data-from': from, 'data-to': to, 'data-skips': skips || null });
   });
-  const size = { w: land.x + LAND.w, h: height + (channels ? CHANNEL * (channels + 1) : 0) };
-  const svg = s('svg', { class: 'edges', viewBox: `0 0 ${size.w} ${size.h}`, 'aria-hidden': 'true' }, ...paths);
+  const whole = { w: land.x + landSize.w, h: height + (channels ? CHANNEL * (channels + 1) : 0) };
+  const svg = s('svg', { class: 'edges', viewBox: `0 0 ${whole.w} ${whole.h}`, 'aria-hidden': 'true' }, ...paths);
   const graph = h(
     'div',
     { class: 'graph' },
     svg,
-    ...tickets.map((t) => place(miniNode(t, tickets, feature.n), at.get(t.n), NODE)),
-    place(landNode(feature), { x: land.x, y: land.y - LAND.h / 2 }, LAND),
+    ...tickets.map((t) => place(draw(t, tickets), at.get(t.n), size)),
+    place(landNode(feature), { x: land.x, y: land.y - landSize.h / 2 }, landSize),
   );
-  Object.assign(graph.style, { width: rem(size.w), height: rem(size.h) });
+  Object.assign(graph.style, { width: rem(whole.w), height: rem(whole.h) });
   graph.append(graphList(feature));
   return graph;
+}
+
+/** The graph of a lane of the Map: mini nodes; a large one folds its done tickets. */
+export function featureGraph(feature) {
+  const draw = (t, siblings) => miniNode(t, siblings, feature.n);
+  return graphOf(feature, folded(feature.tickets), { sizes: MINI, draw });
+}
+
+/** The graph of all tickets of `feature`: full nodes from `node`, or mini nodes with no `node`. */
+export function wholeGraph(feature, node) {
+  const draw = (t, siblings) => (node ? node(t) : miniNode(t, siblings, feature.n));
+  return graphOf(feature, feature.tickets, { sizes: node ? FULL : MINI, draw });
 }
 
 /** The loose tickets: mini nodes with no edge and no feature to open. */
