@@ -74,14 +74,58 @@ function resultFields(result) {
   };
 }
 
+/** Price in US dollars per million tokens, by model family: input, output, cache read, cache write. */
+const PRICE = {
+  opus: { input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75 },
+  sonnet: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
+  haiku: { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25 },
+};
+
+/**
+ * The cost of an agent run in US dollars. The stream's final cost when it has one; otherwise an estimate
+ * from the token counts of its assistant turns, at the price of `model`.
+ * @param {ReturnType<typeof readStream>} stream
+ * @param {string} model
+ * @returns {{ usd: number, estimate: boolean }}
+ */
+export function costOf(stream, model) {
+  if (typeof stream.result?.total_cost_usd === 'number') {
+    return { usd: stream.result.total_cost_usd, estimate: false };
+  }
+  const price = PRICE[/opus|haiku/u.exec(model)?.[0] ?? 'sonnet'];
+  const t = stream.turn;
+  const usd =
+    (t.input * price.input +
+      t.output * price.output +
+      t.cacheRead * price.cacheRead +
+      t.cacheWrite * price.cacheWrite) /
+    1e6;
+  return { usd, estimate: true };
+}
+
 /**
  * One line of `usage.jsonl`: what an agent run used.
  * @param {ReturnType<typeof readStream>} stream
  * @param {{ t: string, key: string, ticket: number, role: string, model: string, effort: string, limitWaitMs: number }} ctx
  */
 export function usageRecord(stream, { t, key, ticket, role, model, effort, limitWaitMs }) {
-  const { costUsd, usage, durationMs, rateLimit } = stream;
-  return { t, key, ticket, role, model, effort, costUsd, usage, durationMs, limitWaitMs, rateLimit };
+  const { usd, estimate } = costOf(stream, model);
+  const { usage, durationMs, rateLimit, compactions } = stream;
+  return {
+    t,
+    key,
+    ticket,
+    role,
+    model,
+    effort,
+    costUsd: usd,
+    costEstimate: estimate,
+    usage,
+    durationMs,
+    limitWaitMs,
+    rateLimit,
+    compactions,
+  };
 }
 
 /** The content of a runner's `<key>.alive` file. */
@@ -89,23 +133,42 @@ export function heartbeat(pid, now, cmd) {
   return { pid, t: now.toISOString(), cmd };
 }
 
-/** What a stream says so far: its result, the last tool call and the last rate-limit data. */
+/**
+ * What a stream says so far: its result, the last tool call, the last rate-limit data, the number of
+ * context compactions, and the token counts of its assistant turns (`turn`, each message counted once).
+ */
 export function readStream(text) {
   let result = null;
   /** @type {ToolCall | null} */
   let lastTool = null;
   /** @type {RateLimit | null} */
   let rateLimit = null;
+  let compactions = 0;
+  /** @type {Map<string, object>} */
+  const turns = new Map();
   for (const event of streamEvents(text)) {
     if (event.type === 'result') {
       result = event;
     } else if (event.type === 'assistant') {
       lastTool = toolCall(event) ?? lastTool;
+      if (event.message?.usage) {
+        turns.set(event.message.id ?? `#${turns.size}`, event.message.usage);
+      }
     } else if (event.type === 'rate_limit_event' && event.rate_limit_info) {
       rateLimit = rateLimitOf(event.rate_limit_info);
+    } else if (event.type === 'system' && event.subtype === 'compact_boundary') {
+      compactions++;
     }
   }
-  return { ...resultFields(result), lastTool, rateLimit };
+  const turn = tokens(null);
+  for (const u of turns.values()) {
+    const t = tokens(u);
+    turn.input += t.input;
+    turn.output += t.output;
+    turn.cacheRead += t.cacheRead;
+    turn.cacheWrite += t.cacheWrite;
+  }
+  return { ...resultFields(result), lastTool, rateLimit, compactions, turn };
 }
 
 /** @typedef {{ t: string | null, kind: 'user' | 'assistant' | 'tool' | 'result', text: string, tool?: { name: string, input: unknown } }} Message */

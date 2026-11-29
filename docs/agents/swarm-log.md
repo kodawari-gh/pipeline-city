@@ -265,3 +265,5 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #295 | 4 | sonnet high | PASS | node --test .claude/skills/ticket-swarm/ : could not run as written (Node 24 takes no directory argument: MODULE_NOT_FOUND before any test loads); ran the glob form below; node --test ... |
 | #114 | 1 | sonnet medium | FAIL | runner check failed: npm run test:fast |
 | #114 | 2 | sonnet medium | PASS | npx vitest run src/features/board/ui/buildhud.test.ts src/features/board/ui/buildtabs.test.ts src/features/board/sim/buildsession src/core/ui/scaling.test.ts: pass (7 files, 451 tests); T44_BROWSER=1 ... |
+| #304 | 1 | haiku medium | FAIL | runner check failed: npm run check |
+| #304 | 2 | haiku medium | PASS | node --test .claude/skills/ticket-swarm/ : FAILED as written. Node 24 does not take a directory argument (MODULE_NOT_FOUND). Same on base; not a branch defect.; node --test ... |

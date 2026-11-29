@@ -7,7 +7,7 @@ import { StopError, critical } from './errors.mjs';
 import { tierName } from './ladder.mjs';
 import { SwarmPause } from './pause-gate.mjs';
 import { sh, git } from './proc.mjs';
-import { readStream, usageRecord } from './stream.mjs';
+import { costOf, readStream, usageRecord } from './stream.mjs';
 import { parseStream } from './usage.mjs';
 
 /** Why a run failed, in one line. */
@@ -109,7 +109,7 @@ export class SwarmAgents extends SwarmPause {
       const r = await sh(this.claude, args, { cwd, input: ask, timeoutMs, onOut, cuttable: true });
       this.logUsage(r.out, { ticket: n, role, tier, limitWaitMs });
       limitWaitMs = 0;
-      const s = this.takeResult(n, r.out);
+      const s = this.takeResult({ n, role, tier }, r);
       if (r.code === 0 && s.structured && !s.isError) {
         return this.accept(n, role, s);
       }
@@ -163,7 +163,7 @@ export class SwarmAgents extends SwarmPause {
     throw new Error(`no worktree layer in ${this.key} to save the work of #${n} in ${cwd}`);
   }
 
-  /** Append the record of one agent run to `usage.jsonl`. */
+  /** Append the record of one agent run to `usage.jsonl`, and log its compaction count. */
   logUsage(out, { ticket, role, tier, limitWaitMs }) {
     const ctx = {
       t: new Date().toISOString(),
@@ -173,17 +173,26 @@ export class SwarmAgents extends SwarmPause {
       ...this.agentTier(role, tier),
       limitWaitMs,
     };
-    const record = usageRecord(readStream(out), ctx);
-    appendFileSync(path.join(this.dir, 'usage.jsonl'), `${JSON.stringify(record)}\n`);
+    const s = readStream(out);
+    appendFileSync(path.join(this.dir, 'usage.jsonl'), `${JSON.stringify(usageRecord(s, ctx))}\n`);
+    this.emit(`#${ticket} ${ctx.role} compactions: ${s.compactions}`);
   }
 
-  /** What an agent stream says.Notes its usage reading and adds its cost to the ticket. */
-  takeResult(n, out) {
-    const s = readStream(out);
-    this.noteUsage(parseStream(out).limit); // the usage pause needs every window, not the short form
-    if (s.costUsd) {
-      this.addCost(n, s.costUsd);
+  /** What an agent stream says. Notes its usage reading, adds its cost to the ticket and records the attempt. */
+  takeResult({ n, role, tier }, r) {
+    const s = readStream(r.out);
+    this.noteUsage(parseStream(r.out).limit); // the usage pause needs every window, not the short form
+    const { usd, estimate } = costOf(s, this.agentTier(role, tier).model);
+    if (usd) {
+      this.addCost(n, usd);
     }
+    this.addAttempt(n, {
+      role: role.replace(/^swarm-/u, ''),
+      compactions: s.compactions,
+      timedOut: r.timedOut,
+      cost: usd,
+      costEstimate: estimate,
+    });
     return s;
   }
 
@@ -191,6 +200,13 @@ export class SwarmAgents extends SwarmPause {
   addCost(n, usd) {
     const T = this.t(n);
     T.cost = (T.cost || 0) + usd;
+    this.save();
+  }
+
+  /** Append one agent run to the attempts of ticket `n`: its compactions, timeout and cost. */
+  addAttempt(n, attempt) {
+    const T = this.t(n);
+    T.attempts = [...(T.attempts ?? []), attempt];
     this.save();
   }
 
