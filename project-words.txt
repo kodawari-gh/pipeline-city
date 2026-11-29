@@ -801,6 +801,7 @@ npushroud
 npuview
 numa
 numpy
+numstat
 nvadd
 nvaddi
 nview

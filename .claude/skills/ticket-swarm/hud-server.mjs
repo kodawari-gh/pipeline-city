@@ -1,0 +1,178 @@
+// The HUD server: the page, the orb engine and a Server-Sent Events stream of the view model, on 127.0.0.1.
+import { mkdirSync, readFileSync, watch } from 'node:fs';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import { dataSource } from './hud-git.mjs';
+import { snapshot } from './hud-model.mjs';
+
+const HOST = '127.0.0.1';
+const PUSH_MS = 500;
+const GIT_MS = 5e3;
+const BOARD_MS = 2 * 60e3;
+const FILES = {
+  '/': ['hud.html', 'text/html; charset=utf-8'],
+  '/orbs.js': ['vendor/thinking-orbs/engine.es.js', 'text/javascript; charset=utf-8'],
+};
+
+const parentOf = (base) => Number(/^parent\/(?<n>\d+)$/u.exec(base ?? '')?.groups.n) || null;
+
+/** The git and board data, read again when it is old. `changed` runs after each read. */
+function dataCache(source, changed) {
+  let worktrees = null;
+  let reading = false;
+  const boards = new Map();
+  const refreshWorktrees = async () => {
+    if (reading) {
+      return;
+    }
+    reading = true;
+    try {
+      worktrees = await source.worktrees();
+    } finally {
+      reading = false;
+    }
+    changed();
+  };
+  const refreshBoard = async (n, force) => {
+    const entry = boards.get(n) ?? { data: null, at: null, error: null, tried: 0, pending: false };
+    boards.set(n, entry);
+    if (entry.pending || (!force && Date.now() - entry.tried < BOARD_MS)) {
+      return;
+    }
+    Object.assign(entry, { pending: true, tried: Date.now() });
+    changed();
+    try {
+      Object.assign(entry, { data: await source.board(n), at: new Date().toISOString(), error: null });
+    } catch (error) {
+      entry.error = String(error.stderr || error.message).trim();
+    }
+    entry.pending = false;
+    changed();
+  };
+  return { refreshWorktrees, refreshBoard, worktrees: () => worktrees, board: (n) => boards.get(n) ?? null };
+}
+
+/** The message for a page that shows run `key`: the snapshot, and what the page needs besides it. */
+function message(root, cache, key) {
+  const now = new Date();
+  const worktrees = cache.worktrees() ?? [];
+  const first = snapshot(root, now, { key, worktrees });
+  const selected = key ?? first.runs[0]?.key ?? null;
+  const parent = parentOf(first.runs.find((r) => r.key === selected)?.base);
+  const board = parent === null ? null : cache.board(parent);
+  const model = board?.data ? snapshot(root, now, { key, worktrees, board: board.data }) : first;
+  const ready = cache.worktrees() !== null && (parent === null || Boolean(board && !board.pending));
+  return { ...model, hud: { selected, parent, ...boardState(board), ready } };
+}
+
+function boardState(board) {
+  const { data = null, at = null, pending = false, error = null } = board ?? {};
+  return { cards: data?.children ?? null, boardAt: at, boardBusy: pending, boardError: error };
+}
+
+/** Keeps the open event streams and sends each one its model when it changed, at most once per 500 ms. */
+function streams(root, makeCache) {
+  const clients = new Set();
+  let timer = null;
+  let last = 0;
+  let cache = null;
+  const send = (client) => {
+    const model = message(root, cache, client.key);
+    const text = JSON.stringify(model);
+    if (text !== client.sent) {
+      client.sent = text;
+      client.res.write(`data: ${text}\n\n`);
+    }
+    if (model.hud.parent !== null) {
+      void cache.refreshBoard(model.hud.parent, false);
+    }
+  };
+  const flush = () => {
+    timer = null;
+    last = Date.now();
+    for (const client of clients) {
+      send(client);
+    }
+  };
+  const schedule = () => {
+    timer ??= setTimeout(flush, Math.max(50, last + PUSH_MS - Date.now()));
+  };
+  cache = makeCache(schedule);
+  const add = (res, key) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
+    const client = { res, key, sent: '' };
+    clients.add(client);
+    res.on('close', () => clients.delete(client));
+    send(client);
+  };
+  const refreshBoards = () => {
+    for (const client of clients) {
+      const { parent } = message(root, cache, client.key).hud;
+      if (parent !== null) {
+        void cache.refreshBoard(parent, true);
+      }
+    }
+  };
+  return { add, schedule, refreshBoards, cache, close: () => clearTimeout(timer) };
+}
+
+function serveFile(res, [file, type]) {
+  res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
+  res.end(readFileSync(path.join(import.meta.dirname, file)));
+}
+
+function route(hub, req, res) {
+  const url = new URL(req.url, `http://${HOST}`);
+  if (req.method === 'POST' && url.pathname === '/board') {
+    hub.refreshBoards();
+    res.writeHead(204).end();
+  } else if (req.method !== 'GET') {
+    res.writeHead(405).end();
+  } else if (url.pathname === '/events') {
+    hub.add(res, url.searchParams.get('key') || undefined);
+  } else if (Object.hasOwn(FILES, url.pathname)) {
+    serveFile(res, FILES[url.pathname]);
+  } else {
+    res.writeHead(404).end();
+  }
+}
+
+/** Calls `changed` when a file under `.claude/swarm/` changes. Returns the stop function. */
+function watchSwarm(root, changed) {
+  const dir = path.join(root, '.claude', 'swarm');
+  mkdirSync(dir, { recursive: true });
+  const watcher = watch(dir, { recursive: true }, changed);
+  // A watch error (the folder was removed) must not stop the server: the timer still pushes changes.
+  watcher.on('error', () => watcher.close());
+  return () => watcher.close();
+}
+
+/**
+ * Start the HUD server for the repo `root`. Port 0 takes a free port.
+ * @param {{ root: string, port: number }} options
+ * @returns {Promise<{ url: string, loaded: () => Promise<void>, close: () => void }>}
+ */
+export async function startServer({ root, port }) {
+  const source = await dataSource(root);
+  const hub = streams(root, (changed) => dataCache(source, changed));
+  const server = createServer((req, res) => route(hub, req, res));
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, HOST, resolve);
+  });
+  const stopWatch = watchSwarm(root, hub.schedule);
+  const loaded = hub.cache.refreshWorktrees();
+  // The tick also shows a runner whose heartbeat grew stale: no file changes then.
+  const timer = setInterval(() => {
+    void hub.cache.refreshWorktrees();
+    hub.schedule();
+  }, GIT_MS);
+  const close = () => {
+    clearInterval(timer);
+    hub.close();
+    stopWatch();
+    server.close();
+    server.closeAllConnections();
+  };
+  return { url: `http://${HOST}:${server.address().port}/`, loaded: () => loaded, close };
+}

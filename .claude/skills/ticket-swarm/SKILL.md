@@ -61,6 +61,8 @@ State and events live in `.claude/swarm/<key>.{json,log}`. A rerun of the same c
 
 Live data for a HUD: each ticket in the state file has `step` (`code`, `test`, `code+test`, `merge`, `merger`, `gates`, `review`, `squash` or `null`) and `stepAt`. A runner writes `.claude/swarm/<key>.alive` (`{ pid, t, cmd }`) every 10 s and removes it on a normal exit; a crash leaves it stale. Each agent run appends one line to `.claude/swarm/usage.jsonl`. `hud-model.mjs` (`snapshot`) reads these files into the HUD's view model.
 
+The HUD: `node .claude/skills/ticket-swarm/hud.mjs [--port 4471] [--no-open] [--root <dir>]` serves one live page on 127.0.0.1 and opens the browser. The port falls back to `swarm.hudPort` of `docs/agents/board.json`. `--shot <out.png> [--width N] [--theme light|dark]` saves a screenshot (real GPU) and exits; use `--root .claude/skills/ticket-swarm/fixtures/hud` without a live run. A root that is no git checkout takes its worktrees and boards from `<root>/hud-data.json`. `vendor/thinking-orbs/` holds the `thinking-orbs` 0.3.1 engine (MIT): do not edit it.
+
 ## Events to act on
 
 | Event line               | Action                                                                                                                                                                        |

@@ -9,7 +9,8 @@
     "[.](png|webp|ogg|ktx2|woff2|glb|bin|ico|jpg|svg|md)$",
     ".cocoindex_code",
     "e2e/shots",
-    "LICENSE[.]txt$"
+    "LICENSE[.]txt$",
+    "ticket-swarm/vendor/"
   ],
   "Disable": {
     "IndentSize": true

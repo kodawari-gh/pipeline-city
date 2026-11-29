@@ -9,7 +9,7 @@
     "style": "error",
     "restriction": "error"
   },
-  "ignorePatterns": ["dist/**", "docs/**", "public/**", "res/**", "**/*.d.ts"],
+  "ignorePatterns": ["dist/**", "docs/**", "public/**", "res/**", "**/*.d.ts", ".claude/skills/ticket-swarm/vendor/**"],
   "rules": {
     "eslint/no-magic-numbers": "off",
     "eslint/id-length": "off",

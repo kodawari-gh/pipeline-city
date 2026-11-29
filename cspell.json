@@ -24,7 +24,8 @@
     ".claude/worktrees/**",
     ".claude/swarm/**",
     "docs/agents/swarm-log.md",
-    ".cache/**"
+    ".cache/**",
+    ".claude/skills/ticket-swarm/vendor/**"
   ],
   "dictionaryDefinitions": [
     {

@@ -17,12 +17,16 @@ export function logLines(text) {
   });
 }
 
-/**
- * True when no end line follows the last start line. A catch-up run logs no START: it starts with
- * `catch-up: merge <ref> into <base>` and ends with `catch-up DONE`.
- */
+// A catch-up run logs no START: it starts with `catch-up: merge <ref> into <base>` and ends with
+// `catch-up DONE`.
+const lastStart = (lines) => lines.findLastIndex((l) => /^(?:START |catch-up: merge .* into )/u.test(l.text));
+
+/** The stamp of the last start line, null with none. */
+export const startedAt = (lines) => lines[lastStart(lines)]?.t ?? null;
+
+/** True when no end line follows the last start line. */
 export function unfinished(lines) {
-  const start = lines.findLastIndex((l) => /^(?:START |catch-up: merge .* into )/u.test(l.text));
+  const start = lastStart(lines);
   return !lines.slice(start + 1).some((l) => /^(?:FINISHED|catch-up DONE)/u.test(l.text));
 }
 

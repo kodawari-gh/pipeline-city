@@ -11,6 +11,7 @@ import {
   loggedTier,
   rerunCommand,
   slotCount,
+  startedAt,
   ticketAlerts,
   unfinished,
 } from './hud-log.mjs';
@@ -168,6 +169,7 @@ function runModel(dir, run, { now, board, worktrees }) {
   return {
     live,
     died,
+    startedAt: startedAt(lines),
     tickets,
     agents,
     failures: failures(lines, states),

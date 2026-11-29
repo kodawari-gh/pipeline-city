@@ -1,0 +1,143 @@
+// The git and board data of the HUD. The server adds them to the snapshot of `hud-model.mjs`.
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import path from 'node:path';
+import { text as readAll } from 'node:stream/consumers';
+import { readJson } from './hud-files.mjs';
+
+/** @typedef {import('./hud-model.mjs').Worktree} Worktree */
+
+const BOARD = path.join(import.meta.dirname, '..', 'update-gh-board', 'board.mjs');
+const SWARM_WORKTREE = /^t(?<n>\d+)-(?<role>[a-z]+)$/u;
+
+/** The files, added lines and deleted lines of `git diff --numstat` output. A binary file adds no line. */
+function diffTotals(text) {
+  const totals = { dirtyFiles: 0, added: 0, deleted: 0 };
+  for (const row of text.split(/\r?\n/u).filter(Boolean)) {
+    const [added, deleted] = row.split('\t');
+    totals.dirtyFiles += 1;
+    totals.added += Number(added) || 0;
+    totals.deleted += Number(deleted) || 0;
+  }
+  return totals;
+}
+
+/**
+ * The worktrees of `git worktree list --porcelain`. `numstat` holds the `git diff --numstat` output of each
+ * worktree, by its path or its folder name. The subject and the wip ref are empty: git names them elsewhere.
+ * @param {string} porcelain
+ * @param {Record<string, string>} numstat
+ * @returns {Worktree[]}
+ */
+export function parseWorktrees(porcelain, numstat) {
+  return porcelain.split(/\r?\n\r?\n/u).flatMap((block) => {
+    const lines = block.split(/\r?\n/u);
+    const value = (key) => lines.find((l) => l.startsWith(`${key} `))?.slice(key.length + 1) ?? '';
+    const dir = value('worktree');
+    if (!dir || lines.includes('bare')) {
+      return [];
+    }
+    const name = path.posix.basename(dir.replaceAll('\\', '/'));
+    return [
+      {
+        name,
+        branch: value('branch').replace(/^refs\/heads\//u, ''),
+        sha: value('HEAD'),
+        subject: '',
+        ...diffTotals(numstat[dir] ?? numstat[name] ?? ''),
+        wipRef: null,
+      },
+    ];
+  });
+}
+
+/** The standard output of a program. Rejects with its error output when the program fails. */
+async function output(file, args, options = {}) {
+  const child = spawn(file, args, { windowsHide: true, ...options });
+  const [stdout, stderr, [code]] = await Promise.all([
+    readAll(child.stdout),
+    readAll(child.stderr),
+    once(child, 'close'),
+  ]);
+  if (code !== 0) {
+    throw new Error(`${path.basename(file)} failed (${code}): ${stderr.trim()}`);
+  }
+  return stdout;
+}
+
+/** The output of a git command in `cwd`; '' when it fails. */
+async function git(cwd, ...args) {
+  try {
+    return await output('git', ['-C', cwd, ...args]);
+  } catch {
+    return '';
+  }
+}
+
+/** True when `root` is the top folder of a git checkout. */
+async function isCheckout(root) {
+  const out = await git(root, 'rev-parse', '--show-toplevel');
+  const top = out.trim();
+  return top !== '' && path.relative(top, root) === '';
+}
+
+/** The ticket worktrees of the checkout `root`, with their tip subjects, diffs and wip refs. */
+async function readWorktrees(root) {
+  const porcelain = await git(root, 'worktree', 'list', '--porcelain');
+  const dirs = porcelain
+    .split(/\r?\n/u)
+    .filter((l) => l.startsWith('worktree '))
+    .map((l) => l.slice('worktree '.length))
+    .filter((dir) => SWARM_WORKTREE.test(path.basename(dir)));
+  const numstat = Object.fromEntries(
+    await Promise.all(dirs.map(async (dir) => [dir, await git(dir, 'diff', '--numstat', 'HEAD')])),
+  );
+  const refList = await git(root, 'for-each-ref', '--format=%(refname)', 'refs/swarm/wip/');
+  const refs = new Set(refList.split(/\r?\n/u));
+  const ticketTrees = parseWorktrees(porcelain, numstat).filter((w) => SWARM_WORKTREE.test(w.name));
+  return Promise.all(
+    ticketTrees.map(async (w) => {
+      const { n, role } = SWARM_WORKTREE.exec(w.name).groups;
+      const ref = `refs/swarm/wip/${n}-${role}`;
+      const subject = await git(root, 'log', '-1', '--format=%s', w.sha);
+      return Object.assign(w, { subject: subject.trim(), wipRef: refs.has(ref) ? ref : null });
+    }),
+  );
+}
+
+/** The board of parent `n`, from `board.mjs json`. */
+async function readBoard(root, n) {
+  const text = await output(process.execPath, [BOARD, 'json', String(n)], { cwd: root, timeout: 60e3 });
+  return JSON.parse(text);
+}
+
+/** A source that reads git and GitHub. */
+function liveSource(root) {
+  return { worktrees: readWorktrees.bind(null, root), board: readBoard.bind(null, root) };
+}
+
+/** A source with recorded data: `hud-data.json` of a folder that is no checkout (a fixture). */
+function recordedSource(root) {
+  const read = async () => {
+    const data = await Promise.resolve(readJson(path.join(root, 'hud-data.json')));
+    return data ?? {};
+  };
+  return {
+    worktrees: async () => {
+      const { worktrees = [] } = await read();
+      return worktrees;
+    },
+    board: async (n) => {
+      const { boards } = await read();
+      return boards?.[n] ?? null;
+    },
+  };
+}
+
+/**
+ * Where the worktrees and boards of `root` come from.
+ * @returns {Promise<{ worktrees: () => Promise<Worktree[]>, board: (n: number) => Promise<object | null> }>}
+ */
+export async function dataSource(root) {
+  return (await isCheckout(root)) ? liveSource(root) : recordedSource(root);
+}

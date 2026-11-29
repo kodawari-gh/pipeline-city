@@ -1,0 +1,1445 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Swarm HUD</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#f6f8fa, #0d1117);
+        --panel: light-dark(#ffffff, #161b22);
+        --line: light-dark(#d0d7de, #30363d);
+        --text: light-dark(#1f2328, #e6edf3);
+        --muted: light-dark(#59636e, #8d96a0);
+        --blue: light-dark(#0969da, #4493f8);
+        --green: light-dark(#1a7f37, #3fb950);
+        --red: light-dark(#cf222e, #f85149);
+        --amber: light-dark(#9a6700, #d29922);
+        --purple: light-dark(#8250df, #a371f7);
+        --grey: light-dark(#6e7781, #7d8590);
+        --gap: 1rem;
+        --head: 2.75rem;
+      }
+
+      :root[data-theme='light'] {
+        color-scheme: light;
+      }
+
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          0.875rem/1.45 -apple-system,
+          'Segoe UI',
+          sans-serif;
+      }
+
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.375rem;
+        min-width: 0;
+        height: 2rem;
+        padding: 0 0.625rem;
+        border: 1px solid var(--line);
+        border-radius: 0.375rem;
+        background: var(--panel);
+        white-space: nowrap;
+        cursor: pointer;
+      }
+
+      button:hover {
+        border-color: var(--grey);
+      }
+
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+
+      button[aria-pressed='true'] {
+        background: var(--blue);
+        border-color: var(--blue);
+        color: light-dark(#fff, #0d1117);
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--blue);
+        outline-offset: 1px;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      .cut {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .muted {
+        color: var(--muted);
+      }
+
+      .num {
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+      }
+
+      .blue {
+        color: var(--blue);
+      }
+
+      .green {
+        color: var(--green);
+      }
+
+      .red {
+        color: var(--red);
+      }
+
+      .amber {
+        color: var(--amber);
+      }
+
+      .purple {
+        color: var(--purple);
+      }
+
+      .grey {
+        color: var(--grey);
+      }
+
+      .pill {
+        display: inline-block;
+        max-width: 100%;
+        padding: 0 0.5rem;
+        border: 1px solid currentcolor;
+        border-radius: 1rem;
+        font-size: 0.75rem;
+        line-height: 1.25rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .wrap,
+      main {
+        max-width: 120rem;
+        margin: 0 auto;
+        padding: var(--gap);
+      }
+
+      body > header {
+        border-bottom: 1px solid var(--line);
+        background: var(--panel);
+      }
+
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 0.75rem;
+        padding-block: 0.625rem;
+      }
+
+      .bar h1 {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0;
+        font-size: 1rem;
+        white-space: nowrap;
+      }
+
+      .tools {
+        display: flex;
+        gap: 0.5rem;
+        margin-left: auto;
+      }
+
+      .stat {
+        white-space: nowrap;
+      }
+
+      #picker {
+        flex: 0 1 11rem;
+        min-width: 8rem;
+        justify-content: space-between;
+      }
+
+      #meter .track {
+        width: 4rem;
+      }
+
+      .track {
+        display: block;
+        height: 0.5rem;
+        border-radius: 0.25rem;
+        background: var(--line);
+        overflow: hidden;
+      }
+
+      .track i {
+        display: block;
+        height: 100%;
+        background: var(--blue);
+      }
+
+      .pop {
+        position: fixed;
+        z-index: 2;
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        width: min(21rem, calc(100vw - 1rem));
+        overflow: auto;
+        padding: 0.75rem;
+        border: 1px solid var(--line);
+        border-radius: 0.5rem;
+        background: var(--panel);
+        box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 25%);
+      }
+
+      .pop button {
+        flex: none;
+      }
+
+      .pop input {
+        height: 2rem;
+        padding: 0 0.5rem;
+        border: 1px solid var(--line);
+        border-radius: 0.375rem;
+        background: var(--bg);
+      }
+
+      #runs {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+      }
+
+      #runs button {
+        justify-content: space-between;
+      }
+
+      .pair {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.75rem;
+      }
+
+      .segments {
+        display: flex;
+        gap: 0.25rem;
+      }
+
+      main {
+        display: grid;
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        gap: var(--gap);
+      }
+
+      .panel {
+        display: flex;
+        flex-direction: column;
+        grid-column: span 12;
+        min-width: 0;
+        border: 1px solid var(--line);
+        border-radius: 0.5rem;
+        background: var(--panel);
+      }
+
+      .panel > header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        height: var(--head);
+        padding: 0 0.75rem;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .panel h2 {
+        margin: 0;
+        font-size: 0.875rem;
+        white-space: nowrap;
+      }
+
+      .panel header button {
+        height: 1.75rem;
+      }
+
+      .wide {
+        grid-column: span 8;
+      }
+
+      .side {
+        grid-column: span 4;
+      }
+
+      main.no-board #trees-panel {
+        grid-column: span 12;
+      }
+
+      .empty {
+        margin: 0;
+        padding: 0.75rem;
+        color: var(--muted);
+      }
+
+      #agents {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+        gap: 0.75rem;
+        padding: 0.75rem;
+      }
+
+      #agents .empty {
+        padding: 0;
+      }
+
+      .agent {
+        display: grid;
+        grid-template-columns: 4rem minmax(0, 1fr);
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.5rem;
+        border: 1px solid var(--line);
+        border-radius: 0.375rem;
+      }
+
+      .agent > div {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        min-width: 0;
+      }
+
+      .agent > div > * {
+        max-width: 100%;
+      }
+
+      canvas.orb {
+        display: block;
+      }
+
+      .row {
+        display: grid;
+        grid-template-columns: 0.5rem 1.25rem minmax(0, 1fr) 7rem 6.5rem 4rem;
+        grid-template-areas: 'mark icon title steps ladder cost';
+        align-items: center;
+        gap: 0.25rem 0.75rem;
+        width: 100%;
+        min-height: 2.75rem;
+        padding: 0.375rem 0.75rem;
+        border-bottom: 1px solid var(--line);
+      }
+
+      button.row {
+        height: auto;
+        border-width: 0 0 1px;
+        border-radius: 0;
+        background: transparent;
+        text-align: left;
+      }
+
+      button.row:hover {
+        background: var(--bg);
+      }
+
+      .mark {
+        grid-area: mark;
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 50%;
+      }
+
+      .mark.on {
+        background: currentcolor;
+      }
+
+      .icon {
+        grid-area: icon;
+        justify-self: center;
+      }
+
+      .title {
+        grid-area: title;
+      }
+
+      .steps {
+        grid-area: steps;
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 2px;
+      }
+
+      .ladder {
+        grid-area: ladder;
+        display: grid;
+        grid-template-columns: repeat(9, 1fr);
+        gap: 2px;
+      }
+
+      .steps i,
+      .ladder i {
+        height: 0.5rem;
+        border-radius: 2px;
+        background: var(--line);
+      }
+
+      .steps i.on,
+      .ladder i.on {
+        background: currentcolor;
+      }
+
+      /* A wider gap parts the three models of the ladder. */
+      .ladder i:nth-child(3n + 4) {
+        margin-left: 3px;
+      }
+
+      /* A model is no status: shades of the text color, never a status hue. */
+      .haiku {
+        color: color-mix(in srgb, var(--text) 45%, var(--panel));
+      }
+
+      .sonnet {
+        color: color-mix(in srgb, var(--text) 65%, var(--panel));
+      }
+
+      .opus {
+        color: color-mix(in srgb, var(--text) 85%, var(--panel));
+      }
+
+      .cost {
+        grid-area: cost;
+      }
+
+      .detail {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        padding: 0.625rem 0.75rem 0.75rem 3.25rem;
+        border-bottom: 1px solid var(--line);
+        background: var(--bg);
+        overflow-wrap: anywhere;
+      }
+
+      .finding {
+        display: grid;
+        grid-template-columns: 9rem minmax(0, 1fr);
+        gap: 0.5rem;
+        align-items: start;
+      }
+
+      .finding > .pill {
+        justify-self: start;
+      }
+
+      pre {
+        max-height: 14rem;
+        margin: 0;
+        overflow: auto;
+        white-space: pre-wrap;
+      }
+
+      .command {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 4.5rem;
+        gap: 0.5rem;
+        align-items: center;
+      }
+
+      code {
+        font-family: ui-monospace, Consolas, monospace;
+        font-size: 0.8125rem;
+      }
+
+      .tree {
+        display: grid;
+        grid-template-columns: 8rem minmax(0, 1fr) 4.5rem 6.5rem 4rem;
+        grid-template-areas: 'name subject files lines state';
+        align-items: center;
+        gap: 0.25rem 0.75rem;
+        padding: 0.5rem 0.75rem;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .tree > :nth-child(1) {
+        grid-area: name;
+        font-weight: 600;
+      }
+
+      .tree > :nth-child(2) {
+        grid-area: subject;
+      }
+
+      .tree > :nth-child(3) {
+        grid-area: files;
+      }
+
+      .tree > :nth-child(4) {
+        grid-area: lines;
+      }
+
+      .tree > :nth-child(5) {
+        grid-area: state;
+        justify-self: end;
+      }
+
+      .column {
+        padding: 0.5rem 0.75rem;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+      }
+
+      .scroller {
+        position: relative;
+        flex: 1;
+        min-height: 20rem;
+      }
+
+      #events {
+        position: absolute;
+        inset: 0;
+        overflow: auto;
+      }
+
+      .event {
+        display: grid;
+        grid-template-columns: 3rem 3rem minmax(0, 1fr);
+        gap: 0.5rem;
+        padding: 0.375rem 0.75rem;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .alert {
+        display: flex;
+        flex-direction: column;
+        gap: 0.375rem;
+        padding: 0.625rem 0.75rem;
+        border-bottom: 1px solid var(--line);
+        overflow-wrap: anywhere;
+      }
+
+      #spend {
+        display: flex;
+        align-items: flex-end;
+        gap: 2px;
+        height: 3rem;
+      }
+
+      #spend i {
+        flex: 1;
+        max-width: 1rem;
+        min-height: 2px;
+        background: var(--blue);
+      }
+
+      .models {
+        display: flex;
+        height: 0.625rem;
+        border-radius: 0.25rem;
+        overflow: hidden;
+        background: var(--line);
+      }
+
+      .models i {
+        background: currentcolor;
+      }
+
+      @media (width < 1000px) {
+        .wide,
+        .side {
+          grid-column: span 12;
+        }
+
+        .scroller {
+          flex: none;
+          height: 22rem;
+        }
+      }
+
+      @media (width < 600px) {
+        :root {
+          --gap: 0.625rem;
+        }
+
+        .bar {
+          column-gap: 0.5rem;
+        }
+
+        #picker {
+          flex: 1 1 8rem;
+        }
+
+        #meter .track {
+          width: 2rem;
+        }
+
+        .row {
+          grid-template-columns: 0.5rem 1.25rem minmax(0, 1fr) minmax(0, 1fr) 4rem;
+          grid-template-areas:
+            'mark icon title title cost'
+            '. . steps ladder .';
+        }
+
+        .detail {
+          padding-left: 0.75rem;
+        }
+
+        .finding {
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .tree {
+          grid-template-columns: minmax(0, 1fr) 4rem 5.5rem 3rem;
+          grid-template-areas:
+            'name files lines state'
+            'subject subject subject subject';
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <h1><span id="logo"></span>Swarm</h1>
+        <button id="picker" aria-haspopup="listbox" aria-expanded="false">
+          <span id="picked" class="cut">no run</span><span aria-hidden="true">▾</span>
+        </button>
+        <span id="state" class="pill grey">offline</span>
+        <span id="elapsed" class="stat muted" title="Elapsed time of the run"></span>
+        <span id="done" class="stat muted" title="Tickets done"></span>
+        <div class="tools">
+          <button id="meter" aria-expanded="false" aria-controls="usage"></button>
+          <button id="refresh" title="Read the board again">Board ↻</button>
+          <button id="gear" title="Settings" aria-label="Settings" aria-expanded="false">⚙</button>
+        </div>
+      </div>
+    </header>
+
+    <div id="pick" class="pop" hidden>
+      <input id="filter" type="search" placeholder="Filter runs" aria-label="Filter runs" />
+      <div id="runs" role="listbox"></div>
+    </div>
+    <div id="usage" class="pop" role="tooltip" hidden></div>
+    <div id="settings" class="pop" hidden>
+      <div class="pair">
+        <span>Animations</span>
+        <button id="animations" role="switch" aria-checked="true">On</button>
+      </div>
+      <div class="pair">
+        <span>Theme</span>
+        <span class="segments" id="themes">
+          <button data-theme-choice="system">System</button>
+          <button data-theme-choice="light">Light</button>
+          <button data-theme-choice="dark">Dark</button>
+        </span>
+      </div>
+    </div>
+
+    <main>
+      <section class="panel">
+        <header><h2>Agents</h2></header>
+        <div id="agents"></div>
+      </section>
+      <section class="panel wide">
+        <header>
+          <h2>Tickets</h2>
+          <span class="segments" id="ticket-filter">
+            <button data-value="all">All</button>
+            <button data-value="open">Open</button>
+            <button data-value="needs">Needs you</button>
+          </span>
+        </header>
+        <div id="tickets"></div>
+      </section>
+      <section class="panel side">
+        <header>
+          <h2>Events</h2>
+          <span class="segments" id="event-filter">
+            <button data-value="all">All</button>
+            <button data-value="alerts">Alerts</button>
+          </span>
+        </header>
+        <div class="scroller"><div id="events"></div></div>
+      </section>
+      <section class="panel wide" id="trees-panel">
+        <header><h2>Worktrees</h2></header>
+        <div id="trees"></div>
+      </section>
+      <section class="panel side" id="board-panel">
+        <header>
+          <h2>Board</h2>
+          <span id="board-note" class="cut muted"></span>
+        </header>
+        <div id="board"></div>
+      </section>
+    </main>
+
+    <script type="module">
+      import { MODE_FRAMES, resolvePreset } from '/orbs.js';
+
+      const $ = (id) => document.getElementById(id);
+
+      /** An element. `props` are attributes, `on*` listeners; `kids` are nodes or text. */
+      function h(tag, props = {}, ...kids) {
+        const el = document.createElement(tag);
+        for (const [key, value] of Object.entries(props)) {
+          if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
+          else if (value !== null && value !== false) el.setAttribute(key, value === true ? '' : value);
+        }
+        el.append(...kids.flat().filter((k) => k !== null && k !== false));
+        return el;
+      }
+
+      /** Text that ends in an ellipsis when it is too long, with the whole text as its tooltip. */
+      const cut = (text, cls = '', tag = 'span') => h(tag, { class: `cut ${cls}`, title: text }, text);
+
+      const store = {
+        get(key, fallback) {
+          try {
+            return localStorage.getItem(`hud.${key}`) ?? fallback;
+          } catch {
+            return fallback;
+          }
+        },
+        set(key, value) {
+          try {
+            localStorage.setItem(`hud.${key}`, value);
+          } catch {
+            /* no storage: the choice lasts until a reload */
+          }
+        },
+      };
+
+      const money = (v) => `$${(v || 0).toFixed(2)}`;
+      const count = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : String(v));
+      const span = (minutes) =>
+        minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+      const STOPPED = new Set(['permission', 'blocked', 'exhausted', 'critical']);
+
+      const view = {
+        model: null,
+        tickets: 'all',
+        events: 'all',
+        open: new Set(),
+        animations: store.get('animations', 'on') === 'on',
+        theme: store.get('theme', 'system'),
+      };
+
+      // Orbs
+
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+      const orbs = new Set();
+      let frame = 0;
+
+      const moving = () => view.animations && !reduced.matches && document.visibilityState !== 'hidden';
+
+      function paint(orb, seconds) {
+        try {
+          const { canvas, size, preset, speed } = orb;
+          const ctx = canvas.getContext('2d');
+          const scale = canvas.width / size;
+          const { dots, lines } = MODE_FRAMES[preset.mode](
+            size,
+            Math.max(0, seconds * preset.speed * speed),
+            preset.opts,
+          );
+          ctx.setTransform(scale, 0, 0, scale, 0, 0);
+          ctx.clearRect(0, 0, size, size);
+          ctx.fillStyle = ctx.strokeStyle = orb.color ||= getComputedStyle(canvas).color;
+          const ink = (p) => (p.a ?? 1) * (1 - 0.8 * Math.min(1, Math.max(0, p.white)));
+          for (const line of lines) {
+            ctx.globalAlpha = ink(line);
+            ctx.lineWidth = line.w;
+            ctx.beginPath();
+            ctx.moveTo(line.x1, line.y1);
+            ctx.lineTo(line.x2, line.y2);
+            ctx.stroke();
+          }
+          for (const dot of dots) {
+            ctx.globalAlpha = ink(dot);
+            ctx.beginPath();
+            ctx.arc(dot.x, dot.y, Math.max(0, dot.r), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } catch (error) {
+          if (!orb.failed) console.warn('orb', error);
+          orb.failed = true;
+        }
+      }
+
+      function tick(ms) {
+        frame = 0;
+        for (const orb of orbs) {
+          if (!orb.canvas.isConnected) orbs.delete(orb);
+          else if (!orb.still) paint(orb, ms / 1000);
+        }
+        run();
+      }
+
+      /** Start or stop the one frame loop. */
+      function run() {
+        const wanted = moving() && [...orbs].some((o) => !o.still && o.canvas.isConnected);
+        if (wanted && !frame) frame = requestAnimationFrame(tick);
+        if (!wanted && frame) {
+          cancelAnimationFrame(frame);
+          frame = 0;
+        }
+      }
+
+      function redraw() {
+        for (const orb of orbs) {
+          orb.color = '';
+          if (!orb.canvas.isConnected) orbs.delete(orb);
+          else paint(orb, orb.still || !moving() ? 0.6 : performance.now() / 1000);
+        }
+        run();
+      }
+
+      /** The canvas of an orb. Call `redraw` once it is in the page. */
+      function orb(state, size, hue, label, { speed = 1, still = false } = {}) {
+        const dpr = Math.min(2, devicePixelRatio || 1);
+        const canvas = h('canvas', {
+          class: `orb ${hue}`,
+          width: Math.round(size * dpr),
+          height: Math.round(size * dpr),
+          style: `width:${size}px;height:${size}px`,
+          role: 'img',
+          'aria-label': label,
+          title: label,
+        });
+        orbs.add({ canvas, size, preset: resolvePreset(state, size), speed, still });
+        return canvas;
+      }
+
+      // Header
+
+      function clockMinutes(text) {
+        const [hours, minutes] = text.split(':').map(Number);
+        return hours * 60 + minutes;
+      }
+
+      /** Minutes from the last start line of the log to now, or to its last line when no runner is live. */
+      function elapsed(run) {
+        if (!run?.startedAt) return null;
+        const now = new Date();
+        const end = run.live ? now.getHours() * 60 + now.getMinutes() : clockMinutes(run.events.at(-1).t);
+        return (end - clockMinutes(run.startedAt) + 1440) % 1440;
+      }
+
+      let logoState = '';
+
+      function header({ run, runs, hud }) {
+        const state = run?.live ? 'live' : run?.died ? 'died' : run ? 'ended' : 'no run';
+        const hue = run?.live ? 'blue' : run?.died ? 'red' : 'grey';
+        if (state !== logoState) {
+          logoState = state;
+          const logo = run?.live
+            ? orb('connecting', 20, 'blue', 'live')
+            : orb('breathing', 20, 'grey', state, { still: true });
+          $('logo').replaceChildren(logo);
+        }
+        $('state').textContent = state;
+        $('state').className = `pill ${hue}`;
+        $('picked').textContent = $('picked').title = hud.selected ?? 'no run';
+        const minutes = elapsed(run);
+        $('elapsed').textContent = minutes === null ? '' : span(minutes);
+        const summary = runs.find((r) => r.key === hud.selected);
+        $('done').textContent = summary ? `${summary.done}/${summary.total} done` : '';
+        $('refresh').hidden = hud.parent === null;
+        $('refresh').disabled = hud.boardBusy;
+      }
+
+      function runList() {
+        const query = $('filter').value.trim().toLowerCase();
+        const { runs, hud } = view.model ?? { runs: [], hud: {} };
+        const found = runs.filter((r) => `${r.key} ${r.base ?? ''}`.toLowerCase().includes(query));
+        $('runs').replaceChildren(
+          ...found.map((r) =>
+            h(
+              'button',
+              {
+                role: 'option',
+                'aria-selected': String(r.key === hud.selected),
+                'aria-pressed': String(r.key === hud.selected),
+                title: `${r.key} ${r.base ?? ''}`,
+                onclick: () => select(r.key),
+              },
+              h('span', { class: 'cut' }, `${r.key} ${r.base ?? ''}`),
+              h('span', {}, `${r.live ? 'live · ' : r.died ? 'died · ' : ''}${r.done}/${r.total}`),
+            ),
+          ),
+        );
+        if (found.length === 0) $('runs').append(h('p', { class: 'empty' }, 'No run matches.'));
+      }
+
+      // Usage
+
+      const bar = (share, hue = 'blue') =>
+        h(
+          'span',
+          { class: 'track' },
+          h('i', { style: `width:${Math.min(100, Math.max(0, share * 100))}%;background:var(--${hue})` }),
+        );
+      const shareHue = (share) => (share >= 0.95 ? 'red' : share >= 0.75 ? 'amber' : 'blue');
+      const fact = (label, value) =>
+        h('div', { class: 'pair' }, h('span', { class: 'muted' }, label), h('span', { class: 'num' }, value));
+
+      function gauges(limit) {
+        if (!limit) return [];
+        const share = limit.utilization;
+        const reset = limit.resetsAt ? new Date(limit.resetsAt).toLocaleString() : 'unknown';
+        return [
+          fact('5-hour limit', share === null ? limit.status : `${Math.round(share * 100)}%`),
+          share === null ? null : bar(share, shareHue(share)),
+          fact('Resets', reset),
+        ];
+      }
+
+      function usage(u) {
+        const limit = u?.rateLimit;
+        const share = limit?.utilization ?? null;
+        $('meter').replaceChildren(
+          ...(share === null
+            ? [h('span', {}, `Spend ${money(u?.run.costUsd)}`)]
+            : [h('span', {}, '5h'), bar(share, shareHue(share)), h('span', {}, `${Math.round(share * 100)}%`)]),
+        );
+        $('meter').setAttribute('aria-label', 'Usage');
+        if (!u) {
+          $('usage').replaceChildren(h('span', { class: 'muted' }, 'No usage.'));
+          return;
+        }
+        const top = Math.max(...u.series.map((s) => s.costUsd), 0.000001);
+        const total = u.byModel.reduce((sum, m) => sum + m.costUsd, 0) || 1;
+        $('usage').replaceChildren(
+          ...[
+            ...gauges(limit),
+            fact('Spend', money(u.run.costUsd)),
+            fact('Burn', `${money(u.burnUsdPerHour)}/h`),
+            fact('Limit waits', `${u.limitWaits} (${span(Math.round(u.limitWaitMs / 60e3))})`),
+            h(
+              'div',
+              { id: 'spend', 'aria-label': 'Spend per 10 minutes' },
+              u.series.map((s) =>
+                h('i', {
+                  style: `height:${(s.costUsd / top) * 100}%`,
+                  title: `${new Date(s.t).toLocaleTimeString()} ${money(s.costUsd)}`,
+                }),
+              ),
+            ),
+            h(
+              'div',
+              { class: 'models' },
+              u.byModel.map((m) =>
+                h('i', {
+                  class: m.model,
+                  style: `width:${(m.costUsd / total) * 100}%`,
+                  title: `${m.model} ${money(m.costUsd)}`,
+                }),
+              ),
+            ),
+            ...u.byModel.map((m) =>
+              h(
+                'div',
+                { class: 'pair' },
+                cut(`■ ${m.model}`, m.model),
+                h('span', { class: 'num' }, `${money(m.costUsd)} · ${count(m.tokens)} tok`),
+              ),
+            ),
+            ...[
+              ['Run', u.run],
+              ['Today', u.today],
+              ['7d', u.week],
+            ].map(([label, x]) => fact(label, `${money(x.costUsd)} · ${count(x.tokens)} tok`)),
+          ].filter(Boolean),
+        );
+      }
+
+      // Panels
+
+      const ROLE_ORB = { coder: 'working', tester: 'composing', reviewer: 'searching', merger: 'weaving' };
+      const STEP_ORB = {
+        code: ['working', 'blue'],
+        test: ['composing', 'blue'],
+        'code+test': ['working', 'blue'],
+        merge: ['weaving', 'blue'],
+        merger: ['weaving', 'blue'],
+        gates: ['solving', 'blue'],
+        review: ['searching', 'purple'],
+        squash: ['solving', 'blue'],
+      };
+
+      function agentCard(a) {
+        if (a.state === 'free') {
+          const next = a.next ? `next #${a.next}` : 'nothing waits';
+          return h(
+            'article',
+            { class: 'agent' },
+            orb('shaping', 64, 'grey', 'free slot', { speed: 0.5 }),
+            h('div', {}, cut('Free slot', '', 'strong'), cut(next, 'muted')),
+          );
+        }
+        const lock = a.state === 'lock';
+        const hue = lock || a.state === 'idle' ? 'grey' : a.role === 'reviewer' ? 'purple' : 'blue';
+        const tool = a.lastTool ? `${a.lastTool.name} ${a.lastTool.target ?? ''}` : 'no tool call yet';
+        return h(
+          'article',
+          { class: 'agent' },
+          orb(lock ? 'breathing' : ROLE_ORB[a.role], 64, hue, `${a.role} ${a.state}`),
+          h(
+            'div',
+            {},
+            cut(`${a.role} · #${a.ticket}`, '', 'strong'),
+            cut(`${a.model ?? '?'} ${a.effort ?? ''} · round ${a.round}`, 'muted'),
+            cut(tool, 'muted'),
+            h('span', { class: `pill ${hue}` }, lock ? 'lock wait' : a.state),
+          ),
+        );
+      }
+
+      function agents(run) {
+        const list = run?.agents ?? [];
+        $('agents').replaceChildren(
+          ...(list.length ? list.map(agentCard) : [h('p', { class: 'empty' }, 'No agent runs.')]),
+        );
+      }
+
+      /** What failed in the last round of a ticket; null when it needs no marker. */
+      function failureOf(run, t) {
+        if (t.phase === 'done' || t.phase === 'closed') return null;
+        const alert = run.alerts.find((a) => a.ticket === t.n);
+        const last = run.failures.find((f) => f.ticket === t.n);
+        if (alert) {
+          const hue = alert.kind === 'critical' ? 'red' : 'amber';
+          return { hue, kind: alert.kind === 'need' ? 'NEED' : 'STOP', alert, findings: [] };
+        }
+        if (!last) return null;
+        const hue = last.kind === 'FAIL' || last.kind === 'GATE' ? 'red' : 'amber';
+        // A later round or retry that took away a NEED or STOP leaves nothing to show.
+        return hue === 'amber' ? null : { hue, kind: last.kind, text: last.text, findings: last.findings };
+      }
+
+      async function copy(button, text) {
+        try {
+          await navigator.clipboard.writeText(text);
+          button.textContent = 'Copied';
+        } catch {
+          button.textContent = 'Failed';
+        }
+      }
+
+      const command = (text) =>
+        h(
+          'div',
+          { class: 'command' },
+          cut(text, '', 'code'),
+          h('button', { onclick: (e) => copy(e.currentTarget, text) }, 'Copy'),
+        );
+
+      function failureDetail(f) {
+        if (f.alert) {
+          return h(
+            'div',
+            { class: 'detail' },
+            h('div', { class: f.hue }, f.alert.text),
+            f.alert.command ? command(f.alert.command) : null,
+          );
+        }
+        const body =
+          f.kind === 'GATE'
+            ? [h('pre', {}, h('code', {}, f.findings.map((x) => x.text).join('\n') || f.text))]
+            : f.findings.map((x) =>
+                h(
+                  'div',
+                  { class: 'finding' },
+                  h('span', { class: 'pill red' }, [x.role, x.size].filter(Boolean).join(' · ') || 'finding'),
+                  h('span', {}, x.text),
+                ),
+              );
+        return h('div', { class: 'detail' }, h('div', { class: f.hue }, f.text), body);
+      }
+
+      const STEPS = [['code', 'test', 'code+test'], ['merge', 'merger'], ['gates'], ['review'], ['squash']];
+      const STEP_NAMES = ['code and test', 'merge', 'gates', 'review', 'squash'];
+
+      function stepBar(t) {
+        const done = t.phase === 'done';
+        const at = done ? 4 : STEPS.findIndex((names) => names.includes(t.step));
+        const hue = done ? 'green' : t.step === 'review' ? 'purple' : 'blue';
+        const label = done ? 'done' : (STEP_NAMES[at] ?? t.phase ?? 'not started');
+        return h(
+          'span',
+          { class: `steps ${hue}`, title: `Step: ${label}` },
+          STEPS.map((_, i) => h('i', { class: i <= at ? 'on' : null })),
+        );
+      }
+
+      function ladder(t) {
+        const at = t.ladderIndex ?? -1;
+        const tier = t.tier ? `${t.tier.model} ${t.tier.effort}` : 'no tier yet';
+        return h(
+          'span',
+          { class: 'ladder muted', title: `${tier}, round ${t.round}` },
+          Array.from({ length: 9 }, (_, i) => h('i', { class: i <= at ? 'on' : null })),
+        );
+      }
+
+      function ticketIcon(run, t) {
+        if (t.phase === 'running' && run.live) {
+          const lock = run.agents.some((a) => a.ticket === t.n && a.state === 'lock');
+          const [state, hue] = lock ? ['breathing', 'grey'] : (STEP_ORB[t.step] ?? ['working', 'blue']);
+          const icon = orb(state, 20, hue, lock ? 'lock wait' : (t.step ?? 'running'));
+          icon.classList.add('icon');
+          return icon;
+        }
+        const [glyph, hue] =
+          t.phase === 'done'
+            ? ['✓', 'green']
+            : t.phase === 'critical'
+              ? ['✕', 'red']
+              : STOPPED.has(t.phase)
+                ? ['!', 'amber']
+                : ['○', 'grey'];
+        return h('span', { class: `icon ${hue}`, title: t.phase ?? 'new', 'aria-label': t.phase ?? 'new' }, glyph);
+      }
+
+      function ticketRow(run, t) {
+        const failure = failureOf(run, t);
+        const id = `${view.model.hud.selected}/${t.n}`;
+        const open = failure !== null && view.open.has(id);
+        const title = `#${t.n} ${t.title ?? t.reason ?? t.phase ?? ''}`;
+        const props = failure
+          ? {
+              class: 'row',
+              'data-focus': id,
+              'data-ticket': t.n,
+              'aria-expanded': String(open),
+              onclick: () => {
+                if (!view.open.delete(id)) view.open.add(id);
+                render();
+              },
+            }
+          : { class: 'row', 'data-ticket': t.n };
+        const row = h(
+          failure ? 'button' : 'div',
+          props,
+          h('span', {
+            class: `mark ${failure ? `on ${failure.hue}` : ''}`,
+            title: failure ? `${failure.kind}: open the row` : null,
+          }),
+          ticketIcon(run, t),
+          cut(title, 'title'),
+          stepBar(t),
+          ladder(t),
+          h('span', { class: 'cost num', title: `Cost, round ${t.round}` }, money(t.costUsd)),
+        );
+        return open ? [row, failureDetail(failure)] : [row];
+      }
+
+      function tickets(run) {
+        const shown = (run?.tickets ?? []).filter((t) => {
+          if (view.tickets === 'open') return t.phase !== 'done' && t.phase !== 'closed';
+          if (view.tickets === 'needs') return STOPPED.has(t.phase) || run.alerts.some((a) => a.ticket === t.n);
+          return true;
+        });
+        $('tickets').replaceChildren(
+          ...(shown.length
+            ? shown.flatMap((t) => ticketRow(run, t))
+            : [h('p', { class: 'empty' }, 'No ticket to show.')]),
+        );
+      }
+
+      function trees(run) {
+        const list = run?.worktrees ?? [];
+        $('trees').replaceChildren(
+          ...(list.length
+            ? list.map((w) =>
+                h(
+                  'div',
+                  { class: 'tree' },
+                  cut(w.name),
+                  cut(`${w.sha.slice(0, 7)} ${w.subject}`, 'muted'),
+                  cut(`${w.dirtyFiles} ${w.dirtyFiles === 1 ? 'file' : 'files'}`, 'num'),
+                  h(
+                    'span',
+                    { class: 'cut num', title: `${w.added} added, ${w.deleted} deleted` },
+                    h('span', { class: 'green' }, `+${w.added}`),
+                    ' ',
+                    h('span', { class: 'red' }, `−${w.deleted}`),
+                  ),
+                  h(
+                    'span',
+                    { class: `pill ${w.busy ? 'blue' : 'grey'}`, title: w.wipRef },
+                    w.busy ? 'busy' : w.wipRef ? 'wip' : 'idle',
+                  ),
+                ),
+              )
+            : [h('p', { class: 'empty' }, 'No ticket worktree.')]),
+        );
+      }
+
+      const COLUMN_HUE = { Ready: 'amber', 'In progress': 'blue', 'In review': 'purple', Done: 'green' };
+
+      function board(run, hud) {
+        $('board-panel').hidden = hud.parent === null;
+        document.querySelector('main').classList.toggle('no-board', hud.parent === null);
+        const note = hud.boardBusy
+          ? 'reading…'
+          : hud.boardError
+            ? `failed: ${hud.boardError}`
+            : `#${hud.parent}${hud.boardAt ? ` at ${new Date(hud.boardAt).toLocaleTimeString()}` : ''}`;
+        $('board-note').textContent = $('board-note').title = note;
+        const columns = Object.entries(run?.board ?? {});
+        $('board').replaceChildren(
+          ...(columns.length
+            ? columns.map(([name, n]) =>
+                h(
+                  'div',
+                  { class: 'column' },
+                  h('div', { class: 'pair' }, cut(name, COLUMN_HUE[name] ?? 'grey', 'strong'), String(n)),
+                  h(
+                    'div',
+                    { class: 'chips' },
+                    (hud.cards ?? [])
+                      .filter((c) => c.status === name)
+                      .map((c) => h('span', { class: 'pill muted', title: c.title }, `#${c.n}`)),
+                  ),
+                ),
+              )
+            : [h('p', { class: 'empty' }, 'No board data.')]),
+        );
+      }
+
+      const EVENT_HUE = { need: 'amber', fail: 'red', pass: 'green', info: '' };
+
+      function events(run) {
+        const list = $('events');
+        const top = list.scrollTop;
+        const rows =
+          view.events === 'alerts'
+            ? (run?.alerts ?? []).map((a) =>
+                h(
+                  'div',
+                  { class: 'alert' },
+                  h('div', { class: a.kind === 'died' || a.kind === 'critical' ? 'red' : 'amber' }, a.text),
+                  a.command ? command(a.command) : null,
+                ),
+              )
+            : (run?.events ?? [])
+                .toReversed()
+                .map((e) =>
+                  h(
+                    'div',
+                    { class: 'event' },
+                    h('span', { class: 'muted num' }, e.t),
+                    h('span', { class: 'muted' }, e.ticket ? `#${e.ticket}` : ''),
+                    cut(e.text, EVENT_HUE[e.kind]),
+                  ),
+                );
+        list.replaceChildren(...(rows.length ? rows : [h('p', { class: 'empty' }, 'Nothing here.')]));
+        list.scrollTop = top;
+      }
+
+      function render() {
+        const model = view.model;
+        if (!model) return;
+        const focused = document.activeElement?.dataset?.focus;
+        header(model);
+        usage(model.run?.usage);
+        agents(model.run);
+        tickets(model.run);
+        events(model.run);
+        trees(model.run);
+        board(model.run, model.hud);
+        if (!$('pick').hidden) runList();
+        if (focused) document.querySelector(`[data-focus="${focused}"]`)?.focus();
+        redraw();
+        if (model.hud.ready) document.body.dataset.ready = '';
+      }
+
+      // Popovers
+
+      const POPS = { pick: 'picker', usage: 'meter', settings: 'gear' };
+      let pinned = false;
+
+      function place(id) {
+        const pop = $(id);
+        const at = $(POPS[id]).getBoundingClientRect();
+        const left = Math.min(at.left, innerWidth - pop.offsetWidth - 8);
+        const top = at.bottom + 4;
+        pop.style.left = `${Math.max(8, left)}px`;
+        pop.style.top = `${top}px`;
+        pop.style.maxHeight = `${innerHeight - top - 8}px`;
+      }
+
+      function show(id, open) {
+        $(id).hidden = !open;
+        $(POPS[id]).setAttribute('aria-expanded', String(open));
+        if (open) {
+          for (const other of Object.keys(POPS)) if (other !== id) show(other, false);
+          place(id);
+        }
+        if (!open && id === 'usage') pinned = false;
+      }
+
+      function toggle(id) {
+        show(id, $(id).hidden);
+      }
+
+      $('picker').addEventListener('click', () => {
+        toggle('pick');
+        if (!$('pick').hidden) {
+          $('filter').value = '';
+          runList();
+          place('pick');
+          $('filter').focus();
+        }
+      });
+      $('filter').addEventListener('input', runList);
+      $('gear').addEventListener('click', () => toggle('settings'));
+
+      let leaving = 0;
+      for (const el of [$('meter'), $('usage')]) {
+        el.addEventListener('pointerenter', (e) => {
+          if (e.pointerType === 'touch') return;
+          clearTimeout(leaving);
+          show('usage', true);
+        });
+        el.addEventListener('pointerleave', (e) => {
+          if (e.pointerType === 'touch') return;
+          leaving = setTimeout(() => pinned || show('usage', false), 200);
+        });
+      }
+      $('meter').addEventListener('focus', () => show('usage', true));
+      $('meter').addEventListener('blur', () => pinned || $('usage').matches(':hover') || show('usage', false));
+      $('meter').addEventListener('click', () => {
+        const open = !pinned;
+        show('usage', open);
+        pinned = open;
+      });
+
+      document.addEventListener('pointerdown', (e) => {
+        for (const [id, button] of Object.entries(POPS)) {
+          if (!$(id).hidden && !$(id).contains(e.target) && !$(button).contains(e.target)) show(id, false);
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        for (const [id, button] of Object.entries(POPS)) {
+          if ($(id).hidden) continue;
+          if ($(id).contains(document.activeElement)) $(button).focus();
+          show(id, false);
+        }
+      });
+      addEventListener('resize', () => {
+        for (const id of Object.keys(POPS)) if (!$(id).hidden) place(id);
+      });
+
+      // Settings and filters
+
+      function applySettings() {
+        if (view.theme === 'system') delete document.documentElement.dataset.theme;
+        else document.documentElement.dataset.theme = view.theme;
+        for (const b of $('themes').children) {
+          b.setAttribute('aria-pressed', String(b.dataset.themeChoice === view.theme));
+        }
+        $('animations').setAttribute('aria-checked', String(view.animations));
+        $('animations').setAttribute('aria-pressed', String(view.animations));
+        $('animations').textContent = view.animations ? 'On' : 'Off';
+        redraw();
+      }
+
+      $('animations').addEventListener('click', () => {
+        view.animations = !view.animations;
+        store.set('animations', view.animations ? 'on' : 'off');
+        applySettings();
+      });
+      $('themes').addEventListener('click', (e) => {
+        const choice = e.target.dataset.themeChoice;
+        if (!choice) return;
+        view.theme = choice;
+        store.set('theme', choice);
+        applySettings();
+      });
+
+      for (const [id, key] of [
+        ['ticket-filter', 'tickets'],
+        ['event-filter', 'events'],
+      ]) {
+        const press = () => {
+          for (const b of $(id).children) b.setAttribute('aria-pressed', String(b.dataset.value === view[key]));
+        };
+        $(id).addEventListener('click', (e) => {
+          if (!e.target.dataset.value) return;
+          view[key] = e.target.dataset.value;
+          press();
+          render();
+        });
+        press();
+      }
+
+      $('refresh').addEventListener('click', () => fetch('/board', { method: 'POST' }).catch(() => {}));
+      reduced.addEventListener('change', redraw);
+      matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+      document.addEventListener('visibilitychange', redraw);
+
+      // Data
+
+      let source = null;
+
+      function connect(key) {
+        source?.close();
+        source = new EventSource(key ? `/events?key=${encodeURIComponent(key)}` : '/events');
+        source.addEventListener('message', (e) => {
+          view.model = JSON.parse(e.data);
+          render();
+        });
+        source.addEventListener('error', () => {
+          $('state').textContent = 'offline';
+          $('state').className = 'pill grey';
+        });
+      }
+
+      function select(key) {
+        history.replaceState(null, '', `?key=${encodeURIComponent(key)}`);
+        show('pick', false);
+        $('picker').focus();
+        connect(key);
+      }
+
+      applySettings();
+      connect(new URLSearchParams(location.search).get('key'));
+      setInterval(() => view.model && header(view.model), 30e3);
+    </script>
+  </body>
+</html>
