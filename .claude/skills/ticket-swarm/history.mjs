@@ -93,7 +93,10 @@ export function recordGate(T, gate) {
   running(T)?.gates.push(gate);
 }
 
-/** Keep the findings of the running round. A repo gate finding has no size, so no severity. */
+/**
+ * Keep the findings of the running round, with the acceptance item that a finding names as unmet. A repo gate
+ * finding has no size, so no severity.
+ */
 export function recordFindings(T, findings) {
   const round = running(T);
   if (round) {
@@ -101,6 +104,7 @@ export function recordFindings(T, findings) {
       role: f.role,
       severity: f.size ?? null,
       text: `${f.file}${f.line ? `:${f.line}` : ''}: ${f.problem}`,
+      ...(f.acceptance ? { acceptance: f.acceptance } : {}),
     }));
   }
 }

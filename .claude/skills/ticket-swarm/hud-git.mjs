@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { text as readAll } from 'node:stream/consumers';
-import { readJson } from './hud-files.mjs';
+import { listFiles, readJson } from './hud-files.mjs';
 import { readFeatures } from './hud-github.mjs';
 
 /** @typedef {import('./hud-model.mjs').Worktree} Worktree */
@@ -69,7 +69,7 @@ async function output(file, args, options = {}) {
 }
 
 /** The output of a git command in `cwd`; '' when it fails. */
-async function git(cwd, ...args) {
+export async function git(cwd, ...args) {
   try {
     return await output('git', ['-C', cwd, ...args]);
   } catch {
@@ -82,6 +82,30 @@ async function isCheckout(root) {
   const out = await git(root, 'rev-parse', '--show-toplevel');
   const top = out.trim();
   return top !== '' && path.relative(top, root) === '';
+}
+
+/** The branch that ticket `n` forks from, as a run state says; null when no run holds it. */
+function baseOf(root, n) {
+  const dir = path.join(root, '.claude', 'swarm');
+  for (const file of listFiles(dir).filter((f) => f.endsWith('.json'))) {
+    const state = readJson(path.join(dir, file));
+    const T = state?.tickets?.[n];
+    if (T) {
+      return T.base ?? state.base;
+    }
+  }
+  return null;
+}
+
+/** The lines the worktree `dir` of ticket `n` adds to and deletes from its base, committed or not. */
+async function branchLines(root, dir, n) {
+  const base = n && baseOf(root, n);
+  if (!base || base.startsWith('-')) {
+    return null;
+  }
+  const out = await git(dir, 'diff', '--numstat', '--merge-base', base, '--');
+  const { added, deleted } = diffTotals(out);
+  return { added, deleted };
 }
 
 /** The swarm worktrees of the checkout `root`, with their tip subjects, diffs and wip refs. */
@@ -104,7 +128,9 @@ async function readWorktrees(root) {
       // A catch-up worktree matches no wip ref.
       const ref = `refs/swarm/wip/${n}-${role}`;
       const subject = await git(root, 'log', '-1', '--format=%s', w.sha);
-      return Object.assign(w, { subject: subject.trim(), wipRef: refs.has(ref) ? ref : null });
+      const dir = dirs.find((d) => path.basename(d) === w.name);
+      const total = await branchLines(root, dir, n);
+      return Object.assign(w, { subject: subject.trim(), wipRef: refs.has(ref) ? ref : null }, total && { total });
     }),
   );
 }

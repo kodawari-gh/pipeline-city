@@ -387,3 +387,152 @@
   color: inherit;
   font: inherit;
 }
+
+.branches {
+  overflow: hidden;
+  border: 1px solid var(--line-soft);
+  border-radius: 0.75rem;
+}
+
+.branches h3,
+.tab-body h3 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.branches h3 {
+  padding: 0.5rem 0.75rem;
+  background: var(--raised);
+}
+
+.branches ul,
+.accept,
+.streams {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.branches li {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.375rem 0.75rem;
+  border-top: 1px solid var(--line-soft);
+}
+
+.branch-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.added {
+  color: var(--green);
+}
+
+.deleted {
+  color: var(--red);
+}
+
+.branch-state {
+  color: var(--muted);
+}
+
+.branch-state[data-state='stale'] {
+  color: var(--amber);
+}
+
+.branch-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.code-link,
+.streams a,
+.links a {
+  color: var(--blue);
+}
+
+.tab-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0.75rem 1rem 1.5rem;
+}
+
+.tab-body section {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.tab-body p {
+  margin: 0;
+}
+
+.tab-body .muted {
+  color: var(--muted);
+}
+
+.prose {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.accept li,
+.streams li {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.125rem 0;
+}
+
+.accept li[data-done='true'] > :first-child {
+  color: var(--green);
+}
+
+.streams li {
+  justify-content: space-between;
+}
+
+.links {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.cut-note {
+  color: var(--amber);
+}
+
+.diff {
+  overflow: auto;
+  margin: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 0.5rem;
+  background: var(--canvas);
+  font: 0.75rem/1.4 var(--mono);
+}
+
+.diff [data-kind='add'] {
+  color: var(--green);
+}
+
+.diff [data-kind='del'] {
+  color: var(--red);
+}
+
+.diff [data-kind='hunk'] {
+  color: var(--blue);
+}
+
+.diff [data-kind='file'] {
+  color: var(--muted);
+}

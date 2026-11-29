@@ -15,7 +15,7 @@ import { ticketModel, ticketStates } from './hud-ticket.mjs';
 
 /**
  * @typedef {{ name: string, branch: string, sha: string, subject: string, dirtyFiles: number, added: number,
- *   deleted: number, wipRef: string | null }} Worktree
+ *   deleted: number, wipRef: string | null, total?: { added: number, deleted: number } }} Worktree
  */
 
 /**
@@ -96,8 +96,11 @@ function worktreeOf(a, tickets) {
 function worktreeModels(worktrees, { agents, tickets, stale }) {
   const busy = new Set(agents.filter((a) => !['free', 'paused'].includes(a.state)).map((a) => worktreeOf(a, tickets)));
   const items = stale && new Map(stale.filter((i) => i.path).map((i) => [path.basename(i.path), i]));
-  return worktrees.map(({ name, branch, sha, subject, dirtyFiles, added, deleted, wipRef }) => {
+  return worktrees.map(({ name, branch, sha, subject, dirtyFiles, added, deleted, wipRef, total }) => {
     const card = { name, branch, sha, subject, dirtyFiles, added, deleted, busy: busy.has(name), wipRef };
+    if (total) {
+      card.total = total;
+    }
     if (!items) {
       return card;
     }

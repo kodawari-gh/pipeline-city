@@ -1,5 +1,5 @@
 // One agent run: the `claude -p` call with its retries, and the prompt facts every role gets.
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { SELF, AGENT_TOOLS, agentsJson } from './agents.mjs';
 import { branchName } from './base.mjs';
@@ -9,6 +9,20 @@ import { SwarmTriggers } from './optimizer-gate.mjs';
 import { sh, git } from './proc.mjs';
 import { costOf, readStream, usageRecord } from './stream.mjs';
 import { parseStream } from './usage.mjs';
+
+/** Move the stream of an earlier run to `old`, so the HUD can still list it. */
+function keepOld(file, old, name) {
+  const found = statSync(file, { throwIfNoEntry: false });
+  if (!found?.size) {
+    return;
+  }
+  try {
+    mkdirSync(old, { recursive: true });
+    renameSync(file, path.join(old, `${name}.${Math.round(found.mtimeMs)}.jsonl`));
+  } catch {
+    // A stream that something holds open is overwritten.
+  }
+}
 
 /** Why a run failed, in one line. */
 function failureText(r, s) {
@@ -83,6 +97,7 @@ export class SwarmAgents extends SwarmTriggers {
     mkdirSync(dir, { recursive: true });
     const name = [n, role.replace(/^swarm-/u, ''), part].filter(Boolean).join('-');
     const file = path.join(dir, `${name}.jsonl`);
+    keepOld(file, path.join(dir, 'old'), name);
     writeFileSync(file, '');
     return file;
   }

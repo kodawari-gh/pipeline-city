@@ -28,7 +28,7 @@ class RefusalError extends Error {
  * `onOut` gets the output as it arrives.
  * @returns {Exec}
  */
-const swarmExec = (root) => async (argv, onOut) =>
+export const swarmExec = (root) => async (argv, onOut) =>
   new Promise((resolve) => {
     const command = argv[0] === 'board.mjs' ? [BOARD, ...argv.slice(1)] : [SELF, ...argv];
     const child = spawn(process.execPath, command, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });

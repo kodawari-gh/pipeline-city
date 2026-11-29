@@ -33,7 +33,7 @@ function retryControl(ticket, act) {
 }
 
 /** A modal form; `submit` runs when the owner presses its main button. */
-function ask(title, body, { label, submit }) {
+export function ask(title, body, { label, submit }) {
   const cancel = h('button', { type: 'button' }, 'Cancel');
   const form = h(
     'form',

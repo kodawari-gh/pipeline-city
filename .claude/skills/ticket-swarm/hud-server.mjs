@@ -5,11 +5,11 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 import { allDecisions, repoOf } from './decisions.mjs';
 import { dataCache } from './hud-cache.mjs';
-import { chatRoutes, ownHost } from './hud-chat.mjs';
 import { control } from './hud-control.mjs';
 import { dataSource } from './hud-git.mjs';
 import { snapshot } from './hud-model.mjs';
 import { orchestrators } from './hud-orch.mjs';
+import { ownHost, pageRoutes } from './hud-routes.mjs';
 
 const HOST = '127.0.0.1';
 const PUSH_MS = 500;
@@ -60,7 +60,7 @@ function message({ root, cache, orch }, key) {
   const auto = { chats: orch.chats(), orchestrators: orch.list() };
   const dir = path.join(root, '.claude', 'swarm');
   const decisions = allDecisions(dir, now, closed);
-  const hud = { selected, parent, repo: repoOf(dir), ...boardState(board), ...auto, ready };
+  const hud = { selected, parent, root, repo: repoOf(dir), ...boardState(board), ...auto, ready };
   return { ...model, decisions, hud };
 }
 
@@ -228,7 +228,7 @@ async function parts({ root, exec, spawn, kill, home }) {
   const orch = orchestrators({ root, spawn, kill, home, changed: turnEnded });
   hub = streams(root, (changed) => dataCache(source, changed), orch);
   const act = control({ root, exec, publish: hub.publish });
-  return { hub, act, chat: chatRoutes(orch, hub.schedule) };
+  return { hub, act, chat: pageRoutes({ root, exec, orch, changed: hub.schedule }) };
 }
 
 /**

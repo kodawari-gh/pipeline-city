@@ -1,11 +1,12 @@
-// The ticket inspector: state, title, ladder rail, round count and cost, actions and the timeline. SPEC
+// The ticket inspector: state, title, ladder rail, round count and cost, actions, branches and the tabs. SPEC
 // section 5.3.
+import { branchBox, branchesOf } from './branches.mjs';
 import { h } from './dom.mjs';
 import { ladderRail } from './ladder-rail.mjs';
 import { pips, stateMark } from './marks.mjs';
 import { agentsOf, lookOf } from './node.mjs';
-import { ticketActions } from './ticket-actions.mjs';
-import { timeline } from './timeline.mjs';
+import { ask, ticketActions } from './ticket-actions.mjs';
+import { chosenTab, ticketTabs } from './ticket-tabs.mjs';
 
 const MINUTE = 60e3;
 
@@ -46,6 +47,16 @@ function headOf(ticket, { feature, model, nav }) {
   return h('header', { class: 'insp-head' }, top, heading, ladderRail(ticket), totals, actions);
 }
 
+/** The Branches box, with the confirm of a clean up. */
+function branchesFor(branches, { model, nav, key }) {
+  const clean = (name) => {
+    const submit = () => nav.post('/action', { key, action: 'gc', args: { only: name } });
+    const text = h('p', {}, 'It removes the stale worktree and its ticket branch.');
+    ask(`Clean up ${name}?`, [text], { label: 'Clean up', submit });
+  };
+  return branchBox(branches, { root: model.hud?.root ?? '', clean });
+}
+
 /**
  * Shows ticket `ticket` of `feature` in the aside of `nav`. An open chat stays. An unchanged ticket stays, and
  * so does one with an open menu.
@@ -61,19 +72,24 @@ export function showTicket(ticket, { feature, model, nav }) {
   // The time of a live agent changes each minute.
   const minute = live.length > 0 ? Math.floor(Date.now() / MINUTE) : 0;
   const look = lookOf(ticket, feature.tickets);
-  const seen = JSON.stringify([ticket, look, live, run?.live, decisions, model.hud?.repo, minute]);
+  const branches = branchesOf(ticket.n, model);
+  const shown = [branches, chosenTab()];
+  const seen = JSON.stringify([ticket, look, live, run?.live, decisions, model.hud?.repo, minute, shown]);
   const old = aside.querySelector(':scope > .ticket');
   aside.hidden = false;
   if (old?.dataset.seen === seen || old?.querySelector('details[open]')) {
     return;
   }
   const focus = old?.contains(document.activeElement) ? document.activeElement.dataset.act : null;
-  const el = h(
-    'div',
-    { class: 'ticket', 'data-n': ticket.n, 'data-seen': seen },
-    headOf(ticket, { feature, model, nav }),
-    timeline(ticket, live),
-  );
+  // A gc action needs a run: that of the ticket, else that of the feature.
+  const key = ticket.run ?? `p${feature.n}`;
+  const head = headOf(ticket, { feature, model, nav });
+  const box = branchesFor(branches, { model, nav, key });
+  if (box) {
+    head.append(box);
+  }
+  const at = { key, live, root: model.hud?.root ?? '', feature: feature.n, redraw: nav.redraw };
+  const el = h('div', { class: 'ticket', 'data-n': ticket.n, 'data-seen': seen }, head, ...ticketTabs(ticket, at));
   aside.replaceChildren(el);
   if (focus) {
     el.querySelector(`[data-act="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
