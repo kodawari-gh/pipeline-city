@@ -89,8 +89,8 @@ export class SwarmGates extends SwarmWorktrees {
   }
 
   /**
-   * The workers that rerun after a gate failure. Route by the files the output names: when every one is a test
-   * file, only the tester reruns. Else the coder adapts its names to the tests' last ones while the tester
+   * The workers that rerun after a gate failure. Route by the files the output names: when one worker owns
+   * every one (see `ownerOf`), only it reruns. Else the coder adapts its names to the tests' last ones while the tester
    * adapts to the coder's, round after round.
    */
   gateRoles(n, failed) {
@@ -99,7 +99,7 @@ export class SwarmGates extends SwarmWorktrees {
     const paths = (failed.tail.match(/[\w.-]+(?:[/\\][\w.-]+)+\.\w+/gu) ?? []).filter((f) =>
       existsSync(path.join(wt, f)),
     );
-    const owners = new Set(paths.map((f) => (this.testRe.test(f.replaceAll('\\', '/')) ? 'tester' : 'coder')));
+    const owners = new Set(paths.map((f) => this.ownerOf(n, f)));
     const only = owners.size === 1 ? [...owners][0] : null;
     return only && workers.includes(only) ? [only] : workers;
   }

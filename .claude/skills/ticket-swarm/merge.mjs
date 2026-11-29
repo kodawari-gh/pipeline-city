@@ -18,11 +18,11 @@ export class SwarmMerge extends SwarmGates {
     }
     const files = git(p, 'diff', '--name-only', '--diff-filter=U').split(/\r?\n/u).filter(Boolean);
     let why = `stopped on conflicts in: ${files.join(', ')}`;
-    // Role branches: coder wins source files, tester wins test files. Not over a change that came from the base.
+    // Role branches: the owner of a file wins it (see `ownerOf`). Not over a change that came from the base.
     if (
       side !== 'base' &&
       !SwarmMerge.baseChanged(p, [this.baseOf(n), ref], files) &&
-      files.every((f) => this.takeSide(p, f, side))
+      files.every((f) => SwarmMerge.takeSide(p, f, this.ownerOf(n, f) === side))
     ) {
       try {
         git(p, 'commit', '--no-edit');
@@ -53,9 +53,8 @@ Finish it: keep the ticket's intent and the other side's changes, make the repo'
     return git(p, 'diff', '--name-only', fork, base, '--', ...files).trim() !== '';
   }
 
-  /** Settle one conflicted file by the role rule. False when git cannot. */
-  takeSide(p, f, side) {
-    const theirs = this.testRe.test(f) ? side === 'tester' : side === 'coder';
+  /** Settle one conflicted file: take `theirs` when the merged side owns it, else ours. False when git cannot. */
+  static takeSide(p, f, theirs) {
     if (!gitOk(p, 'checkout', theirs ? '--theirs' : '--ours', '--', f)) {
       return false;
     }

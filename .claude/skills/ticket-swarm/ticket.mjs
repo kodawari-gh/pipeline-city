@@ -4,14 +4,17 @@ import { branchName } from './base.mjs';
 import { StopError } from './errors.mjs';
 import { routed, findingsNote } from './findings.mjs';
 import { EFFORTS, MODELS, ladderTier, tierName } from './ladder.mjs';
+import { loadPipeline, resolvePipeline } from './pipeline.mjs';
 import { settleWorkers, git, gitOk, cleanWorktree } from './proc.mjs';
 import { WORK_SCHEMA } from './schemas.mjs';
 import { OptimizeSignalError } from './signal.mjs';
 import { SwarmVerdict } from './verdict.mjs';
 
-/** The step name of a work round that runs `roles`; null when it runs none. */
-function workStep(roles) {
-  const names = ['coder', 'tester'].filter((r) => roles.includes(r)).map((r) => (r === 'coder' ? 'code' : 'test'));
+const STEP_NAMES = { coder: 'code', tester: 'test' };
+
+/** The step name of a work round that runs `roles`, in the order of `workers`; null when it runs none. */
+function workStep(roles, workers) {
+  const names = workers.filter((r) => roles.includes(r)).map((r) => STEP_NAMES[r] ?? r);
   return names.join('+') || null;
 }
 
@@ -23,17 +26,22 @@ function workerLine(p, out) {
 }
 
 export class SwarmTicket extends SwarmVerdict {
-  /** Mark the ticket running, move it to In progress and make its worktrees. Returns the issue. */
+  /**
+   * Mark the ticket running, move it to In progress, resolve its pipeline and make the worktrees of its work
+   * stage. A pipeline with no tester runs as `Tests: none`. Returns the issue.
+   */
   async startTicket(n) {
     const T = this.t(n);
     const issue = getIssue(this.cfg, n);
+    const pipeline = resolvePipeline(loadPipeline(this.root), issue);
+    this.setPipeline(n, pipeline);
     T.cut = T.phase === 'resume';
     T.phase = 'running';
-    T.noTests = /^Tests:\s*none\b/imu.test(issue.body ?? '');
+    T.noTests = !this.workersOf(n, pipeline).some((a) => a.role === 'tester');
     this.save();
     setStatus(this.cfg, n, 'In progress');
     this.ensureBase(n);
-    await this.ensureWorktrees(n);
+    await this.ensureWorktrees(n, pipeline);
     return issue;
   }
 
@@ -94,7 +102,7 @@ export class SwarmTicket extends SwarmVerdict {
       relaunch = await this.startRound(n, { tier, relaunch, held, pending });
       this.history.openRound(T, tier);
       this.save();
-      const round = { n, issue, tier };
+      const round = { n, issue, tier, pipeline: this.pipelineOf(n) };
       const outcome = await this.playRound(round, relaunch, workers);
       if (outcome === 'passed') {
         await this.pauseGate();
@@ -131,11 +139,15 @@ export class SwarmTicket extends SwarmVerdict {
 
   /**
    * Play one round. Returns 'passed' or 'failed', or the stage a timeout cut for the optimizer: 'work' (the
-   * workers) or 'merge' (the round merge, gates and review).
+   * workers) or 'merge' (the round merge, gates and review). `round.pipeline` is the resolved pipeline of the
+   * ticket (see `resolvePipeline`); its `work` stage gives the workers.
    */
-  async playRound(round, relaunch, workers) {
+  async playRound(round, relaunch, workers = this.roles(round.n, round.pipeline).filter((r) => r !== 'merge')) {
     const { n } = round;
     const T = this.t(n);
+    if (round.pipeline) {
+      this.setPipeline(n, round.pipeline);
+    }
     let stage = 'work';
     try {
       await this.workRound(round, relaunch);
@@ -194,10 +206,11 @@ export class SwarmTicket extends SwarmVerdict {
     const timedOut = this.t(n).timedOutWork
       ? 'An earlier run timed out. Its work is committed on the branches (git log): check it, finish it, and commit after each small step.\n'
       : '';
-    const note = timedOut + findingsNote(this.t(n), relaunch);
+    const workers = this.workersOf(n).map((a) => a.role);
+    const note = timedOut + findingsNote(this.t(n), relaunch, workers);
     const tip = git(this.wt(n, this.intRole(n)), 'rev-parse', 'HEAD');
     const blockers = [];
-    this.setStep(n, workStep(relaunch));
+    this.setStep(n, workStep(relaunch, workers));
     const jobs = relaunch.map(async (role) => this.runWorker(round, { role, tip, note, blockers }));
     await settleWorkers(jobs, blockers);
   }
@@ -207,8 +220,12 @@ export class SwarmTicket extends SwarmVerdict {
     const keptText = this.prepare(n, p, tip);
     await this.relinkDeps(n, p);
     const prompt = this.facts({ n, issue, role, tier, extra: keptText + note });
-    const out = await this.agent({ role: `swarm-${role}`, n, cwd: p, tier, prompt, schema: WORK_SCHEMA });
-    if (out.blocker && role === 'tester') {
+    const worker = this.workersOf(n).find((a) => a.role === role);
+    const agent = worker?.agent ?? `swarm-${role}`;
+    // A worker that shares an agent definition with another one writes its own stream file.
+    const part = agent === `swarm-${role}` ? undefined : role;
+    const out = await this.agent({ role: agent, n, cwd: p, tier, prompt, schema: WORK_SCHEMA, part });
+    if (out.blocker && worker?.owns === 'tests') {
       // A failing test is the coder's work, not a stop: the reviewer sends it back as a finding.
       this.emit(`#${n} tester note: ${out.blocker.slice(0, 200)}`);
     } else if (out.blocker) {
@@ -221,17 +238,20 @@ export class SwarmTicket extends SwarmVerdict {
     this.emit(`#${n} ${role} ${workerLine(p, out)}`);
   }
 
-  /** Round merge: base first (keeps the review honest), then coder, then tester. */
+  /** Round merge in the order of the `merge` stage. The default: base first (keeps the review honest), coder, tester. */
   async roundMerge({ n, issue, tier }, workers) {
     const int = this.intRole(n);
     const merge = this.wt(n, int);
     this.setStep(n, 'merge');
     cleanWorktree(merge);
-    await this.mergeBranch({ n, tier, issue, ref: this.baseOf(n), side: 'base' });
-    // Merge every role branch the integration branch does not hold yet (covers commits from an earlier, interrupted run).
-    for (const role of workers.filter((r) => r !== int)) {
-      if (!gitOk(merge, 'merge-base', '--is-ancestor', branchName(n, role), 'HEAD')) {
-        await this.mergeBranch({ n, tier, issue, ref: branchName(n, role), side: role });
+    const order = this.pipelineOf(n).stages.find((s) => s.kind === 'merge')?.order ?? [];
+    const sides = new Set([...order.filter((r) => r === 'base' || workers.includes(r)), 'base', ...workers]);
+    for (const side of [...sides].filter((r) => r !== int)) {
+      if (side === 'base') {
+        await this.mergeBranch({ n, tier, issue, ref: this.baseOf(n), side });
+      } else if (!gitOk(merge, 'merge-base', '--is-ancestor', branchName(n, side), 'HEAD')) {
+        // Merge each role branch the integration branch does not hold yet (covers commits of an interrupted run).
+        await this.mergeBranch({ n, tier, issue, ref: branchName(n, side), side });
       }
     }
     await this.relinkDeps(n, merge);
