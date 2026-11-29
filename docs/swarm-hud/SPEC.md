@@ -2,7 +2,7 @@
 
 Status: proposal, not built. It replaces the one-page HUD of `.claude/skills/ticket-swarm/hud.html` (v1).
 
-- Mock: [`mock.html`](mock.html). Open the file in a browser. It has sample data and no server. Views: `#map` `#feature` `#inbox` `#plan` `#agents` `#insights` `#health`. Query: `?theme=light|dark`, `?still` (no demo loop), `?sel=316` (open the inspector). The Feature view runs a demo loop: a ticket lands, the next one is unblocked, an agent goes to it.
+- Mock: [`mock.html`](mock.html). Open the file in a browser. It has sample data and no server. Views: `#map` `#feature` `#inbox` `#plan` `#agents` `#insights` `#health`. Query: `?theme=light|dark`, `?still` (no demo loop), `?sel=316` (open the inspector). The Feature view runs a demo loop: a ticket lands, the next one is unblocked, an agent goes to it. The thinking orbs load only over http: run `python -m http.server 8765` in the repo root and open `http://127.0.0.1:8765/docs/swarm-hud/mock.html`. Opened as a file, the mock shows the orbit dot in their place.
 - Screenshots: [`mocks/`](mocks). The mock is the reference for sizes, colours and spacing. This file is the reference for behaviour.
 
 ## 1. Goal
@@ -130,7 +130,29 @@ Five segments: build (coder and tester), merge, gates, review, land. Done segmen
 
 ### 4.8 Hive bar
 
-One cell per agent: hexagon with the orbit dot, role and ticket, last tool call in mono. One dashed hexagon per free slot, with the ticket it takes next or `nothing is Ready`. The stepper changes the slots of the run (same request as `swarm.mjs slots`).
+One cell per agent: a 44 px hexagon with its thinking orb (4.9), role, ticket and model, last tool call in mono. One dashed hexagon per free slot, with the ticket it takes next or `nothing is Ready`. The stepper changes the slots of the run (same request as `swarm.mjs slots`). The hive bar is the stage of the orbs: all the agents that think are in one row.
+
+### 4.9 Thinking orb
+
+v1 has animated orbs (`vendor/thinking-orbs`). v2 keeps them and gives them one job: **an orb shows that a model thinks now.** They fit because each one has a place, a colour and a reason.
+
+| Rule                    | Detail                                                                                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Always in a hexagon     | The hexagon is the agent, the orb is its mind. No frame and no glow of its own. Colour: the light teal `--m3`; on a solid Opus hexagon, the surface colour.              |
+| The pattern is the role | Coder `working`, tester `composing`, reviewer `searching`, merger `weaving`, optimizer `solving`, orchestrator `connecting`. The fill of the hexagon is still the model. |
+| Never a spinner         | A load, a gate or a git command is not thinking. It uses the phase track.                                                                                                |
+| 40 px or more           | A smaller hexagon (ticket node, mini node, tier badge) keeps the letter and the orbit dot. Many small animations on the Map are noise.                                   |
+| It stops                | Pause: the orb holds one frame. Lock wait: `breathing`, still. The agent ends: the orb fades to the letter of the model in 300 ms.                                       |
+| One loop                | One animation loop paints all orbs. It stops when the tab is hidden. Reduced motion or "animations off": one still frame.                                                |
+
+Places and sizes:
+
+- Hive bar: 44 px, one per agent at work.
+- Inspector: 40 px on the running round, beside the role and the last tool.
+- Plan: 40 px on a fact lookup. 96 px in the session while Claude writes the next round of questions.
+- Insights: 96 px in the Retro card while the retro runs.
+- Agents: 56 px on each role card, as the mark of the role. It moves on hover, or while an agent of that role works.
+- A free slot has no orb. A dashed hexagon with no motion says "idle".
 
 ## 5. Views
 
@@ -167,7 +189,7 @@ The inspector replaces the Events panel, the Worktrees panel and the ticket menu
 - Actions: Retry (menu: on a model), Debug…, Ask for a split (runs the optimizer), Hold.
 - **Branches** (only while worktrees exist): `ticket/316`, `-coder`, `-tester` with added and deleted lines and one state word (`clean`, `4 files changed`, `wip saved`, `stale`). Open in VS Code. A stale one has its own Clean up.
 - Tabs:
-  - **Timeline**: one card per round, newest first. Head: round, tier badge, verdict chip. Rows: each agent with time and cost, merge, each gate with its time, the review. A FAIL lists its findings with the role tag and the severity. A soft FAIL says why the tier does not climb. The running round shows the live agent and its last tool.
+  - **Timeline**: one card per round, newest first. Head: round, tier badge, verdict chip. Rows: each agent with time and cost, merge, each gate with its time, the review. A FAIL lists its findings with the role tag and the severity. A soft FAIL says why the tier does not climb. The running round shows the live agent with its thinking orb and its last tool.
   - **Brief**: the ticket text, the acceptance list (ticked by the last review), the test seam, blocked by, blocks.
   - **Diff**: the diff of the integration branch against the base.
   - **Transcripts**: the agent streams of each round.
@@ -200,7 +222,7 @@ All that stops and waits for a person, in one list. It replaces the banners and 
 
 A grill session in the page. It ends in tickets on the board. Steps: **1 Grill, 2 Spec, 3 Tickets, 4 Start**. They map to the skills `grilling`, `to-spec`, `to-tickets` and to `swarm.mjs run`.
 
-- **Left, the session.** The idea of the user, then one card per question of the round. A card has the question, a recommended answer, **Accept** (`Y`) and **Other…**. "Accept all recommended" answers the round. A fact lookup by an agent shows as one line with a hexagon. Earlier rounds fold to one line.
+- **Left, the session.** The idea of the user, then one card per question of the round. A card has the question, a recommended answer, **Accept** (`Y`) and **Other…**. "Accept all recommended" answers the round. A fact lookup by an agent shows as one line with a hexagon and its orb. While Claude writes the next round, a large orb holds the place of the cards. Earlier rounds fold to one line.
 - **Middle, the design tree.** One node per decision, as in the `grilling` skill. Settled: green tick and the answer. Asking now: blue ring. Locked: dashed, waits for its parents. Lookup: a hexagon at work. A click on a settled node changes its answer and opens the nodes after it again.
 - **Right, the draft.** The spec outline: each section is done, waits for a question, or is locked. Then the ticket preview: title, tier badge of the planned model, one line of why. It changes as the user answers. A lesson from Insights shows as an amber warning on a draft (`test seam is vague`, `too large: split`). An estimate of cost and rounds comes from similar past tickets.
 - **Create N tickets on the board** is off until the tree has no open node. Then the view moves to the Map: the new lane grows from the trunk and its nodes appear one by one.
@@ -213,7 +235,7 @@ A grill session in the page. It ends in tickets on the board. Steps: **1 Grill, 
 
 - **Models**: one card per model. Hexagon, rungs, mean cost per agent run, round pass rate with its counts, "Plan it when" (the rubric of `update-gh-board`), and "Learned here" (lessons from Insights).
 - **How to read a tier**: the 9 badges in order, then stop, and the person circle. It is the legend of the HUD.
-- **Roles**: Coder, Tester, Reviewer, Merger, Optimizer, Orchestrator. One line on the job, the access (own worktree and which files, or read-only), the tier it runs at (ladder, or pinned by `swarm.roleModels`), and 30-day numbers: runs, mean time, mean cost. A button opens the agent definition file.
+- **Roles**: Coder, Tester, Reviewer, Merger, Optimizer, Orchestrator. The orb pattern of the role in a hexagon, one line on the job, the access (own worktree and which files, or read-only), the tier it runs at (ladder, or pinned by `swarm.roleModels`), and 30-day numbers: runs, mean time, mean cost. A button opens the agent definition file.
 - Later: a table of ticket kind against model with the first-pass rate, when tickets have a kind label.
 
 ### 5.7 Insights: cost, results, lessons
@@ -260,20 +282,20 @@ A lesson is `New`, then `Applied`, then `Verified` when its number improves afte
 
 ## 6. Live choreography
 
-| Event                      | What the user sees                                                                                |
-| -------------------------- | ------------------------------------------------------------------------------------------------- |
-| Tickets are created (Plan) | A lane grows from the trunk. The nodes appear one by one from left to right, then the edges draw. |
-| A blocker lands            | Its edges turn green. The blocked node loses its dashed border and pops once: Ready.              |
-| A ticket is dispatched     | A hexagon leaves a free cell of the hive bar and goes to the node. The node turns blue.           |
-| An agent works             | A blue dot orbits its hexagon. The foot line and the hive cell show the last tool.                |
-| The phase changes          | The next segment of the phase track starts to shimmer.                                            |
-| FAIL                       | A red `✕` joins the pips. The tier badge moves one rung up and shows `↑1`.                        |
-| Soft FAIL                  | An amber `≈` joins the pips. The tier does not move.                                              |
-| PASS                       | The node pops green. A dot goes along the edge to the land node. A toast shows rounds and cost.   |
-| Needs you                  | Amber halo on the node, chip on the lane, new Inbox item, amber lead segment, sound.              |
-| The runner died            | The branch line of the lane turns red. Red chip. Inbox item with Restart runner.                  |
-| Pause                      | The orbit dots stop. The lane chip says `paused` and why.                                         |
-| The feature lands          | The lane folds into one Shipped line with a green dot on the trunk.                               |
+| Event                      | What the user sees                                                                                 |
+| -------------------------- | -------------------------------------------------------------------------------------------------- |
+| Tickets are created (Plan) | A lane grows from the trunk. The nodes appear one by one from left to right, then the edges draw.  |
+| A blocker lands            | Its edges turn green. The blocked node loses its dashed border and pops once: Ready.               |
+| A ticket is dispatched     | A hexagon leaves a free cell of the hive bar and goes to the node. The node turns blue.            |
+| An agent works             | Its orb moves in the hive bar. A blue dot orbits its hexagon on the node. Both show the last tool. |
+| The phase changes          | The next segment of the phase track starts to shimmer.                                             |
+| FAIL                       | A red `✕` joins the pips. The tier badge moves one rung up and shows `↑1`.                         |
+| Soft FAIL                  | An amber `≈` joins the pips. The tier does not move.                                               |
+| PASS                       | The node pops green. A dot goes along the edge to the land node. A toast shows rounds and cost.    |
+| Needs you                  | Amber halo on the node, chip on the lane, new Inbox item, amber lead segment, sound.               |
+| The runner died            | The branch line of the lane turns red. Red chip. Inbox item with Restart runner.                   |
+| Pause                      | The orbs and the orbit dots stop. The lane chip says `paused` and why.                             |
+| The feature lands          | The lane folds into one Shipped line with a green dot on the trunk.                                |
 
 Each change takes 600 ms or less. Two changes on one node run in order, not at the same time.
 

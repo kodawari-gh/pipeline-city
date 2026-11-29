@@ -7,6 +7,8 @@
     <!--
       Design mock for docs/swarm-hud/SPEC.md. Static sample data, no server.
       Open the file in a browser. Views: #map #feature #inbox #plan #agents #insights #health.
+      To see the thinking orbs, serve the repo root over http (python -m http.server 8765) and open
+      http://127.0.0.1:8765/docs/swarm-hud/mock.html.
       Query: ?theme=light|dark, ?still (no demo loop), ?sel=<ticket> (open the inspector).
     -->
     <style>
@@ -496,6 +498,35 @@
 
       .hex.opus text {
         fill: var(--on-solid);
+      }
+
+      .hexorb {
+        position: relative;
+        display: inline-grid;
+        place-items: center;
+        flex: none;
+        color: var(--m3);
+      }
+
+      .hexorb .hex .shell {
+        stroke-width: 1.25;
+      }
+
+      .hexorb .hex.sonnet .shell {
+        fill: color-mix(in srgb, var(--teal) 18%, transparent);
+      }
+
+      .hexorb > * {
+        grid-area: 1 / 1;
+      }
+
+      .hexorb canvas {
+        width: 70%;
+        height: 70%;
+      }
+
+      .hexorb.opus {
+        color: var(--on-solid);
       }
 
       .hex .orbit {
@@ -1873,6 +1904,72 @@
 
       const eff = (e) => `<span class="eff e${EFF[e]}" title="Effort: ${e}"><i></i><i></i><i></i></span>`;
 
+      // ---------- thinking orbs: the v1 engine, drawn inside the hexagon of an agent that thinks ----------
+      // The engine is a module, so it loads only over http (serve the repo root). Opened as a file, the mock
+      // falls back to the letter and the orbit dot.
+      let ORBS = null;
+      try {
+        ORBS = await import('../../.claude/skills/ticket-swarm/vendor/thinking-orbs/engine.es.js');
+      } catch {
+        ORBS = null;
+      }
+      /** The pattern is the role: one kind of thinking each. */
+      const ROLE_ORB = {
+        coder: 'working',
+        tester: 'composing',
+        reviewer: 'searching',
+        merger: 'weaving',
+        optimizer: 'solving',
+        orchestrator: 'connecting',
+        lookup: 'searching',
+      };
+
+      /** A hexagon of 24 px or more with the orb of `role` inside. */
+      function orbHex(model, role, size = 28, title = `${cap(model)} ${role}: thinking`) {
+        if (!ORBS) {
+          return hex(model, { size, live: true });
+        }
+        return `<span class="hexorb ${model}" style="width:${size}px;height:${size}px" title="${title}"><svg class="hex ${model}" width="${size}" height="${size}" viewBox="0 0 24 24"><polygon class="shell" points="${HEX}"/></svg><canvas data-orb="${ROLE_ORB[role]}" data-base="${size >= 72 ? 64 : 20}"></canvas></span>`;
+      }
+
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      function paintOrbs() {
+        for (const canvas of document.querySelectorAll('canvas[data-orb]')) {
+          const base = Number(canvas.dataset.base);
+          const px = Math.round((canvas.clientWidth || base) * Math.min(2, devicePixelRatio || 1));
+          if (canvas.width !== px) {
+            canvas.width = px;
+            canvas.height = px;
+          }
+          const preset = ORBS.resolvePreset(canvas.dataset.orb, base);
+          const seconds = still ? 0.6 : performance.now() / 1000;
+          const { dots, lines } = ORBS.MODE_FRAMES[preset.mode](base, seconds * preset.speed, preset.opts);
+          const ctx = canvas.getContext('2d');
+          ctx.setTransform(px / base, 0, 0, px / base, 0, 0);
+          ctx.clearRect(0, 0, base, base);
+          ctx.fillStyle = ctx.strokeStyle = getComputedStyle(canvas).color;
+          const ink = (p) => (p.a ?? 1) * (1 - 0.8 * Math.min(1, Math.max(0, p.white)));
+          for (const line of lines) {
+            ctx.globalAlpha = ink(line);
+            ctx.lineWidth = line.w;
+            ctx.beginPath();
+            ctx.moveTo(line.x1, line.y1);
+            ctx.lineTo(line.x2, line.y2);
+            ctx.stroke();
+          }
+          for (const dot of dots) {
+            ctx.globalAlpha = ink(dot);
+            ctx.beginPath();
+            ctx.arc(dot.x, dot.y, Math.max(0, dot.r), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        if (!still) {
+          requestAnimationFrame(paintOrbs);
+        }
+      }
+
       function tier(t, { text = true, size = 18, climbed = true } = {}) {
         if (t.planned === 'human') {
           return `<span class="tier">${hex('human')}${text ? '<span>Human</span>' : ''}</span>`;
@@ -2187,13 +2284,13 @@
         const cells = busy.flatMap((t) =>
           (t.agents?.length ? t.agents : [{ role: 'runner', tool: t.runner }]).map(
             (a) =>
-              `<div>${a.model ? hex(a.model, { size: 24, live: true }) : icon('gear', 'muted')}<span class="who"><b>${a.role} · #${t.n}</b><small class="cut mono">${a.tool}</small></span></div>`,
+              `<div>${a.model ? orbHex(a.model, a.role, 44) : icon('gear', 'muted')}<span class="who"><b>${a.role} · #${t.n}${a.model ? ` <span class="muted" style="font-weight:400">${cap(a.model)}</span>` : ''}</b><small class="cut mono">${a.tool}</small></span></div>`,
           ),
         );
         const free = Array.from(
           { length: Math.max(0, slots - busy.length) },
           () =>
-            `<div class="free">${hex(null, { size: 24 })}<span class="who"><b class="muted">free slot</b><small>nothing is Ready</small></span></div>`,
+            `<div class="free">${hex(null, { size: 44 })}<span class="who"><b class="muted">free slot</b><small>nothing is Ready</small></span></div>`,
         );
         return `<div class="hive">
           <div><span class="caps">p312</span><span class="step"><button aria-label="Fewer slots">−</button><b class="num">${slots}</b><button aria-label="More slots">+</button></span></div>
@@ -2269,7 +2366,7 @@
               ${shipped}
             </div>
           </div>
-          ${hive(T312, { extra: `<div>${hex('sonnet', { size: 24, live: true })}<span class="who"><b>reviewer · #276</b><small class="cut mono">Read tools/heavy-tests.ts</small></span></div>` })}`;
+          ${hive(T312, { extra: `<div>${orbHex('sonnet', 'reviewer', 44)}<span class="who"><b>reviewer · #276 <span class="muted" style="font-weight:400">Sonnet</span></b><small class="cut mono">Read tools/heavy-tests.ts</small></span></div>` })}`;
       }
 
       // ---------- view: Feature ----------
@@ -2321,7 +2418,7 @@
           ${ev('check', 'green', '<b>coder</b> fixed 2 findings', '5m · $0.19')}
           ${ev('skip', 'grey', '<b>tester</b> not rerun: no finding for it')}
           ${ev('check', 'green', 'merge, then gates: <span class="mono">check</span> 25 s, <span class="mono">test:fast</span> 34 s')}
-          <div class="ev">${hex('haiku', { size: 14, live: true })}<span><b>reviewer</b> <span class="mono muted">Bash npm run check</span></span><span class="muted num">3m</span></div>
+          <div class="ev" style="grid-template-columns:2.5rem 1fr auto;padding:.375rem .625rem .375rem .375rem">${orbHex('haiku', 'reviewer', 40)}<span><b>reviewer</b> <span class="mono muted">Bash npm run check</span></span><span class="muted num">3m</span></div>
         </div>
         <div class="round">
           <header>Round 2 ${tier({ planned: 'haiku', tier: ['haiku', 'high'] })}<span class="grow"></span><span class="chip" style="--c:var(--amber)">≈ soft FAIL</span></header>
@@ -2456,7 +2553,7 @@
             <div class="row"><h1 style="margin:0;font-size:.9375rem">Health view: repo readiness checks</h1><span class="grow"></span><span class="chip" style="--c:var(--blue)">Grill · round 2</span></div>
             <div class="msg">I want a view that says if the repo is ready for agents: code search, CLAUDE.md, glossary, ADRs, standards on main, the board link.</div>
             <div class="q"><header>${icon('check', 'c-green')}Round 1 · 4 answers<span class="grow"></span><span class="muted" style="font-weight:400">scope, statuses, fix actions, layout</span>${icon('chev', 'faint')}</header></div>
-            <div class="row muted" style="font-size:.75rem">${hex('sonnet', { size: 16, live: true })}<span>An agent looks up a fact: where does the CI status of <span class="mono">main</span> come from?</span></div>
+            <div class="row muted" style="font-size:.75rem">${orbHex('sonnet', 'lookup', 40)}<span>An agent looks up a fact: where does the CI status of <span class="mono">main</span> come from?</span></div>
             ${question('Q5', 'Do blocking checks gate Start?', 'A red blocking check can stop a new run, or only warn.', 'Yes. A red blocking check disables Start. One click overrides it and the log records it.')}
             ${question('Q6', 'Where do the checks live?', 'One file for all checks, or one module per check.', 'One module per check in the HUD folder, plus custom checks in <span class="mono">board.json</span>.')}
             ${question('Q7', 'When does the slow check run?', '<span class="mono">npm run check</span> takes 30 s and needs the swarm lock.', 'On each new HEAD of main, under the lock. Not on a timer.')}
@@ -2592,7 +2689,7 @@
         );
         const roles = ROLES.map(
           ([ic, name, job, access, runs, stats]) => `<div class="role">
-            <div class="row"><span class="ico">${icon(ic)}</span><h3>${name}</h3><span class="grow"></span><button class="sm ghost" title="Open the agent definition">${icon('file')}</button></div>
+            <div class="row">${ORBS ? orbHex('haiku', name.toLowerCase(), 56, `${name}: its thinking pattern`) : `<span class="ico">${icon(ic)}</span>`}<h3>${name}</h3><span class="grow"></span><button class="sm ghost" title="Open the agent definition">${icon('file')}</button></div>
             <span class="muted">${job}</span>
             <div class="kv"><span>Access</span><span>${access}</span><span>Runs at</span><span>${runs}</span><span>Last 30 d</span><span class="num">${stats}</span></div>
           </div>`,
@@ -2936,6 +3033,9 @@
         $('#inspector').innerHTML = sel ? inspector(sel) : '';
         $('#view').innerHTML = VIEWS[view]();
         fit();
+        if (ORBS && still) {
+          paintOrbs();
+        }
       }
 
       // ---------- demo loop on the Feature view: land, unblock, dispatch ----------
@@ -3049,6 +3149,9 @@
       render();
       if (!qs.has('still')) {
         setInterval(tick, 2400);
+      }
+      if (ORBS && !still) {
+        paintOrbs();
       }
       document.body.dataset.ready = '1';
     </script>
