@@ -10,30 +10,42 @@ const money = (usd) => `$${(usd ?? 0).toFixed(2)}`;
 /** The number of things that wait for the owner. */
 export const inboxCount = (model) => model.decisions.length + (model.run?.alerts.length ?? 0);
 
-/** The lead segment: the worst state first. */
-export function lead(model) {
+function redText(model) {
   const died = model.runs.filter((r) => r.died && !r.old).length;
   if (died > 0) {
-    return { tone: 'red', text: plural(died, 'runner died', 'runners died') };
+    return plural(died, 'runner died', 'runners died');
   }
   const stopped = model.run?.tickets.filter((T) => STOPPED.has(T.phase)).length ?? 0;
-  if (stopped > 0) {
-    return { tone: 'red', text: plural(stopped, 'ticket stopped', 'tickets stopped') };
-  }
+  // The stopped ticket may be one of a run that is not selected.
+  return stopped > 0 ? plural(stopped, 'ticket stopped', 'tickets stopped') : 'A ticket stopped';
+}
+
+function amberText(model) {
   const needs = inboxCount(model);
-  if (needs > 0) {
-    return { tone: 'amber', text: plural(needs, 'needs you', 'need you') };
+  return needs > 0 ? plural(needs, 'needs you', 'need you') : 'Needs you';
+}
+
+/** The lead segment: the colour of the worst state, and its words. */
+export function lead(model) {
+  const tone = model.status.lead;
+  const texts = { red: redText, amber: amberText, blue: () => 'Live', grey: () => 'Idle' };
+  return { tone, text: texts[tone](model) };
+}
+
+/** The base branch of the selected run, and how far it is behind the default branch when the board says it. */
+function branchText(model) {
+  const base = model.run?.base ?? model.runs.find((r) => r.key === model.hud.selected)?.base;
+  if (!base) {
+    return 'no run';
   }
-  return model.runs.some((r) => r.live) ? { tone: 'blue', text: 'Live' } : { tone: 'grey', text: 'Idle' };
+  const behind = model.features.find((f) => f.base === base)?.behind;
+  if (typeof behind !== 'number') {
+    return base;
+  }
+  return `${base} · ${behind === 0 ? 'in sync' : `${behind} behind`}`;
 }
 
-function agentsText(agents) {
-  const free = agents.filter((a) => a.state === 'free').length;
-  return `${plural(agents.length - free, 'agent')} · ${plural(free, 'free slot')}`;
-}
-
-function lastEvent(run) {
-  const event = run?.events.at(-1);
+function lastEvent(event) {
   if (!event) {
     return 'No event';
   }
@@ -49,14 +61,13 @@ export function eventTime(t) {
 
 /** The texts of the status bar, and the share of the plan limit (null when no run read it). */
 export function statusTexts(model) {
-  const { run } = model;
-  const usage = run?.usage;
+  const { status } = model;
   return {
-    branch: run?.base ?? model.runs.find((r) => r.key === model.hud.selected)?.base ?? 'no run',
-    live: plural(model.runs.filter((r) => r.live).length, 'run live', 'runs live'),
-    agents: agentsText(run?.agents ?? []),
-    share: usage?.rateLimit?.utilization ?? null,
-    spend: `${money(usage?.today.costUsd)} today · ${money(usage?.burnUsdPerHour)}/h`,
-    last: lastEvent(run),
+    branch: branchText(model),
+    live: plural(status.live, 'run live', 'runs live'),
+    agents: `${plural(status.agents, 'agent')} · ${plural(status.free, 'free slot')}`,
+    share: status.usage,
+    spend: `${money(status.spendToday)} today · ${money(status.spendPerHour)}/h`,
+    last: lastEvent(status.lastEvent),
   };
 }

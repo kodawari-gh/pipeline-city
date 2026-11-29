@@ -1,6 +1,7 @@
 // The Map view of HUD v2: `main` as a trunk, one lane per feature, the loose tickets and the shipped features.
 // SPEC section 5.1.
 import { h, icon } from '../dom.mjs';
+import { hiveBar } from '../hive.mjs';
 import { age, FILTERS, laneInfo, STATES, ticketState } from '../lanes.mjs';
 import { featureGraph, looseNodes } from '../mini-graph.mjs';
 
@@ -203,7 +204,14 @@ function draw(el, model, nav) {
   const counts = countsOf(lanes, model?.shipped?.length ?? 0);
   const body = waits ? h('p', { class: 'no-feature' }, 'Loading') : trunk(model, lanes, nav);
   const map = h('div', { class: 'map' }, header(counts), body);
-  el.replaceChildren(map);
+  // The hive bar stays in place: a moved or new one would drop the focus of its stepper.
+  const old = el.querySelector(':scope > .map');
+  if (old) {
+    old.replaceWith(map);
+  } else {
+    el.replaceChildren(map);
+  }
+  hiveBar(el, model);
 }
 
 export function render(el, model, nav) {
