@@ -29,13 +29,15 @@ function toolCall(event) {
   if (!block) {
     return null;
   }
-  const target = block.input?.file_path ?? block.input?.command ?? block.input?.pattern ?? '';
-  return {
-    name: block.name,
-    target: String(target)
-      .replaceAll(/\s*\n\s*/gu, ' ')
-      .slice(0, 100),
-  };
+  return { name: block.name, target: targetOf(block.input) };
+}
+
+/** The file, command or pattern of a tool input, on one line. */
+function targetOf(input) {
+  const target = input?.file_path ?? input?.command ?? input?.pattern ?? '';
+  return String(target)
+    .replaceAll(/\s*\n\s*/gu, ' ')
+    .slice(0, 100);
 }
 
 /** A `rate_limit_info` in short. The stream gives the reset time in seconds; this gives it as ISO text. */
@@ -104,4 +106,116 @@ export function readStream(text) {
     }
   }
   return { ...resultFields(result), lastTool, rateLimit };
+}
+
+/** @typedef {{ t: string | null, kind: 'user' | 'assistant' | 'tool' | 'result', text: string, tool?: { name: string, input: unknown } }} Message */
+
+/** Keeps a long tool output from filling the page. */
+const MESSAGE_MAX = 4000;
+const ENDS = new Set(['end_turn', 'stop_sequence', 'max_tokens']);
+/** Text that Claude Code puts in a user line by itself: no one wrote it. */
+const INJECTED = /^<(?:local-command-\w+|task-notification|system-reminder|agent-message)\b/u;
+
+const clip = (text) => (text.length > MESSAGE_MAX ? `${text.slice(0, MESSAGE_MAX)}…` : text);
+
+/** The input of a tool call, with its long strings cut. */
+const clipInput = (input) =>
+  Object.fromEntries(Object.entries(input ?? {}).map(([k, v]) => [k, typeof v === 'string' ? clip(v) : v]));
+
+/** The text of a content: a string, or the text blocks of a list. */
+function textOf(content) {
+  if (typeof content === 'string') {
+    return content;
+  }
+  return Array.isArray(content)
+    ? content
+        .filter((c) => c.type === 'text')
+        .map((c) => c.text)
+        .join('\n')
+    : '';
+}
+
+/** What the owner wrote; a slash command as its name and arguments; '' for text that Claude Code added. */
+function promptText(content) {
+  const text = textOf(content).trim();
+  const command = /<command-name>(?<name>[^<]*)<\/command-name>/u.exec(text)?.groups.name;
+  if (command) {
+    const args = /<command-args>(?<args>[\s\S]*?)<\/command-args>/u.exec(text)?.groups.args ?? '';
+    return `${command} ${args}`.trim();
+  }
+  return INJECTED.test(text) ? '' : text;
+}
+
+/** The messages of a user line: the tool results it carries, and what the owner wrote. */
+function userMessages(content) {
+  const blocks = Array.isArray(content) ? content : [];
+  const results = blocks
+    .filter((c) => c.type === 'tool_result')
+    .map((c) => ({ kind: 'result', text: textOf(c.content) }));
+  const text = promptText(content);
+  return text ? [...results, { kind: 'user', text }] : results;
+}
+
+function assistantMessages(content) {
+  if (typeof content === 'string') {
+    return [{ kind: 'assistant', text: content }];
+  }
+  return (content ?? []).flatMap((c) => {
+    if (c.type === 'text' && c.text.trim()) {
+      return [{ kind: 'assistant', text: c.text }];
+    }
+    return c.type === 'tool_use'
+      ? [{ kind: 'tool', text: targetOf(c.input), tool: { name: c.name, input: clipInput(c.input) } }]
+      : [];
+  });
+}
+
+/** The messages of one line, and whether a turn runs after it (`undefined`: the line does not say). */
+function readLine(event) {
+  const content = event.message?.content;
+  switch (event.type) {
+    case 'user': {
+      const interrupted = textOf(content).startsWith('[Request interrupted');
+      return { messages: userMessages(content), busy: !interrupted };
+    }
+    case 'assistant': {
+      return { messages: assistantMessages(content), busy: !ENDS.has(event.message?.stop_reason) };
+    }
+    case 'result': {
+      return { messages: [{ kind: 'result', text: String(event.result ?? event.subtype ?? '') }], busy: false };
+    }
+    case 'system': {
+      const ended = event.subtype === 'turn_duration' || event.subtype === 'stop_hook_summary';
+      const busy = event.subtype === 'init' || (ended ? false : undefined);
+      return { messages: [], busy };
+    }
+    default: {
+      return { messages: [] };
+    }
+  }
+}
+
+/**
+ * The chat of a stream of `claude -p` or of an interactive session transcript. Lines of subagents and lines
+ * that Claude Code adds for itself are left out, and so is a cut-off last line.
+ * @param {string} text
+ * @returns {{ sessionId: string | null, busy: boolean, messages: Message[] }}
+ */
+export function readTranscript(text) {
+  let sessionId = null;
+  let busy = false;
+  const messages = [];
+  for (const event of streamEvents(text)) {
+    sessionId = event.session_id ?? event.sessionId ?? sessionId;
+    if (event.isSidechain || event.isMeta || event.isCompactSummary || event.parent_tool_use_id) {
+      continue;
+    }
+    const line = readLine(event);
+    busy = line.busy ?? busy;
+    const t = event.timestamp ?? null;
+    for (const m of line.messages) {
+      messages.push({ t, ...m, text: clip(m.text) });
+    }
+  }
+  return { sessionId, busy, messages };
 }

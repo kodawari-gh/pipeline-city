@@ -855,6 +855,121 @@
         background: currentcolor;
       }
 
+      #chat-panel > header .chat-head {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-width: 0;
+      }
+
+      #chat-pick {
+        flex: 0 1 18rem;
+        width: 18rem;
+        min-width: 0;
+        height: 1.75rem;
+        padding: 0 0.375rem;
+        font: inherit;
+      }
+
+      #chat-state {
+        flex: none;
+      }
+
+      .chat-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 0.75rem;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .chat-bar input,
+      .chat-bar select {
+        height: 2rem;
+        padding: 0 0.5rem;
+        border: 1px solid var(--line);
+        border-radius: 0.375rem;
+        background: var(--bg);
+        color: inherit;
+        font: inherit;
+      }
+
+      #orch-parent {
+        width: 8rem;
+      }
+
+      .chat-bar select {
+        width: 7rem;
+      }
+
+      #chat-log {
+        display: flex;
+        flex-direction: column;
+        gap: 0.375rem;
+        height: 24rem;
+        overflow: auto;
+        padding: 0.75rem;
+        overflow-wrap: anywhere;
+      }
+
+      #chat-log > * {
+        flex: none;
+        min-width: 0;
+      }
+
+      #chat-log > .empty {
+        padding: 0;
+      }
+
+      .msg {
+        white-space: pre-wrap;
+      }
+
+      .msg.user {
+        padding: 0.375rem 0.625rem;
+        border-left: 0.25rem solid var(--blue);
+        border-radius: 0.375rem;
+        background: color-mix(in srgb, var(--blue) 12%, var(--panel));
+      }
+
+      #chat-log summary {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--muted);
+        cursor: pointer;
+      }
+
+      #chat-log pre {
+        margin-top: 0.25rem;
+        padding: 0.5rem;
+        border-radius: 0.375rem;
+        background: var(--bg);
+        overflow-wrap: anywhere;
+      }
+
+      #chat-note {
+        margin: 0;
+        padding: 0.375rem 0.75rem;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      #chat-send {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: end;
+        gap: 0.5rem;
+        padding: 0.5rem 0.75rem 0.75rem;
+      }
+
+      #chat-send textarea {
+        min-height: 2.75rem;
+      }
+
       @media (width < 1000px) {
         .wide,
         .side {
@@ -968,6 +1083,10 @@
           <button data-theme-choice="dark">Dark</button>
         </span>
       </div>
+      <div class="pair">
+        <span id="chats-label">Show orchestrator chats</span>
+        <button id="chats" role="switch" aria-checked="false" aria-labelledby="chats-label">Off</button>
+      </div>
     </div>
 
     <div id="menu" class="pop" role="menu" hidden></div>
@@ -983,6 +1102,27 @@
     </div>
 
     <main>
+      <section class="panel" id="chat-panel" hidden>
+        <header>
+          <h2>Orchestrator</h2>
+          <div class="chat-head">
+            <select id="chat-pick" aria-label="Chat to follow"></select>
+            <span id="chat-state" class="pill grey" hidden></span>
+            <button id="chat-stop" title="End the orchestrator process; its runner keeps running" hidden>Stop</button>
+          </div>
+        </header>
+        <form class="chat-bar" id="orch-start">
+          <input id="orch-parent" type="number" min="1" step="1" placeholder="Parent issue" aria-label="Parent issue" />
+          <select id="orch-model" aria-label="Model"></select>
+          <button type="submit" id="orch-go">Start orchestrator</button>
+        </form>
+        <div id="chat-log" tabindex="0" aria-label="Chat"></div>
+        <p id="chat-note" hidden></p>
+        <form id="chat-send" hidden>
+          <textarea id="chat-text" maxlength="8000" rows="2" placeholder="Message the orchestrator"></textarea>
+          <button type="submit">Send</button>
+        </form>
+      </section>
       <section class="panel">
         <header>
           <h2>Agents</h2>
@@ -1722,6 +1862,7 @@
         events(model.run);
         trees(model.run);
         board(model.run, model.hud);
+        chatPanel(model.hud);
         if (!$('pick').hidden) runList();
         if (focused) document.querySelector(`[data-focus="${focused}"]`)?.focus();
         redraw();
@@ -2339,13 +2480,208 @@
         }
       }
 
+      // Auto mode: the orchestrators and their chats
+
+      /** The followed chat (`p<parent>` or `s:<session>`), its last content and the opened lines. */
+      const chat = {
+        id: new URLSearchParams(location.search).get('chat') ?? store.get('chat', ''),
+        data: null,
+        open: new Set(),
+        sessions: [],
+        on: false,
+      };
+
+      async function post(path, body, title) {
+        try {
+          const response = await fetch(path, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          const value = await response.json();
+          if (response.ok) return value;
+          toast(`${title}: refused`, 'red', value.error, true);
+        } catch (error) {
+          toast(`${title}: no answer`, 'red', error.message, true);
+        }
+        return null;
+      }
+
+      async function readSessions() {
+        if (!chat.on) return;
+        try {
+          const response = await fetch('/sessions');
+          if (!response.ok) return;
+          chat.sessions = (await response.json()).sessions;
+          if (view.model) chatOptions(view.model.hud);
+        } catch {
+          /* the next read tries again */
+        }
+      }
+
+      function chatOptions({ orchestrators }) {
+        const el = $('chat-pick');
+        const option = (value, text) => h('option', { value }, text);
+        const own = orchestrators.map((o) => [`p${o.parent}`, `#${o.parent} · ${o.live ? 'live' : 'ended'}`]);
+        const attach = chat.sessions.map((s) => [
+          `s:${s.id}`,
+          `${new Date(s.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${s.title || s.id}`,
+        ]);
+        const signature = JSON.stringify([own, attach, chat.id]);
+        if (el.dataset.signature === signature) return;
+        el.dataset.signature = signature;
+        el.replaceChildren(
+          option('', 'Choose a chat'),
+          h(
+            'optgroup',
+            { label: 'Orchestrators' },
+            own.map(([v, t]) => option(v, t)),
+          ),
+          h(
+            'optgroup',
+            { label: 'Attach (read-only)' },
+            attach.map(([v, t]) => option(v, t)),
+          ),
+        );
+        el.value = chat.id;
+      }
+
+      function chatMessage(m) {
+        if (m.kind === 'user' || m.kind === 'assistant') return h('div', { class: `msg ${m.kind}` }, m.text);
+        const id = `${m.t}|${m.kind}|${m.text}`;
+        const first = m.text.trim().split('\n')[0];
+        const tool = m.kind === 'tool';
+        const details = h(
+          'details',
+          { open: chat.open.has(id) },
+          h('summary', {}, tool ? h('strong', {}, `${m.tool.name} `) : '↳ ', first || (tool ? '' : '(no output)')),
+          h('pre', {}, h('code', {}, tool ? JSON.stringify(m.tool.input, null, 2) : m.text)),
+        );
+        details.addEventListener('toggle', () => (details.open ? chat.open.add(id) : chat.open.delete(id)));
+        return details;
+      }
+
+      function chatLog() {
+        const data = chat.data;
+        const log = $('chat-log');
+        const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+        const empty = chat.id ? 'No messages yet.' : 'Start an orchestrator, or attach to a session.';
+        const messages = data?.messages ?? [];
+        log.replaceChildren(...(messages.length ? messages.map(chatMessage) : [h('p', { class: 'empty' }, empty)]));
+        if (atEnd) log.scrollTop = log.scrollHeight;
+
+        const state = $('chat-state');
+        state.hidden = !data;
+        if (data) {
+          const label = data.readOnly ? 'read-only' : data.live ? 'live' : 'ended';
+          state.textContent = data.busy && data.readOnly ? 'read-only · busy' : label;
+          state.className = `pill ${data.live || data.busy ? 'green' : 'grey'}`;
+        }
+        $('chat-stop').hidden = !data?.live;
+        $('chat-send').hidden = !data || data.readOnly;
+        const notes = [];
+        if (data?.readOnly) notes.push('Attached session: you can read it, not write to it.');
+        else if (data?.busy) notes.push('A turn is running: your message is queued until it ends.');
+        if (data?.queued) notes.push(`Queued messages: ${data.queued}.`);
+        if (data?.note) notes.push(data.note);
+        $('chat-note').hidden = notes.length === 0;
+        $('chat-note').textContent = notes.join('\n');
+      }
+
+      function startButton() {
+        const parent = Number($('orch-parent').value);
+        const live = view.model?.hud.orchestrators.some((o) => o.parent === parent && o.live);
+        $('orch-go').disabled = !Number.isInteger(parent) || parent < 1 || Boolean(live);
+        $('orch-go').title = live ? `The orchestrator of #${parent} is live` : '';
+      }
+
+      function chatPanel(hud) {
+        $('chats').setAttribute('aria-checked', String(hud.chats));
+        $('chats').setAttribute('aria-pressed', String(hud.chats));
+        $('chats').textContent = hud.chats ? 'On' : 'Off';
+        $('chat-panel').hidden = !hud.chats;
+        const turned = hud.chats !== chat.on;
+        chat.on = hud.chats;
+        if (!hud.chats) {
+          // Keep no transcript text in the page while the setting is off.
+          chat.data = null;
+          $('chat-log').replaceChildren();
+          return;
+        }
+        if (turned) {
+          readSessions();
+          chatLog();
+        }
+        if (!chat.id && hud.orchestrators.length) pickChat(`p${hud.orchestrators[0].parent}`);
+        if (!$('orch-parent').value && hud.parent !== null && document.activeElement !== $('orch-parent')) {
+          $('orch-parent').value = hud.parent;
+        }
+        startButton();
+        chatOptions(hud);
+      }
+
+      function pickChat(id) {
+        chat.id = id;
+        chat.data = null;
+        chat.open.clear();
+        store.set('chat', id);
+        chatLog();
+        connect(view.key);
+      }
+
+      $('orch-model').append(...MODELS.map((m) => h('option', { value: m }, m)));
+      $('orch-model').value = 'opus';
+      $('orch-parent').addEventListener('input', startButton);
+      $('orch-start').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const parent = Number($('orch-parent').value);
+        const model = $('orch-model').value;
+        $('orch-go').disabled = true;
+        if (await post('/orch', { action: 'start', parent, model }, 'Start orchestrator')) pickChat(`p${parent}`);
+        else startButton();
+      });
+      $('chat-pick').addEventListener('change', (e) => pickChat(e.target.value));
+      $('chat-pick').addEventListener('focus', readSessions);
+      $('chat-stop').addEventListener('click', () => {
+        const parent = Number(chat.id.slice(1));
+        const note = 'Only the orchestrator ends. Its runner keeps running: use Drain to end that.';
+        ask(`Stop the orchestrator of #${parent}?`, [h('p', {}, note)], 'Stop', () =>
+          post('/orch', { action: 'stop', parent }, 'Stop'),
+        );
+      });
+      $('chat-send').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const text = $('chat-text').value.trim();
+        if (!text) return;
+        $('chat-text').value = '';
+        const sent = await post('/orch', { action: 'send', parent: Number(chat.id.slice(1)), text }, 'Send');
+        if (!sent) $('chat-text').value = text;
+      });
+      $('chat-text').addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+        e.preventDefault();
+        $('chat-send').requestSubmit();
+      });
+      $('chats').addEventListener('click', () =>
+        post('/settings', { chats: !view.model?.hud.chats }, 'Show orchestrator chats'),
+      );
+      setInterval(readSessions, 30e3);
+
       // Data
 
       let source = null;
 
       function connect(key) {
         source?.close();
-        source = new EventSource(key ? `/events?key=${encodeURIComponent(key)}` : '/events');
+        view.key = key;
+        const query = new URLSearchParams();
+        if (key) query.set('key', key);
+        if (chat.id) query.set('chat', chat.id);
+        source = new EventSource(`/events?${query}`);
+        source.addEventListener('chat', (e) => {
+          chat.data = JSON.parse(e.data);
+          chatLog();
+        });
         source.addEventListener('message', (e) => {
           view.model = JSON.parse(e.data);
           render();

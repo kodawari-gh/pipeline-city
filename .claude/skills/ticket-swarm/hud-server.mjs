@@ -2,12 +2,15 @@
 import { mkdirSync, readFileSync, watch } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
+import { chatRoutes, ownHost } from './hud-chat.mjs';
 import { control } from './hud-control.mjs';
 import { dataSource } from './hud-git.mjs';
 import { snapshot } from './hud-model.mjs';
+import { orchestrators } from './hud-orch.mjs';
 
 const HOST = '127.0.0.1';
 const PUSH_MS = 500;
+const FOLLOW_MS = 1e3;
 const GIT_MS = 5e3;
 const BOARD_MS = 2 * 60e3;
 const FILES = {
@@ -57,7 +60,7 @@ function dataCache(source, changed) {
 }
 
 /** The message for a page that shows run `key`: the snapshot, and what the page needs besides it. */
-function message(root, cache, key) {
+function message({ root, cache, orch }, key) {
   const now = new Date();
   const git = { worktrees: cache.worktrees() ?? [], peers: cache.peers() };
   const first = snapshot(root, now, { key, ...git });
@@ -66,7 +69,8 @@ function message(root, cache, key) {
   const board = parent === null ? null : cache.board(parent);
   const model = board?.data ? snapshot(root, now, { key, ...git, board: board.data }) : first;
   const ready = cache.worktrees() !== null && (parent === null || Boolean(board && !board.pending));
-  return { ...model, hud: { selected, parent, ...boardState(board), ready } };
+  const auto = { chats: orch.chats(), orchestrators: orch.list() };
+  return { ...model, hud: { selected, parent, ...boardState(board), ...auto, ready } };
 }
 
 function boardState(board) {
@@ -74,19 +78,57 @@ function boardState(board) {
   return { cards: data?.children ?? null, boardAt: at, boardBusy: pending, boardError: error };
 }
 
-/** Keeps the open event streams and sends each one its model when it changed, at most once per 500 ms. */
-function streams(root, makeCache) {
+/** The followed chat of `client` as a `chat` event, while the chats are on. */
+function sendChat(orch, client) {
+  if (!client.chat || !orch.chats()) {
+    client.chatSent = '';
+    return;
+  }
+  const text = JSON.stringify(orch.chat(client.chat));
+  if (text !== client.chatSent) {
+    client.chatSent = text;
+    client.res.write(`event: chat\ndata: ${text}\n\n`);
+  }
+}
+
+/** A turn that ended sends the queued message: on its exit, and on each look for a process of an older HUD. */
+function turns(orch, clients, schedule) {
+  return {
+    ended: () => {
+      orch.drain();
+      schedule();
+    },
+    // A transcript of an interactive session is outside the watched folder, so a followed chat is read again.
+    follow: () => {
+      orch.drain();
+      if ([...clients].some((c) => c.chat)) {
+        schedule();
+      }
+    },
+  };
+}
+
+/** Sends the output of an action to each open stream. */
+const publisher = (clients) => (event) => {
+  for (const client of clients) {
+    client.res.write(`event: action\ndata: ${JSON.stringify(event)}\n\n`);
+  }
+};
+
+// Keeps the open event streams and sends each one its model when it changed, at most once per 500 ms.
+function streams(root, makeCache, orch) {
   const clients = new Set();
   let timer = null;
   let last = 0;
   let cache = null;
   const send = (client) => {
-    const model = message(root, cache, client.key);
+    const model = message({ root, cache, orch }, client.key);
     const text = JSON.stringify(model);
     if (text !== client.sent) {
       client.sent = text;
       client.res.write(`data: ${text}\n\n`);
     }
+    sendChat(orch, client);
     if (model.hud.parent !== null) {
       void cache.refreshBoard(model.hud.parent, false);
     }
@@ -102,27 +144,24 @@ function streams(root, makeCache) {
     timer ??= setTimeout(flush, Math.max(50, last + PUSH_MS - Date.now()));
   };
   cache = makeCache(schedule);
-  const add = (res, key) => {
+  const add = (res, key, chat) => {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
-    const client = { res, key, sent: '' };
+    const client = { res, key, chat, sent: '', chatSent: '' };
     clients.add(client);
     res.on('close', () => clients.delete(client));
     send(client);
   };
   const refreshBoards = () => {
     for (const client of clients) {
-      const { parent } = message(root, cache, client.key).hud;
+      const { parent } = message({ root, cache, orch }, client.key).hud;
       if (parent !== null) {
         void cache.refreshBoard(parent, true);
       }
     }
   };
-  const publish = (event) => {
-    for (const client of clients) {
-      client.res.write(`event: action\ndata: ${JSON.stringify(event)}\n\n`);
-    }
-  };
-  return { add, schedule, publish, refreshBoards, cache, close: () => clearTimeout(timer) };
+  const publish = publisher(clients);
+  const close = () => clearTimeout(timer);
+  return { add, schedule, ...turns(orch, clients, schedule), publish, refreshBoards, cache, close };
 }
 
 function serveFile(res, [file, type]) {
@@ -130,8 +169,11 @@ function serveFile(res, [file, type]) {
   res.end(readFileSync(path.join(import.meta.dirname, file)));
 }
 
-function route({ hub, act }, req, res) {
+function route({ hub, act, chat }, req, res) {
   const url = new URL(req.url, `http://${HOST}`);
+  if (chat(req, res, url)) {
+    return;
+  }
   if (req.method === 'POST' && url.pathname === '/action') {
     void act(req, res, `http://${HOST}:${req.socket.localPort}`);
   } else if (req.method === 'POST' && url.pathname === '/board') {
@@ -140,7 +182,9 @@ function route({ hub, act }, req, res) {
   } else if (req.method !== 'GET') {
     res.writeHead(405).end();
   } else if (url.pathname === '/events') {
-    hub.add(res, url.searchParams.get('key') || undefined);
+    // A followed chat is transcript text: only the own address gets it.
+    const followed = ownHost(req) ? url.searchParams.get('chat') : null;
+    hub.add(res, url.searchParams.get('key') || undefined, followed || undefined);
   } else if (Object.hasOwn(FILES, url.pathname)) {
     serveFile(res, FILES[url.pathname]);
   } else {
@@ -158,17 +202,30 @@ function watchSwarm(root, changed) {
   return () => watcher.close();
 }
 
+/** The orchestrators with their routes, the event streams and the control API. */
+async function parts({ root, exec, spawn, kill, home }) {
+  const source = await dataSource(root);
+  let hub = null;
+  const turnEnded = () => {
+    hub.ended();
+  };
+  const orch = orchestrators({ root, spawn, kill, home, changed: turnEnded });
+  hub = streams(root, (changed) => dataCache(source, changed), orch);
+  const act = control({ root, exec, publish: hub.publish });
+  return { hub, act, chat: chatRoutes(orch, hub.schedule) };
+}
+
 /**
  * Start the HUD server for the repo `root`. Port 0 takes a free port.
  * `exec` runs the `swarm.mjs` arguments of an action; the default starts the real command.
- * @param {{ root: string, port: number, exec?: import('./hud-control.mjs').Exec }} options
+ * `spawn` and `kill` run and end the orchestrator processes; `home` holds the Claude Code projects folder.
+ * @param {{ root: string, port: number, exec?: import('./hud-control.mjs').Exec,
+ *   spawn?: typeof import('node:child_process').spawn, kill?: (pid: number) => void, home?: string }} options
  * @returns {Promise<{ url: string, loaded: () => Promise<void>, close: () => void }>}
  */
-export async function startServer({ root, port, exec }) {
-  const source = await dataSource(root);
-  const hub = streams(root, (changed) => dataCache(source, changed));
-  const act = control({ root, exec, publish: hub.publish });
-  const server = createServer((req, res) => route({ hub, act }, req, res));
+export async function startServer({ root, port, ...options }) {
+  const { hub, act, chat } = await parts({ root, ...options });
+  const server = createServer((req, res) => route({ hub, act, chat }, req, res));
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, HOST, resolve);
@@ -180,8 +237,10 @@ export async function startServer({ root, port, exec }) {
     void hub.cache.refreshWorktrees();
     hub.schedule();
   }, GIT_MS);
+  const follow = setInterval(hub.follow, FOLLOW_MS);
   const close = () => {
     clearInterval(timer);
+    clearInterval(follow);
     hub.close();
     stopWatch();
     server.close();

@@ -41,7 +41,7 @@ const swarmExec = (root) => async (argv, onOut) =>
     child.on('close', (code) => resolve({ code: code ?? 1, out }));
   });
 
-async function readBody(req) {
+export async function readBody(req) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -59,7 +59,7 @@ async function readBody(req) {
 }
 
 /** Only the page of this server may act: a browser sends the origin of the page, and a page cannot fake it. */
-function guard(req, origin) {
+export function guard(req, origin) {
   if (req.headers.origin !== origin) {
     throw new RefusalError(403, 'Only the HUD page can run an action.');
   }
@@ -93,7 +93,7 @@ async function parse(root, req) {
   return { body, argv: toArgv(body, run, boardConfig(root)) };
 }
 
-function reply(res, status, value) {
+export function reply(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
   res.end(JSON.stringify(value));
 }

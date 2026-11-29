@@ -9,6 +9,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  promises,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -26,10 +27,28 @@ const SWARM = fileURLToPath(new URL('swarm.mjs', import.meta.url));
 /** An environment with no GIT_* variable, so git works on the temporary repo (also inside a commit hook). */
 const ENV = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
 
+const cleanups = new WeakMap();
+
+/** Runs `fn` after test `t`, the last one first: the stream and the server end before the root goes. */
+function defer(t, fn) {
+  if (!cleanups.has(t)) {
+    const stack = [];
+    cleanups.set(t, stack);
+    t.after(async () => {
+      for (const run of stack.toReversed()) {
+        await run();
+      }
+    });
+  }
+  cleanups.get(t).push(fn);
+}
+
 /** A private copy of the fixture that is a repo with a board config. Run p200 is live; p100 is not. */
 function repo(t) {
   const root = mkdtempSync(path.join(tmpdir(), 'hud-slots-'));
-  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  defer(t, async () => {
+    await promises.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
   cpSync(FIXTURE, root, { recursive: true });
   execFileSync('git', ['init', '--quiet'], { cwd: root, env: ENV });
   mkdirSync(path.join(root, 'docs', 'agents'), { recursive: true });
@@ -60,7 +79,7 @@ async function within(ms, find, what) {
 /** A server with the real `swarm.mjs` commands. */
 async function serve(t, root) {
   const server = await startServer({ root, port: 0 });
-  t.after(() => server.close());
+  defer(t, () => server.close());
   return server.url.replace(/\/$/u, '');
 }
 
@@ -78,7 +97,7 @@ async function apply(url, key, k) {
 /** The `slots` of each model that the event stream of run `key` sends. */
 async function slotEvents(t, url, key) {
   const abort = new AbortController();
-  t.after(() => abort.abort());
+  defer(t, () => abort.abort());
   const response = await fetch(`${url}/events?key=${key}`, { signal: abort.signal });
   const seen = [];
   const read = async () => {
