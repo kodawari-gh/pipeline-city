@@ -27,7 +27,7 @@ export interface StageRun {
 /** A part dragged off the machine: the stage sees the grab, the screen's drag carries it. */
 function grabs(s: Stage, begin: StageRun['drag']['begin']): void {
   s.onGrab = (device, e) => {
-    const d = s.board.devices.find((v) => v.id === device);
+    const d = s.signals.parts.peek().find((v) => v.id === device);
     if (!d) {
       return;
     }

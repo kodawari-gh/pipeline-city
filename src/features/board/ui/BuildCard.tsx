@@ -152,9 +152,9 @@ function placeCard(el: HTMLElement, { stage, id, avoid, sheet }: CardProps): voi
 export function BuildCard(props: CardProps): JSX.Element | null {
   const { stage, id } = props;
   void stage.viewRev.value; // (the part moves on the screen with the camera: the card follows)
-  void stage.status.value.rev;
+  void stage.status.value; // (a job's steps and its end: the machine may be built again under the card)
   const shell = useRef<HTMLElement>(null);
-  const dev = stage.board.devices.find((d) => d.id === id);
+  const dev = stage.signals.parts.value.find((d) => d.id === id);
   const spec = dev ? DEVICE_SPECS[dev.spec] : undefined;
   const specId = dev?.spec;
   const stats = useMemo(() => (specId === undefined ? [] : statsOf(specId).slice(0, 4)), [specId]);

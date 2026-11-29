@@ -25,7 +25,15 @@ export abstract class StageGame extends StageScores {
    * While a script plays (`playScript`), the machine as the step that plays leaves it: the game holds the end of the job already. `over`: the plugs
    * the hand moved in this step, as the hand reads them (`handSnapshot`); the step's own state takes their place when it ends.
    */
-  protected playing: (SessionState & { over: Map<string, boolean> }) | null = null;
+  protected get playing(): (SessionState & { over: Map<string, boolean> }) | null {
+    return this.played;
+  }
+  protected set playing(p: (SessionState & { over: Map<string, boolean> }) | null) {
+    this.played = p;
+    // (the UI reads the same state from the session's signals)
+    this.session?.show(p);
+  }
+  private played: (SessionState & { over: Map<string, boolean> }) | null = null;
   /** The Build session (`sim/buildsession.ts`): it owns the sandbox game, and the stage changes it only through a session command. */
   protected session: BuildSession | null = null;
   /** The session's game; null once the stage is closed. A new game starts a new session. */
@@ -48,6 +56,10 @@ export abstract class StageGame extends StageScores {
   }
   protected get buildSession(): BuildSession {
     return this.alive(this.session);
+  }
+  /** What the UI reads of the machine: the session's signals. */
+  get signals(): BuildSession['signals'] {
+    return this.buildSession.signals;
   }
   /** Another game stands on the stage: nothing kept of the one before holds. */
   protected newGame(): void {

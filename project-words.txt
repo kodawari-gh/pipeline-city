@@ -150,8 +150,10 @@ buildpreset
 buildrun
 buildscript
 buildsession
+buildsessionbase
 buildshell
 buildshot
+buildsignals
 buildspecs
 buildstage
 buildstills

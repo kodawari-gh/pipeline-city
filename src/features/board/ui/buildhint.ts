@@ -28,8 +28,10 @@ export interface HintInput {
 }
 
 /** A start's line stays while it is the last thing done (a later change, or Undo itself, makes it stale). */
-const fresh = (stage: Stage, said: HintInput['said']): string | null =>
-  said && said.swaps === stage.swaps && stage.lastWasSwap ? said.text : null;
+const fresh = (stage: Stage, said: HintInput['said']): string | null => {
+  const { swaps, lastWasSwap } = stage.signals.history.value;
+  return said && said.swaps === swaps && lastWasSwap ? said.text : null;
+};
 
 function nowLine(stage: Stage, h: HintInput): string {
   const st = stage.status.value;
@@ -40,7 +42,7 @@ function nowLine(stage: Stage, h: HintInput): string {
     over: h.drag?.over ?? null,
     picked: Boolean(h.picked),
     open: stage.open.value,
-    fitted: stage.board.devices.length,
+    fitted: stage.signals.parts.value.length,
     shown: h.shown,
     shell: h.drag ? shellOf(h.drag.item) : undefined,
     on: stage.state.value.on,
@@ -60,6 +62,6 @@ export function stageHint(h: HintInput): { hint: string; flash: string | null; r
   const quiet = !stage.status.value.busy && !h.drag;
   const flash = quiet ? fresh(stage, h.said) : null;
   // a refusal ("it fits no socket") takes the line for a few seconds: the log of what was done is for `?debug` only, the player must still hear a no
-  const refused = quiet ? (stage.refusal.value?.text ?? null) : null;
+  const refused = quiet ? (stage.signals.refusal.value?.text ?? null) : null;
   return { hint: refused ?? flash ?? nowLine(stage, h), flash, refused };
 }

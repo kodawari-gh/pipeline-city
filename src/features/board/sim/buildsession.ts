@@ -7,20 +7,22 @@
 // clear) is one step that puts another game in the place of the session's and returns a swap step.
 import type { Game } from '@/worker/game/game';
 import type { Snapshot } from '@/worker/protocol';
-import { BuildHistory, fittedSteps, removedSteps, replayPart } from './buildhistory';
+import { fittedSteps, removedSteps, replayPart } from './buildhistory';
 import { putIn, takeOut } from './buildmoves';
 import { changeNet } from './buildnet';
 import { bareGame, fullGame, layoutGame, presetGame, startGame } from './buildpreset';
 import { stateOf } from './buildscript';
+import { SessionBase } from './buildsessionbase';
 import { fitShellOn, stageShellRefusal } from './buildshell';
 import type { BuildLayout, BuildPreset, Shown } from './buildspecs';
 
 export { isOutStep } from './buildscript';
+export type { CableOutcome } from './buildsessionbase';
 export { shellRefusal } from './buildshell';
 
-type Way = Parameters<BuildHistory['next']>[0];
-type HistoryStep = NonNullable<ReturnType<BuildHistory['next']>>;
-/** A net kind as the game names it, what `setNet` did, and the change it made (`buildnet.ts`). */
+type Way = Parameters<
+  SessionBase['next']
+>[0]; /** A net kind as the game names it, what `setNet` did, and the change it made (`buildnet.ts`). */
 type NetKind = Parameters<typeof changeNet>[1];
 type NetOutcome = ReturnType<typeof changeNet>;
 type NetStep = NonNullable<NetOutcome['step']>;
@@ -33,38 +35,9 @@ interface Replay extends Outcome {
   jobs: Outcome[];
 }
 
-export class BuildSession {
-  private current: Game;
-  private readonly history = new BuildHistory();
+export class BuildSession extends SessionBase {
   /** What stands on the stage for the game: the machine, a bare case or nothing. A command that is told nothing else keeps it with the game it leaves. */
   private standing: Shown = 'machine';
-
-  constructor(game: Game) {
-    this.current = game;
-  }
-
-  /** The game of the session: a swap, and the Undo or Redo of one, puts another here. */
-  get game(): Game {
-    return this.current;
-  }
-  get canUndo(): boolean {
-    return this.history.canUndo;
-  }
-  get canRedo(): boolean {
-    return this.history.canRedo;
-  }
-  /** How many times the machine was swapped for another (a swap, and the Undo or Redo of one): a UI tells a swap it just made from a later one by it. */
-  get swaps(): number {
-    return this.history.swaps;
-  }
-  /** Is the last step of the history a swap? Then Undo brings back the machine that was on the stage before. */
-  get lastWasSwap(): boolean {
-    return this.history.lastWasSwap;
-  }
-  /** The kind of the step Undo (or Redo) takes next: a part plays as a job, a swap and an OS, router or plan change happen at once. */
-  next(way: Way): HistoryStep['t'] | undefined {
-    return this.history.next(way)?.t;
-  }
 
   /** A session on a ready-made machine (`presetGame`), or on a start of the Start list by its key (`startGame`: "empty", "full", a machine's key). */
   static async fromPreset(p: BuildPreset | string): Promise<BuildSession> {
@@ -88,9 +61,10 @@ export class BuildSession {
   remove(node: string): Outcome {
     const job = takeOut(this.game, node);
     for (const s of removedSteps(job, node)) {
-      this.history.record(s);
+      this.steps.record(s);
     }
     this.follow(job.script);
+    this.view.done(job.script.length > 0);
     return job;
   }
 
@@ -104,9 +78,10 @@ export class BuildSession {
   fit(item: string, drop?: string, shown: Shown = 'machine'): Outcome {
     const job = putIn(this.game, { item, drop }, shown);
     for (const s of fittedSteps(job)) {
-      this.history.record(s);
+      this.steps.record(s);
     }
     this.follow(job.script);
+    this.view.done(job.script.length > 0);
     return job;
   }
 
@@ -118,14 +93,17 @@ export class BuildSession {
   setNet(kind: NetKind, id: string | null): NetOutcome {
     const r = changeNet(this.game, kind, id);
     if (r.ok) {
-      this.history.record({ t: 'net', ...r.step });
+      this.steps.record({ t: 'net', ...r.step });
     }
+    this.view.done(r.ok);
     return r;
   }
 
   /** Reverse a `setNet`: set the item that was there. It records no step. */
   undoNet(step: NetStep): NetOutcome {
-    return changeNet(this.game, step.kind, step.from);
+    const r = changeNet(this.game, step.kind, step.from);
+    this.view.done(r.ok);
+    return r;
   }
 
   /** Why a new case or board (`case2`, `board1`) is refused, or null. `shown` is what stands on the stage, `held` a case or board the game holds aside. */
@@ -142,50 +120,8 @@ export class BuildSession {
   fitShell(itemId: string, held = false, shown: Shown = 'machine'): Outcome {
     const job = fitShellOn(this.game, itemId, { shown, held });
     this.follow(job.script);
+    this.view.done(job.script.length > 0 || job.refusal === null);
     return job;
-  }
-
-  /** The power button of the machine: the game's answer (on to off is a hard power-off). */
-  powerButton(): ReturnType<Game['powerButton']> {
-    return this.game.powerButton();
-  }
-
-  /** Run the machine `ticks` base ticks. */
-  advance(ticks: number): void {
-    for (let i = 0; i < ticks; i++) {
-      this.game.advanceBaseTick();
-    }
-  }
-
-  /** The OS follows its drive (`Game.keepOs`). The part and case commands do it themselves. True when the OS changed. */
-  keepOs(): boolean {
-    const was = this.game.os;
-    this.game.keepOs();
-    return this.game.os !== was;
-  }
-
-  /** The end of a command that ran a script: the OS follows its drive, and the last step shows the game as the command leaves it. */
-  private follow(script: ScriptStep[]): void {
-    const last = script.at(-1);
-    if (last !== undefined && this.keepOs()) {
-      Object.assign(last, stateOf(this.game));
-    }
-  }
-
-  /** One change from the OS sheet's disk page: the game's own method. The refusal text (`what: reason`), or null when it was done. */
-  osDo(what: string, change: (g: Game) => { ok: boolean; reason?: string }): string | null {
-    const r = change(this.game);
-    return r.ok ? null : `${what}: ${r.reason}`;
-  }
-
-  /** The player plugs a cable in (outside a job): the game's answer. */
-  connectCable(id: string, port?: string): CableOutcome {
-    return this.game.connectCable(id, port);
-  }
-
-  /** The player pulls a cable out (outside a job): the game's answer. */
-  disconnectCable(id: string): CableOutcome {
-    return this.game.disconnectCable(id);
   }
 
   /**
@@ -203,7 +139,7 @@ export class BuildSession {
 
   private replay(way: Way, shown: Shown): Replay {
     const before = stateOf(this.game),
-      step = this.history.take(way),
+      step = this.steps.take(way),
       done = (script: ScriptStep[], jobs: Outcome[], refusal: string | null = null): Replay => ({
         script,
         before,
@@ -215,19 +151,23 @@ export class BuildSession {
       return done([], []);
     }
     if (step.t === 'swap') {
-      this.history.give(way, { t: 'swap', game: this.game, shown });
-      const line = way === 'undo' ? 'Went back to the machine before' : 'Went forward again';
-      return done([this.swapTo(step.game, step.shown, line)], []);
+      this.steps.give(way, { t: 'swap', game: this.game, shown });
+      const line = way === 'undo' ? 'Went back to the machine before' : 'Went forward again',
+        swapped = this.swapTo(step.game, step.shown, line);
+      this.view.done(true);
+      return done([swapped], []);
     }
-    this.history.give(way, step);
+    this.steps.give(way, step);
     if (step.t === 'net') {
-      const r = way === 'undo' ? this.undoNet(step) : changeNet(this.game, step.kind, step.to);
+      const r = changeNet(this.game, step.kind, way === 'undo' ? step.from : step.to);
+      this.view.done(r.ok);
       return done([], [], r.ok ? null : (r.reason ?? null));
     }
     const jobs = replayPart(this.game, step, { undo: way === 'undo', shown }),
       script = jobs.flatMap((j) => j.script);
     // (once, after the last job: a drive that comes back takes its OS)
     this.follow(script);
+    this.view.done(script.length > 0);
     return done(script, jobs, jobs.find((j) => j.refusal !== null)?.refusal ?? null);
   }
 
@@ -241,8 +181,9 @@ export class BuildSession {
   /** A swap: one step of the history, which keeps the game that leaves with what stood on the stage for it (`left`). */
   private swap(coming: { game: Game; line: string; shown?: Shown }, left: Shown = this.standing): Outcome {
     const before = stateOf(this.game);
-    this.history.record({ t: 'swap', game: this.game, shown: left });
+    this.steps.record({ t: 'swap', game: this.game, shown: left });
     const step = this.swapTo(coming.game, coming.shown ?? 'machine', coming.line);
+    this.view.done(true);
     return { script: [step], before, refusals: [], refusal: null };
   }
 
@@ -276,17 +217,13 @@ export class BuildSession {
    */
   async bareStep(left: Shown): Promise<void> {
     const copy = await bareGame(this.game.board.caseTier);
-    this.history.record({ t: 'swap', game: copy, shown: left });
+    this.steps.record({ t: 'swap', game: copy, shown: left });
+    this.view.done(false);
   }
 
   /** Start the history over (a new case or board on a built machine is not a step to undo). */
   forget(): void {
-    this.history.forget();
+    this.steps.forget();
+    this.view.done(false);
   }
-}
-
-/** The game's answer to a cable the player moved: done, or why not. */
-export interface CableOutcome {
-  ok: boolean;
-  reason?: string;
 }

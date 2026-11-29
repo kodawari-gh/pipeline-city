@@ -80,7 +80,7 @@ function useBuildScreen() {
     failed,
     shown,
     shelfKind,
-    rev: st?.rev,
+    rev: stage?.signals.revision.value,
     busy: Boolean(st?.busy),
   };
 }

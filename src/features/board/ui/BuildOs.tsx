@@ -39,7 +39,7 @@ function useOsWindow(stage: Stage) {
   );
   const ran = stage.simulated;
   if (ran !== sampled.current || history.current.size === 0) {
-    sampleHistory(history.current, resourceRows(stage.snapshot), Math.max(1, ran - sampled.current));
+    sampleHistory(history.current, resourceRows(stage.signals.snapshot.peek()), Math.max(1, ran - sampled.current));
     // oxlint-disable-next-line react/immutability -- the mark of the last sample, taken as the machine's time moves; nothing draws it
     sampled.current = ran;
   }
@@ -47,7 +47,7 @@ function useOsWindow(stage: Stage) {
 }
 
 function SheetHead({ stage, busy, onClose }: { stage: Stage; busy: boolean; onClose: () => void }) {
-  const { os } = stage.snapshot;
+  const { os } = stage.signals.snapshot.peek();
   return (
     <header class="bench-head">
       <div class="mode-head">
@@ -128,10 +128,10 @@ export function BuildOs({
   // (the sheet follows the machine: a tick, a change of phase, an edit)
   void stage.ticks.value;
   void stage.state.value;
-  const st = stage.status.value,
-    s = stage.snapshot,
-    { busy } = st,
-    refusal = stage.refusal.value?.text ?? null;
+  void stage.signals.revision.value;
+  const { busy } = stage.status.value,
+    s = stage.signals.snapshot.peek(),
+    refusal = stage.signals.refusal.value?.text ?? null;
   const [tab, setTab] = useState<Tab>(() => (s.os ? 'monitor' : 'choose'));
   const { history, act } = useOsWindow(stage);
   const tabNow: Tab = !s.os && tab !== 'choose' ? 'choose' : tab;

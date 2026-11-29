@@ -257,8 +257,8 @@ const cardStage = (spec: string) =>
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the node run has no 3D stage: the fake stage stands in for the Build stage, with the members the part card reads
   ({
     viewRev: { value: 0 },
-    status: { value: { rev: 0, busy: false } },
-    board: { devices: [{ id: 'd1', spec, slot: 's' }] },
+    status: { value: { busy: false } },
+    signals: { parts: { value: [{ id: 'd1', spec, slot: 's' }] } },
     anchorOf: () => ({ x: 180, y: 400, w: 30, h: 30 }),
     plan: () => [],
     select: vi.fn<() => void>(),
