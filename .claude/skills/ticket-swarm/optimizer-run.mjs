@@ -40,6 +40,7 @@ export class SwarmOptimize extends SwarmLand {
     this.emit(`#${n} optimizer starts (${hit.trigger}): ${hit.reason}`);
     const numbers = numbersOf(T, hit);
     const answer = await this.askOptimizer(round, numbers);
+    delete T.askSplit; // the owner's request had its run
     if (!answer) {
       return false;
     }

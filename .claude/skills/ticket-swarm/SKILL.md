@@ -16,6 +16,7 @@ node .claude/skills/ticket-swarm/swarm.mjs drain <key>
 node .claude/skills/ticket-swarm/swarm.mjs debug <key> <n> --prompt <text> [--role coder|tester|merger] [--model <m>] [--effort <e>]
 node .claude/skills/ticket-swarm/swarm.mjs pause <key>|--all [--now] [--until <ISO time>] [--reason <text>]
 node .claude/skills/ticket-swarm/swarm.mjs resume <key>|--all
+node .claude/skills/ticket-swarm/swarm.mjs restart <key>
 node .claude/skills/ticket-swarm/swarm.mjs ask --key <key> --question <text> [--option <label>]... [--default <label>] [--timeout <min>] [--ticket <n>]
 node .claude/skills/ticket-swarm/swarm.mjs allow <rule>
 node .claude/skills/ticket-swarm/swarm.mjs status | gc [--dry] [--only <name>] | deps | usage | peers [--json] | lock -- <cmd>
@@ -81,6 +82,7 @@ Per ticket, per round:
 - `keep`: the ticket goes on (a cut round resumes). `replan`: the ladder starts again at the new model.
 - `split`: the source waits (phase `split`). The run takes the sub-tickets in blocked-by order, with the source integration branch as their base: they squash onto it. When all of them are closed, the runner merges the run base into that branch, runs the gates, squashes it onto the run base and closes the source.
 - A tracker failure stops the ticket as critical; the rerun applies the same answer.
+- By hand: `swarm.mjs split <key> <n>` (HUD: "Ask for a split") runs it on a stopped ticket, also with no `optimizer` config. A run with no live runner restarts.
 
 **Big diff**: a review of more than `swarm.reviewMaxLines` changed lines (default 4000) is split by file into parts, one reviewer per part, 3 at a time. A FAIL in any part fails the review.
 
@@ -121,20 +123,22 @@ Alerts show as banners and make sounds. The bell menu has the sound switches and
 
 Slots: the Agents header has a stepper (`−` count `+`, Apply) for a live run, from 1 to `swarm.slotsMax`. Apply writes the same request file as `swarm.mjs slots` (`<key>.slots.json`); the count shows `now → pending` until the runner logs `slots now <k>` at its next queue scan (within 2 min). Lowering slots stops no agent: the extra agents finish their round first.
 
-Manual mode: each ticket row has a menu (Retry, Retry on model, Debug…) and the header has Drain, Catch up and Clean up all. A stale worktree card shows its reason and its own Clean up button; the header shows the stale count. They send `POST /action` `{ key, action, args }`: `retry` `{ n, model? }`, `slots` `{ k }` (1 to `swarm.slotsMax`, default 8), `drain`, `catchup` `{ note? }`, `gc` `{ dry?, only? }`, `debug` `{ n, prompt, role?, model?, effort? }`, `pause` `{ now? }`, `resume` `{ all? }`, `answer` `{ id, label }`. The header's Pause button pauses soft ("Pause now" is in its menu) and turns into Resume; a paused run shows a grey banner with the reason, who paused it and the time to the auto resume, and its held agent cards have a still orb. The server takes only same-origin JSON, checks each argument (`hud-actions.mjs`), runs `swarm.mjs` with no shell, sends the output as `action` events on `/events`, and appends each action to `<key>.actions.jsonl`. One action per run and kind runs at a time.
+Manual mode: each ticket row has a menu (Retry, Retry on model, Debug…) and the header has Drain, Catch up and Clean up all. A stale worktree card shows its reason and its own Clean up button; the header shows the stale count. They send `POST /action` `{ key, action, args }`: `retry` `{ n, model? }`, `slots` `{ k }` (1 to `swarm.slotsMax`, default 8), `drain`, `catchup` `{ note? }`, `gc` `{ dry?, only? }`, `debug` `{ n, prompt, role?, model?, effort? }`, `pause` `{ now? }`, `resume` `{ all? }`, `restart` `{}` (a run with no live runner: `swarm.mjs restart <key>` starts its rerun command detached, with the output in `<key>.out`), `answer` `{ id, label }`. The header's Pause button pauses soft ("Pause now" is in its menu) and turns into Resume; a paused run shows a grey banner with the reason, who paused it and the time to the auto resume, and its held agent cards have a still orb. The server takes only same-origin JSON, checks each argument (`hud-actions.mjs`), runs `swarm.mjs` with no shell, sends the output as `action` events on `/events`, and appends each action to `<key>.actions.jsonl`. One action per run and kind runs at a time.
 
-Auto mode: turn on "Show orchestrator chats" in Settings (off by default) to get the chat panel. "Start orchestrator" runs `claude -p "/orchestrate-parent <n>"` (stream-json) detached from the repo root, with the stream in `.claude/swarm/orch/p<n>-<stamp>.jsonl` and its record in `p<n>.json`; one per parent. A message resumes the session between turns; during a turn it waits in the server's queue (lost when the HUD stops). Stop ends that process only; Drain stops its runner. The panel can also follow, read-only, an interactive session of this repo changed in the last 24 h. Routes (`hud-orch.mjs`): `POST /orch` `{ action: start|send|stop, parent, model?, text? }`, `POST /settings` `{ chats }`, `GET /sessions`, `GET /transcript?chat=p<n>|s:<session>`, and `chat` events on `/events?chat=`. While the setting is off, no transcript text leaves the server (403). A headless orchestrator gets `--permission-prompt-tool` and the MCP server `ask-mcp.mjs`: each permission prompt becomes a decision ("Allow once" or "Deny"), and with no answer after 30 min it is denied.
+Auto mode: turn on "Show orchestrator chats" in Settings (off by default) to get the chat panel. "Start orchestrator" runs `claude -p "/orchestrate-parent <n>"` (stream-json) detached from the repo root, with the stream in `.claude/swarm/orch/p<n>-<stamp>.jsonl` and its record in `p<n>.json`; one per parent. A message resumes the session between turns; during a turn it waits in the server's queue (lost when the HUD stops). Stop ends that process only; Drain stops its runner. The panel can also follow, read-only, an interactive session of this repo changed in the last 24 h. Routes (`hud-orch.mjs`): `POST /orch` `{ action: start|send|stop, parent, model?, text? }`, `POST /settings` `{ chats }`, `GET /sessions`, `GET /transcript?chat=p<n>|s:<session>`, and `chat` events on `/events?chat=`. While the setting is off, no transcript text leaves the server (403). A headless orchestrator gets `--permission-prompt-tool` and the MCP server `ask-mcp.mjs`: each permission prompt becomes a decision ("Allow once", "Always allow", which also adds the rule to `swarm.allow`, or "Deny"), and with no answer after 30 min it is denied.
 
 Decisions: the header badge counts the open decisions, and each new one shows a banner. The panel lists the source, run, ticket, age, question and answer buttons. An answered or timed-out decision leaves the inbox, and each answer goes to `<key>.actions.jsonl`. Runner events become decisions from the log:
 
-| Event                | Buttons (what they run)                                                         |
-| -------------------- | ------------------------------------------------------------------------------- |
-| `NEED planned model` | Haiku, Sonnet, Opus (`board.mjs planned`)                                       |
-| `NEED permission`    | Allow (`swarm.mjs allow <rule>`, then `retry`); Deny (the ticket stays stopped) |
-| `STOP exhausted`     | Retry, Retry on model (`retry`, `retry --model`); Hold (nothing runs)           |
-| `STOP blocked`       | The coder's reason, with Edit ticket (opens the issue) and Retry                |
+| Event                | Buttons (what they run)                                                            |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `NEED planned model` | Haiku, Sonnet, Opus (`board.mjs planned`)                                          |
+| `NEED permission`    | Always allow (`swarm.mjs allow <rule>`, then `retry`); Deny (ticket stays stopped) |
+| `STOP exhausted`     | Retry, Retry on model (`retry`, `retry --model`); Hold (nothing runs)              |
+| `STOP blocked`       | The coder's reason, with Edit ticket (opens the issue), Retry and Hold             |
 
 `retry` only writes the request: with no live runner, rerun the run command.
+
+The view model's `inbox` (`hud-inbox.mjs`) lists all that waits for the owner. A `STOP critical`, and a stopped ticket that the log says nothing of, is no decision. Its Hold sends `answer` too: nothing runs, and the item leaves the inbox until the ticket is retried or stops again. "Restart runner" of a dead run sends `restart`.
 
 ## Events to act on
 

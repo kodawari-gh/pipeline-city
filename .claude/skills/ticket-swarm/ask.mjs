@@ -74,7 +74,7 @@ function askArgs(a) {
 export async function ask(cfg, a) {
   const { fallback, ...fields } = askArgs(a);
   const dir = path.join(cfg.root, '.claude', 'swarm');
-  const id = createRequest(dir, { source: 'ask', ...fields, interactive: interactiveSession() });
+  const id = createRequest(dir, { source: 'ask', ...fields, default: fallback, interactive: interactiveSession() });
   const { key, timeoutMin } = fields;
   console.log(await waitForAnswer(dir, { id, key, timeoutMin, fallback }));
 }

@@ -80,23 +80,35 @@ export function failures(lines, tickets) {
   return found;
 }
 
-/** The command that starts the run again, from its last start line, else from its key. */
-export function rerunCommand(key, base, lines) {
+/**
+ * The `swarm.mjs` arguments that start the run again, from its log, else from its key; null for no run key.
+ * `base` is that of the state; a run with no state has it in its start line.
+ */
+export function rerunArgv(key, base, lines) {
   const start = lines.findLast((l) => l.text.startsWith('START '))?.text ?? '';
+  const target = base ?? / base (?<base>\S+)/u.exec(start)?.groups.base;
   const tickets = /^START tickets (?<list>(?:#\d+ )+)/u.exec(start)?.groups.list;
   const only = tickets?.match(/\d+/gu).join(',') ?? /^t(?<list>\d+(?:-\d+)*)$/u.exec(key)?.groups.list;
   if (only) {
-    return `${SWARM} ticket ${only.replaceAll('-', ',')}${base ? ` --base ${base}` : ''}`;
+    return ['ticket', only.replaceAll('-', ','), ...(target ? ['--base', target] : [])];
   }
   const p = /^p(?<n>\d+)(?<catchup>-catchup)?$/u.exec(key)?.groups;
   if (!p) {
     return null;
   }
   if (p.catchup) {
-    return `${SWARM} catchup ${p.n}`;
+    // With no `--from`, a catch-up merges the branch that is checked out now.
+    const from = lines.map((l) => /^catch-up: merge (?<ref>\S+) into /u.exec(l.text)?.groups.ref).findLast(Boolean);
+    return ['catchup', p.n, ...(from ? ['--from', from] : [])];
   }
-  const other = base && base !== `parent/${p.n}`;
-  return `${SWARM} run ${p.n}${other ? ` --base ${base}` : ''}`;
+  const other = target && target !== `parent/${p.n}`;
+  return ['run', p.n, ...(other ? ['--base', target] : [])];
+}
+
+/** The command line of `rerunArgv`. */
+export function rerunCommand(key, base, lines) {
+  const argv = rerunArgv(key, base, lines);
+  return argv && [SWARM, ...argv].join(' ');
 }
 
 /** Lines after which an earlier NEED or STOP of the same ticket needs nobody. */
@@ -129,6 +141,12 @@ function openLines(lines) {
     }
   }
   return open;
+}
+
+/** The id of the answer "Hold" of a stop. A retry of the ticket, and its next stop, give another id. */
+export function holdId(key, lines, { kind, ticket }) {
+  const turns = lines.filter((l) => l.ticket === ticket && (l.text.startsWith('STOP ') || CLEARS.test(l.text)));
+  return `${key}-${ticket}-${kind}-hold-${turns.length}`;
 }
 
 /** The stable id of an alert. `t` is the time of its log line; an alert from the state alone has none. */

@@ -34,7 +34,9 @@ syncBuiltinESMExports();
 const SOURCE = 100;
 const ACCEPTANCE = ['the a file exists', 'the b file exists'];
 const LIMITS = { compactions: 3, failRounds: 9, cost: 1000 };
-const TIMEOUT_MIN = 0.02; // 1.2 s
+// A fake agent runs real git, so a loaded machine needs seconds: only a test with a hung run has a short limit.
+const TIMEOUT_MIN = 10;
+const HANG_TIMEOUT_MIN = 0.1; // 6 s
 
 const git = (cwd, ...args) => REAL.execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
 
@@ -397,7 +399,7 @@ const CHECKLIST = ACCEPTANCE.map((a) => `- [ ] ${a}`);
 const SOURCE_BODY = ['## What to build', '', 'Two files.', '', '## Acceptance criteria', '', ...CHECKLIST].join('\n');
 
 /** Run the loop on the source ticket. `optimizer: null` omits `swarm.optimizer`. */
-async function runSwarm(t, { optimizer = LIMITS, script = () => null, parent = null } = {}) {
+async function runSwarm(t, { optimizer = LIMITS, script = () => null, parent = null, timeoutMin = TIMEOUT_MIN } = {}) {
   const root = makeRepo(t);
   const bin = path.join(root, '.claude', 'claude-fake');
   const tracker = fakeTracker();
@@ -419,7 +421,7 @@ async function runSwarm(t, { optimizer = LIMITS, script = () => null, parent = n
   const swarmCfg = {
     claudeBin: bin,
     autoPause: false,
-    agentTimeoutMin: TIMEOUT_MIN,
+    agentTimeoutMin: timeoutMin,
     slots: 2,
     ...(optimizer ? { optimizer } : {}),
   };
@@ -510,6 +512,7 @@ void test('a cost trigger starts the optimizer once, and running agents are not 
 void test('a timeout trigger starts the optimizer once, also when a later round times out', OPTIONS, async (t) => {
   // The first coder attempt of round 1 and of round 2 times out.
   const run = await runSwarm(t, {
+    timeoutMin: HANG_TIMEOUT_MIN,
     script: (r) => {
       if (r.role === 'coder' && (r.index === 1 || r.index === 3)) {
         return { hang: true };
@@ -553,6 +556,7 @@ void test('a FAIL for work left undone by size starts the optimizer before any s
 
 void test('a timeout starts the optimizer before any model or effort step', OPTIONS, async (t) => {
   const run = await runSwarm(t, {
+    timeoutMin: HANG_TIMEOUT_MIN,
     script: (r) => {
       if (r.n === SOURCE && r.role === 'coder' && r.index === 1) {
         return { hang: true };
@@ -615,6 +619,7 @@ void test('after a split a parent run takes the sub-tickets and closes the sourc
 
 void test('uncommitted work of a timed-out attempt is not lost in a split', OPTIONS, async (t) => {
   const run = await runSwarm(t, {
+    timeoutMin: HANG_TIMEOUT_MIN,
     script: (r) => {
       if (r.n === SOURCE && r.role === 'coder' && r.index === 1) {
         const before = (it) => {

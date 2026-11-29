@@ -3,7 +3,7 @@ import { getIssue, setStatus } from '../update-gh-board/board.mjs';
 import { branchName } from './base.mjs';
 import { StopError } from './errors.mjs';
 import { routed, findingsNote } from './findings.mjs';
-import { ladderTier, tierName } from './ladder.mjs';
+import { EFFORTS, MODELS, ladderTier, tierName } from './ladder.mjs';
 import { settleWorkers, git, gitOk, cleanWorktree } from './proc.mjs';
 import { WORK_SCHEMA } from './schemas.mjs';
 import { OptimizeSignalError } from './signal.mjs';
@@ -74,6 +74,9 @@ export class SwarmTicket extends SwarmVerdict {
     const workers = this.roles(n).filter((r) => r !== 'merge');
     if (T.noTests) {
       this.emit(`#${n} Tests: none, no tester`);
+    }
+    if (T.askSplit && (await this.splitAsked({ n, issue, tier: ladderTier(T, planned) }, workers))) {
+      return;
     }
     let relaunch = routed(T, workers);
     if (this.passedBeforeStop(n, this.wt(n, this.intRole(n)), workers)) {
@@ -159,14 +162,20 @@ export class SwarmTicket extends SwarmVerdict {
    * Between two rounds, when no agent of the ticket runs: start the optimizer when a trigger fires. True when
    * it split the ticket.
    */
-  async checkpoint(round, workers) {
-    const hit = this.dueTrigger(round.n);
+  async checkpoint(round, workers, hit = this.dueTrigger(round.n)) {
     if (!hit) {
       return false;
     }
     // The integration branch takes the finished work first: it is the base of sub-tickets.
     await this.history.keepStage(this.t(round.n), async () => this.roundMerge(round, workers));
     return this.optimize(round, hit);
+  }
+
+  /** The optimizer run that the owner asked for. An exhausted ladder has no tier: the top one then stands for it. */
+  async splitAsked(round, workers) {
+    const tier = round.tier ?? { model: MODELS.at(-1), effort: EFFORTS.at(-1) };
+    const hit = { trigger: 'owner', reason: 'the owner asked for a split' };
+    return this.checkpoint({ ...round, tier }, workers, hit);
   }
 
   /**

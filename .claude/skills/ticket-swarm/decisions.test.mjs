@@ -123,10 +123,10 @@ void test('NEED planned model offers each model and runs board.mjs planned', (t)
   }
 });
 
-void test('NEED permission offers Allow, with the command, and Deny', (t) => {
+void test('NEED permission offers Always allow, with the command, and Deny', (t) => {
   const d = runnerDecision(t, 202);
   assert.match(d.text, /npm run seed/u);
-  const allow = option(d, /^allow/iu);
+  const allow = option(d, /^always allow$/iu);
   assert.match(actionText(allow), /allow/u);
   assert.match(actionText(allow), /npm run seed/u);
   assert.doesNotMatch(actionText(option(d, /^deny/iu)), /retry|npm run seed/u);

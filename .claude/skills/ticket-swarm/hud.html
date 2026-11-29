@@ -2005,7 +2005,9 @@
       const age = (d, now) => span(Math.max(0, Math.floor((now - Date.parse(d.since)) / 60_000)));
 
       function decisionCard(d, now) {
-        const rule = d.options.flatMap((o) => o.action.run ?? []).find((argv) => argv[0] === 'allow')?.[1];
+        const runs = d.options.map((o) => o.action.run ?? []).find((r) => r.some((argv) => argv[0] === 'allow'));
+        const rule = runs?.find((argv) => argv[0] === 'allow')[1];
+        const then = runs?.some((argv) => argv[0] === 'retry') ? ' and retries.' : '.';
         return h(
           'article',
           { class: 'decision', 'data-decision': d.id },
@@ -2017,7 +2019,7 @@
             h('span', { class: 'muted num', title: d.since }, `${age(d, now)} ago`),
           ),
           h('p', { class: 'question', tabindex: '0' }, d.text),
-          rule ? h('p', { class: 'muted' }, 'Allow adds the rule ', h('code', {}, rule), ' and retries.') : null,
+          rule ? h('p', { class: 'muted' }, 'Always allow adds the rule ', h('code', {}, rule), then) : null,
           h('div', { class: 'answers' }, answerButtons(d)),
         );
       }
