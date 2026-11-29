@@ -269,3 +269,5 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #304 | 2 | haiku medium | PASS | node --test .claude/skills/ticket-swarm/ : FAILED as written. Node 24 does not take a directory argument (MODULE_NOT_FOUND). Same on base; not a branch defect.; node --test ... |
 | #305 | 1 | sonnet medium | FAIL | .claude/skills/ticket-swarm/optimizer.mjs: The trigger names do not match the tests: read the limits as`compactions`, `failRounds`, `cost`(not`maxCompactions`, `maxFails`, `maxCost`), read the FAIL count from `ticketState.failRounds`and the used triggers from`ticketState.triggered` (not ... |
 | #305 | 2 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/ : FAIL to start on Node 24 (a directory argument gives MODULE_NOT_FOUND; not a branch fault), replaced by the glob form below; node --test ... |
+| #306 | 1 | sonnet medium | FAIL | runner check failed: npm run check |
+| #306 | 2 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/ : did not run any tests (Node 24 does not accept a directory, MODULE_NOT_FOUND); replaced by the glob form below; node --test ... |

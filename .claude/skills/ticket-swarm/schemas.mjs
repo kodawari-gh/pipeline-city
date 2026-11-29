@@ -53,6 +53,43 @@ export const REVIEW_SCHEMA = {
   },
   required: ['verdict', 'commands', 'findings', 'permission'],
 };
+const TEXT_LIST = { type: 'array', items: { type: 'string' } };
+export const OPTIMIZER_SCHEMA = {
+  type: 'object',
+  properties: {
+    action: {
+      type: 'string',
+      enum: ['split', 'replan', 'keep'],
+      description: 'split into sub-tickets, set one new planned model, or change nothing',
+    },
+    reason: { type: 'string', description: 'why this action and these models, at most 3 sentences' },
+    model: { type: 'string', enum: ['', 'haiku', 'sonnet', 'opus'], description: 'replan: the new model; else empty' },
+    children: {
+      type: 'array',
+      description: 'split: the sub-tickets; else empty',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'short unique name inside this split' },
+          title: { type: 'string' },
+          what: { type: 'string', description: 'the behaviour this sub-ticket makes work' },
+          acceptance: { ...TEXT_LIST, description: 'checkable items' },
+          covers: {
+            ...TEXT_LIST,
+            description: 'source acceptance items, word for word, that `acceptance` states in other words',
+          },
+          testSeam: { type: 'string', description: 'module paths, exported signatures and test files' },
+          files: { ...TEXT_LIST, description: 'the files this sub-ticket owns' },
+          model: { type: 'string', enum: ['haiku', 'sonnet', 'opus'] },
+          blockedBy: { ...TEXT_LIST, description: 'ids of the sibling sub-tickets that must finish first' },
+        },
+        required: ['id', 'title', 'what', 'acceptance', 'covers', 'testSeam', 'files', 'model', 'blockedBy'],
+      },
+    },
+    permission: PERMISSION_FIELD,
+  },
+  required: ['action', 'reason', 'model', 'children', 'permission'],
+};
 export const MERGE_SCHEMA = {
   type: 'object',
   properties: {
