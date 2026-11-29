@@ -8,6 +8,7 @@ import { readJson } from './hud-files.mjs';
 /** @typedef {import('./hud-model.mjs').Worktree} Worktree */
 
 const BOARD = path.join(import.meta.dirname, '..', 'update-gh-board', 'board.mjs');
+const SWARM = path.join(import.meta.dirname, 'swarm.mjs');
 const SWARM_WORKTREE = /^t(?<n>\d+)-(?<role>[a-z]+)$/u;
 
 /** The files, added lines and deleted lines of `git diff --numstat` output. A binary file adds no line. */
@@ -111,9 +112,22 @@ async function readBoard(root, n) {
   return JSON.parse(text);
 }
 
+/** The live runs, from `swarm.mjs peers` (a child process: its git calls block); none when it fails. */
+async function readPeers(root) {
+  try {
+    return JSON.parse(await output(process.execPath, [SWARM, 'peers', '--json'], { cwd: root, timeout: 60e3 }));
+  } catch {
+    return [];
+  }
+}
+
 /** A source that reads git and GitHub. */
 function liveSource(root) {
-  return { worktrees: readWorktrees.bind(null, root), board: readBoard.bind(null, root) };
+  return {
+    worktrees: readWorktrees.bind(null, root),
+    peers: readPeers.bind(null, root),
+    board: readBoard.bind(null, root),
+  };
 }
 
 /** A source with recorded data: `hud-data.json` of a folder that is no checkout (a fixture). */
@@ -127,6 +141,10 @@ function recordedSource(root) {
       const { worktrees = [] } = await read();
       return worktrees;
     },
+    peers: async () => {
+      const { peers = [] } = await read();
+      return peers;
+    },
     board: async (n) => {
       const { boards } = await read();
       return boards?.[n] ?? null;
@@ -135,8 +153,9 @@ function recordedSource(root) {
 }
 
 /**
- * Where the worktrees and boards of `root` come from.
- * @returns {Promise<{ worktrees: () => Promise<Worktree[]>, board: (n: number) => Promise<object | null> }>}
+ * Where the worktrees, live runs and boards of `root` come from.
+ * @returns {Promise<{ worktrees: () => Promise<Worktree[]>, peers: () => Promise<import('./peers.mjs').Peer[]>,
+ *   board: (n: number) => Promise<object | null> }>}
  */
 export async function dataSource(root) {
   return (await isCheckout(root)) ? liveSource(root) : recordedSource(root);

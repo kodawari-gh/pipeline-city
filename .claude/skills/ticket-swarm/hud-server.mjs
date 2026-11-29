@@ -20,6 +20,7 @@ const parentOf = (base) => Number(/^parent\/(?<n>\d+)$/u.exec(base ?? '')?.group
 /** The git and board data, read again when it is old. `changed` runs after each read. */
 function dataCache(source, changed) {
   let worktrees = null;
+  let peers = [];
   let reading = false;
   const boards = new Map();
   const refreshWorktrees = async () => {
@@ -28,7 +29,7 @@ function dataCache(source, changed) {
     }
     reading = true;
     try {
-      worktrees = await source.worktrees();
+      [worktrees, peers] = await Promise.all([source.worktrees(), source.peers()]);
     } finally {
       reading = false;
     }
@@ -50,18 +51,19 @@ function dataCache(source, changed) {
     entry.pending = false;
     changed();
   };
-  return { refreshWorktrees, refreshBoard, worktrees: () => worktrees, board: (n) => boards.get(n) ?? null };
+  const board = (n) => boards.get(n) ?? null;
+  return { refreshWorktrees, refreshBoard, worktrees: () => worktrees, peers: () => peers, board };
 }
 
 /** The message for a page that shows run `key`: the snapshot, and what the page needs besides it. */
 function message(root, cache, key) {
   const now = new Date();
-  const worktrees = cache.worktrees() ?? [];
-  const first = snapshot(root, now, { key, worktrees });
+  const git = { worktrees: cache.worktrees() ?? [], peers: cache.peers() };
+  const first = snapshot(root, now, { key, ...git });
   const selected = key ?? first.runs[0]?.key ?? null;
   const parent = parentOf(first.runs.find((r) => r.key === selected)?.base);
   const board = parent === null ? null : cache.board(parent);
-  const model = board?.data ? snapshot(root, now, { key, worktrees, board: board.data }) : first;
+  const model = board?.data ? snapshot(root, now, { key, ...git, board: board.data }) : first;
   const ready = cache.worktrees() !== null && (parent === null || Boolean(board && !board.pending));
   return { ...model, hud: { selected, parent, ...boardState(board), ready } };
 }

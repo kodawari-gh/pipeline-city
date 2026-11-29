@@ -12,7 +12,7 @@ node .claude/skills/ticket-swarm/swarm.mjs ticket <n>[,<n>...] [--base <branch>]
 node .claude/skills/ticket-swarm/swarm.mjs run <parent> [--base <branch>] [--from <ref>] [--slots <k>]
 node .claude/skills/ticket-swarm/swarm.mjs retry <key> <n> [--model <m>]
 node .claude/skills/ticket-swarm/swarm.mjs slots <key> <k>
-node .claude/skills/ticket-swarm/swarm.mjs status | gc | deps | usage | lock -- <cmd>
+node .claude/skills/ticket-swarm/swarm.mjs status | gc | deps | usage | peers [--json] | lock -- <cmd>
 ```
 
 `run` base defaults to `parent/<parent>`, which the script makes from `--from` (default: the current branch) when missing. At the end of a run it removes the worktrees and branches of closed tickets. `ticket` base defaults to the current branch: confirm it with the user before the first run.
@@ -61,6 +61,8 @@ State and events live in `.claude/swarm/<key>.{json,log}`. A rerun of the same c
 
 Live data for a HUD: each ticket in the state file has `step` (`code`, `test`, `code+test`, `merge`, `merger`, `gates`, `review`, `squash` or `null`) and `stepAt`. A runner writes `.claude/swarm/<key>.alive` (`{ pid, t, cmd }`) every 10 s and removes it on a normal exit; a crash leaves it stale. Each agent run appends one line to `.claude/swarm/usage.jsonl`. `hud-model.mjs` (`snapshot`) reads these files into the HUD's view model.
 
+**Peers**: several runs can be live at once, one per parent. `swarm.mjs peers` lists those with a fresh heartbeat and a live process: key, base, pid, running tickets, and the files the base and the ticket branches change against the default branch. A starting run logs `PEERS` and writes `PEER live` into each other live run's log; both sides get `PEER overlap` when files overlap. A finishing run writes `PEER done`.
+
 ## HUD
 
 ```text
@@ -74,7 +76,9 @@ It serves one live page on 127.0.0.1 and opens the browser.
 - `--root`: the repo root. Use `--root .claude/skills/ticket-swarm/fixtures/hud` without a live run.
 - `--shot`: save a screenshot (real GPU) and exit. `--width` and `--theme` set its width and theme.
 
-It reads the run files in `.claude/swarm/`, the git worktrees and the parent's board. A root that is no git checkout takes its worktrees and boards from `<root>/hud-data.json`. It is read-only: it changes no file of a run, no worktree and no board.
+It reads the run files in `.claude/swarm/`, the git worktrees, the live runs (`peers`) and the parent's board. A root that is no git checkout takes its worktrees, live runs and boards from `<root>/hud-data.json`. It is read-only: it changes no file of a run, no worktree and no board.
+
+The header lists the live runs (key, tickets, pid), with a badge on those that change the same files.
 
 Alerts show as banners and make sounds. The bell menu has the sound switches and asks for desktop notifications ("needs you" and "runner died", while the tab is hidden). `vendor/thinking-orbs/` holds the `thinking-orbs` 0.3.1 engine (MIT): do not edit it.
 
@@ -90,4 +94,7 @@ Alerts show as banners and make sounds. The bell menu has the sound switches and
 | `STOP critical: ...`     | A git or tool failure. Worktrees are kept. Diagnose, fix, rerun to resume.                                                                                                    |
 | `permission denial(s)`   | An agent was refused a tool. If it repeats, report it to the user.                                                                                                            |
 | `PAUSED usage ...`       | No action: the run resumes by itself at the reset time (`RESUMED`). Do not restart it.                                                                                        |
+| `PEER live: ...`         | No action: another run started.                                                                                                                                               |
+| `PEER overlap: ...`      | Report the overlap to the user. The parent that merges second runs `catchup` before its PR.                                                                                   |
+| `PEER done: ...`         | No action. After an overlap, run `catchup` before your PR if that parent merged first.                                                                                        |
 | `FINISHED`               | Report each ticket's result, rounds and cost.                                                                                                                                 |

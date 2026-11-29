@@ -7,6 +7,7 @@ import { loadConfig, repoRoot } from '../update-gh-board/board.mjs';
 import { COMMANDS } from './commands.mjs';
 import { lock, shellJoin } from './lock.mjs';
 import { opt } from './options.mjs';
+import { showPeers } from './peers.mjs';
 import { git } from './proc.mjs';
 import { STARTS } from './start.mjs';
 
@@ -17,6 +18,7 @@ const HELP = `swarm.mjs: ticket swarm runner (config docs/agents/board.json)
   status [<key>]                                 phase, rounds and tier of each ticket in a run
   retry <key> <n>                                [--model <m>]  resume a stopped ticket from its kept branches (--model: restart the ladder at <m>; else exhausted: one more top-tier round)
   slots <key> <k>                                run k tickets at once in a live run, from its next queue scan
+  peers [--json]                                 live runs: key, base, pid, running tickets and the files they change
   usage                                          plan usage per window and its reset time (claude -p /usage: no model call, no cost)
   watch <key> [--match <regex>] [--min <m>]      print new event-log lines that match (default: stops, needs, failures); exit at FINISHED or after <m> min (29)
   gc                                             remove worktrees and branches of closed tickets, and unused shared installs
@@ -46,8 +48,9 @@ async function main(argv) {
   }
   const root = repoRoot();
   const cfg = loadConfig(root);
-  if (Object.hasOwn(COMMANDS, cmd)) {
-    await COMMANDS[cmd](cfg, a);
+  const commands = { ...COMMANDS, peers: showPeers };
+  if (Object.hasOwn(commands, cmd)) {
+    await commands[cmd](cfg, a);
     return;
   }
   if (a.includes('--no-install')) {

@@ -31,6 +31,29 @@
       "wipRef": "refs/swarm/wip/202-coder"
     }
   ],
+  "peers": [
+    {
+      "key": "p200",
+      "base": "parent/200",
+      "pid": 4242,
+      "running": [201, 202],
+      "files": ["src/report/seed.ts", "src/report/table.ts", "src/report/totals.ts"]
+    },
+    {
+      "key": "p300",
+      "base": "parent/300",
+      "pid": 5151,
+      "running": [301, 304],
+      "files": ["src/ledger/merge.ts", "src/report/table.ts"]
+    },
+    {
+      "key": "p400",
+      "base": "parent/400",
+      "pid": 6006,
+      "running": [],
+      "files": ["docs/print.md"]
+    }
+  ],
   "boards": {
     "200": {
       "parent": { "n": 200, "title": "Spend report", "state": "OPEN", "status": "In progress" },

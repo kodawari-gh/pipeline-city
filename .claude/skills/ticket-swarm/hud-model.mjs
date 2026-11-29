@@ -18,6 +18,9 @@ import {
 } from './hud-log.mjs';
 import { usageModel } from './hud-usage.mjs';
 import { ladderTier, tierAt, MODELS } from './ladder.mjs';
+import { overlap, pidAlive as processAlive } from './peers.mjs';
+
+/** @typedef {import('./peers.mjs').Peer} Peer */
 
 export { newAlerts } from './hud-alerts.mjs';
 
@@ -30,16 +33,6 @@ const STALE_MS = 30e3;
 
 /** Every tier, haiku medium first. */
 const LADDER = Array.from({ length: MODELS.length * 3 }, (_, i) => tierAt(MODELS[0], i));
-
-/** True when process `pid` exists. */
-function processAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code === 'EPERM';
-  }
-}
 
 /** The keys of every run with a state file, a log or a heartbeat. */
 function runKeys(dir) {
@@ -185,14 +178,28 @@ function runModel(dir, run, { now, board, worktrees }) {
   };
 }
 
+/** Each live run, with the files it shares with each other live run. */
+function liveRuns(peers) {
+  return peers.map(({ key, pid, running, files }) => ({
+    key,
+    pid,
+    running,
+    overlaps: peers
+      .filter((p) => p.key !== key)
+      .map((p) => ({ key: p.key, files: overlap(files, p.files) }))
+      .filter((o) => o.files.length > 0),
+  }));
+}
+
 /**
- * Everything the HUD page shows: every run, newest change first, and the run `key` (default: the first).
- * `run` is null when there is no such run.
+ * Everything the HUD page shows: every run, newest change first, the run `key` (default: the first) and
+ * the live runs (`peers`). `run` is null when there is no such run.
  * @param {string} root the repo root
  * @param {Date} now
- * @param {{ key?: string, board?: object | null, worktrees?: Worktree[], pidAlive?: (pid: number) => boolean }} opts
+ * @param {{ key?: string, board?: object | null, worktrees?: Worktree[], peers?: Peer[],
+ *   pidAlive?: (pid: number) => boolean }} opts
  */
-export function snapshot(root, now, { key, board = null, worktrees = [], pidAlive = processAlive } = {}) {
+export function snapshot(root, now, { key, board = null, worktrees = [], peers = [], pidAlive = processAlive } = {}) {
   const dir = path.join(root, '.claude', 'swarm');
   const found = runKeys(dir)
     .map((k) => readRun(dir, k, { now, pidAlive }))
@@ -201,5 +208,6 @@ export function snapshot(root, now, { key, board = null, worktrees = [], pidAliv
   return {
     runs: found.map((r) => summary(r)),
     run: selected ? runModel(dir, selected, { now, board, worktrees }) : null,
+    peers: liveRuns(peers),
   };
 }

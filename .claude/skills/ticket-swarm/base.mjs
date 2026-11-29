@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, rmS
 import path from 'node:path';
 import { AGENT_ALLOW, AGENT_DENY, findClaude } from './agents.mjs';
 import { STOPPED, applyRetry } from './ladder.mjs';
+import { changedFiles, livePeers, peerLines, pidAlive } from './peers.mjs';
 import { heartbeat } from './stream.mjs';
 
 /**
@@ -85,9 +86,45 @@ export class SwarmBase {
     }, 10e3);
     try {
       await work();
+      this.leavePeers();
       rmSync(file, { force: true });
     } finally {
       clearInterval(timer);
+    }
+  }
+  /** Tell this run and the other live runs about each other. Only the first call of a run does it. */
+  joinPeers(running) {
+    if (this.joined) {
+      return;
+    }
+    this.joined = true;
+    this.save(); // the other runs read the base of this run from its state file
+    this.tellPeers(() => {
+      const files = changedFiles(this.root, this.base, running);
+      const self = { key: this.key, base: this.base, pid: process.pid, running, files };
+      const { own, others } = peerLines(self, livePeers(this.dir, new Date(), pidAlive));
+      for (const line of own) {
+        this.emit(line);
+      }
+      return others;
+    });
+  }
+  /** Tell the other live runs that this run is done. */
+  leavePeers() {
+    this.tellPeers(() => {
+      const peers = livePeers(this.dir, new Date(), pidAlive).filter((p) => p.key !== this.key);
+      return Object.fromEntries(peers.map((p) => [p.key, [`PEER done: ${this.key}`]]));
+    });
+  }
+  /** Append the lines `make` returns to the log of each named run. A failed notice must not end the run. */
+  tellPeers(make) {
+    try {
+      for (const [key, lines] of Object.entries(make())) {
+        const text = lines.map((l) => `${stamp()} ${l}\n`).join('');
+        appendFileSync(path.join(this.dir, `${key}.log`), text);
+      }
+    } catch (error) {
+      console.error(`peers not told: ${error.message}`);
     }
   }
   /** Apply the `retry` requests a CLI call left while this runner holds the state (it would overwrite a direct edit). */

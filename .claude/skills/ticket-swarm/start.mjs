@@ -39,7 +39,10 @@ async function catchup({ cfg, current }, a) {
   const s = new Swarm(cfg, `p${parent}-catchup`, `parent/${parent}`);
   const tier = { model: opt(a, '--model', 'opus'), effort: opt(a, '--effort', 'high') };
   const from = opt(a, '--from', current === '' ? 'HEAD' : current);
-  await s.holdRun(async () => s.catchUp(parent, from, { tier, note: opt(a, '--note', '') }));
+  await s.holdRun(async () => {
+    s.joinPeers([]);
+    await s.catchUp(parent, from, { tier, note: opt(a, '--note', '') });
+  });
 }
 
 async function ticket({ cfg, current }, a) {

@@ -18,6 +18,7 @@ export class Swarm extends SwarmTicket {
         const n = queue.shift();
         running.set(n, this.runSlot(n, running));
       }
+      this.joinPeers([...running.keys()]); // after the first queue scan: the run knows its tickets
       if (running.size === 0) {
         break;
       }
