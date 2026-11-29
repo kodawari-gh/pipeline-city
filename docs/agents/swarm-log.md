@@ -315,3 +315,5 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #332 | 8 | sonnet xhigh | FAIL | .claude/skills/ticket-swarm/hud-inbox.mjs: "Ask for a split" sends`debug`, which runs a swarm-coder that must leave issues and the board to the runner, so nothing splits and it can commit stray work (SPEC 5.3: it runs the optimizer; v2/ticket-actions.mjs disables it because no command does). Add a ... |
 | #332 | 9 | opus medium | PASS | node --test .claude/skills/ticket-swarm/hud-inbox.test.mjs .claude/skills/ticket-swarm/hud-model.test.mjs: PASS (66/66); npm run check: not rerun by me; the runner ran it on this HEAD and it passed |
 | #333 | 1 | sonnet medium | PASS | node --test hud-actions.test.mjs hud-inbox.test.mjs: pass (32/32); npm run check: pass (run by the runner on this HEAD); hud.mjs --shot --view inbox, light: pass, ... |
+| #335 | 1 | sonnet medium | FAIL | runner check failed: npm run check |
+| #335 | 2 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/health.test.mjs .claude/skills/ticket-swarm/hud-model.test.mjs: pass (80/80); npm run check: pass (run by the runner on this HEAD, not rerun) |

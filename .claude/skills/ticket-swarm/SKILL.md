@@ -96,6 +96,8 @@ State and events live in `.claude/swarm/<key>.{json,log}`. A rerun of the same c
 
 Live data for a HUD: each ticket in the state file has `step` (`code`, `test`, `code+test`, `merge`, `merger`, `gates`, `review`, `squash` or `null`) and `stepAt`. A runner writes `.claude/swarm/<key>.alive` (`{ pid, t, cmd }`) every 10 s and removes it on a normal exit; a crash leaves it stale. Each agent run appends one line to `.claude/swarm/usage.jsonl`. `hud-model.mjs` (`snapshot`) reads these files into the HUD's view model.
 
+**Health**: `health/` holds the checks that say whether the repo is ready for agents (agent context, tracker and board); the HUD runs them at its start and each 5 min, and `node health/index.mjs <root>` prints the result. A repo adds its own in the board config: `"swarm": { "health": [{ "id": "db", "title": "Database up", "command": "npm run db:ping", "blocking": true }] }`. The command runs in the repo root and passes when it exits 0.
+
 **Peers**: several runs can be live at once, one per parent. `swarm.mjs peers` lists those with a fresh heartbeat and a live process: key, base, pid, running tickets, and the files the base and the ticket branches change against the default branch. A starting run logs `PEERS` and writes `PEER live` into each other live run's log; both sides get `PEER overlap` when files overlap. A finishing run writes `PEER done`.
 
 ## HUD

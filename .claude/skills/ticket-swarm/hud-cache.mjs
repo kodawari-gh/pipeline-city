@@ -1,13 +1,14 @@
 // What the HUD server read from git and GitHub. Each part is read again when it is old.
 const BOARD_MS = 2 * 60e3;
+const HEALTH_MS = 5 * 60e3;
 /** Each read asks GitHub for the state of every ticket. */
 const STALE_MS = 60e3;
 
 /**
- * A list, read again when it is older than `ms` or `force`d. A forced read waits for the one that runs.
- * A failed read keeps the last list. `items` is null before the first read.
+ * A list (or a value, with `empty` null), read again when it is older than `ms` or `force`d. A forced read waits for the one that runs.
+ * A failed read keeps the last one. `items` is null before the first read.
  */
-function timedCache({ read, ms, label }, changed) {
+function timedCache({ read, ms, label, empty = [] }, changed) {
   let items = null;
   let tried = 0;
   let pending = null;
@@ -20,7 +21,7 @@ function timedCache({ read, ms, label }, changed) {
     } catch (error) {
       failure = `${label} not read: ${error.message}`;
       console.error(failure);
-      items ??= [];
+      items ??= empty;
     }
     pending = null;
     changed();
@@ -35,6 +36,18 @@ function timedCache({ read, ms, label }, changed) {
     await pending;
   };
   return { refresh, items: () => items, error: () => failure };
+}
+
+/** The parts of `source` that are read again when old. */
+function timedCaches(source, changed) {
+  const cache = (options) => timedCache(options, changed);
+  return {
+    stale: cache({ read: source.stale, ms: STALE_MS, label: 'stale worktrees' }),
+    closed: cache({ read: source.closed, ms: BOARD_MS, label: 'closed issues' }),
+    branches: cache({ read: source.branches, ms: STALE_MS, label: 'merged branches' }),
+    features: cache({ read: source.features, ms: BOARD_MS, label: 'GitHub features' }),
+    health: cache({ read: source.health, ms: HEALTH_MS, label: 'health checks', empty: null }),
+  };
 }
 
 /** The git and board data of `source`. `changed` runs after each read. */
@@ -72,15 +85,8 @@ export function dataCache(source, changed) {
     changed();
   };
   const board = (n) => boards.get(n) ?? null;
-  const stale = timedCache({ read: source.stale, ms: STALE_MS, label: 'stale worktrees' }, changed);
-  const closed = timedCache({ read: source.closed, ms: BOARD_MS, label: 'closed issues' }, changed);
-  const branches = timedCache({ read: source.branches, ms: STALE_MS, label: 'merged branches' }, changed);
-  const features = timedCache({ read: source.features, ms: BOARD_MS, label: 'GitHub features' }, changed);
   return {
-    stale,
-    closed,
-    branches,
-    features,
+    ...timedCaches(source, changed),
     refreshWorktrees,
     refreshBoard,
     worktrees: () => worktrees,

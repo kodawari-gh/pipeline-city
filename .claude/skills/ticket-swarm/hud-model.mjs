@@ -167,17 +167,18 @@ function runModel(root, run, { now, board, worktrees, stale }) {
  * the closed issues and `branches` the merged branches. `boards` holds every parent of the GitHub board, for
  * `features`, `loose` and `shipped`. `warnings` names what is left behind and a failed read of the boards
  * (`boardsError`). `run` is null when there is no such run. `hive` holds the agents and free slots of the live
- * runs, `status` the global state.
+ * runs, `status` the global state. `health` is the result of the health checks; null before the first read.
  * @param {string} root the repo root
  * @param {Date} now
  * @param {{ key?: string, board?: object | null, worktrees?: Worktree[], peers?: Peer[],
  *   stale?: import('./stale.mjs').StaleItem[], closed?: Set<number>,
  *   branches?: import('./hud-leftovers.mjs').MergedBranch[], pidAlive?: (pid: number) => boolean,
- *   boards?: import('./hud-features.mjs').FeatureBoard[], boardsError?: string | null }} opts
+ *   boards?: import('./hud-features.mjs').FeatureBoard[], boardsError?: string | null,
+ *   health?: import('./health/index.mjs').Health | null }} opts
  */
 export function snapshot(root, now, opts = {}) {
   const { key, board = null, worktrees = [], peers = [], stale, closed = new Set(), pidAlive = processAlive } = opts;
-  const { branches = [], boards, boardsError } = opts;
+  const { branches = [], boards, boardsError, health = null } = opts;
   const dir = path.join(root, '.claude', 'swarm');
   const found = runKeys(dir)
     .map((k) => readRun(dir, k, { now, pidAlive, closed }))
@@ -200,5 +201,6 @@ export function snapshot(root, now, opts = {}) {
     run: selected ? runModel(root, selected, { now, board, worktrees, stale }) : null,
     peers: liveRuns(peers),
     stale: stale ?? [],
+    health,
   };
 }

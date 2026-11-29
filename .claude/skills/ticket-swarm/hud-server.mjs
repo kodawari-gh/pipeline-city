@@ -48,7 +48,8 @@ function message({ root, cache, orch }, key) {
   const closed = new Set(cache.closed.items());
   const lists = { worktrees: cache.worktrees() ?? [], peers: cache.peers(), stale: cache.stale.items() ?? [] };
   const features = { boards: cache.features.items() ?? [], boardsError: cache.features.error() };
-  const git = { ...lists, ...features, closed, branches: cache.branches.items() ?? [] };
+  const health = cache.health.items();
+  const git = { ...lists, ...features, health, closed, branches: cache.branches.items() ?? [] };
   const first = snapshot(root, now, { key, ...git });
   const selected = key ?? first.runs[0]?.key ?? null;
   const parent = parentOf(first.runs.find((r) => r.key === selected)?.base);
@@ -250,10 +251,12 @@ export async function startServer({ root, port, ...options }) {
   const { cache } = hub;
   const timed = [cache.stale, cache.closed, cache.branches, cache.features];
   const loaded = Promise.all([cache.refreshWorktrees(), ...timed.map((c) => c.refresh(true))]);
+  // The health checks are slow: `loaded` does not wait for them.
+  void cache.health.refresh(true);
   // The tick also shows a runner whose heartbeat grew stale: no file changes then.
   const timer = setInterval(() => {
     void cache.refreshWorktrees();
-    for (const c of timed) {
+    for (const c of [...timed, cache.health]) {
       void c.refresh(false);
     }
     hub.schedule();
