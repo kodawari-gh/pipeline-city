@@ -116,6 +116,7 @@ export class SwarmLand extends SwarmCatchUp {
     // A retry after a stop is a new round, also when a pause had cut this one.
     delete T.heldRound;
     delete T.roundDone;
+    this.history.closeRound(T, 'fail'); // a stop cut the round: it names the stage the stop was in
     this.setStep(n, null); // saves the state
     this.emit(
       T.phase === 'permission'

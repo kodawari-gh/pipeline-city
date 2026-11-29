@@ -106,10 +106,11 @@ export class SwarmAgents extends SwarmTriggers {
       const file = this.newStreamFile(n, role, part);
       const onOut = streamSink(file, (info) => this.noteLimit(info));
       const timeoutMs = this.sw.agentTimeoutMin * 60e3;
+      const began = Date.now();
       const r = await sh(this.claude, args, { cwd, input: ask, timeoutMs, onOut, cuttable: true });
       this.logUsage(r.out, { ticket: n, role, tier, limitWaitMs });
       limitWaitMs = 0;
-      const s = this.takeResult({ n, role, tier }, r);
+      const s = this.takeResult({ n, role, tier, began }, r);
       if (r.code === 0 && s.structured && !s.isError) {
         return this.accept(n, role, s);
       }
@@ -182,13 +183,17 @@ export class SwarmAgents extends SwarmTriggers {
   }
 
   /** What an agent stream says. Notes its usage reading, adds its cost to the ticket and records the attempt. */
-  takeResult({ n, role, tier }, r) {
+  takeResult({ n, role, tier, began }, r) {
+    const ms = Date.now() - began;
     const s = readStream(r.out);
     this.noteUsage(parseStream(r.out).limit); // the usage pause needs every window, not the short form
-    const { usd, estimate } = costOf(s, this.agentTier(role, tier).model);
+    const ran = this.agentTier(role, tier);
+    const { usd, estimate } = costOf(s, ran.model);
     if (usd) {
       this.addCost(n, usd);
     }
+    // Before `addAttempt`, which saves the state.
+    this.history.recordAgent(this.state.tickets[n], { role: role.replace(/^swarm-/u, ''), ...ran, ms, costUsd: usd });
     this.addAttempt(n, {
       role: role.replace(/^swarm-/u, ''),
       compactions: s.compactions,

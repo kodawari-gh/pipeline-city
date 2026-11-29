@@ -2,13 +2,12 @@
 import { getIssue, setStatus } from '../update-gh-board/board.mjs';
 import { branchName } from './base.mjs';
 import { StopError } from './errors.mjs';
-import { routed, findingsNote, markRepeat } from './findings.mjs';
-import { ladderTier, softOrHardFail, tierName } from './ladder.mjs';
-import { SwarmOptimize } from './optimizer-run.mjs';
+import { routed, findingsNote } from './findings.mjs';
+import { ladderTier, tierName } from './ladder.mjs';
 import { settleWorkers, git, gitOk, cleanWorktree } from './proc.mjs';
 import { WORK_SCHEMA } from './schemas.mjs';
 import { OptimizeSignalError } from './signal.mjs';
-import { clip } from './text.mjs';
+import { SwarmVerdict } from './verdict.mjs';
 
 /** The step name of a work round that runs `roles`; null when it runs none. */
 function workStep(roles) {
@@ -23,7 +22,7 @@ function workerLine(p, out) {
   return `${git(p, 'rev-parse', '--short', 'HEAD')}: ${out.summary.split(/\r?\n/u)[0].slice(0, 160)}${unmet}${warning}`;
 }
 
-export class SwarmTicket extends SwarmOptimize {
+export class SwarmTicket extends SwarmVerdict {
   /** Mark the ticket running, move it to In progress and make its worktrees. Returns the issue. */
   async startTicket(n) {
     const T = this.t(n);
@@ -90,6 +89,8 @@ export class SwarmTicket extends SwarmOptimize {
         throw new StopError('ladder exhausted', 'exhausted');
       }
       relaunch = await this.startRound(n, { tier, relaunch, held, pending });
+      this.history.openRound(T, tier);
+      this.save();
       const round = { n, issue, tier };
       const outcome = await this.playRound(round, relaunch, workers);
       if (outcome === 'passed') {
@@ -164,7 +165,7 @@ export class SwarmTicket extends SwarmOptimize {
       return false;
     }
     // The integration branch takes the finished work first: it is the base of sub-tickets.
-    await this.roundMerge(round, workers);
+    await this.history.keepStage(this.t(round.n), async () => this.roundMerge(round, workers));
     return this.optimize(round, hit);
   }
 
@@ -233,6 +234,7 @@ export class SwarmTicket extends SwarmOptimize {
     const T = this.t(n);
     const merge = this.wt(n, this.intRole(n));
     // Repo gates run here, by the runner: a failure goes back to the workers without a reviewer run.
+    this.history.resetGates(T);
     T.gateHead = git(merge, 'rev-parse', 'HEAD');
     this.setStep(n, 'gates'); // saves the state
     await this.pauseGate();
@@ -245,55 +247,12 @@ export class SwarmTicket extends SwarmOptimize {
     const rv = await this.reviewMerge(round, merge);
     if (rv.verdict === 'PASS') {
       T.commands = [...(this.sw.checks ?? []).map((c) => `${c}: ok (runner)`), ...rv.commands];
+      this.history.recordFindings(T, rv.findings);
+      this.history.closeRound(T, 'pass');
       this.save();
       return true;
     }
     this.reviewFail(n, rv);
     return false;
-  }
-
-  /** Review the merged round and log its row. */
-  async reviewMerge({ n, issue, tier }, merge) {
-    const T = this.t(n);
-    const head = git(merge, 'rev-parse', 'HEAD');
-    T.reviewHead = head;
-    this.setStep(n, 'review'); // saves the state
-    setStatus(this.cfg, n, 'In review');
-    const rv = await this.review({ n, issue, cwd: merge, tier });
-    delete T.reviewHead;
-    if (git(merge, 'rev-parse', 'HEAD') !== head || git(merge, 'status', '--porcelain', '--untracked-files=no')) {
-      this.emit(`#${n} reviewer changed the worktree; reset`);
-      git(merge, 'reset', '--hard', head);
-    }
-    const note =
-      rv.verdict === 'PASS'
-        ? clip(rv.commands.join('; '), 200)
-        : clip(rv.findings.map((f) => `${f.file}: ${f.problem}`).join('; '), 300);
-    T.rows.push(
-      `| #${n} | ${T.rounds} | ${tierName(tier)} | ${rv.verdict} | ${note.replaceAll('|', '/').replaceAll(/\r?\n/gu, ' ')} |`,
-    );
-    this.emit(`#${n} reviewer ${rv.verdict}${rv.verdict === 'FAIL' ? `: ${rv.findings.length} finding(s)` : ''}`);
-    return rv;
-  }
-
-  reviewFail(n, rv) {
-    const T = this.t(n);
-    setStatus(this.cfg, n, 'In progress');
-    const prev = new Set(T.findings.map((f) => `${f.file}|${f.problem}`));
-    T.findings = rv.findings.map((f) => markRepeat(f, prev));
-    T.failRounds = (T.failRounds ?? 0) + 1;
-    T.unfinished = Boolean(rv.unfinished);
-    // Work left undone because of the size goes to the optimizer before the ladder takes a step.
-    if (T.unfinished && this.cfg.swarm?.optimizer && !T.triggered?.includes('size')) {
-      this.save();
-      return;
-    }
-    // Small, new findings need no stronger model: they count as a soft failure, like a gate failure.
-    softOrHardFail(
-      T,
-      T.findings.every((f) => f.size === 'small' && !f.repeat),
-      this.sw.gateFailsPerTier,
-    );
-    this.save();
   }
 }

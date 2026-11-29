@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, rmS
 import path from 'node:path';
 import { loadConfig } from '../update-gh-board/board.mjs';
 import { AGENT_ALLOW, AGENT_DENY, findClaude } from './agents.mjs';
+import * as history from './history.mjs';
 import { processAlive, readJson, runnerLive } from './hud-files.mjs';
 import { STOPPED, applyRetry } from './ladder.mjs';
 import { changedFiles, livePeers, peerLines, pidAlive } from './peers.mjs';
@@ -39,6 +40,8 @@ export class SwarmBase {
   readOnly = false;
   /** True after a `drain` request: no new ticket starts. */
   draining = false;
+  /** The round recorder: here, so the runner layers above need no import of their own. */
+  history = history;
 
   constructor(cfg, key, base) {
     this.cfg = cfg;
@@ -73,6 +76,7 @@ export class SwarmBase {
     const T = this.t(n);
     T.step = step;
     T.stepAt = step ? new Date().toISOString() : null;
+    history.noteStep(T, step);
     this.save();
   }
   /**

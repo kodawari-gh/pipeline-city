@@ -126,6 +126,8 @@ ${facts.join('\n')}
     }
     T.split = { children, tier };
     T.phase = 'split';
+    // A round that a timeout cut ends here: the sub-tickets do its work.
+    this.history.closeRound(T, 'fail', T.timedOutWork ? 'build' : undefined);
     this.setStep(n, null); // saves the state
     // The sub-tickets squash onto the integration branch: no worktree may hold it.
     this.saveWip(n);
