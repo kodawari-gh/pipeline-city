@@ -1,5 +1,6 @@
-// The HUD server: the page, the orb engine and a Server-Sent Events stream of the view model, on 127.0.0.1.
-import { mkdirSync, readFileSync, watch } from 'node:fs';
+// The HUD server: the pages (v1 and v2), the orb engine and a Server-Sent Events stream of the view model, on
+// 127.0.0.1.
+import { mkdirSync, readFileSync, statSync, watch } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { allDecisions } from './decisions.mjs';
@@ -18,6 +19,12 @@ const FILES = {
   '/': ['hud.html', 'text/html; charset=utf-8'],
   '/alerts.mjs': ['hud-alerts.mjs', 'text/javascript; charset=utf-8'],
   '/orbs.js': ['vendor/thinking-orbs/engine.es.js', 'text/javascript; charset=utf-8'],
+};
+const V2 = path.join(import.meta.dirname, 'v2');
+const V2_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
 };
 
 const parentOf = (base) => Number(/^parent\/(?<n>\d+)$/u.exec(base ?? '')?.groups.n) || null;
@@ -147,7 +154,31 @@ function streams(root, makeCache, orch) {
 
 function serveFile(res, [file, type]) {
   res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
-  res.end(readFileSync(path.join(import.meta.dirname, file)));
+  res.end(readFileSync(path.resolve(import.meta.dirname, file)));
+}
+
+/**
+ * The `[file, type]` of a path of HUD v2: the page at `/v2`, and each file of the `v2/` folder below it. Null
+ * for no such file, and for a path that leaves the folder.
+ */
+function v2File(pathname) {
+  const name = /^\/v2(?:\/(?<name>.*))?$/u.exec(pathname);
+  if (!name) {
+    return null;
+  }
+  const file = path.resolve(V2, name.groups.name || 'index.html');
+  const type = V2_TYPES[path.extname(file)];
+  const inside = file.startsWith(`${V2}${path.sep}`);
+  return inside && type && statSync(file, { throwIfNoEntry: false })?.isFile() ? [file, type] : null;
+}
+
+function serveAsset(res, pathname) {
+  const found = Object.hasOwn(FILES, pathname) ? FILES[pathname] : v2File(pathname);
+  if (found) {
+    serveFile(res, found);
+  } else {
+    res.writeHead(404).end();
+  }
 }
 
 function route({ hub, act, chat }, req, res) {
@@ -166,10 +197,8 @@ function route({ hub, act, chat }, req, res) {
     // A followed chat is transcript text: only the own address gets it.
     const followed = ownHost(req) ? url.searchParams.get('chat') : null;
     hub.add(res, url.searchParams.get('key') || undefined, followed || undefined);
-  } else if (Object.hasOwn(FILES, url.pathname)) {
-    serveFile(res, FILES[url.pathname]);
   } else {
-    res.writeHead(404).end();
+    serveAsset(res, url.pathname);
   }
 }
 
