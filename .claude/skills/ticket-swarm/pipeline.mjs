@@ -6,7 +6,7 @@ import { readJson } from './hud-files.mjs';
 import { EFFORTS, MODELS } from './ladder.mjs';
 import { fieldOf, isObject, schemaErrors } from './pipeline-schema.mjs';
 
-const PIPELINE_FILE = 'docs/agents/pipeline.json';
+export const PIPELINE_FILE = 'docs/agents/pipeline.json';
 
 /** The built-in profile: a ticket with the line `Tests: none` gets no tester. */
 const BUILTIN_PROFILES = { 'no-tests': { when: 'Tests: none', remove: ['tester'] } };

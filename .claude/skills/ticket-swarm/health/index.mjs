@@ -5,6 +5,7 @@ import { run } from '../../update-gh-board/board.mjs';
 import { contextChecks } from './context.mjs';
 import { customChecks } from './custom.mjs';
 import { hygieneChecks } from './hygiene.mjs';
+import { pipelineChecks } from './pipeline.mjs';
 import { runtimeChecks } from './runtime.mjs';
 import { searchChecks } from './search.mjs';
 import { standardsChecks } from './standards.mjs';
@@ -32,6 +33,7 @@ export const CHECKS = [
   ...trackerChecks,
   ...runtimeChecks,
   ...hygieneChecks,
+  ...pipelineChecks,
 ];
 
 const TIMEOUT_MS = 60e3;
