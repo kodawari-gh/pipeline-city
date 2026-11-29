@@ -19,7 +19,7 @@ const navigation = () => ({
     location.hash = hash;
   },
   inspector: byId('inspector'),
-  post: (path, body) => void post(path, body),
+  post,
 });
 
 async function renderView() {
@@ -117,7 +117,7 @@ function changeRoute() {
   void renderView();
 }
 
-/** A request of a command. Its output comes with the stream; a refusal shows in the Output tab. */
+/** A request of a command: true when it ran. Its output comes with the stream; a refusal shows in the Output tab. */
 async function post(path, body) {
   let failure = null;
   try {
@@ -131,11 +131,13 @@ async function post(path, body) {
     failure = { code: 1, out: error.message };
   }
   if (failure) {
-    state.actions.set(`refused-${state.actions.size}`, { action: body.action, done: true, ...failure });
+    const action = body.action ?? path.slice(1);
+    state.actions.set(`refused-${state.actions.size}`, { action, done: true, ...failure });
     state.tab = 'output';
     byId('panel').hidden = false;
     renderPanel();
   }
+  return !failure;
 }
 
 const app = {
@@ -151,7 +153,8 @@ function listenCommands() {
   byId('command').addEventListener('click', () => box.open());
   listenKeys({
     view: () => state.route.view,
-    busy: () => box.isOpen(),
+    // An open dialog keeps its keys.
+    busy: () => box.isOpen() || Boolean(document.querySelector('dialog[open]')),
     perform: (action) => perform(action, { model: state.model, route: state.route, app, box }),
   });
 }

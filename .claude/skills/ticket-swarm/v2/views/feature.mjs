@@ -1,6 +1,6 @@
 // The Feature view of HUD v2: the head with the run controls, and the graph of the tickets. SPEC section 5.2.
 import { graphCanvas } from '../canvas.mjs';
-import { openChat } from '../chat.mjs';
+import { openChat, restoreChat } from '../chat.mjs';
 import { h } from '../dom.mjs';
 import { empty } from '../empty.mjs';
 import { hiveBar } from '../hive.mjs';
@@ -123,4 +123,8 @@ export function render(el, model, nav) {
   const node = (ticket) => ticketNode(ticket, { feature, model, selected });
   canvases.get(box).update(feature, node, graph);
   hiveBar(el, model);
+  // A selected ticket has the inspector; the chat comes back after it.
+  if (!selected) {
+    restoreChat(nav.inspector, n, nav.post);
+  }
 }

@@ -190,6 +190,10 @@
   font-weight: 600;
 }
 
+.chip[data-tone='green'] {
+  --tone: var(--green);
+}
+
 .chip[data-tone='blue'] {
   --tone: var(--blue);
 }

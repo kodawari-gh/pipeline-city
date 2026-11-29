@@ -277,45 +277,112 @@
   padding: 0.75rem;
 }
 
+.chat header,
+.chat-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .chat h2 {
+  flex: 1;
   margin: 0;
   font-size: 1rem;
 }
 
-.chat-log {
+.chat select {
   flex: 1;
-  overflow: auto;
-}
-
-.chat .msg {
-  margin: 0 0 0.5rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.chat .msg.user {
-  padding: 0.375rem 0.5rem;
-  border-radius: 0.375rem;
-  background: var(--raised);
-}
-
-.chat .msg.step {
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-
-.chat-send {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.chat-send textarea {
-  flex: 1;
+  min-width: 0;
+  height: 1.75rem;
   border: 1px solid var(--line);
   border-radius: 0.375rem;
   background: var(--canvas);
   color: inherit;
   font: inherit;
+}
+
+.chat-log {
+  flex: 1;
+  overflow: auto;
+  min-height: 6rem;
+}
+
+.chat .msg {
+  margin: 0 0 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat .msg.user {
+  width: fit-content;
+  max-width: 88%;
+  margin-left: auto;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.625rem;
+  background: var(--raised);
+}
+
+.chat .msg.step {
+  margin-bottom: 0.375rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.chat summary {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.chat details pre {
+  max-height: 14rem;
+  margin: 0.25rem 0;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.chat-note {
+  margin: 0;
+  color: var(--muted);
+  white-space: pre-line;
+  font-size: 0.75rem;
+}
+
+.chat-send {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.chat-send textarea {
+  flex: 1;
+  resize: vertical;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+  background: var(--canvas);
+  color: inherit;
+  font: inherit;
+}
+
+.confirm {
+  max-width: 24rem;
+  border: 1px solid var(--line);
+  border-radius: 0.625rem;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.confirm h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.confirm div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 
 @keyframes shimmer {

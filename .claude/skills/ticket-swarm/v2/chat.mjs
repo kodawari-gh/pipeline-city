@@ -1,86 +1,237 @@
-// The orchestrator chat of a parent in the inspector: its messages, its start action and a message box.
-// SPEC section 5.2.
+// The orchestrator chat of a feature in the inspector: start, stop, send, attach and the stream of messages.
+// The chat of a feature stays open, with its drafts, until the owner closes it. SPEC section 5.2.
+import { MODELS } from '../ladder.mjs';
+import { draw } from './chat-draw.mjs';
 import { h } from './dom.mjs';
 
-const message = ({ kind, text, tool }) => {
-  const head = kind === 'tool' ? `${tool.name} ` : '';
-  const [first] = text.trim().split('\n');
-  return kind === 'user' || kind === 'assistant'
-    ? h('p', { class: `msg ${kind}` }, text)
-    : h('p', { class: 'msg step', title: text }, h('b', {}, head), first);
-};
+/** What the page keeps per feature, `{ open, pick }`, and the unsent text of each chat id. */
+const kept = new Map();
+const drafts = new Map();
+/** The chat in the page, or the last one: only it has an event stream. */
+let current = null;
 
-function draw(chat) {
-  const { parts, parent, hud, data } = chat;
-  const live = Boolean(hud?.orchestrators?.some((o) => o.parent === parent && o.live));
-  const off = hud && !hud.chats;
-  parts.turnOn.hidden = !off;
-  parts.start.hidden = live;
-  parts.form.hidden = off || !data || data.readOnly;
-  const messages = off ? [] : (data?.messages ?? []);
-  const empty = off ? 'Orchestrator chats are off.' : 'No messages yet.';
-  const atEnd = parts.log.scrollHeight - parts.log.scrollTop - parts.log.clientHeight < 40;
-  parts.log.replaceChildren(
-    ...(messages.length > 0 ? messages.map((m) => message(m)) : [h('p', { class: 'msg step' }, empty)]),
-  );
-  if (atEnd) {
-    parts.log.scrollTop = parts.log.scrollHeight;
+function memory(parent) {
+  if (!kept.has(parent)) {
+    kept.set(parent, { open: false, pick: `p${parent}` });
+  }
+  return kept.get(parent);
+}
+
+function button(text, click, props = {}) {
+  const el = h('button', { type: 'button', ...props }, text);
+  el.addEventListener('click', click);
+  return el;
+}
+
+const redraw = (chat) => draw(chat, memory(chat.parent).pick);
+
+async function readSessions(chat) {
+  if (!chat.hud?.chats) {
+    return;
+  }
+  try {
+    const response = await fetch('/sessions');
+    if (response.ok) {
+      const { sessions } = await response.json();
+      chat.sessions = sessions;
+      redraw(chat);
+    }
+  } catch {
+    // The next read tries again.
   }
 }
 
-function elements(parent, post) {
-  const turnOn = h('button', { type: 'button' }, 'Show orchestrator chats');
-  turnOn.addEventListener('click', () => post('/settings', { chats: true }));
-  const start = h('button', { type: 'button', class: 'primary' }, 'Start orchestrator');
-  start.addEventListener('click', () => post('/orch', { action: 'start', parent, model: 'opus' }));
-  const box = h('textarea', { rows: 2, maxlength: 8000, placeholder: 'Message the orchestrator' });
-  const form = h('form', { class: 'chat-send' }, box, h('button', { type: 'submit' }, 'Send'));
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const text = box.value.trim();
-    if (text) {
-      box.value = '';
-      post('/orch', { action: 'send', parent, text });
-    }
-  });
-  return { turnOn, start, form, log: h('div', { class: 'chat-log', tabindex: '0', 'aria-label': 'Chat' }) };
+function takeModel(chat, { hud }) {
+  const turned = Boolean(hud.chats) !== Boolean(chat.hud?.chats);
+  chat.hud = hud;
+  if (!hud.chats) {
+    // Keep no transcript text in the page while the setting is off.
+    chat.data = null;
+  }
+  redraw(chat);
+  if (turned) {
+    void readSessions(chat);
+  }
 }
 
-/** Opens the chat of `parent` in the aside `inspector`. Its stream ends when the chat leaves the page. */
-export function openChat(inspector, parent, post) {
-  const parts = elements(parent, post);
-  const el = h(
+/** Follows the picked chat in a new event stream. */
+function connect(chat) {
+  chat.source?.close();
+  const query = new URLSearchParams({ chat: memory(chat.parent).pick });
+  const source = new EventSource(`/events?${query}`);
+  chat.source = source;
+  source.addEventListener('message', (event) => takeModel(chat, JSON.parse(event.data)));
+  source.addEventListener('chat', (event) => {
+    chat.data = JSON.parse(event.data);
+    redraw(chat);
+  });
+}
+
+function showDraft(chat) {
+  chat.parts.box.value = drafts.get(memory(chat.parent).pick) ?? '';
+}
+
+function pickChat(chat, id) {
+  memory(chat.parent).pick = id;
+  chat.data = null;
+  chat.opened.clear();
+  showDraft(chat);
+  connect(chat);
+  redraw(chat);
+}
+
+async function send(chat, post) {
+  const id = memory(chat.parent).pick;
+  const text = chat.parts.box.value.trim();
+  if (!text) {
+    return;
+  }
+  drafts.delete(id);
+  showDraft(chat);
+  const sent = await post('/orch', { action: 'send', parent: Number(id.slice(1)), text });
+  // A refused text comes back, unless the owner has written a new one.
+  if (!sent && !drafts.get(id)) {
+    drafts.set(id, text);
+    showDraft(chat);
+  }
+}
+
+function sendForm(chat, post) {
+  const box = h('textarea', { rows: 2, maxlength: 8000, placeholder: 'Message the orchestrator' });
+  const form = h('form', { class: 'chat-send' }, box, h('button', { type: 'submit' }, 'Send'));
+  box.addEventListener('input', () => drafts.set(memory(chat.parent).pick, box.value));
+  box.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    void send(chat, post);
+  });
+  return { box, form };
+}
+
+/** Asks before it ends the orchestrator of the picked chat. */
+function confirmStop(chat, post) {
+  const parent = Number(memory(chat.parent).pick.slice(1));
+  const dialog = h(
+    'dialog',
+    { class: 'confirm', 'aria-label': 'Stop the orchestrator' },
+    h('h2', {}, `Stop the orchestrator of #${parent}?`),
+    h('p', {}, 'Only the orchestrator ends. Its runner keeps running: use Drain to end that.'),
+    h(
+      'div',
+      {},
+      button('Cancel', () => dialog.close()),
+      button(
+        'Stop',
+        () => {
+          dialog.close();
+          void post('/orch', { action: 'stop', parent });
+        },
+        { class: 'primary' },
+      ),
+    ),
+  );
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+function startRow(chat, post) {
+  const model = h('select', { 'aria-label': 'Model' }, ...MODELS.map((m) => h('option', { value: m }, m)));
+  model.value = 'opus';
+  const start = async () => {
+    const { parent } = chat;
+    if (await post('/orch', { action: 'start', parent, model: model.value })) {
+      pickChat(chat, `p${parent}`);
+    }
+  };
+  const go = button('Start orchestrator', () => void start(), { class: 'primary' });
+  return h('div', { class: 'chat-bar' }, model, go);
+}
+
+function elements(chat, post) {
+  const pick = h('select', { 'aria-label': 'Chat to follow' });
+  pick.addEventListener('change', () => pickChat(chat, pick.value));
+  pick.addEventListener('focus', () => void readSessions(chat));
+  return {
+    pick,
+    state: h('span', { class: 'chip', hidden: true }),
+    stop: button('Stop', () => confirmStop(chat, post), {
+      title: 'End the orchestrator process; its runner keeps running',
+      hidden: true,
+    }),
+    turnOn: button('Show orchestrator chats', () => void post('/settings', { chats: true })),
+    turnOff: button('Hide chats', () => void post('/settings', { chats: false }), { class: 'ghost' }),
+    start: startRow(chat, post),
+    log: h('div', { class: 'chat-log', tabindex: '0', 'aria-label': 'Chat' }),
+    note: h('p', { class: 'chat-note', hidden: true }),
+    ...sendForm(chat, post),
+  };
+}
+
+function build(inspector, parent, post) {
+  const chat = { parent, hud: null, data: null, sessions: [], opened: new Set(), seen: null, source: null };
+  const parts = elements(chat, post);
+  chat.parts = parts;
+  const close = () => {
+    dismissChat(inspector);
+    inspector.hidden = true;
+  };
+  chat.el = h(
     'section',
-    { class: 'chat' },
-    h('h2', {}, `Orchestrator of #${parent}`),
-    parts.turnOn,
+    { class: 'chat', 'data-n': parent },
+    h(
+      'header',
+      {},
+      h('h2', {}, `Orchestrator of #${parent}`),
+      parts.state,
+      parts.stop,
+      button('Close', close, { class: 'ghost' }),
+    ),
+    h('div', { class: 'chat-bar' }, parts.pick, parts.turnOn, parts.turnOff),
     parts.start,
     parts.log,
+    parts.note,
     parts.form,
   );
-  inspector.replaceChildren(el);
+  return chat;
+}
+
+function show(inspector, parent, post) {
+  if (current?.parent !== parent) {
+    current?.source.close();
+    current = build(inspector, parent, post);
+    showDraft(current);
+    redraw(current);
+    connect(current);
+  }
+  if (current.el.parentElement !== inspector) {
+    inspector.replaceChildren(current.el);
+    current.parts.log.scrollTop = current.parts.log.scrollHeight;
+  }
   inspector.hidden = false;
-  const chat = { parts, parent, hud: null, data: null };
-  const source = new EventSource(`/events?chat=p${parent}`);
-  const take = (change) => (event) => {
-    if (!el.isConnected || inspector.hidden) {
-      source.close();
-      return;
-    }
-    change(JSON.parse(event.data));
-    draw(chat);
-  };
-  source.addEventListener(
-    'message',
-    take((model) => {
-      chat.hud = model.hud;
-    }),
-  );
-  source.addEventListener(
-    'chat',
-    take((data) => {
-      chat.data = data;
-    }),
-  );
-  draw(chat);
+}
+
+/** Opens the chat of `parent` in the aside `inspector`. `post(path, body)` resolves to true when it ran. */
+export function openChat(inspector, parent, post) {
+  memory(parent).open = true;
+  show(inspector, parent, post);
+}
+
+/** Shows the chat of `parent` again when the owner left it open. */
+export function restoreChat(inspector, parent, post) {
+  if (memory(parent).open) {
+    show(inspector, parent, post);
+  }
+}
+
+/** The owner closes what `inspector` shows: a chat in it stays closed. */
+export function dismissChat(inspector) {
+  if (current && current.el.parentElement === inspector && !inspector.hidden) {
+    memory(current.parent).open = false;
+  }
 }

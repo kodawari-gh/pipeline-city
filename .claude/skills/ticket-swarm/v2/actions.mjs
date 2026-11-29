@@ -1,4 +1,5 @@
 // What a key action of `commands.mjs` does in the shell.
+import { dismissChat } from './chat.mjs';
 import { matchCommands } from './commands.mjs';
 import { moveFocus } from './keys.mjs';
 
@@ -28,6 +29,7 @@ function runCommand(id, query, { model, app }) {
 function close({ route, app }) {
   const inspector = byId('inspector');
   if (!inspector.hidden || route.query.sel) {
+    dismissChat(inspector);
     inspector.hidden = true;
     if (route.query.sel) {
       app.go(`#${[route.view, route.arg].filter(Boolean).join('/')}`);
