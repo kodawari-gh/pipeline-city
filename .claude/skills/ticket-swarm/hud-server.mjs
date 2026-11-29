@@ -1,5 +1,6 @@
-// The HUD server: the page, the orb engine and a Server-Sent Events stream of the view model, on 127.0.0.1.
-import { mkdirSync, readFileSync, watch } from 'node:fs';
+// The HUD server: the pages (v1 and v2), the orb engine and a Server-Sent Events stream of the view model, on
+// 127.0.0.1.
+import { mkdirSync, readFileSync, statSync, watch } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { allDecisions } from './decisions.mjs';
@@ -18,6 +19,14 @@ const FILES = {
   '/': ['hud.html', 'text/html; charset=utf-8'],
   '/alerts.mjs': ['hud-alerts.mjs', 'text/javascript; charset=utf-8'],
   '/orbs.js': ['vendor/thinking-orbs/engine.es.js', 'text/javascript; charset=utf-8'],
+  // `v2/marks.mjs` imports it as `../ladder.mjs`.
+  '/ladder.mjs': ['ladder.mjs', 'text/javascript; charset=utf-8'],
+};
+const V2 = path.join(import.meta.dirname, 'v2');
+const V2_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
 };
 
 const parentOf = (base) => Number(/^parent\/(?<n>\d+)$/u.exec(base ?? '')?.groups.n) || null;
@@ -38,13 +47,14 @@ function message({ root, cache, orch }, key) {
   const now = new Date();
   const closed = new Set(cache.closed.items());
   const lists = { worktrees: cache.worktrees() ?? [], peers: cache.peers(), stale: cache.stale.items() ?? [] };
-  const git = { ...lists, closed, branches: cache.branches.items() ?? [] };
+  const features = { boards: cache.features.items() ?? [], boardsError: cache.features.error() };
+  const git = { ...lists, ...features, closed, branches: cache.branches.items() ?? [] };
   const first = snapshot(root, now, { key, ...git });
   const selected = key ?? first.runs[0]?.key ?? null;
   const parent = parentOf(first.runs.find((r) => r.key === selected)?.base);
   const board = parent === null ? null : cache.board(parent);
   const model = board?.data ? snapshot(root, now, { key, ...git, board: board.data }) : first;
-  const lazy = [cache.stale, cache.closed, cache.branches].map((c) => c.items());
+  const lazy = [cache.stale, cache.closed, cache.branches, cache.features].map((c) => c.items());
   const read = [cache.worktrees(), ...lazy].every((list) => list !== null);
   const ready = read && (parent === null || Boolean(board && !board.pending));
   const auto = { chats: orch.chats(), orchestrators: orch.list() };
@@ -133,6 +143,7 @@ function streams(root, makeCache, orch) {
   };
   const refreshBoards = () => {
     void cache.closed.refresh(true);
+    void cache.features.refresh(true);
     for (const client of clients) {
       const { parent } = message({ root, cache, orch }, client.key).hud;
       if (parent !== null) {
@@ -147,7 +158,31 @@ function streams(root, makeCache, orch) {
 
 function serveFile(res, [file, type]) {
   res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
-  res.end(readFileSync(path.join(import.meta.dirname, file)));
+  res.end(readFileSync(path.resolve(import.meta.dirname, file)));
+}
+
+/**
+ * The `[file, type]` of a path of HUD v2: the page at `/v2`, and each file of the `v2/` folder below it. Null
+ * for no such file, and for a path that leaves the folder.
+ */
+function v2File(pathname) {
+  const name = /^\/v2(?:\/(?<name>.*))?$/u.exec(pathname);
+  if (!name) {
+    return null;
+  }
+  const file = path.resolve(V2, name.groups.name || 'index.html');
+  const type = V2_TYPES[path.extname(file)];
+  const inside = file.startsWith(`${V2}${path.sep}`);
+  return inside && type && statSync(file, { throwIfNoEntry: false })?.isFile() ? [file, type] : null;
+}
+
+function serveAsset(res, pathname) {
+  const found = Object.hasOwn(FILES, pathname) ? FILES[pathname] : v2File(pathname);
+  if (found) {
+    serveFile(res, found);
+  } else {
+    res.writeHead(404).end();
+  }
 }
 
 function route({ hub, act, chat }, req, res) {
@@ -166,10 +201,8 @@ function route({ hub, act, chat }, req, res) {
     // A followed chat is transcript text: only the own address gets it.
     const followed = ownHost(req) ? url.searchParams.get('chat') : null;
     hub.add(res, url.searchParams.get('key') || undefined, followed || undefined);
-  } else if (Object.hasOwn(FILES, url.pathname)) {
-    serveFile(res, FILES[url.pathname]);
   } else {
-    res.writeHead(404).end();
+    serveAsset(res, url.pathname);
   }
 }
 
@@ -213,7 +246,7 @@ export async function startServer({ root, port, ...options }) {
   });
   const stopWatch = watchSwarm(root, hub.schedule);
   const { cache } = hub;
-  const timed = [cache.stale, cache.closed, cache.branches];
+  const timed = [cache.stale, cache.closed, cache.branches, cache.features];
   const loaded = Promise.all([cache.refreshWorktrees(), ...timed.map((c) => c.refresh(true))]);
   // The tick also shows a runner whose heartbeat grew stale: no file changes then.
   const timer = setInterval(() => {

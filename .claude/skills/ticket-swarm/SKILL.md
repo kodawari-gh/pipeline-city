@@ -99,15 +99,15 @@ Live data for a HUD: each ticket in the state file has `step` (`code`, `test`, `
 ## HUD
 
 ```text
-node .claude/skills/ticket-swarm/hud.mjs [--port 4471] [--no-open] [--root <dir>] [--shot <out.png> [--width N] [--theme light|dark]]
+node .claude/skills/ticket-swarm/hud.mjs [--port 4471] [--no-open] [--root <dir>] [--shot <out.png> [--view <name>] [--width N] [--theme light|dark]]
 ```
 
-It serves one live page on 127.0.0.1 and opens the browser.
+It serves one live page on 127.0.0.1 and opens the browser. `/v2` is the shell of HUD v2 (`docs/swarm-hud/SPEC.md`): the files of `v2/`, one module per view in `v2/views/`, with no build step.
 
 - `--port`: the port. It falls back to `swarm.hudPort` of `docs/agents/board.json`, then 4471.
 - `--no-open`: do not open the browser.
 - `--root`: the repo root. Use `--root .claude/skills/ticket-swarm/fixtures/hud` without a live run.
-- `--shot`: save a screenshot (real GPU) and exit. `--width` and `--theme` set its width and theme.
+- `--shot`: save a screenshot (real GPU) and exit. `--width` and `--theme` set its width and theme. `--view <name>` shoots `/v2#<name>`.
 
 It reads the run files in `.claude/swarm/`, the git worktrees, the live runs (`peers`) and the parent's board. A root that is no git checkout takes its worktrees, live runs and boards from `<root>/hud-data.json`. It is read-only apart from `POST /action`.
 

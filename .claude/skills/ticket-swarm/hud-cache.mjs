@@ -11,12 +11,15 @@ function timedCache({ read, ms, label }, changed) {
   let items = null;
   let tried = 0;
   let pending = null;
+  let failure = null;
   const load = async () => {
     tried = Date.now();
     try {
       items = await read();
+      failure = null;
     } catch (error) {
-      console.error(`${label} not read: ${error.message}`);
+      failure = `${label} not read: ${error.message}`;
+      console.error(failure);
       items ??= [];
     }
     pending = null;
@@ -31,7 +34,7 @@ function timedCache({ read, ms, label }, changed) {
     pending ??= load();
     await pending;
   };
-  return { refresh, items: () => items };
+  return { refresh, items: () => items, error: () => failure };
 }
 
 /** The git and board data of `source`. `changed` runs after each read. */
@@ -72,10 +75,12 @@ export function dataCache(source, changed) {
   const stale = timedCache({ read: source.stale, ms: STALE_MS, label: 'stale worktrees' }, changed);
   const closed = timedCache({ read: source.closed, ms: BOARD_MS, label: 'closed issues' }, changed);
   const branches = timedCache({ read: source.branches, ms: STALE_MS, label: 'merged branches' }, changed);
+  const features = timedCache({ read: source.features, ms: BOARD_MS, label: 'GitHub features' }, changed);
   return {
     stale,
     closed,
     branches,
+    features,
     refreshWorktrees,
     refreshBoard,
     worktrees: () => worktrees,

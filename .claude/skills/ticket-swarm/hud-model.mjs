@@ -2,8 +2,10 @@
 // arguments.
 import path from 'node:path';
 import { STATUSES } from '../update-gh-board/board.mjs';
-import { agentList, pauseModel, slotsModel } from './hud-agents.mjs';
-import { changedMs, listFiles, readJson, readLines, readText, runnerLive } from './hud-files.mjs';
+import { agentList, liveRuns, pauseModel, slotsModel } from './hud-agents.mjs';
+import { featuresModel } from './hud-features.mjs';
+import { changedMs, processAlive, readJson, readLines, readText, runKeys, runnerLive } from './hud-files.mjs';
+import { barsModel } from './hud-hive.mjs';
 import {
   alertId,
   events,
@@ -18,8 +20,6 @@ import {
 import { leftoverWarnings } from './hud-leftovers.mjs';
 import { usageModel } from './hud-usage.mjs';
 import { ladderTier, tierAt, MODELS, STOPPED } from './ladder.mjs';
-import { REQUEST_FILE } from './options.mjs';
-import { overlap, pidAlive as processAlive } from './peers.mjs';
 
 /** @typedef {import('./peers.mjs').Peer} Peer */
 
@@ -30,15 +30,6 @@ import { overlap, pidAlive as processAlive } from './peers.mjs';
 
 /** Every tier, haiku medium first. */
 const LADDER = Array.from({ length: MODELS.length * 3 }, (_, i) => tierAt(MODELS[0], i));
-
-/** The keys of every run with a state file, a log or a heartbeat. */
-function runKeys(dir) {
-  const keys = listFiles(dir)
-    .filter((f) => !REQUEST_FILE.test(f))
-    .map((f) => /^(?<key>.+)\.(?:json|log|alive)$/u.exec(f)?.groups.key)
-    .filter(Boolean);
-  return [...new Set(keys)];
-}
 
 /**
  * The tickets of a state. One that was closed on GitHub shows `closed`: the state keeps the phase it had when
@@ -86,6 +77,7 @@ function readRun(dir, key, { now, pidAlive, closed }) {
   return {
     key,
     base: state?.base ?? null,
+    pause: pauseModel(dir, key, now),
     tickets,
     lines,
     live,
@@ -96,11 +88,12 @@ function readRun(dir, key, { now, pidAlive, closed }) {
   };
 }
 
-function summary({ key, base, live, old, died, changedAt, tickets }) {
+function summary({ key, base, pause, live, old, died, changedAt, tickets }) {
   const all = Object.values(tickets);
   return {
     key,
     base,
+    pause,
     live,
     old,
     died,
@@ -187,14 +180,28 @@ function alerts({ key, base, lines, tickets, died, old, closed }) {
   return list;
 }
 
-function runModel(root, run, { now, board, worktrees, stale }) {
+/** The tickets, slots and pause of a run, and the agents and free slots of a live one. */
+function crew(root, run, { now, board }) {
   const dir = path.join(root, '.claude', 'swarm');
-  const { key, lines, tickets: states, live, died } = run;
+  const { key, lines, tickets: states, live } = run;
   const cards = new Map((board?.children ?? []).map((c) => [c.n, c]));
   const tickets = Object.entries(states).map((entry) => ticketModel(lines, entry, cards));
   const slots = slotsModel(root, dir, run);
   const pause = pauseModel(dir, key, now);
   const agents = live ? agentList({ dir: path.join(dir, key), tickets, slots: slots.now, board, pause }) : [];
+  return { tickets, slots, pause, agents };
+}
+
+/** The board of a run's parent among all `boards`; null with none. */
+function boardOf(run, boards) {
+  const parent = Number(/^parent\/(?<n>\d+)$/u.exec(run.base ?? '')?.groups.n);
+  return Object.values(boards ?? {}).find((b) => b?.parent?.n === parent) ?? null;
+}
+
+function runModel(root, run, { now, board, worktrees, stale }) {
+  const dir = path.join(root, '.claude', 'swarm');
+  const { key, lines, tickets: states, live, died } = run;
+  const { tickets, slots, pause, agents } = crew(root, run, { now, board });
   return {
     live,
     died,
@@ -212,41 +219,41 @@ function runModel(root, run, { now, board, worktrees, stale }) {
   };
 }
 
-/** Each live run, with the files it shares with each other live run. */
-function liveRuns(peers) {
-  return peers.map(({ key, pid, running, files }) => ({
-    key,
-    pid,
-    running,
-    overlaps: peers
-      .filter((p) => p.key !== key)
-      .map((p) => ({ key: p.key, files: overlap(files, p.files) }))
-      .filter((o) => o.files.length > 0),
-  }));
-}
-
 /**
  * Everything the HUD page shows: every run, newest change first and the old ones last, the run `key`
  * (default: the first), the live runs (`peers`) and the stale and kept items of `gc` (`stale`). `closed` holds
- * the closed issues and `branches` the merged branches. `warnings` names what is left behind. `run` is null
- * when there is no such run.
+ * the closed issues and `branches` the merged branches. `boards` holds every parent of the GitHub board, for
+ * `features`, `loose` and `shipped`. `warnings` names what is left behind and a failed read of the boards
+ * (`boardsError`). `run` is null when there is no such run. `hive` holds the agents and free slots of the live
+ * runs, `status` the global state.
  * @param {string} root the repo root
  * @param {Date} now
  * @param {{ key?: string, board?: object | null, worktrees?: Worktree[], peers?: Peer[],
  *   stale?: import('./stale.mjs').StaleItem[], closed?: Set<number>,
- *   branches?: import('./hud-leftovers.mjs').MergedBranch[], pidAlive?: (pid: number) => boolean }} opts
+ *   branches?: import('./hud-leftovers.mjs').MergedBranch[], pidAlive?: (pid: number) => boolean,
+ *   boards?: import('./hud-features.mjs').FeatureBoard[], boardsError?: string | null }} opts
  */
 export function snapshot(root, now, opts = {}) {
   const { key, board = null, worktrees = [], peers = [], stale, closed = new Set(), pidAlive = processAlive } = opts;
-  const { branches = [] } = opts;
+  const { branches = [], boards, boardsError } = opts;
   const dir = path.join(root, '.claude', 'swarm');
   const found = runKeys(dir)
     .map((k) => readRun(dir, k, { now, pidAlive, closed }))
     .toSorted((a, b) => Number(a.old) - Number(b.old) || b.changedAt.localeCompare(a.changedAt));
   const selected = key ? found.find((r) => r.key === key) : found[0];
   const liveBases = new Set(found.filter((r) => r.live).map((r) => r.base));
+  const unread = boardsError ? [{ id: 'features', text: boardsError, command: null }] : [];
+  // `board` is the one of the selected run; the other live runs have theirs in `boards`.
+  const lists = found
+    .filter((r) => r.live)
+    .map((r) => {
+      const own = (r === selected && board) || boardOf(r, boards);
+      return { key: r.key, agents: crew(root, r, { now, board: own }).agents };
+    });
   return {
-    warnings: leftoverWarnings({ stale: stale ?? [], branches, closed, liveBases }),
+    ...barsModel({ dir, runs: found, lists, closed, now }),
+    ...featuresModel({ root, runs: found, boards, closed }),
+    warnings: [...leftoverWarnings({ stale: stale ?? [], branches, closed, liveBases }), ...unread],
     runs: found.map((r) => summary(r)),
     run: selected ? runModel(root, selected, { now, board, worktrees, stale }) : null,
     peers: liveRuns(peers),
