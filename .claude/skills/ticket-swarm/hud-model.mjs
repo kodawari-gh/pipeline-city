@@ -8,7 +8,7 @@ import { barsModel } from './hud-hive.mjs';
 import { alertId, events, failures, logLines, rerunCommand, startedAt, ticketAlerts, unfinished } from './hud-log.mjs';
 import { featuresAndInbox } from './hud-inbox.mjs';
 import { leftoverWarnings } from './hud-leftovers.mjs';
-import { usageModel } from './hud-usage.mjs';
+import { rosterModel, usageModel } from './hud-usage.mjs';
 import { ticketModel, ticketStates } from './hud-ticket.mjs';
 
 /** @typedef {import('./peers.mjs').Peer} Peer */
@@ -197,6 +197,7 @@ export function snapshot(root, now, opts = {}) {
     ...barsModel({ dir, runs: found, lists, closed, now }),
     ...featuresAndInbox({ root, runs: found, boards, stale, now, closed }),
     warnings: [...leftoverWarnings({ stale: stale ?? [], branches, closed, liveBases }), ...unread],
+    roster: rosterModel(root, found, now),
     runs: found.map((r) => summary(r)),
     run: selected ? runModel(root, selected, { now, board, worktrees, stale }) : null,
     peers: liveRuns(peers),

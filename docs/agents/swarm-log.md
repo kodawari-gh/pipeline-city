@@ -325,5 +325,8 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #336 | 3 | sonnet high | FAIL | .claude/skills/ticket-swarm/health/runtime.mjs: The shared-install Fix offers`swarm.install` (`npm ci`) in the checkout exactly when its node_modules links to a shared install; `npm ci`deletes through the junction and empties the install that other worktrees use. When`linkedDeps`is not empty, ... |
 | #336 | 4 | sonnet high | FAIL | .claude/skills/ticket-swarm/health/hygiene.mjs: The leftovers fix`git branch -d`can delete branches in use: new`parent/<n>`branches of open issues, live-run bases, and`ticket/_`branches that gc keeps (only non-kept items are excluded) all count as merged. Apply the`leftBehind` rules of ... |
 | #336 | 5 | sonnet xhigh | PASS | node --test .claude/skills/ticket-swarm/health-runtime.test.mjs .claude/skills/ticket-swarm/health.test.mjs: pass (57/57); npm run check: pass (10/10 gates) |
-| #334 | 1 | sonnet medium | FAIL | runner check failed: node --test ".claude/skills/\**/_.test.mjs" |
+| #334 | 1 | sonnet medium | FAIL | runner check failed: node --test ".claude/skills/\*_/\_.test.mjs" |
 | #334 | 2 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/{hud-model,hud,hud-post,hud-actions,hud-v2,hud-old,hud-slots}.test.mjs: PASS (86/86); npm run check: PASS (run by the runner on this HEAD); hud.mjs --shot ... |
+| #339 | 1 | haiku medium | FAIL | runner check failed: node --test ".claude/skills/\**/_.test.mjs" |
+| #339 | 2 | haiku medium | PASS | node --test .claude/skills/ticket-swarm/hud-roster.test.mjs: pass (9 of 9) |
+| #340 | 1 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/hud-roster.test.mjs .claude/skills/ticket-swarm/hud-v2-flow.test.mjs: pass (22/22); npm run check: pass (run by the runner on this HEAD, not rerun); hud.mjs ... |
