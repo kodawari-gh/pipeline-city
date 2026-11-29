@@ -33,12 +33,15 @@ function program(root, argv) {
   if (first === 'claude') {
     return [claudeBin(root), rest];
   }
+  if (first === 'gh') {
+    return ['gh', rest];
+  }
   return [process.execPath, first === 'board.mjs' ? [BOARD, ...rest] : [SELF, ...argv]];
 }
 
 /**
  * Run `node swarm.mjs <argv>` in `root`; an `argv` that starts with `board.mjs` runs that script, one with
- * `shell` runs a command line, and one with `claude` runs Claude.
+ * `shell` runs a command line, one with `claude` runs Claude, and one with `gh` runs the GitHub CLI.
  * `onOut` gets the output as it arrives.
  * @returns {Exec}
  */

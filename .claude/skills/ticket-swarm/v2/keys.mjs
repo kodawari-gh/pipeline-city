@@ -51,6 +51,10 @@ export function listenKeys({ view, busy, perform }) {
     // In the inbox, any other letter is the key of an answer button. A held key answers once.
     const letter = view() === 'inbox' && !e.repeat && /^[a-z]$/iu.test(key) ? `answer:${key.toUpperCase()}` : null;
     const action = second ?? keyAction([key], view()) ?? letter;
+    // A held `Y` accepts one answer.
+    if (action === 'accept' && e.repeat) {
+      return;
+    }
     if (action && !isNative(action, e.target) && perform(action)) {
       e.preventDefault();
     }

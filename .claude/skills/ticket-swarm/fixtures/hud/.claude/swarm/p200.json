@@ -63,6 +63,22 @@
       "rounds": 1,
       "rows": [],
       "findings": [],
+      "history": [
+        {
+          "round": 1,
+          "tier": { "model": "sonnet", "effort": "medium" },
+          "verdict": "pass",
+          "stage": null,
+          "startedAt": "2026-11-20T11:00:00.000Z",
+          "endedAt": "2026-11-20T11:30:00.000Z",
+          "agents": [
+            { "role": "coder", "model": "sonnet", "effort": "medium", "ms": 900000, "costUsd": 1.1 },
+            { "role": "tester", "model": "sonnet", "effort": "medium", "ms": 300000, "costUsd": 0.5 }
+          ],
+          "gates": [],
+          "findings": []
+        }
+      ],
       "commit": "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0",
       "step": null,
       "stepAt": null
