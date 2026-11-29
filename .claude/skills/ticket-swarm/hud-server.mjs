@@ -37,7 +37,7 @@ const parentOf = (base) => Number(/^parent\/(?<n>\d+)$/u.exec(base ?? '')?.group
  */
 async function rereadAfter(cache, event) {
   if (event.action === 'health-fix' && event.done) {
-    await cache.health.refresh(true);
+    await cache.recheckHealth();
   } else if (event.action === 'gc' && event.done) {
     await cache.stale.refresh(true);
     await cache.refreshWorktrees();
@@ -270,6 +270,7 @@ export async function startServer({ root, port, ...options }) {
     clearInterval(timer);
     clearInterval(follow);
     hub.close();
+    cache.close();
     stopWatch();
     server.close();
     server.closeAllConnections();

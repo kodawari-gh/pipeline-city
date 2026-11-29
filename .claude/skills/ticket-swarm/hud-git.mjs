@@ -6,12 +6,12 @@ import path from 'node:path';
 import { text as readAll } from 'node:stream/consumers';
 import { listFiles, readJson } from './hud-files.mjs';
 import { readFeatures } from './hud-github.mjs';
+import { healthSource } from './hud-health.mjs';
 
 /** @typedef {import('./hud-model.mjs').Worktree} Worktree */
 
 const BOARD = path.join(import.meta.dirname, '..', 'update-gh-board', 'board.mjs');
 const SWARM = path.join(import.meta.dirname, 'swarm.mjs');
-const HEALTH = path.join(import.meta.dirname, 'health', 'index.mjs');
 const SWARM_WORKTREE = /^(?:t(?<n>\d+)-(?<role>[a-z]+)|p\d+-catchup)$/u;
 
 /** The files, added lines and deleted lines of `git diff --numstat` output. A binary file adds no line. */
@@ -224,8 +224,7 @@ function liveSource(root) {
     closed: readClosed.bind(null, root),
     branches: readBranches.bind(null, root),
     features: async () => readFeatures(root, { output, git, base: await defaultRef(root) }),
-    // A child process: the checks wait for their programs.
-    health: async () => JSON.parse(await output(process.execPath, [HEALTH, root], { timeout: 10 * 60e3 })),
+    ...healthSource(root),
   };
 }
 
@@ -277,7 +276,8 @@ function recordedSource(root) {
  *   stale: () => Promise<import('./stale.mjs').StaleItem[]>, board: (n: number) => Promise<object | null>,
  *   closed: () => Promise<number[]>, branches: () => Promise<import('./hud-leftovers.mjs').MergedBranch[]>,
  *   features: () => Promise<import('./hud-features.mjs').FeatureBoard[]>,
- *   health: () => Promise<import('./health/index.mjs').Health | null> }>}
+ *   health: () => Promise<import('./health/index.mjs').Health | null>, recheck?: () => Promise<void>,
+ *   close?: () => void }>}
  */
 export async function dataSource(root) {
   return (await isCheckout(root)) ? liveSource(root) : recordedSource(root);

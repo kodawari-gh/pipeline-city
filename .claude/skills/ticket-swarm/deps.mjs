@@ -64,7 +64,7 @@ export function removeDir(p) {
   }
 }
 /** Remove only the dependency links in worktree `p`, so no later recursive delete can reach the shared install. */
-function unlinkDeps(share, p) {
+export function unlinkDeps(share, p) {
   for (const d of share?.dirs ?? []) {
     if (isLink(path.join(p, d))) {
       removeDir(path.join(p, d));

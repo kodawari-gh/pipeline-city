@@ -13,7 +13,7 @@ const lines = (text) => text.split(/\r?\n/u).filter(Boolean);
 const ENDED = new Set(['done', 'closed']);
 
 /** The runs of the swarm folder: key, base, tickets and whether a runner holds it now. */
-function readRuns(dir) {
+export function readRuns(dir) {
   return listFiles(dir)
     .filter((f) => f.endsWith('.json') && !REQUEST_FILE.test(f))
     .flatMap((f) => {

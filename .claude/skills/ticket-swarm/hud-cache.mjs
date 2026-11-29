@@ -1,6 +1,7 @@
 // What the HUD server read from git and GitHub. Each part is read again when it is old.
 const BOARD_MS = 2 * 60e3;
-const HEALTH_MS = 5 * 60e3;
+/** The source holds the last health result: the health checks have their own times. */
+const HEALTH_MS = 10e3;
 /** Each read asks GitHub for the state of every ticket. */
 const STALE_MS = 60e3;
 
@@ -48,12 +49,19 @@ function timedCache({ read, ms, label, empty = [] }, changed) {
 /** The parts of `source` that are read again when old. */
 function timedCaches(source, changed) {
   const cache = (options) => timedCache(options, changed);
+  const health = cache({ read: source.health, ms: HEALTH_MS, label: 'health checks', empty: null });
+  /** Runs the health checks again and reads their result. */
+  const recheckHealth = async () => {
+    await source.recheck?.();
+    await health.refresh(true);
+  };
   return {
     stale: cache({ read: source.stale, ms: STALE_MS, label: 'stale worktrees' }),
     closed: cache({ read: source.closed, ms: BOARD_MS, label: 'closed issues' }),
     branches: cache({ read: source.branches, ms: STALE_MS, label: 'merged branches' }),
     features: cache({ read: source.features, ms: BOARD_MS, label: 'GitHub features' }),
-    health: cache({ read: source.health, ms: HEALTH_MS, label: 'health checks', empty: null }),
+    health,
+    recheckHealth,
   };
 }
 
@@ -99,5 +107,6 @@ export function dataCache(source, changed) {
     worktrees: () => worktrees,
     peers: () => peers,
     board,
+    close: () => source.close?.(),
   };
 }

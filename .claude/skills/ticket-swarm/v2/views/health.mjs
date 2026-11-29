@@ -4,7 +4,15 @@ import { fixLine, needsValue } from '../fix.mjs';
 import { healthSentence } from '../status.mjs';
 import { ask } from '../ticket-actions.mjs';
 
-const GROUPS = { context: 'Agent context', tracker: 'Tracker and board', custom: 'Custom checks' };
+const GROUPS = {
+  context: 'Agent context',
+  search: 'Code search',
+  standards: 'Standards on main',
+  tracker: 'Tracker and board',
+  runtime: 'Swarm runtime',
+  git: 'Git hygiene',
+  custom: 'Custom checks',
+};
 const STATUS = {
   pass: { word: 'Pass', icon: 'pass', tone: 'green' },
   warn: { word: 'Warning', icon: 'need', tone: 'amber' },

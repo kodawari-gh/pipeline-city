@@ -31,7 +31,7 @@ function staleWarning(stale) {
  * A new parent branch holds nothing of its own yet, so one counts only when its issue is closed. The base of
  * a live run is in use.
  */
-function leftBehind({ name }, { closed, liveBases }) {
+export function leftBehind({ name }, { closed, liveBases }) {
   const parent = /^parent\/(?<n>\d+)$/u.exec(name)?.groups.n;
   return !SKIPPED.test(name) && !liveBases.has(name) && (!parent || closed.has(Number(parent)));
 }
