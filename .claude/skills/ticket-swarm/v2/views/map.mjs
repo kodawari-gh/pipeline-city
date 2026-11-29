@@ -14,7 +14,7 @@ const money = (usd) => `$${(usd ?? 0).toFixed(2)}`;
 
 const plural = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
 
-/** Starts the orchestrator of `parent`: the start action of v1. A start also restarts a runner that died. */
+/** Starts the orchestrator of `parent`. A start also restarts a runner that died. */
 async function start(parent) {
   view.sent.set(parent, { busy: true });
   view.draw();

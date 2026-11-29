@@ -1,4 +1,4 @@
-// The HUD server: the pages (v1 and v2), the orb engine and a Server-Sent Events stream of the view model, on
+// The HUD server: the page (the `v2/` folder), the orb engine and a Server-Sent Events stream of the view model, on
 // 127.0.0.1.
 import { mkdirSync, readFileSync, statSync, watch } from 'node:fs';
 import { createServer } from 'node:http';
@@ -16,8 +16,7 @@ const PUSH_MS = 500;
 const FOLLOW_MS = 1e3;
 const GIT_MS = 5e3;
 const FILES = {
-  '/': ['hud.html', 'text/html; charset=utf-8'],
-  '/alerts.mjs': ['hud-alerts.mjs', 'text/javascript; charset=utf-8'],
+  '/': ['v2/index.html', 'text/html; charset=utf-8'],
   '/orbs.js': ['vendor/thinking-orbs/engine.es.js', 'text/javascript; charset=utf-8'],
   // `v2/marks.mjs` imports it as `../ladder.mjs`.
   '/ladder.mjs': ['ladder.mjs', 'text/javascript; charset=utf-8'],
@@ -60,13 +59,8 @@ function message({ root, cache, orch }, key) {
   const auto = { chats: orch.chats(), orchestrators: orch.list() };
   const dir = path.join(root, '.claude', 'swarm');
   const decisions = allDecisions(dir, now, closed);
-  const hud = { selected, parent, root, repo: repoOf(dir), ...boardState(board), ...auto, ready };
+  const hud = { selected, parent, root, repo: repoOf(dir), ...auto, ready };
   return { ...model, decisions, hud };
-}
-
-function boardState(board) {
-  const { data = null, at = null, pending = false, error = null } = board ?? {};
-  return { cards: data?.children ?? null, boardAt: at, boardBusy: pending, boardError: error };
 }
 
 /** The followed chat of `client` as a `chat` event, while the chats are on. */
@@ -143,19 +137,9 @@ function streams(root, makeCache, orch) {
     res.on('close', () => clients.delete(client));
     send(client);
   };
-  const refreshBoards = () => {
-    void cache.closed.refresh(true);
-    void cache.features.refresh(true);
-    for (const client of clients) {
-      const { parent } = message({ root, cache, orch }, client.key).hud;
-      if (parent !== null) {
-        void cache.refreshBoard(parent, true);
-      }
-    }
-  };
   const publish = publisher(clients, cache);
   const close = () => clearTimeout(timer);
-  return { add, schedule, ...turns(orch, clients, schedule), publish, refreshBoards, cache, close };
+  return { add, schedule, ...turns(orch, clients, schedule), publish, cache, close };
 }
 
 function serveFile(res, [file, type]) {
@@ -164,7 +148,7 @@ function serveFile(res, [file, type]) {
 }
 
 /**
- * The `[file, type]` of a path of HUD v2: the page at `/v2`, and each file of the `v2/` folder below it. Null
+ * The `[file, type]` of a path of the page: the page at `/v2` (and `/`), and each file of the `v2/` folder below it. Null
  * for no such file, and for a path that leaves the folder.
  */
 function v2File(pathname) {
@@ -194,9 +178,6 @@ function route({ hub, act, chat }, req, res) {
   }
   if (req.method === 'POST' && url.pathname === '/action') {
     void act(req, res, `http://${HOST}:${req.socket.localPort}`);
-  } else if (req.method === 'POST' && url.pathname === '/board') {
-    hub.refreshBoards();
-    res.writeHead(204).end();
   } else if (req.method !== 'GET') {
     res.writeHead(405).end();
   } else if (url.pathname === '/events') {

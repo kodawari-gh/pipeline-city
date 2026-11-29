@@ -3,10 +3,10 @@
 import path from 'node:path';
 import { STATUSES } from '../update-gh-board/board.mjs';
 import { agentList, liveRuns, pauseModel, slotsModel } from './hud-agents.mjs';
-import { featuresModel } from './hud-features.mjs';
 import { changedMs, processAlive, readJson, readLines, readText, runKeys, runnerLive } from './hud-files.mjs';
 import { barsModel } from './hud-hive.mjs';
 import { alertId, events, failures, logLines, rerunCommand, startedAt, ticketAlerts, unfinished } from './hud-log.mjs';
+import { featuresAndInbox } from './hud-inbox.mjs';
 import { leftoverWarnings } from './hud-leftovers.mjs';
 import { usageModel } from './hud-usage.mjs';
 import { ticketModel, ticketStates } from './hud-ticket.mjs';
@@ -194,7 +194,7 @@ export function snapshot(root, now, opts = {}) {
     });
   return {
     ...barsModel({ dir, runs: found, lists, closed, now }),
-    ...featuresModel({ root, runs: found, boards, closed }),
+    ...featuresAndInbox({ root, runs: found, boards, stale, now, closed }),
     warnings: [...leftoverWarnings({ stale: stale ?? [], branches, closed, liveBases }), ...unread],
     runs: found.map((r) => summary(r)),
     run: selected ? runModel(root, selected, { now, board, worktrees, stale }) : null,

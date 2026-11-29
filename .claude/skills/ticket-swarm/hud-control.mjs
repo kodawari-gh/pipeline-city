@@ -1,12 +1,12 @@
 // The control API of the HUD: `POST /action` runs a `swarm.mjs` command, with no shell.
 import { spawn } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { loadConfig } from '../update-gh-board/board.mjs';
 import { SELF } from './agents.mjs';
 import { ActionError, toArgv } from './hud-actions.mjs';
 import { answerJob } from './hud-answer.mjs';
-import { readJson, runnerLive } from './hud-files.mjs';
+import { readJson, runKeys, runnerLive } from './hud-files.mjs';
 
 /** @typedef {(argv: string[], onOut?: (text: string) => void) => Promise<{ code: number, out: string }>} Exec */
 
@@ -89,18 +89,24 @@ async function parse(root, req) {
   if (key && body.action === 'answer') {
     return answerJob(root, body);
   }
+  // The clean up of the stale items needs no run.
+  if (body?.key === null && body.action === 'gc') {
+    const argv = toArgv(body, null, boardConfig(root));
+    return { key: null, action: 'gc', kind: 'gc', n: null, runs: [argv], log: { argv } };
+  }
   const dir = path.join(root, '.claude', 'swarm');
   const state = key && readJson(path.join(dir, `${key}.json`));
-  if (!state) {
+  // A runner can die before it writes its state file.
+  if (!state && !(body?.action === 'restart' && runKeys(dir).includes(key))) {
     throw new RefusalError(400, 'No such run.');
   }
   const run = {
-    tickets: Object.keys(state.tickets ?? {}).map(Number),
+    tickets: Object.keys(state?.tickets ?? {}).map(Number),
     live: runnerLive(readJson(path.join(dir, `${key}.alive`))),
   };
   const argv = toArgv(body, run, boardConfig(root));
   const { action } = body;
-  const n = action === 'retry' || action === 'debug' ? Number(argv[2]) : null;
+  const n = ['retry', 'split', 'debug'].includes(action) ? Number(argv[2]) : null;
   return { key, action, kind: `${key}/${action}`, n, runs: [argv], log: { argv } };
 }
 
@@ -109,9 +115,13 @@ export function reply(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
-/** Append one action to `.claude/swarm/<key>.actions.jsonl`. */
+/** Append one action to `.claude/swarm/<key>.actions.jsonl`; one with no run goes to `actions.jsonl`. */
 function logAction(root, key, line) {
-  appendFileSync(path.join(root, '.claude', 'swarm', `${key}.actions.jsonl`), `${JSON.stringify(line)}\n`);
+  const dir = path.join(root, '.claude', 'swarm');
+  // With no run, the folder may not exist yet.
+  mkdirSync(dir, { recursive: true });
+  const name = key === null ? 'actions.jsonl' : `${key}.actions.jsonl`;
+  appendFileSync(path.join(dir, name), `${JSON.stringify(line)}\n`);
 }
 
 /**
@@ -178,7 +188,7 @@ export function control({ root, exec = swarmExec(root), publish }) {
       guard(req, origin);
       const job = await parse(root, req);
       if (running.has(job.kind)) {
-        throw new RefusalError(409, `A ${job.action} action of this run still runs.`);
+        throw new RefusalError(409, `A ${job.action} action${job.key ? ' of this run' : ''} still runs.`);
       }
       running.add(job.kind);
       // An answer can run no command or several: its argv is the first.

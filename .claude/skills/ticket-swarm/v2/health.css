@@ -1,0 +1,42 @@
+/* The Health view. */
+.health {
+  max-width: 48rem;
+  padding: 1rem 1.5rem;
+}
+
+.health h1 {
+  margin: 0 0 0.75rem;
+  font-size: 1.25rem;
+}
+
+.health ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.health li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--line);
+  border-left: 0.25rem solid var(--amber);
+  border-radius: 0.5rem;
+  background: var(--panel);
+}
+
+.health li div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.health li p {
+  margin: 0 0 0.25rem;
+}
+
+.health-note {
+  color: var(--muted);
+}

@@ -211,7 +211,10 @@ export class SwarmBase {
         applyRetry(T, JSON.parse(req));
         this.reloadAllow(); // a retry can follow a new rule in swarm.allow
         this.save();
-        this.emit(`#${n} retry taken: resumes at round ${T.rounds + 1}${T.restart ? ` from ${T.restart.model}` : ''}`);
+        const how = T.askSplit
+          ? 'the optimizer runs'
+          : `resumes at round ${T.rounds + 1}${T.restart ? ` from ${T.restart.model}` : ''}`;
+        this.emit(`#${n} retry taken: ${how}`);
       }
       rmSync(path.join(this.dir, f));
     }

@@ -1,36 +1,15 @@
 // The commands that need the board config but start no run.
-import { existsSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { findClaude } from './agents.mjs';
 import { privateDeps } from './deps.mjs';
 import { gc, staleList } from './gc.mjs';
-import { MODELS, STOPPED } from './ladder.mjs';
 import { opt, REQUEST_FILE } from './options.mjs';
 import { probeUsage } from './proc.mjs';
 import { usageLine } from './usage.mjs';
 import { watch, WATCH_MATCH } from './watch.mjs';
 
 const stateDir = (cfg) => path.join(cfg.root, '.claude', 'swarm');
-
-/** Mark a stopped ticket to resume on the next run, from the branches its stop kept. */
-function retry(cfg, [key, n, ...rest]) {
-  const model = opt(rest, '--model');
-  if (model && !MODELS.includes(model)) {
-    throw new Error(`retry: --model must be one of ${MODELS.join(', ')}`);
-  }
-  const dir = stateDir(cfg);
-  const f = path.join(dir, `${key}.json`);
-  const s = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null;
-  const T = s?.tickets[n];
-  if (!T || !STOPPED.has(T.phase)) {
-    throw new Error(`retry: #${n} in ${key} is not a stopped ticket`);
-  }
-  // A request file, not a state edit: a live runner would overwrite the edit. The runner applies it on load or at its next queue scan.
-  writeFileSync(path.join(dir, `${key}.retry-${n}.json`), JSON.stringify({ model: model ?? null }));
-  console.log(
-    `#${n} will resume at round ${T.rounds + 1}${model ? ` from ${model} medium` : ''} on the next queue scan (a run in progress takes it within 2 min)`,
-  );
-}
 
 function status(cfg, [key]) {
   const dir = stateDir(cfg);
@@ -73,7 +52,6 @@ function collect(cfg, a) {
 
 export const COMMANDS = {
   status,
-  retry,
   usage,
   watch: watchRun,
   gc: collect,

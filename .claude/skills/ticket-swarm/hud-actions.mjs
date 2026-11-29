@@ -61,6 +61,7 @@ function textArg(value, name) {
 
 const ACTIONS = {
   retry: ({ key, args, run }) => ['retry', key, ticketArg(args, run), ...choiceArg(args, 'model', MODELS)],
+  split: ({ key, args, run }) => ['split', key, ticketArg(args, run)],
   slots: ({ key, args, run, cfg }) => {
     if (!run.live) {
       throw new ActionError('Only a live run can change its slots.');
@@ -79,6 +80,12 @@ const ACTIONS = {
   },
   pause: ({ key, args }) => ['pause', key, ...(flagArg(args, 'now') ? ['--now'] : [])],
   resume: ({ key, args }) => ['resume', flagArg(args, 'all') ? '--all' : key],
+  restart: ({ key, run }) => {
+    if (run.live) {
+      throw new ActionError('The runner of this run is live.');
+    }
+    return ['restart', key];
+  },
   catchup: ({ key, args }) => {
     const parent = /^p(?<n>\d+)(?:-catchup)?$/u.exec(key)?.groups.n;
     if (!parent) {
@@ -116,14 +123,16 @@ const ACTIONS = {
 
 /**
  * The arguments of `swarm.mjs` for a HUD request.
- * @param {{ key: string, action: string, args?: Record<string, unknown> }} req
- * @param {{ tickets: number[], live: boolean }} run
+ * Only `gc` takes a null `key`: it needs no run.
+ * @param {{ key: string | null, action: string, args?: Record<string, unknown> }} req
+ * @param {{ tickets: number[], live: boolean } | null} run
  * @param {{ swarm?: { slotsMax?: number } }} cfg
  * @returns {string[]}
  */
 export function toArgv(req, run, cfg) {
   const { key, action, args } = req ?? {};
-  if (typeof key !== 'string' || !/^\w[\w-]*$/u.test(key)) {
+  const noRun = key === null && action === 'gc';
+  if (!noRun && (typeof key !== 'string' || !/^\w[\w-]*$/u.test(key))) {
     throw new ActionError('No such run.');
   }
   if (typeof action !== 'string' || !Object.hasOwn(ACTIONS, action)) {

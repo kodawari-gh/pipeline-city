@@ -10,13 +10,18 @@ import { DEFAULT_TIMEOUT_MIN } from './decisions.mjs';
 export const SERVER = 'swarm-ask';
 export const TOOL = 'approve';
 export const PROMPT_TOOL = `mcp__${SERVER}__${TOOL}`;
-export const PROMPT_OPTIONS = ['Allow once', 'Deny'];
+export const PROMPT_OPTIONS = ['Allow once', 'Always allow', 'Deny'];
 
+const [ONCE, ALWAYS] = PROMPT_OPTIONS;
 const TEXT_MAX = 2000;
+const SHELLS = new Set(['Bash', 'PowerShell']);
+// Claude Code checks every tool that changes a file against the `Edit` rules.
+const FILE_RULES = { Read: 'Read', Edit: 'Edit', Write: 'Edit', NotebookEdit: 'Edit' };
 
 /**
  * The answer to the permission prompt `req` (`{ tool_name, input }`). `waitAnswer` gets the request and
- * resolves to the owner's label; only "Allow once" allows.
+ * resolves to the owner's label; only "Allow once" and "Always allow" allow. The HUD adds the rule of
+ * "Always allow" before it writes that answer.
  * @param {{ tool_name: string, input: object }} req
  * @param {(req: object) => Promise<string | null | undefined>} waitAnswer
  * @returns {Promise<{ behavior: 'allow', updatedInput: object } | { behavior: 'deny', message: string }>}
@@ -28,19 +33,51 @@ export async function handlePrompt(req, waitAnswer) {
   } catch (error) {
     return { behavior: 'deny', message: `The owner could not be asked: ${error.message}` };
   }
-  if (label === PROMPT_OPTIONS[0]) {
+  if (label === ONCE || label === ALWAYS) {
     return { behavior: 'allow', updatedInput: req.input ?? {} };
   }
   return { behavior: 'deny', message: 'The owner did not allow this tool call. Do not work around the refusal.' };
+}
+
+/** A file path as a permission rule has it: an absolute one starts with "//". */
+function rulePath(file) {
+  const posix = file.replaceAll('\\', '/').replace(/^(?<drive>[a-z]):/iu, (_, drive) => `/${drive.toLowerCase()}`);
+  return posix.startsWith('/') ? `/${posix}` : posix;
+}
+
+/**
+ * The permission rule that "Always allow" adds for a call: the exact command, the file, the web domain, else
+ * the tool. Null when the input lacks what a shell, file or fetch rule needs, or the command has a "*".
+ * @param {string} tool
+ * @param {{ command?: string, file_path?: string, notebook_path?: string, url?: string }} input
+ */
+function ruleFor(tool, input) {
+  if (SHELLS.has(tool)) {
+    const command = input.command?.trim();
+    // A "*" in a rule is a wildcard: it would allow far more than the asked command.
+    return command && !/[\n*]/u.test(command) ? `${tool}(${command})` : null;
+  }
+  if (Object.hasOwn(FILE_RULES, tool)) {
+    const file = input.file_path ?? input.notebook_path;
+    return file ? `${FILE_RULES[tool]}(${rulePath(file)})` : null;
+  }
+  if (tool === 'WebFetch') {
+    const host = URL.parse(input.url ?? '')?.hostname;
+    return host ? `WebFetch(domain:${host})` : null;
+  }
+  return /^[\w-]+$/u.test(tool) ? tool : null;
 }
 
 /** Ask the owner through the HUD; "Deny" when no answer comes. */
 function viaHud(dir, key) {
   return async ({ tool_name: tool, input }) => {
     const text = `Allow ${tool}?\n${JSON.stringify(input ?? {}, null, 2)}`.slice(0, TEXT_MAX);
-    const fields = { source: 'permission', key, ticket: null, text, options: PROMPT_OPTIONS };
+    const rule = ruleFor(tool, input ?? {});
+    // With no rule to add, there is no "Always allow".
+    const options = PROMPT_OPTIONS.filter((label) => rule || label !== ALWAYS);
+    const fields = { source: 'permission', key, ticket: null, text, options, rule };
     const timeoutMin = DEFAULT_TIMEOUT_MIN;
-    const id = createRequest(dir, { ...fields, timeoutMin, tool, input });
+    const id = createRequest(dir, { ...fields, timeoutMin, tool, input, default: 'Deny' });
     return waitForAnswer(dir, { id, key, timeoutMin, fallback: 'Deny' });
   };
 }

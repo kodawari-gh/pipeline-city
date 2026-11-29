@@ -2,6 +2,7 @@
 import { dismissChat } from './chat.mjs';
 import { matchCommands } from './commands.mjs';
 import { moveFocus } from './keys.mjs';
+import { move, press } from './views/inbox.mjs';
 
 const byId = (id) => document.querySelector(`#${id}`);
 
@@ -85,6 +86,12 @@ export function perform(action, context) {
   if (name === 'view') {
     context.app.go(`#${arg}`);
     return true;
+  }
+  if (name === 'next' || name === 'previous') {
+    return move(name === 'next' ? 1 : -1);
+  }
+  if (name === 'answer') {
+    return press(arg);
   }
   if (name === 'move') {
     return moveFocus(byId('view'), arg);

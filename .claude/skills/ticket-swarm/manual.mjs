@@ -3,8 +3,10 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { debug } from './debug.mjs';
 import { readJson, runnerLive } from './hud-files.mjs';
+import { MODELS, STOPPED } from './ladder.mjs';
 import { opt } from './options.mjs';
 import { ALL, clearPause, readPauseFile, writePause } from './pause.mjs';
+import { restart } from './restart.mjs';
 
 const stateDir = (root) => path.join(root, '.claude', 'swarm');
 
@@ -20,6 +22,40 @@ export function requestSlots(root, key, k) {
   const dir = stateDir(root);
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, `${key}.slots.json`), JSON.stringify({ slots: k }));
+}
+
+/** Leave `request` for the runner of a stopped ticket. Returns the state of the ticket. */
+function requestResume(cfg, { command, key, n }, request) {
+  const dir = stateDir(cfg.root);
+  const T = readJson(path.join(dir, `${key}.json`))?.tickets[n];
+  if (!T || !STOPPED.has(T.phase)) {
+    throw new Error(`${command}: #${n} in ${key} is not a stopped ticket`);
+  }
+  // A request file, not a state edit: a live runner would overwrite the edit. The runner applies it on load or at its next queue scan.
+  writeFileSync(path.join(dir, `${key}.retry-${n}.json`), JSON.stringify(request));
+  return T;
+}
+
+/** Mark a stopped ticket to resume on the next run, from the branches its stop kept. */
+function retry(cfg, [key, n, ...rest]) {
+  const model = opt(rest, '--model');
+  if (model && !MODELS.includes(model)) {
+    throw new Error(`retry: --model must be one of ${MODELS.join(', ')}`);
+  }
+  const T = requestResume(cfg, { command: 'retry', key, n }, { model: model ?? null });
+  console.log(
+    `#${n} will resume at round ${T.rounds + 1}${model ? ` from ${model} medium` : ''} on the next queue scan (a run in progress takes it within 2 min)`,
+  );
+}
+
+/** Run the optimizer on a stopped ticket: its runner does it, so a dead or finished one starts again. */
+function split(cfg, [key, n]) {
+  requestResume(cfg, { command: 'split', key, n }, { model: null, split: true });
+  console.log(`#${n}: the runner starts the optimizer on its next queue scan`);
+  const alive = readJson(path.join(stateDir(cfg.root), `${key}.alive`));
+  if (!runnerLive(alive)) {
+    restart(cfg, [key]);
+  }
 }
 
 function drain(cfg, [key]) {
@@ -81,4 +117,4 @@ function resume(cfg, [target]) {
   console.log(held ? `${target}: still paused by --all; run: resume --all` : `${target}: resumed`);
 }
 
-export const MANUAL_COMMANDS = { drain, slots, pause, resume, debug };
+export const MANUAL_COMMANDS = { retry, split, drain, slots, pause, resume, restart, debug };

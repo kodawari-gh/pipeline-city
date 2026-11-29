@@ -105,6 +105,7 @@ async function permissionDecision(dir) {
 
 for (const [label, behavior] of [
   ['Allow once', 'allow'],
+  ['Always allow', 'allow'],
   ['Deny', 'deny'],
 ]) {
   void test(`the MCP server returns the answer "${label}" to Claude Code`, { timeout: 30e3 }, async (t) => {
@@ -125,7 +126,7 @@ for (const [label, behavior] of [
     assert.match(d.text, /npm run seed/u);
     assert.deepEqual(
       d.options.map((o) => o.label),
-      ['Allow once', 'Deny'],
+      ['Allow once', 'Always allow', 'Deny'],
     );
 
     writeAnswer(dir, d.id, label);

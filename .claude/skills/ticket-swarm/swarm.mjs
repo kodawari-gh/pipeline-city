@@ -23,12 +23,14 @@ const HELP = `swarm.mjs: ticket swarm runner (config docs/agents/board.json)
   catchup <parent> [--from <ref>] [--model <m>] [--effort <e>] [--note <text>]   merge <ref> (default: current branch) into parent/<parent>; a merger agent settles conflicts (--note: design guidance for it); then the gates
   status [<key>]                                 phase, rounds and tier of each ticket in a run
   retry <key> <n>                                [--model <m>]  resume a stopped ticket from its kept branches (--model: restart the ladder at <m>; else exhausted: one more top-tier round)
+  split <key> <n>                                run the optimizer on a stopped ticket (restarts a dead run)
   slots <key> <k>                                run k tickets at once in a live run, from its next queue scan
   peers [--json]                                 live runs: key, base, pid, running tickets and the files they change
   drain <key>                                    the live run starts no new ticket, finishes the running ones and exits
   pause <key>|--all [--now] [--until <ISO time>] [--reason <text>]
                                                  hold the run in place (--now: cut its agents and keep their work)
   resume <key>|--all                             remove the pause
+  restart <key>                                  start the runner of a dead run again, detached (output: <key>.out)
   ask --key <key> --question <text> [--option <label>]... [--default <label>] [--timeout <min>] [--ticket <n>]
                                                  ask the owner in the HUD; print the answer, or the default after the timeout (30)
   allow <rule>                                   add a permission rule to swarm.allow
