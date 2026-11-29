@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, watch } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { allDecisions } from './decisions.mjs';
+import { dataCache } from './hud-cache.mjs';
 import { chatRoutes, ownHost } from './hud-chat.mjs';
 import { control } from './hud-control.mjs';
 import { dataSource } from './hud-git.mjs';
@@ -13,9 +14,6 @@ const HOST = '127.0.0.1';
 const PUSH_MS = 500;
 const FOLLOW_MS = 1e3;
 const GIT_MS = 5e3;
-const BOARD_MS = 2 * 60e3;
-/** Each read asks GitHub for the state of every ticket. */
-const STALE_MS = 60e3;
 const FILES = {
   '/': ['hud.html', 'text/html; charset=utf-8'],
   '/alerts.mjs': ['hud-alerts.mjs', 'text/javascript; charset=utf-8'],
@@ -23,73 +21,6 @@ const FILES = {
 };
 
 const parentOf = (base) => Number(/^parent\/(?<n>\d+)$/u.exec(base ?? '')?.groups.n) || null;
-
-/** The stale items, read again when they are old or `force`d. A forced read waits for the one that runs. */
-function staleCache(source, changed) {
-  let items = null;
-  let tried = 0;
-  let pending = null;
-  const read = async () => {
-    tried = Date.now();
-    try {
-      items = await source.stale();
-    } catch (error) {
-      console.error(`stale worktrees not read: ${error.message}`);
-      items ??= [];
-    }
-    pending = null;
-    changed();
-  };
-  const refresh = async (force) => {
-    if (force) {
-      await pending;
-    } else if (pending || Date.now() - tried < STALE_MS) {
-      return;
-    }
-    pending ??= read();
-    await pending;
-  };
-  return { refresh, items: () => items };
-}
-
-/** The git and board data, read again when it is old. `changed` runs after each read. */
-function dataCache(source, changed) {
-  let worktrees = null;
-  let peers = [];
-  let reading = false;
-  const boards = new Map();
-  const refreshWorktrees = async () => {
-    if (reading) {
-      return;
-    }
-    reading = true;
-    try {
-      [worktrees, peers] = await Promise.all([source.worktrees(), source.peers()]);
-    } finally {
-      reading = false;
-    }
-    changed();
-  };
-  const refreshBoard = async (n, force) => {
-    const entry = boards.get(n) ?? { data: null, at: null, error: null, tried: 0, pending: false };
-    boards.set(n, entry);
-    if (entry.pending || (!force && Date.now() - entry.tried < BOARD_MS)) {
-      return;
-    }
-    Object.assign(entry, { pending: true, tried: Date.now() });
-    changed();
-    try {
-      Object.assign(entry, { data: await source.board(n), at: new Date().toISOString(), error: null });
-    } catch (error) {
-      entry.error = String(error.stderr || error.message).trim();
-    }
-    entry.pending = false;
-    changed();
-  };
-  const board = (n) => boards.get(n) ?? null;
-  const stale = staleCache(source, changed);
-  return { stale, refreshWorktrees, refreshBoard, worktrees: () => worktrees, peers: () => peers, board };
-}
 
 /**
  * A clean up removed folders: the cards must show it. The stale items come first, so no read still runs in
@@ -105,16 +36,18 @@ async function rereadAfter(cache, event) {
 /** The message for a page that shows run `key`: the snapshot, and what the page needs besides it. */
 function message({ root, cache, orch }, key) {
   const now = new Date();
-  const git = { worktrees: cache.worktrees() ?? [], peers: cache.peers(), stale: cache.stale.items() ?? [] };
+  const closed = new Set(cache.closed.items());
+  const lists = { worktrees: cache.worktrees() ?? [], peers: cache.peers(), stale: cache.stale.items() ?? [] };
+  const git = { ...lists, closed };
   const first = snapshot(root, now, { key, ...git });
   const selected = key ?? first.runs[0]?.key ?? null;
   const parent = parentOf(first.runs.find((r) => r.key === selected)?.base);
   const board = parent === null ? null : cache.board(parent);
   const model = board?.data ? snapshot(root, now, { key, ...git, board: board.data }) : first;
-  const read = cache.worktrees() !== null && cache.stale.items() !== null;
+  const read = [cache.worktrees(), cache.stale.items(), cache.closed.items()].every((list) => list !== null);
   const ready = read && (parent === null || Boolean(board && !board.pending));
   const auto = { chats: orch.chats(), orchestrators: orch.list() };
-  const decisions = allDecisions(path.join(root, '.claude', 'swarm'), now);
+  const decisions = allDecisions(path.join(root, '.claude', 'swarm'), now, closed);
   return { ...model, decisions, hud: { selected, parent, ...boardState(board), ...auto, ready } };
 }
 
@@ -198,6 +131,7 @@ function streams(root, makeCache, orch) {
     send(client);
   };
   const refreshBoards = () => {
+    void cache.closed.refresh(true);
     for (const client of clients) {
       const { parent } = message({ root, cache, orch }, client.key).hud;
       if (parent !== null) {
@@ -277,11 +211,13 @@ export async function startServer({ root, port, ...options }) {
     server.listen(port, HOST, resolve);
   });
   const stopWatch = watchSwarm(root, hub.schedule);
-  const loaded = Promise.all([hub.cache.refreshWorktrees(), hub.cache.stale.refresh(true)]);
+  const { cache } = hub;
+  const loaded = Promise.all([cache.refreshWorktrees(), cache.stale.refresh(true), cache.closed.refresh(true)]);
   // The tick also shows a runner whose heartbeat grew stale: no file changes then.
   const timer = setInterval(() => {
-    void hub.cache.refreshWorktrees();
-    void hub.cache.stale.refresh(false);
+    void cache.refreshWorktrees();
+    void cache.stale.refresh(false);
+    void cache.closed.refresh(false);
     hub.schedule();
   }, GIT_MS);
   const follow = setInterval(hub.follow, FOLLOW_MS);

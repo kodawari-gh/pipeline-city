@@ -18,7 +18,7 @@ import {
   unfinished,
 } from './hud-log.mjs';
 import { usageModel } from './hud-usage.mjs';
-import { ladderTier, tierAt, MODELS } from './ladder.mjs';
+import { ladderTier, tierAt, MODELS, STOPPED } from './ladder.mjs';
 import { REQUEST_FILE } from './options.mjs';
 import { overlap, pidAlive as processAlive } from './peers.mjs';
 
@@ -43,17 +43,46 @@ function runKeys(dir) {
   return [...new Set(keys)];
 }
 
+/**
+ * The tickets of a state. One that was closed on GitHub shows `closed`: the state keeps the phase it had when
+ * the run ended. A live runner still works on its tickets, so there only a stopped one changes.
+ */
+function ticketStates(state, { live, closed }) {
+  const entries = Object.entries(state?.tickets ?? {}).filter(([, T]) => T && typeof T === 'object');
+  return Object.fromEntries(
+    entries.map(([n, T]) => {
+      const over = closed.has(Number(n)) && T.phase !== 'done' && (!live || STOPPED.has(T.phase));
+      return [n, over ? { ...T, phase: 'closed' } : T];
+    }),
+  );
+}
+
+/**
+ * True when nobody waits for this run: no runner, and its parent issue is closed. A run with no parent is old
+ * when each of its tickets is finished.
+ */
+function isOld(key, tickets, { live, closed }) {
+  if (live) {
+    return false;
+  }
+  const parent = /^p(?<n>\d+)(?:-catchup)?$/u.exec(key)?.groups.n;
+  if (parent) {
+    return closed.has(Number(parent));
+  }
+  const all = Object.values(tickets);
+  return all.length > 0 && all.every((T) => T.phase === 'done' || T.phase === 'closed');
+}
+
 /** What the files of run `key` say. */
-function readRun(dir, key, { now, pidAlive }) {
+function readRun(dir, key, { now, pidAlive, closed }) {
   const files = ['json', 'log', 'alive'].map((ext) => path.join(dir, `${key}.${ext}`));
   const [stateFile, logFile, aliveFile] = files;
   const state = readJson(stateFile);
-  const tickets = Object.fromEntries(
-    Object.entries(state?.tickets ?? {}).filter(([, T]) => T && typeof T === 'object'),
-  );
   const lines = logLines(readText(logFile));
   const alive = readJson(aliveFile);
   const live = runnerLive(alive, now, pidAlive);
+  const tickets = ticketStates(state, { live, closed });
+  const old = isOld(key, tickets, { live, closed });
   // With no log and no heartbeat file there is no sign that a runner ever ran.
   const ran = lines.length > 0 || changedMs(aliveFile) > 0;
   const changed = Math.max(...files.map((f) => changedMs(f)));
@@ -63,17 +92,20 @@ function readRun(dir, key, { now, pidAlive }) {
     tickets,
     lines,
     live,
-    died: !live && ran && unfinished(lines),
+    old,
+    died: !live && !old && ran && unfinished(lines),
+    closed,
     changedAt: new Date(changed).toISOString(),
   };
 }
 
-function summary({ key, base, live, died, changedAt, tickets }) {
+function summary({ key, base, live, old, died, changedAt, tickets }) {
   const all = Object.values(tickets);
   return {
     key,
     base,
     live,
+    old,
     died,
     changedAt,
     done: all.filter((T) => T.phase === 'done').length,
@@ -145,9 +177,11 @@ function worktreeModels(worktrees, { agents, tickets, stale }) {
   });
 }
 
-function alerts({ key, base, lines, tickets, died }) {
+function alerts({ key, base, lines, tickets, died, old, closed }) {
   const rerun = rerunCommand(key, base, lines);
-  const list = ticketAlerts({ key, lines, tickets, rerun });
+  // An old run asks for nothing. A closed ticket may have lines only in the log.
+  const asked = old ? [] : ticketAlerts({ key, lines, tickets, rerun });
+  const list = asked.filter((a) => !closed.has(a.ticket));
   if (died) {
     const text = 'The runner died: no live heartbeat, and the log has no FINISHED line.';
     const id = alertId(key, { t: lines.at(-1)?.t, kind: 'died', ticket: null });
@@ -211,20 +245,20 @@ function liveRuns(peers) {
 }
 
 /**
- * Everything the HUD page shows: every run, newest change first, the run `key` (default: the first),
- * the live runs (`peers`) and the stale and kept items of `gc` (`stale`). `run` is null when there is no
- * such run.
+ * Everything the HUD page shows: every run, newest change first and the old ones last, the run `key`
+ * (default: the first), the live runs (`peers`) and the stale and kept items of `gc` (`stale`). `closed` holds
+ * the closed issues. `run` is null when there is no such run.
  * @param {string} root the repo root
  * @param {Date} now
  * @param {{ key?: string, board?: object | null, worktrees?: Worktree[], peers?: Peer[],
- *   stale?: import('./stale.mjs').StaleItem[], pidAlive?: (pid: number) => boolean }} opts
+ *   stale?: import('./stale.mjs').StaleItem[], closed?: Set<number>, pidAlive?: (pid: number) => boolean }} opts
  */
 export function snapshot(root, now, opts = {}) {
-  const { key, board = null, worktrees = [], peers = [], stale, pidAlive = processAlive } = opts;
+  const { key, board = null, worktrees = [], peers = [], stale, closed = new Set(), pidAlive = processAlive } = opts;
   const dir = path.join(root, '.claude', 'swarm');
   const found = runKeys(dir)
-    .map((k) => readRun(dir, k, { now, pidAlive }))
-    .toSorted((a, b) => b.changedAt.localeCompare(a.changedAt));
+    .map((k) => readRun(dir, k, { now, pidAlive, closed }))
+    .toSorted((a, b) => Number(a.old) - Number(b.old) || b.changedAt.localeCompare(a.changedAt));
   const selected = key ? found.find((r) => r.key === key) : found[0];
   return {
     runs: found.map((r) => summary(r)),

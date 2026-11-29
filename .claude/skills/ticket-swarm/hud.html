@@ -260,6 +260,17 @@
         justify-content: space-between;
       }
 
+      #runs .old {
+        border-style: dashed;
+        color: var(--muted);
+      }
+
+      #runs .old-toggle {
+        margin-top: 0.5rem;
+        border-color: transparent;
+        color: var(--muted);
+      }
+
       .pair {
         display: flex;
         justify-content: space-between;
@@ -1448,26 +1459,52 @@
         );
       }
 
+      function runOption(r, selected) {
+        return h(
+          'button',
+          {
+            class: r.old ? 'old' : '',
+            role: 'option',
+            'aria-selected': String(r.key === selected),
+            'aria-pressed': String(r.key === selected),
+            'data-focus': `run/${r.key}`,
+            title: `${r.key} ${r.base ?? ''}`,
+            onclick: () => select(r.key),
+          },
+          h('span', { class: 'cut' }, `${r.key} ${r.base ?? ''}`),
+          h('span', {}, `${r.live ? 'live · ' : r.died ? 'died · ' : ''}${r.done}/${r.total}`),
+        );
+      }
+
+      /** The toggle of the finished runs. A filter opens the group, so a search finds every run. */
+      function oldToggle(count, open) {
+        return h(
+          'button',
+          {
+            class: 'old-toggle',
+            'aria-expanded': String(open),
+            'data-focus': 'old-runs',
+            onclick: () => {
+              view.oldRuns = !open;
+              runList();
+              place('pick');
+            },
+          },
+          h('span', {}, `Finished runs (${count})`),
+          h('span', { 'aria-hidden': 'true' }, open ? '▾' : '▸'),
+        );
+      }
+
       function runList() {
         const query = $('filter').value.trim().toLowerCase();
         const { runs, hud } = view.model ?? { runs: [], hud: {} };
         const found = runs.filter((r) => `${r.key} ${r.base ?? ''}`.toLowerCase().includes(query));
-        $('runs').replaceChildren(
-          ...found.map((r) =>
-            h(
-              'button',
-              {
-                role: 'option',
-                'aria-selected': String(r.key === hud.selected),
-                'aria-pressed': String(r.key === hud.selected),
-                title: `${r.key} ${r.base ?? ''}`,
-                onclick: () => select(r.key),
-              },
-              h('span', { class: 'cut' }, `${r.key} ${r.base ?? ''}`),
-              h('span', {}, `${r.live ? 'live · ' : r.died ? 'died · ' : ''}${r.done}/${r.total}`),
-            ),
-          ),
-        );
+        const old = found.filter((r) => r.old);
+        const open = query !== '' || (view.oldRuns ?? old.some((r) => r.key === hud.selected));
+        const rows = found.filter((r) => !r.old).map((r) => runOption(r, hud.selected));
+        if (old.length > 0) rows.push(oldToggle(old.length, open));
+        if (open) rows.push(...old.map((r) => runOption(r, hud.selected)));
+        $('runs').replaceChildren(...rows);
         if (found.length === 0) $('runs').append(h('p', { class: 'empty' }, 'No run matches.'));
       }
 
