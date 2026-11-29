@@ -1,0 +1,143 @@
+# Editable swarm pipeline: scope
+
+Status: scope only, not designed in detail and not built. Parent ticket 8 of the build order in [`SPEC.md`](SPEC.md).
+
+## 1. Problem
+
+The swarm runs each ticket through one loop: coder and tester in parallel, round merge, gates, review, then land or a new round. The shape of this loop is JavaScript:
+
+| What                             | Where it is fixed today                                 |
+| -------------------------------- | ------------------------------------------------------- |
+| The order of the steps           | `ticket.mjs` (`playRound`, `roundMerge`, `roundPasses`) |
+| The roles that work in parallel  | `ticket.mjs`, `worktrees.mjs` (coder, tester)           |
+| Who works again after a FAIL     | `findings.mjs` (`routed`)                               |
+| The tiers and when a FAIL climbs | `ladder.mjs`                                            |
+| The step-to-role map of the HUD  | `hud-agents.mjs` (`STEP_ROLES`), a copy of the above    |
+
+A user can change parameters only: the `swarm` block of `docs/agents/board.json`, the agent definitions in `.claude/agents/`, and the ticket line `Tests: none`. A user cannot add a second reviewer, add a worker, change the order of the checks, or see the loop as data.
+
+## 2. Goal
+
+The loop is one data file. The runner reads it. The HUD draws it and edits it. With no file, the swarm runs as it does today.
+
+## 3. In scope
+
+### 3.1 The pipeline file
+
+- One JSON file per repo (proposed: `docs/agents/pipeline.json`), with a JSON schema and a version number.
+- The runner has a built-in default pipeline that is equal to the loop of today. A repo with no file uses it.
+- `swarm.mjs pipeline show` prints the pipeline in use. `swarm.mjs pipeline check` validates a file and names the field that is wrong.
+- The gate, ladder and role-model keys of `board.json` (`checks`, `rerun`, `gateFailsPerTier`, `roleModels`) move into the pipeline. The runner still reads the old keys when the file has none.
+
+### 3.2 What a pipeline can say
+
+A pipeline is a **line of stages with one loop back**. It is not a free graph.
+
+| Stage kind | Count     | Editable                                                                                                           |
+| ---------- | --------- | ------------------------------------------------------------------------------------------------------------------ |
+| `work`     | 1, first  | The agents that run in parallel (1 to 4): role name, agent definition, the files the role owns, when it is skipped |
+| `merge`    | 1, second | The merge order, the rule for a conflict (the owner of the file wins), the agent that settles the rest             |
+| `gates`    | 0 or more | The commands, the ones that run again once alone, soft or hard FAIL                                                |
+| `review`   | 1 or more | The reviewers that run in parallel, the size above which a diff is split, soft or hard FAIL                        |
+| `land`     | 1, last   | Squash and close. Not editable in this scope                                                                       |
+
+- `gates` and `review` stages can be in any order between `merge` and `land`. Example: gates, review, then a second review by a UI reviewer.
+- A FAIL in any stage goes back to the `work` stage. The pipeline says who works again: the roles the findings name, or all workers.
+- The ladder is part of the file: the models, the efforts, the soft fails per tier, the pinned model of a role.
+- **Profiles**: a pipeline can have named variants, chosen by a ticket label or a line of the ticket text. `Tests: none` becomes the built-in profile with no tester. Example: a `docs` profile with one worker and a cheap reviewer.
+
+Example, for the shape only (the first ticket fixes the names):
+
+```json
+{
+  "version": 1,
+  "stages": [
+    {
+      "id": "build",
+      "kind": "work",
+      "agents": [
+        { "role": "coder", "agent": "swarm-coder", "owns": "source" },
+        { "role": "tester", "agent": "swarm-tester", "owns": "tests" }
+      ]
+    },
+    { "id": "merge", "kind": "merge", "order": ["base", "coder", "tester"], "resolver": "swarm-merger" },
+    { "id": "gates", "kind": "gates", "commands": ["npm run check", "npm run test:fast"], "fail": "soft" },
+    { "id": "review", "kind": "review", "agents": [{ "role": "reviewer", "agent": "swarm-reviewer" }], "fail": "hard" },
+    { "id": "land", "kind": "land" }
+  ],
+  "back": { "to": "build", "who": "roles-in-findings" },
+  "ladder": { "softFailsPerTier": 2, "pin": { "merger": "haiku" } },
+  "profiles": { "no-tests": { "when": "Tests: none", "remove": ["tester"] } }
+}
+```
+
+### 3.3 The runner
+
+- The runner builds its rounds from the pipeline: the work stage, the merge, each check stage in order, the land.
+- A run copies its pipeline into its state file when it starts. A resume, a retry and a restart use that copy. A change to the file applies to runs that start after it.
+- Each stage keeps what the fixed loop has today: its step name in the state, its pause point, its timeout, its cost records, its events.
+- The round history records the stage that failed, so the HUD can draw the arrow back.
+
+### 3.4 The HUD
+
+- The round flow (SPEC 4.10), the phase track (4.4) and the agents of a step come from the pipeline of the run. `STEP_ROLES` goes away.
+- Agents view, "How a ticket runs": the round flow at full width is the editor.
+  - Select a stage: its settings open in the inspector.
+  - Add or remove an agent in a `work` or `review` stage. Add, remove or move a `gates` or `review` stage.
+  - Each change validates at once. An invalid pipeline cannot be saved, and the field with the error is marked.
+  - Save shows the diff of the file first, then writes it. The status bar and a Health row say that the pipeline changed and is not committed.
+- Health check: the pipeline file is valid, and each agent definition it names exists.
+- Insights: the "Why rounds fail" chart can group by stage.
+
+## 4. Out of scope
+
+- A free graph: branches, more than one loop, stages that run in parallel with other stages.
+- Conditions other than the choice of a profile.
+- Stages that run custom code. A stage is one of the 5 kinds.
+- Changes to what an agent may do: the deny list, the worktree isolation, the lock and the board writes stay in the runner.
+- The `land` stage, the optimizer triggers, the pause and the slots: they stay parameters.
+- Agents that are not Claude Code agents.
+- A change to a run that is live.
+- A pipeline shared by many repos. Each repo has its file. Copy is by hand.
+
+## 5. Rules that do not change
+
+- Each worker has its own worktree and branch. Workers meet only at the round merge.
+- Only the runner writes to the board, closes issues and lands commits.
+- A run can stop at any stage and resume with no lost round.
+- With the default pipeline, the events, the log rows, the costs and the board states are the same as today.
+
+## 6. Done when
+
+1. With no pipeline file, every test of the skill passes with no change.
+2. `pipeline show` on a repo with no file prints a pipeline that describes the loop of today.
+3. A pipeline with no tester gives the same run as `Tests: none`.
+4. A pipeline with two reviewers runs them at the same time. A FAIL of one fails the round, and the findings of both go back.
+5. A pipeline with a second `review` stage runs it only after the first one passes.
+6. An invalid file stops `run` before any agent starts, with the name of the field.
+7. A run that started before a change of the file finishes with the old pipeline, also after a restart.
+8. The HUD draws the round flow of a run from its pipeline, with 1, 2 and 3 workers.
+9. In the HUD, a user adds a reviewer and saves. The file changes, and the next run uses it.
+
+## 7. Tickets
+
+| #   | Ticket                                                                | Planned |
+| --- | --------------------------------------------------------------------- | ------- |
+| 1   | Pipeline model: schema, default pipeline, `pipeline show` and `check` | Sonnet  |
+| 2   | Runner: the `work` stage and its worktrees come from the pipeline     | Opus    |
+| 3   | Runner: `merge`, `gates` and `review` stages in pipeline order        | Opus    |
+| 4   | Runner: the way back and the ladder come from the pipeline            | Sonnet  |
+| 5   | Runner: the pipeline copy in the state, resume and retry              | Sonnet  |
+| 6   | Profiles, with `Tests: none` as the built-in one                      | Sonnet  |
+| 7   | HUD: round flow, phase track and step agents from the pipeline        | Sonnet  |
+| 8   | HUD: the editor in the Agents view, validation and save               | Sonnet  |
+| 9   | Health check, and the stage that failed in the round history          | Haiku   |
+
+Tickets 2 and 3 change the shared core of the runner: they are the risk. Ticket 1 blocks all. Tickets 7 and 8 need the Feature and Agents views of the HUD.
+
+## 8. Open questions
+
+1. The place of the file: `docs/agents/pipeline.json`, or a `pipeline` key in `board.json`. Recommended: its own file. It has its own schema, and the HUD writes it.
+2. Does the HUD commit the file after a save, or only write it? Recommended: only write it. A commit on the user's branch is the user's act.
+3. Is a second `work` stage needed (for example a docs writer after the review)? Recommended: no for this scope. It is a second loop.
+4. Does the ladder stay one per repo, or one per profile? Recommended: one per repo first.

@@ -178,6 +178,7 @@ The swarm runs each ticket in rounds. The text of this loop is in `.claude/skill
 - A FAIL draws a red dashed arrow from the step that failed back to each role that the findings name: from review to the coder, to the tester, or to both; from gates to the workers. The arrow has the round and its mark (`R1 ✕`, `R2 ≈`).
 - A ticket with the line `Tests: none` has no tester node. A merge that needs the merger agent shows its orb on the merge node.
 - The phase track of a node (4.4) is the same flow on one line, with no back arrows.
+- Today the loop is fixed in the runner code. [`PIPELINE.md`](PIPELINE.md) is the scope of an editable pipeline: the loop as one data file that the runner reads and the HUD draws and edits. Until then the round flow is read-only and shows the fixed loop.
 
 ## 5. Views
 
@@ -376,6 +377,7 @@ Each line is one parent ticket. Each one ships alone.
 5. **Agents**: roster and numbers.
 6. **Insights**: charts, retro prompt, lessons store.
 7. **Plan**: grill session, design tree, draft, ticket creation. Lessons warn on drafts.
+8. **Editable pipeline**: the loop as a data file, the runner reads it, the HUD edits it. Scope: [`PIPELINE.md`](PIPELINE.md). It changes the core of the runner, so it has its own scope and can run beside parents 3 to 7.
 
 ## 12. Open questions
 
