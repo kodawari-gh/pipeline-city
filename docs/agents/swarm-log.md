@@ -348,5 +348,11 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #353 | 2 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/pipeline-copy.test.mjs .claude/skills/ticket-swarm/drain.test.mjs: pass (11/11); npm run check: pass (run by the runner on this HEAD, not rerun) |
 | #355 | 1 | sonnet medium | PASS | node --test hud-pipeline.test.mjs hud-v2-flow.test.mjs hud-model.test.mjs: pass (74/74); npm run check: pass (run by the runner on this HEAD, not rerun); hud.mjs --shot light.png --view ... |
 | #356 | 1 | sonnet medium | FAIL | .claude/skills/ticket-swarm/v2/pipeline-draft.mjs: renameRole runs on each keystroke and skips the sync when the old or new name is empty or shared, so clearing "tester" and typing "qa" leaves "t" in merge.order and profiles.no-tests.remove, which the editor cannot fix (only Discard). Fix: keep the ... |
-| #356 | 2 | sonnet medium | FAIL | runner check failed: node --test ".claude/skills/**/*.test.mjs" |
+| #356 | 2 | sonnet medium | FAIL | runner check failed: node --test ".claude/skills/**/\*.test.mjs" |
 | #356 | 3 | sonnet high | PASS | node --test .claude/skills/ticket-swarm/hud-pipeline-save.test.mjs .claude/skills/ticket-swarm/pipeline.test.mjs: PASS (36/36); npm run check: not rerun; the runner ran it on this HEAD and it passed; ... |
+| #354 | 1 | sonnet medium | FAIL | runner check failed: node --test ".claude/skills/**/_.test.mjs" |
+| #354 | 2 | sonnet medium | FAIL | runner check failed: node --test ".claude/skills/\**/_.test.mjs" |
+| #354 | 3 | sonnet high | FAIL | runner check failed: node --test ".claude/skills/**/\*.test.mjs" |
+| #354 | 4 | sonnet high | FAIL | runner check failed: node --test ".claude/skills/**/_.test.mjs" |
+| #354 | 5 | sonnet xhigh | FAIL | runner check failed: node --test ".claude/skills/\**/_.test.mjs" |
+| #354 | 6 | sonnet xhigh | PASS | node --test .claude/skills/ticket-swarm/pipeline-profiles.test.mjs .claude/skills/ticket-swarm/pipeline.test.mjs .claude/skills/ticket-swarm/drain.test.mjs: pass (38/38, 0 fail); npm run check: not ... |

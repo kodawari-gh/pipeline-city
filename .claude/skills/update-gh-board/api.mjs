@@ -59,6 +59,7 @@ function pick(list, name, what) {
 
 const ISSUE_Q = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issue(number:$n){
   id number state title body
+  labels(first:100){nodes{name}}
   projectItems(first:20){nodes{id project{id}
     fieldValues(first:40){nodes{
       ... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{id}}}
@@ -92,6 +93,7 @@ export function getIssue(cfg, n) {
     state: is.state,
     title: is.title,
     body: is.body,
+    labels: (is.labels?.nodes ?? []).map((l) => l.name),
     item,
     blockers: is.blockedBy.nodes,
     openBlockers: is.blockedBy.nodes.filter((b) => b.state === 'OPEN').map((b) => b.number),

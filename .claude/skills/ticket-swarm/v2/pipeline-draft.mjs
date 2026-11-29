@@ -65,9 +65,12 @@ function replaceRole(draft, from, to) {
         if (!Array.isArray(profile?.remove) || !profile.remove.includes(from)) {
           return [[name, profile]];
         }
-        const remove = change(profile.remove);
-        // A profile that removes nothing has no use.
-        return remove.length > 0 ? [[name, { ...profile, remove }]] : [];
+        const next = { ...profile, remove: change(profile.remove) };
+        if (next.remove.length === 0) {
+          delete next.remove;
+        }
+        // A profile that removes nothing and replaces no setting has no use.
+        return next.remove || next.stages ? [[name, next]] : [];
       }),
     );
   }

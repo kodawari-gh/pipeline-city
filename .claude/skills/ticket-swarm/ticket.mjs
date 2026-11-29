@@ -4,7 +4,7 @@ import { branchName } from './base.mjs';
 import { StopError } from './errors.mjs';
 import { routed, roleNote } from './findings.mjs';
 import { ladderTier, tierName } from './ladder.mjs';
-import { resolveFromCopy } from './pipeline-copy.mjs';
+import { profileEvents, resolveFromCopy } from './pipeline-copy.mjs';
 import { settleWorkers, git, gitOk, cleanWorktree } from './proc.mjs';
 import { WORK_SCHEMA } from './schemas.mjs';
 import { OptimizeSignalError } from './signal.mjs';
@@ -84,8 +84,8 @@ export class SwarmTicket extends SwarmVerdict {
     const planned = issue.item?.planned;
     const workers = this.roles(n).filter((r) => r !== 'merge');
     const [ladder, who] = [this.ladderOf(n), this.pipelineOf(n).back?.who];
-    if (T.noTests) {
-      this.emit(`#${n} Tests: none, no tester`);
+    for (const line of profileEvents(T.noTests, this.pipelineOf(n).profile)) {
+      this.emit(`#${n} ${line}`);
     }
     if (T.askSplit && (await this.splitAsked({ n, issue, tier: ladderTier(T, planned, ladder) }, workers))) {
       return;

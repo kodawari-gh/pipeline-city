@@ -95,6 +95,13 @@ function check(schema, v, at) {
   }
 }
 
+/** The errors of the shape of one stage, with their fields under `field`. */
+export function stageErrors(stage, field) {
+  const out = [];
+  check(SCHEMA.properties.stages.items, stage, { field, out });
+  return out;
+}
+
 /** The errors of the shape of `value`, as `[{ field, message }]`. */
 export function schemaErrors(value) {
   const out = [];

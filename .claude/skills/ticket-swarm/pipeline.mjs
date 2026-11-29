@@ -4,12 +4,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { readJson } from './hud-files.mjs';
 import { DEFAULT_LADDER } from './ladder.mjs';
-import { fieldOf, isObject, schemaErrors } from './pipeline-schema.mjs';
+import { BUILTIN_PROFILES, profileErrors } from './pipeline-profiles.mjs';
+import { isObject, schemaErrors } from './pipeline-schema.mjs';
+
+export { resolvePipeline } from './pipeline-profiles.mjs';
 
 export const PIPELINE_FILE = 'docs/agents/pipeline.json';
-
-/** The built-in profile: a ticket with the line `Tests: none` gets no tester. */
-const BUILTIN_PROFILES = { 'no-tests': { when: 'Tests: none', remove: ['tester'] } };
 
 export const DEFAULT_PIPELINE = {
   version: 1,
@@ -190,26 +190,10 @@ function mergeErrors(stages, workers) {
   return [...unknown, ...missing.map((name) => ({ field, message: `lacks "${name}"` }))];
 }
 
-/** A profile removes known roles, and leaves a worker and a reviewer in each stage. */
-function profileErrors(profiles, stages) {
-  if (!isObject(profiles)) {
-    return [];
-  }
-  const staffed = stages.filter((s) => s?.kind === 'work' || s?.kind === 'review');
-  const roles = new Set(staffed.flatMap((s) => list(s.agents).map((a) => a?.role)));
-  return Object.entries(profiles).flatMap(([name, profile]) => oneProfileErrors(name, profile, { staffed, roles }));
-}
-
-function oneProfileErrors(name, profile, { staffed, roles }) {
-  const remove = list(profile?.remove);
-  const field = fieldOf(`profiles.${name}`, 'remove');
-  const unknown = remove.flatMap((role, k) =>
-    roles.has(role) ? [] : [{ field: `${field}[${k}]`, message: `no stage has the role "${role}"` }],
-  );
-  const emptied = staffed
-    .filter((s) => list(s.agents).length > 0 && list(s.agents).every((a) => remove.includes(a?.role)))
-    .map((s) => ({ field, message: `leaves the stage "${s.id}" with no agent` }));
-  return [...unknown, ...emptied];
+/** The errors of the names, the agent definitions and the merge order of `stages`. */
+function staffErrors(stages, root) {
+  const workers = list(stages.find((s) => s?.kind === 'work')?.agents).map((a) => a?.role);
+  return [...nameErrors(stages), ...agentErrors(stages, root), ...mergeErrors(stages, workers)];
 }
 
 function backErrors(back, stages) {
@@ -226,45 +210,13 @@ export function validatePipeline(pipeline, root) {
     return shape;
   }
   const { stages } = pipeline;
-  const workers = list(stages.find((s) => s?.kind === 'work')?.agents).map((a) => a?.role);
   return [
     ...shape,
     ...orderErrors(stages),
-    ...nameErrors(stages),
-    ...agentErrors(stages, root),
-    ...mergeErrors(stages, workers),
+    ...staffErrors(stages, root),
     ...backErrors(pipeline.back, stages),
-    ...profileErrors(pipeline.profiles, stages),
+    ...profileErrors(pipeline.profiles, stages, (changed) => staffErrors(changed, root)),
   ];
-}
-
-/** True when `when` is a label of the ticket, or starts a line of its text. */
-function matches(when, ticket) {
-  const wanted = when.toLowerCase();
-  const labels = list(ticket?.labels).map((l) => String(l?.name ?? l).toLowerCase());
-  const escaped = when.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`).replaceAll(/:\s*/gu, String.raw`:\s*`);
-  return labels.includes(wanted) || new RegExp(String.raw`^${escaped}(?!\w)`, 'imu').test(ticket?.body ?? '');
-}
-
-/** The pipeline of one ticket (`{ body, labels }`): without the roles that its profiles or `skipWhen` remove. */
-export function resolvePipeline(pipeline, ticket) {
-  const out = structuredClone(pipeline);
-  const profiles = Object.values({ ...BUILTIN_PROFILES, ...out.profiles });
-  const removed = new Set(profiles.filter((p) => matches(p.when, ticket)).flatMap((p) => p.remove));
-  for (const a of out.stages.flatMap((s) => s.agents ?? [])) {
-    if (a.skipWhen && matches(a.skipWhen, ticket)) {
-      removed.add(a.role);
-    }
-  }
-  for (const s of out.stages) {
-    if (s.agents) {
-      s.agents = s.agents.filter((a) => !removed.has(a.role));
-    }
-    if (s.order) {
-      s.order = s.order.filter((role) => !removed.has(role));
-    }
-  }
-  return out;
 }
 
 const errorLines = (errors) => errors.map((e) => `  ${e.field}: ${e.message}`).join('\n');

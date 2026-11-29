@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, promises, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -74,9 +74,20 @@ const spawn = () => {
   throw new Error('no process in this test');
 };
 
+/** Windows holds a folder while a child process of the HUD runs in it. A folder left in temp is no failure. */
+async function removeDir(dir) {
+  try {
+    await promises.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch (error) {
+    if (error.code !== 'EPERM' && error.code !== 'EBUSY') {
+      throw error;
+    }
+  }
+}
+
 function tempDir(t, prefix) {
   const dir = mkdtempSync(path.join(tmpdir(), prefix));
-  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  t.after(async () => removeDir(dir));
   return dir;
 }
 
