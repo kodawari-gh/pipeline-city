@@ -4,6 +4,7 @@ import { spawn as nodeSpawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { PROMPT_TOOL, SERVER } from './ask-mcp.mjs';
 import { processAlive, readJson } from './hud-files.mjs';
 import { OrchError, processes, records } from './hud-procs.mjs';
 import { chatOf, sessionList } from './hud-transcripts.mjs';
@@ -11,6 +12,14 @@ import { MODELS } from './ladder.mjs';
 
 const TEXT_MAX = 8000;
 const STREAM_FLAGS = ['--output-format', 'stream-json', '--verbose'];
+const ASK_SERVER = { command: process.execPath, args: [path.join(import.meta.dirname, 'ask-mcp.mjs')] };
+/** A headless turn cannot show a permission prompt: it goes to the HUD. `--mcp-config` takes many values: keep it last. */
+const ASK_FLAGS = [
+  '--permission-prompt-tool',
+  PROMPT_TOOL,
+  '--mcp-config',
+  JSON.stringify({ mcpServers: { [SERVER]: ASK_SERVER } }),
+];
 
 /** The Claude Code projects folder of the repo `root`: each character that is no letter or digit is a `-`. */
 export function projectDir(home, root) {
@@ -19,12 +28,12 @@ export function projectDir(home, root) {
 
 /** The `claude` arguments that start the orchestrator of `parent`. */
 export function orchArgv(parent, model) {
-  return ['-p', `/orchestrate-parent ${parent}`, ...STREAM_FLAGS, '--model', model];
+  return ['-p', `/orchestrate-parent ${parent}`, ...STREAM_FLAGS, '--model', model, ...ASK_FLAGS];
 }
 
 /** The `claude` arguments that send `text` to session `sessionId`. */
 export function resumeArgv(sessionId, text) {
-  return ['-p', '--resume', sessionId, text, ...STREAM_FLAGS];
+  return ['-p', '--resume', sessionId, text, ...STREAM_FLAGS, ...ASK_FLAGS];
 }
 
 function parentArg(value) {

@@ -1,6 +1,7 @@
 // Swarm runner state: config, the state file, the event log and the names of a ticket's worktrees.
 import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import { loadConfig } from '../update-gh-board/board.mjs';
 import { AGENT_ALLOW, AGENT_DENY, findClaude } from './agents.mjs';
 import { processAlive, readJson, runnerLive } from './hud-files.mjs';
 import { STOPPED, applyRetry } from './ladder.mjs';
@@ -29,6 +30,10 @@ const DEFAULTS = {
 /** The branch of a ticket role. The merge role holds the ticket branch itself. */
 export const branchName = (n, role) => (role === 'merge' ? `ticket/${n}` : `ticket/${n}-${role}`);
 
+/** The `--settings` of every agent: the swarm rules and the repo's `swarm.allow`. */
+const permissionSettings = (allow = []) =>
+  JSON.stringify({ permissions: { allow: [...AGENT_ALLOW, ...allow], deny: AGENT_DENY } });
+
 export class SwarmBase {
   /** True for a process that must not write the state file (`debug`). */
   readOnly = false;
@@ -55,9 +60,7 @@ export class SwarmBase {
     this.state.base ||= base;
     this.base = this.state.base;
     this.claude = findClaude(cfg);
-    this.agentSettings = JSON.stringify({
-      permissions: { allow: [...AGENT_ALLOW, ...(this.sw.allow ?? [])], deny: AGENT_DENY },
-    });
+    this.agentSettings = permissionSettings(this.sw.allow);
     this.testRe = new RegExp(this.sw.testFile, 'u');
   }
   save() {
@@ -202,10 +205,19 @@ export class SwarmBase {
       if (T && STOPPED.has(T.phase)) {
         const req = readFileSync(path.join(this.dir, f), 'utf8');
         applyRetry(T, JSON.parse(req));
+        this.reloadAllow(); // a retry can follow a new rule in swarm.allow
         this.save();
         this.emit(`#${n} retry taken: resumes at round ${T.rounds + 1}${T.restart ? ` from ${T.restart.model}` : ''}`);
       }
       rmSync(path.join(this.dir, f));
+    }
+  }
+  reloadAllow() {
+    try {
+      this.sw.allow = loadConfig(this.root).swarm?.allow;
+      this.agentSettings = permissionSettings(this.sw.allow);
+    } catch (error) {
+      console.error(`swarm.allow was not read again: ${error.message}`);
     }
   }
   emit(line) {

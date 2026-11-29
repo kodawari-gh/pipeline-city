@@ -16,6 +16,8 @@ node .claude/skills/ticket-swarm/swarm.mjs drain <key>
 node .claude/skills/ticket-swarm/swarm.mjs debug <key> <n> --prompt <text> [--role coder|tester|merger] [--model <m>] [--effort <e>]
 node .claude/skills/ticket-swarm/swarm.mjs pause <key>|--all [--now] [--until <ISO time>] [--reason <text>]
 node .claude/skills/ticket-swarm/swarm.mjs resume <key>|--all
+node .claude/skills/ticket-swarm/swarm.mjs ask --key <key> --question <text> [--option <label>]... [--default <label>] [--timeout <min>] [--ticket <n>]
+node .claude/skills/ticket-swarm/swarm.mjs allow <rule>
 node .claude/skills/ticket-swarm/swarm.mjs status | gc [--dry] | deps | usage | peers [--json] | lock -- <cmd>
 ```
 
@@ -47,7 +49,9 @@ Per ticket, per round:
 
 **Lock**: agents wrap the commands in `swarm.locked` with `swarm.mjs lock`, so only one runs on the machine at a time. The runner does the same for its gates.
 
-**Permissions**: every agent gets git rules for its own worktree (status, diff, add, commit, restore, and so on) plus `swarm.allow` (the repo's build, test and lint commands). Push, rebase, branch and worktree changes, and issue, project and PR writes are denied. An agent that needs a refused command stops and names it in `permission`: the ticket stops with `NEED permission`, keeps its worktrees, and a rerun resumes it.
+**Permissions**: every agent gets git rules for its own worktree (status, diff, add, commit, restore, and so on) plus `swarm.allow` (the repo's build, test and lint commands). Push, rebase, branch and worktree changes, and issue, project and PR writes are denied. An agent that needs a refused command stops and names it in `permission`: the ticket stops with `NEED permission`, keeps its worktrees, and a rerun resumes it. `allow <rule>` adds a rule (for example `Bash(npm run build:*)`) to `swarm.allow`; a live run reads the list again when it takes a retry. Add a rule only on the owner's approval.
+
+**Ask**: `ask` puts a question in the Decisions inbox of the HUD and waits. It writes `.claude/swarm/ask/<id>.json`, waits for `<id>.answer.json`, and prints only the answer. With no answer after `--timeout` minutes (default 30), it prints `--default` (or the first option, or `OK`). With no `--option`, the one option is the default. The command blocks, so run it with a time limit longer than `--timeout`. A question from an interactive session cannot be answered in the HUD: its card says "answer in your terminal".
 
 **Pause**: `pause <key>|--all` writes `.claude/swarm/<key>.pause.json` (`_all.pause.json` for `--all`) as `{ mode, until, reason, by, t }`; `resume <key>` removes it, `resume --all` removes every pause file. The runner looks when it starts a ticket or a role, and with each heartbeat (10 s).
 
@@ -100,11 +104,24 @@ Alerts show as banners and make sounds. The bell menu has the sound switches and
 
 Slots: the Agents header has a stepper (`−` count `+`, Apply) for a live run, from 1 to `swarm.slotsMax`. Apply writes the same request file as `swarm.mjs slots` (`<key>.slots.json`); the count shows `now → pending` until the runner logs `slots now <k>` at its next queue scan (within 2 min). Lowering slots stops no agent: the extra agents finish their round first.
 
-Manual mode: each ticket row has a menu (Retry, Retry on model, Debug…) and the header has Drain, Catch up and Clean up. They send `POST /action` `{ key, action, args }`: `retry` `{ n, model? }`, `slots` `{ k }` (1 to `swarm.slotsMax`, default 8), `drain`, `catchup` `{ note? }`, `gc` `{ dry? }`, `debug` `{ n, prompt, role?, model?, effort? }`, `pause` `{ now? }`, `resume` `{ all? }`. The header's Pause button pauses soft ("Pause now" is in its menu) and turns into Resume; a paused run shows a grey banner with the reason, who paused it and the time to the auto resume, and its held agent cards have a still orb. The server takes only same-origin JSON, checks each argument (`hud-actions.mjs`), runs `swarm.mjs` with no shell, sends the output as `action` events on `/events`, and appends each action to `<key>.actions.jsonl`. One action per run and kind runs at a time.
+Manual mode: each ticket row has a menu (Retry, Retry on model, Debug…) and the header has Drain, Catch up and Clean up. They send `POST /action` `{ key, action, args }`: `retry` `{ n, model? }`, `slots` `{ k }` (1 to `swarm.slotsMax`, default 8), `drain`, `catchup` `{ note? }`, `gc` `{ dry? }`, `debug` `{ n, prompt, role?, model?, effort? }`, `pause` `{ now? }`, `resume` `{ all? }`, `answer` `{ id, label }`. The header's Pause button pauses soft ("Pause now" is in its menu) and turns into Resume; a paused run shows a grey banner with the reason, who paused it and the time to the auto resume, and its held agent cards have a still orb. The server takes only same-origin JSON, checks each argument (`hud-actions.mjs`), runs `swarm.mjs` with no shell, sends the output as `action` events on `/events`, and appends each action to `<key>.actions.jsonl`. One action per run and kind runs at a time.
 
-Auto mode: turn on "Show orchestrator chats" in Settings (off by default) to get the chat panel. "Start orchestrator" runs `claude -p "/orchestrate-parent <n>"` (stream-json) detached from the repo root, with the stream in `.claude/swarm/orch/p<n>-<stamp>.jsonl` and its record in `p<n>.json`; one per parent. A message resumes the session between turns; during a turn it waits in the server's queue (lost when the HUD stops). Stop ends that process only; Drain stops its runner. The panel can also follow, read-only, an interactive session of this repo changed in the last 24 h. Routes (`hud-orch.mjs`): `POST /orch` `{ action: start|send|stop, parent, model?, text? }`, `POST /settings` `{ chats }`, `GET /sessions`, `GET /transcript?chat=p<n>|s:<session>`, and `chat` events on `/events?chat=`. While the setting is off, no transcript text leaves the server (403).
+Auto mode: turn on "Show orchestrator chats" in Settings (off by default) to get the chat panel. "Start orchestrator" runs `claude -p "/orchestrate-parent <n>"` (stream-json) detached from the repo root, with the stream in `.claude/swarm/orch/p<n>-<stamp>.jsonl` and its record in `p<n>.json`; one per parent. A message resumes the session between turns; during a turn it waits in the server's queue (lost when the HUD stops). Stop ends that process only; Drain stops its runner. The panel can also follow, read-only, an interactive session of this repo changed in the last 24 h. Routes (`hud-orch.mjs`): `POST /orch` `{ action: start|send|stop, parent, model?, text? }`, `POST /settings` `{ chats }`, `GET /sessions`, `GET /transcript?chat=p<n>|s:<session>`, and `chat` events on `/events?chat=`. While the setting is off, no transcript text leaves the server (403). A headless orchestrator gets `--permission-prompt-tool` and the MCP server `ask-mcp.mjs`: each permission prompt becomes a decision ("Allow once" or "Deny"), and with no answer after 30 min it is denied.
+
+Decisions: the header badge counts the open decisions, and each new one shows a banner. The panel lists the source, run, ticket, age, question and answer buttons. An answered or timed-out decision leaves the inbox, and each answer goes to `<key>.actions.jsonl`. Runner events become decisions from the log:
+
+| Event                | Buttons (what they run)                                                         |
+| -------------------- | ------------------------------------------------------------------------------- |
+| `NEED planned model` | Haiku, Sonnet, Opus (`board.mjs planned`)                                       |
+| `NEED permission`    | Allow (`swarm.mjs allow <rule>`, then `retry`); Deny (the ticket stays stopped) |
+| `STOP exhausted`     | Retry, Retry on model (`retry`, `retry --model`); Hold (nothing runs)           |
+| `STOP blocked`       | The coder's reason, with Edit ticket (opens the issue) and Retry                |
+
+`retry` only writes the request: with no live runner, rerun the run command.
 
 ## Events to act on
+
+The owner can answer `NEED planned model`, `NEED permission`, `STOP blocked` and `STOP exhausted` in the Decisions inbox. Check that the event is still open before you act.
 
 | Event line               | Action                                                                                                                                                                        |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

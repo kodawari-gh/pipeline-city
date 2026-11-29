@@ -2,6 +2,7 @@
 import { mkdirSync, readFileSync, watch } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
+import { allDecisions } from './decisions.mjs';
 import { chatRoutes, ownHost } from './hud-chat.mjs';
 import { control } from './hud-control.mjs';
 import { dataSource } from './hud-git.mjs';
@@ -70,7 +71,8 @@ function message({ root, cache, orch }, key) {
   const model = board?.data ? snapshot(root, now, { key, ...git, board: board.data }) : first;
   const ready = cache.worktrees() !== null && (parent === null || Boolean(board && !board.pending));
   const auto = { chats: orch.chats(), orchestrators: orch.list() };
-  return { ...model, hud: { selected, parent, ...boardState(board), ...auto, ready } };
+  const decisions = allDecisions(path.join(root, '.claude', 'swarm'), now);
+  return { ...model, decisions, hud: { selected, parent, ...boardState(board), ...auto, ready } };
 }
 
 function boardState(board) {

@@ -63,12 +63,20 @@ function withSession({ root, store }, record) {
   return next;
 }
 
+/** The environment of a turn: it asks in the HUD, and its permission prompt may wait 31 min for the owner. */
+function turnEnv(parent) {
+  const env = { ...process.env, SWARM_HEADLESS: '1', SWARM_ASK_KEY: `p${parent}`, MCP_TOOL_TIMEOUT: '1860000' };
+  delete env.CLAUDE_CODE_ENTRYPOINT;
+  return env;
+}
+
 /** Run `claude <argv>` detached, with its output in `stream`. Returns its pid. */
 function launch({ root, spawn, ended, changed }, { parent, argv, stream }) {
   const out = openSync(stream, 'a');
   const errors = openSync(`${stream}.err`, 'a');
   try {
-    const options = { cwd: root, detached: true, stdio: ['ignore', out, errors], windowsHide: true };
+    const stdio = ['ignore', out, errors];
+    const options = { cwd: root, detached: true, stdio, windowsHide: true, env: turnEnv(parent) };
     const child = spawn(claudeBin(root), argv, options);
     child.on?.('error', (error) => appendFileSync(`${stream}.err`, `${error.message}\n`));
     if (!child.pid) {

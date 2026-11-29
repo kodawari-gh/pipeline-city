@@ -814,6 +814,10 @@
         min-width: 0;
       }
 
+      .banner > button {
+        flex: 0 0 auto;
+      }
+
       .split {
         display: inline-flex;
       }
@@ -970,6 +974,51 @@
         min-height: 2.75rem;
       }
 
+      #inbox {
+        border-color: var(--amber);
+        color: var(--amber);
+        font-weight: 600;
+      }
+
+      #decisions-panel {
+        border-color: var(--amber);
+      }
+
+      .decision {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        padding: 0.625rem 0.75rem;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .decision:last-child {
+        border-bottom: 0;
+      }
+
+      .decision p {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+
+      .decision .meta,
+      .decision .answers {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .decision .question {
+        max-height: 12rem;
+        overflow: auto;
+        white-space: pre-wrap;
+      }
+
+      .decision code {
+        overflow-wrap: anywhere;
+      }
+
       @media (width < 1000px) {
         .wide,
         .side {
@@ -1043,6 +1092,7 @@
           <button id="cleanup" title="Remove what closed tickets left behind">Clean up</button>
         </div>
         <div class="tools">
+          <button id="inbox" title="Decisions that wait for you" hidden></button>
           <button id="meter" aria-expanded="false" aria-controls="usage"></button>
           <button id="refresh" title="Read the board again">Board ↻</button>
           <button
@@ -1102,6 +1152,10 @@
     </div>
 
     <main>
+      <section class="panel" id="decisions-panel" tabindex="-1" aria-labelledby="decisions-title" hidden>
+        <header><h2 id="decisions-title">Decisions</h2></header>
+        <div id="decisions"></div>
+      </section>
       <section class="panel" id="chat-panel" hidden>
         <header>
           <h2>Orchestrator</h2>
@@ -1795,16 +1849,128 @@
         if (pause && left) left.textContent = countdown(pause);
       }, 1000);
 
-      function banners(run) {
-        const list = run?.alerts ?? [];
-        const pause = run?.pause ?? null;
+      // Decisions: what waits for the owner, in every run
+
+      const SOURCES = { runner: 'Runner', ask: 'Question', permission: 'Permission' };
+
+      /** The decisions that the alerts of the shown run do not already tell about. */
+      const otherDecisions = ({ decisions, hud }) =>
+        (decisions ?? []).filter((d) => d.source !== 'runner' || d.key !== hud.selected);
+
+      /** A decision as an alert, for its banner, sound and notification. */
+      const decisionAlert = (d) => ({
+        id: d.id,
+        kind: 'needs',
+        text: `${SOURCES[d.source]} · ${d.key}${d.ticket ? ` #${d.ticket}` : ''}: ${d.text.split('\n')[0]}`,
+      });
+
+      function showInbox() {
+        $('decisions-panel').scrollIntoView({ block: 'start' });
+        $('decisions-panel').focus({ preventScroll: true });
+      }
+
+      function answer(d, label) {
+        post('/action', { key: d.key, action: 'answer', args: { id: d.id, label } }, 'Answer');
+      }
+
+      /** "Retry on model ▸": a menu with the models. */
+      function modelMenu(d, choices, anchor) {
+        for (const id of Object.keys(POPS)) show(id, false);
+        const menu = $('menu');
+        const item = ({ label }) => {
+          const onclick = () => {
+            closeMenu();
+            answer(d, label);
+          };
+          return h('button', { role: 'menuitem', onclick }, label.slice('Retry on '.length));
+        };
+        menu.replaceChildren(...choices.map(item));
+        menu.hidden = false;
+        placeMenu(anchor.getBoundingClientRect());
+        menu.querySelector('button').focus();
+      }
+
+      function answerButtons(d) {
+        if (d.options.length === 0) return [h('span', { class: 'muted' }, 'Answer in your terminal.')];
+        const onModel = d.options.filter((o) => o.label.startsWith('Retry on '));
+        const focus = (i) => `decision-${d.id}-${i}`;
+        const buttons = d.options
+          .filter((o) => !onModel.includes(o))
+          .map((o, i) => {
+            const onclick = o.action.url
+              ? () => window.open(o.action.url, '_blank', 'noopener')
+              : () => answer(d, o.label);
+            return h('button', { 'data-focus': focus(i), onclick }, o.action.url ? `${o.label} ↗` : o.label);
+          });
+        if (onModel.length > 0) {
+          const onclick = (e) => modelMenu(d, onModel, e.currentTarget);
+          const more = h(
+            'button',
+            { 'data-focus': focus('model'), 'aria-haspopup': 'menu', onclick },
+            'Retry on model ▸',
+          );
+          buttons.splice(1, 0, more);
+        }
+        return buttons;
+      }
+
+      const age = (d, now) => span(Math.max(0, Math.floor((now - Date.parse(d.since)) / 60_000)));
+
+      function decisionCard(d, now) {
+        const rule = d.options.flatMap((o) => o.action.run ?? []).find((argv) => argv[0] === 'allow')?.[1];
+        return h(
+          'article',
+          { class: 'decision', 'data-decision': d.id },
+          h(
+            'div',
+            { class: 'meta' },
+            h('span', { class: 'pill amber' }, SOURCES[d.source] ?? d.source),
+            h('strong', {}, d.ticket ? `${d.key} #${d.ticket}` : d.key),
+            h('span', { class: 'muted num', title: d.since }, `${age(d, now)} ago`),
+          ),
+          h('p', { class: 'question', tabindex: '0' }, d.text),
+          rule ? h('p', { class: 'muted' }, 'Allow adds the rule ', h('code', {}, rule), ' and retries.') : null,
+          h('div', { class: 'answers' }, answerButtons(d)),
+        );
+      }
+
+      let inboxText = '';
+
+      function inbox({ decisions = [] }) {
+        const now = Date.now();
+        // Unchanged cards stay, so their scroll and focus stay.
+        const text = JSON.stringify(decisions.map((d) => [d.id, d.text, d.options, age(d, now)]));
+        if (text === inboxText) return;
+        inboxText = text;
+        $('inbox').hidden = decisions.length === 0;
+        $('inbox').textContent = `Decisions ${decisions.length}`;
+        $('decisions-panel').hidden = decisions.length === 0;
+        $('decisions').replaceChildren(...decisions.map((d) => decisionCard(d, now)));
+      }
+
+      $('inbox').addEventListener('click', showInbox);
+
+      function decisionBanner(d) {
+        return h(
+          'div',
+          { class: 'banner amber', 'data-decision': d.id },
+          cut(decisionAlert(d).text, '', 'div'),
+          h('button', { onclick: showInbox }, 'Show in Decisions'),
+        );
+      }
+
+      function banners(model) {
+        const list = model.run?.alerts ?? [];
+        const pause = model.run?.pause ?? null;
+        const others = otherDecisions(model);
         // Unchanged banners stay, so a "Copied" button keeps its text.
-        const text = JSON.stringify([pause, list]);
+        const text = JSON.stringify([pause, list, others.map((d) => d.id)]);
         if (text === bannerText) return;
         bannerText = text;
-        $('banners').hidden = !pause && list.length === 0;
+        $('banners').hidden = !pause && list.length === 0 && others.length === 0;
         $('banners').replaceChildren(
           ...(pause ? [pauseBanner(pause)] : []),
+          ...others.map(decisionBanner),
           ...list.map((a) =>
             h(
               'div',
@@ -1855,7 +2021,8 @@
         runActions(model);
         slotStepper(model);
         peers(model);
-        banners(model.run);
+        banners(model);
+        inbox(model);
         usage(model.run?.usage);
         agents(model.run);
         tickets(model.run);
@@ -1958,6 +2125,7 @@
         debug: 'Debug',
         pause: 'Pause',
         resume: 'Resume',
+        answer: 'Answer',
       };
       const MODELS = ['haiku', 'sonnet', 'opus'];
       const EFFORTS = ['medium', 'high', 'xhigh'];
@@ -2455,8 +2623,29 @@
         ['failed', /^(?:reviewer FAIL|check failed \()/],
       ];
 
+      function savePlayed() {
+        try {
+          sessionStorage.setItem('hud.played', JSON.stringify([...played]));
+        } catch {
+          /* no storage: a reload repeats the alerts */
+        }
+      }
+
+      /** Sound, notify and remember each alert. */
+      function alarm(alerts) {
+        for (const a of alerts) {
+          const name = a.kind === 'died' ? 'died' : 'needs';
+          played.add(a.id);
+          sound(name);
+          notify(name, a);
+        }
+        if (alerts.length > 0) savePlayed();
+      }
+
       /** Sound and notify what is new in a model. */
-      function announce({ run, hud }) {
+      function announce(model) {
+        const { run, hud } = model;
+        alarm(newAlerts([], otherDecisions(model).map(decisionAlert), played));
         if (!run) return;
         const before = last.get(hud.selected);
         last.set(hud.selected, { alerts: run.alerts, events: new Set(run.events.map(eventId)) });
@@ -2465,19 +2654,7 @@
           const found = EVENT_SOUNDS.find(([, re]) => re.test(e.text));
           if (found) sound(found[0]);
         }
-        const fresh = newAlerts(before?.alerts ?? [], run.alerts, played);
-        for (const a of fresh) {
-          const name = a.kind === 'died' ? 'died' : 'needs';
-          played.add(a.id);
-          sound(name);
-          notify(name, a);
-        }
-        if (fresh.length === 0) return;
-        try {
-          sessionStorage.setItem('hud.played', JSON.stringify([...played]));
-        } catch {
-          /* no storage: a reload repeats the alerts */
-        }
+        alarm(newAlerts(before?.alerts ?? [], run.alerts, played));
       }
 
       // Auto mode: the orchestrators and their chats
