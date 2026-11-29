@@ -126,7 +126,7 @@ function shippedLine({ n, title, total, rounds, costUsd, closedAt }) {
   const numbers = [plural(total, 'ticket'), plural(rounds, 'round'), money(costUsd), merged && `merged ${merged}`];
   return h(
     'a',
-    { class: 'commit', href: `#feature/${n}` },
+    { class: 'commit', 'data-n': n, href: `#feature/${n}` },
     h('code', {}, `#${n}`),
     h('b', {}, title ?? ''),
     h('span', {}, numbers.filter(Boolean).join(' · ')),

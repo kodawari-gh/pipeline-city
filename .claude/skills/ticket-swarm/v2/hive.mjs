@@ -88,13 +88,14 @@ function cell(className, { mark, head, line }) {
 }
 
 /** A lock wait and a pause hold the orb still. The model of the selected run alone says which agents those are. */
-function agentCell({ key, ticket, role, model, tool }, { run, hud }) {
+function agentCell({ key, ticket, role, model, tool }, { run, runs, hud }) {
+  const paused = Boolean(runs?.find((r) => r.key === key)?.pause);
   const state = key === hud.selected ? run?.agents.find((a) => a.ticket === ticket && a.role === role)?.state : null;
   const mark = orb({
     model,
     role: state === 'lock' ? 'lock' : role,
     size: 40,
-    still: state === 'lock' || state === 'paused',
+    still: paused || state === 'lock' || state === 'paused',
   });
   const head = element('b', '', `${role} · #${ticket}`);
   if (model) {
@@ -137,7 +138,15 @@ export function hiveBar(el, model) {
   }
   // An unchanged bar stays as it is: a new one would drop the focus of the stepper.
   const { run, hud } = model;
-  const seen = JSON.stringify([model.hive, hud.selected, run?.live, run?.slots, run?.agents.map((a) => a.state)]);
+  const paused = model.runs?.filter((r) => r.pause).map((r) => r.key);
+  const seen = JSON.stringify([
+    model.hive,
+    hud.selected,
+    run?.live,
+    run?.slots,
+    run?.agents.map((a) => a.state),
+    paused,
+  ]);
   bar.model = model;
   if (bar.dataset.seen !== seen) {
     bar.dataset.seen = seen;

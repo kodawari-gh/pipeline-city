@@ -1,6 +1,8 @@
 // The shell of HUD v2: the routes, the view model stream, the bars and the bottom panel. A view is the module
 // `views/<view>.mjs` with `render(el, model, nav)`; the shell needs no change for what a view shows.
 import { perform } from './actions.mjs';
+import { diffModel } from './changes.mjs';
+import * as stage from './choreography.mjs';
 import { commandBox } from './command-box.mjs';
 import { focusMark, listenKeys } from './keys.mjs';
 import { parseHash } from './router.mjs';
@@ -31,7 +33,9 @@ async function renderView() {
   view.dataset.view = route.view;
   // A new draw replaces the nodes: the focus stays on the same one.
   const mark = focusMark(view);
+  stage.before(view);
   module.render(view, state.model, navigation());
+  stage.play(view);
   const wanted = state.focus ? view.querySelector(`:is(.mini, .node)[data-n="${CSS.escape(state.focus)}"]`) : null;
   if (wanted) {
     state.focus = null;
@@ -105,6 +109,7 @@ function togglePanel() {
 function changeRoute() {
   state.route = parseHash(location.hash);
   state.focus = state.route.query.sel ?? null;
+  stage.clear();
   byId('view').replaceChildren();
   byId('inspector').replaceChildren();
   byId('inspector').hidden = true;
@@ -166,7 +171,9 @@ function listen() {
 function connect() {
   const source = new EventSource('/events');
   source.addEventListener('message', (e) => {
+    const prev = state.model;
     state.model = JSON.parse(e.data);
+    stage.add(diffModel(prev, state.model), prev, state.model);
     renderBars();
     renderPanel();
     void renderView();
