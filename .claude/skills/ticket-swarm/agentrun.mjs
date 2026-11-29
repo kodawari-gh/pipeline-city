@@ -236,7 +236,10 @@ export class SwarmAgents extends SwarmTriggers {
   accept(n, role, s) {
     const so = s.structured;
     this.reportDenials(n, role, s.denials);
-    if (so.permission) {
+    // With no refused call, the text is a note in the wrong field: nothing to allow.
+    if (so.permission && s.denials.length === 0) {
+      this.emit(`#${n} ${role}: permission note with no refused call, ignored: ${so.permission.slice(0, 200)}`);
+    } else if (so.permission) {
       throw new StopError(`${role} needs permission: ${so.permission}`, 'permission');
     }
     return so;
