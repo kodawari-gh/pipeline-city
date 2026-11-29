@@ -8,14 +8,26 @@ import { reviewParts, partTask, mergeReviews } from './review.mjs';
 import { REVIEW_SCHEMA } from './schemas.mjs';
 import { SwarmWorktrees } from './worktrees.mjs';
 
-/** The end of a gate's output, without a test runner's progress-dot lines: they push the failure out. */
-function gateTail(out) {
-  return out
-    .split('\n')
-    .filter((line) => !/^[·.x*-]{20,}\s*$/u.test(line))
+const FAILED_TEST = /^\s*(?:✖|×|not ok\b|FAIL\b)/u;
+
+/**
+ * The failed tests of a gate's output, then its end, without a test runner's progress-dot lines.
+ * A long run prints its failures far above the summary, so the end alone does not name them.
+ */
+export function gateTail(out) {
+  const lines = out.split('\n').filter((line) => !/^[·.x*-]{20,}\s*$/u.test(line));
+  const blocks = [];
+  for (const [i, line] of lines.entries()) {
+    if (FAILED_TEST.test(line)) {
+      blocks.push(lines.slice(i, i + 12).join('\n'));
+    }
+  }
+  const failed = blocks.join('\n…\n').slice(0, 2000);
+  const end = lines
     .join('\n')
     .trim()
-    .slice(-2500);
+    .slice(failed ? -800 : -2500);
+  return failed ? `Failed tests:\n${failed}\n…\nEnd of the output:\n${end}` : end;
 }
 
 // The merged source is the contract: only the tester adapts to a name or shape. Else both rename to match each other, and swap places each round.
