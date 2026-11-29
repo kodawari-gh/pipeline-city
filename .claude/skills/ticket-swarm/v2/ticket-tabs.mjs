@@ -125,13 +125,13 @@ function content(data, at) {
 }
 
 /**
- * The tab bar and the body of the chosen tab. `at` holds the run `key`, the `live` agents, the repo `root`, the
- * parent number (`feature`) and `redraw`.
+ * The tab bar and the body of the chosen tab. `at` holds the run `key`, the `live` agents, the `pipeline` of the
+ * ticket, the repo `root`, the parent number (`feature`) and `redraw`.
  */
 export function ticketTabs(ticket, at) {
   const bar = tabBar(at.redraw);
   if (chosen === 'Timeline') {
-    return [bar, timeline(ticket, at.live)];
+    return [bar, timeline(ticket, at.live, at.pipeline)];
   }
   const body = h('div', { class: 'tab-body', 'data-tab-body': chosen });
   const stamp = JSON.stringify([ticket.phase, ticket.step, ticket.round, ticket.commit, at.live.length]);

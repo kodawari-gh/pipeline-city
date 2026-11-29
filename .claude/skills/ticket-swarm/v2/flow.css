@@ -10,13 +10,12 @@
   width: 21.5rem;
   max-width: 100%;
   margin: 0 auto;
-  aspect-ratio: 344 / 112;
 }
 
+/* `flow.mjs` sets the aspect ratio: it depends on the pipeline. */
 .round-flow.wide .flow-canvas {
   width: 100%;
   max-width: 64rem;
-  aspect-ratio: 640 / 112;
 }
 
 /* `.round-flow` beats the size of the icons of a view. */
@@ -112,6 +111,6 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 20%, transparent);
 }
 
-.flow-node[data-node='review'][data-state='active'] {
+.flow-node[data-kind='review'][data-state='active'] {
   --ring: var(--purple);
 }

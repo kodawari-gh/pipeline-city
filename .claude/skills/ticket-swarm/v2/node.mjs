@@ -4,16 +4,38 @@ import { h } from './dom.mjs';
 import { nodeLabel } from './graph.mjs';
 import { isDone, ticketState } from './lanes.mjs';
 import { orb, pips, stateMark, tierBadge } from './marks.mjs';
+import { checkStages, pipelineOf, stageIndex, stageKindOf } from './stages.mjs';
 
-/** The segments of the phase track. */
-const PHASES = ['build', 'merge', 'gates', 'review', 'land'];
+/** The width of the segment of a stage kind, in shares; 1 for the rest. */
+const SHARES = { work: 2, review: 1.5 };
 
-/** The segment of each runner step. */
-const STEP_PHASE = { code: 0, test: 0, 'code+test': 0, merge: 1, merger: 1, gates: 2, review: 3, squash: 4 };
+/** The phase track of a pipeline: the work, each check stage in its order, the land. */
+const phasesOf = (pipeline) => [
+  { name: 'build', kind: 'work' },
+  ...checkStages(pipeline).map(({ id, kind }) => ({ name: id, kind })),
+  { name: 'land', kind: 'land' },
+];
+
+/** The segment of the step of `ticket`; with no step, that of the first review for a ticket in review. */
+function phaseAt(ticket, { phases, state, pipeline }) {
+  if (ticket.step === 'squash') {
+    return phases.length - 1;
+  }
+  const kind = stageKindOf(ticket.step);
+  if (kind) {
+    return stageIndex(checkStages(pipeline), kind, ticket.history?.at(-1)) + 1;
+  }
+  return !ticket.step && state === 'review'
+    ? Math.max(
+        phases.findIndex((p) => p.kind === 'review'),
+        0,
+      )
+    : 0;
+}
 
 /** Segments before `at` are done; the one at `at` is active when `running`. */
-const track = (at, running = false) =>
-  PHASES.map((_, i) => {
+const track = (phases, at, running = false) =>
+  phases.map((_, i) => {
     if (i < at) {
       return 'done';
     }
@@ -58,43 +80,46 @@ export function haltOf(ticket, model) {
 }
 
 /** The track and line of a ticket where no agent and no runner works on it. */
-function idle(ticket, { state, at, halt }) {
+function idle(ticket, { state, segments, halt }) {
   if (state === 'stopped') {
-    return { segments: track(at), line: 'stopped · waits for you' };
+    return { segments, line: 'stopped · waits for you' };
   }
   if (state === 'need' || isHuman(ticket)) {
-    return { segments: track(at), line: 'waits for you' };
+    return { segments, line: 'waits for you' };
   }
   const open = ticket.openBlockers ?? ticket.blockedBy ?? [];
   if (open.length > 0) {
-    return { segments: track(at), line: `blocked by ${open.map((n) => `#${n}`).join(' ')}` };
+    return { segments, line: `blocked by ${open.map((n) => `#${n}`).join(' ')}` };
   }
   const line = halt ?? (state === 'blocked' ? 'held: waits for you' : 'ready: waits for a free slot');
-  return { segments: track(at), line };
+  return { segments, line };
 }
 
 /**
  * The phase track of a ticket and the line below it: the active phase and its time, or why nothing runs.
  * @param {{ state?: string | null, status?: string | null, phase?: string | null, step?: string | null,
  *   stepAt?: string | null, round?: number, planned?: string | null, blockedBy?: number[],
- *   openBlockers?: number[] }} ticket
+ *   openBlockers?: number[], pipeline?: import('./stages.mjs').HudPipeline | null }} ticket the phases come
+ * from its `pipeline`; the default with none
  * @param {number} [now] the time the line counts to
  * @param {string | null} [halt] why the run cannot work on the ticket, from `haltOf`
  * @returns {{ segments: ('done' | 'active' | 'todo')[], line: string }}
  */
 export function phaseOf(ticket, now = Date.now(), halt = null) {
+  const { pipeline } = ticket;
+  const phases = phasesOf(pipeline);
   if (isDone(ticket)) {
-    return { segments: track(PHASES.length), line: doneLine(ticket) };
+    return { segments: track(phases, phases.length), line: doneLine(ticket) };
   }
   const state = ticketState(ticket);
-  const at = STEP_PHASE[ticket.step] ?? (state === 'review' ? PHASES.indexOf('review') : 0);
+  const at = phaseAt(ticket, { phases, state, pipeline });
   const waits = ticket.phase === 'resume' || ticket.state === 'resume';
   const works = !waits && (state === 'progress' || state === 'review');
   if (works && !halt) {
-    const line = [PHASES[at], elapsed(ticket.stepAt, now)].filter(Boolean).join(' · ');
-    return { segments: track(at, true), line };
+    const line = [phases[at].name, elapsed(ticket.stepAt, now)].filter(Boolean).join(' · ');
+    return { segments: track(phases, at, true), line };
   }
-  return idle(ticket, { state: waits || works ? 'ready' : state, at, halt });
+  return idle(ticket, { state: waits || works ? 'ready' : state, segments: track(phases, at), halt });
 }
 
 /**
@@ -165,10 +190,13 @@ export function ticketNode(ticket, { feature, model, selected }) {
   const halt = haltOf(ticket, model);
   // A dead runner has no agent at work.
   const agents = halt ? [] : agentsOf(ticket, model);
-  const { segments, line } = phaseOf(ticket, Date.now(), halt);
+  const pipeline = pipelineOf(ticket, model);
+  const { segments, line } = phaseOf({ ...ticket, pipeline }, Date.now(), halt);
   const title = ticket.title ?? '';
   const cells = segments.map((segment) => h('i', { class: segment }));
-  const bar = h('span', { class: 'phases', 'aria-hidden': 'true' }, ...cells);
+  const shares = phasesOf(pipeline).map(({ kind }) => `${SHARES[kind] ?? 1}fr`);
+  const columns = `grid-template-columns:${shares.join(' ')}`;
+  const bar = h('span', { class: 'phases', 'aria-hidden': 'true', style: columns }, ...cells);
   const name = h('span', { class: 'node-name' }, h('b', {}, `#${ticket.n}`), ' ', title);
   const cost = ticket.costUsd ? h('span', {}, `$${ticket.costUsd.toFixed(2)}`) : null;
   const rounds = ticket.round ? [h('span', {}, `R${ticket.round}`), pips(ticket.history)] : [];

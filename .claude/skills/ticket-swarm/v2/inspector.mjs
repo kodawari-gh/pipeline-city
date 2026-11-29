@@ -5,6 +5,7 @@ import { h } from './dom.mjs';
 import { ladderRail } from './ladder-rail.mjs';
 import { pips, stateMark } from './marks.mjs';
 import { agentsOf, lookOf } from './node.mjs';
+import { pipelineOf } from './stages.mjs';
 import { ask, ticketActions } from './ticket-actions.mjs';
 import { chosenTab, ticketTabs } from './ticket-tabs.mjs';
 
@@ -88,7 +89,8 @@ export function showTicket(ticket, { feature, model, nav }) {
   if (box) {
     head.append(box);
   }
-  const at = { key, live, root: model.hud?.root ?? '', feature: feature.n, redraw: nav.redraw };
+  const pipeline = pipelineOf(ticket, model);
+  const at = { key, live, pipeline, root: model.hud?.root ?? '', feature: feature.n, redraw: nav.redraw };
   const el = h('div', { class: 'ticket', 'data-n': ticket.n, 'data-seen': seen }, head, ...ticketTabs(ticket, at));
   aside.replaceChildren(el);
   if (focus) {

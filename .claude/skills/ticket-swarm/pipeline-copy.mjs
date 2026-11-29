@@ -1,5 +1,15 @@
 // The pipeline a run keeps: its copy in the state, and the resolved one of each ticket.
-import { defaultPipeline, loadPipeline, resolvePipeline } from './pipeline.mjs';
+import { DEFAULT_PIPELINE, defaultPipeline, loadPipeline, resolvePipeline } from './pipeline.mjs';
+
+/**
+ * What the HUD draws of a pipeline copy: the roles of its `work` stage and its stages; the default with no copy.
+ * @returns {import('./v2/stages.mjs').HudPipeline}
+ */
+export function hudPipeline(pipeline) {
+  const stages = Array.isArray(pipeline?.stages) ? pipeline.stages : DEFAULT_PIPELINE.stages;
+  const work = stages.find((s) => s.kind === 'work');
+  return { workers: (work?.agents ?? []).map((a) => a.role), stages };
+}
 
 /**
  * The state of a new run, with its copy of the pipeline: a later change of the file applies to later runs.

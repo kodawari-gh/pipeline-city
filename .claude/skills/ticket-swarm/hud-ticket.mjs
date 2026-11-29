@@ -6,6 +6,7 @@ import { git } from './hud-git.mjs';
 import { roundHistory } from './hud-history.mjs';
 import { loggedTier } from './hud-log.mjs';
 import { ladderTier, tierAt, MODELS, STOPPED } from './ladder.mjs';
+import { hudPipeline } from './pipeline-copy.mjs';
 
 /** Every tier, haiku medium first. */
 const LADDER = Array.from({ length: MODELS.length * 3 }, (_, i) => tierAt(MODELS[0], i));
@@ -23,6 +24,9 @@ export function ticketStates(state, { live, closed }) {
     }),
   );
 }
+
+/** What the HUD draws of the pipeline copy in `state`, a run's. */
+export const runPipeline = (state) => hudPipeline(state?.pipeline);
 
 /** The place of a tier on the ladder: haiku medium is 0, opus xhigh is 8. Null for no known tier. */
 function ladderIndex(tier) {
@@ -56,6 +60,8 @@ export function ticketModel(lines, [key, T], cards) {
     commit: T.commit ?? null,
     reason: T.reason ?? null,
     history: roundHistory(T),
+    // The resolved pipeline of the ticket: without the roles that its profiles remove.
+    ...(T.pipeline && { pipeline: hudPipeline(T.pipeline) }),
   };
 }
 
