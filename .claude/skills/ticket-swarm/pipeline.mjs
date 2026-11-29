@@ -76,7 +76,7 @@ export function defaultPipeline(sw = {}) {
 }
 
 /** A file, completed from `board.json`, else the default. A part with a wrong type stays, for the check to name it. */
-function completed(file, sw) {
+export function completed(file, sw) {
   if (!isObject(file) || !Array.isArray(file.stages)) {
     return file;
   }

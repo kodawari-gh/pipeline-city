@@ -214,7 +214,15 @@ async function parts({ root, exec, spawn, kill, home }) {
   const health = () => hub.cache.health.first();
   const start = (parent, model) => orch.act({ action: 'start', parent, model });
   const act = control({ root, exec, publish: hub.publish, health, start });
-  return { hub, act, chat: pageRoutes({ root, exec, orch, health, changed: hub.schedule, spawn, home }) };
+  // The health checks say at once that the saved pipeline is not committed.
+  const saved = async () => {
+    try {
+      await hub.cache.recheckHealth();
+    } catch (error) {
+      console.error(error.message);
+    }
+  };
+  return { hub, act, chat: pageRoutes({ root, exec, orch, health, changed: hub.schedule, saved, spawn, home }) };
 }
 
 /**

@@ -7,7 +7,7 @@ import * as stage from './choreography.mjs';
 import { commandBox } from './command-box.mjs';
 import { focusMark, listenKeys } from './keys.mjs';
 import { parseHash } from './router.mjs';
-import { eventTime, healthMark, inboxCount, lead, statusTexts } from './status.mjs';
+import { eventTime, healthMark, inboxCount, lead, pipelineDirty, statusTexts } from './status.mjs';
 
 const byId = (id) => document.querySelector(`#${id}`);
 // `focus` is the ticket of a new route that waits for its node.
@@ -85,6 +85,7 @@ function renderBars() {
   const { model } = state;
   badge('inbox-count', inboxCount(model));
   renderHealth(healthMark(model));
+  byId('status-pipeline').hidden = !pipelineDirty(model);
   const first = lead(model);
   byId('lead').dataset.tone = first.tone;
   byId('lead-text').textContent = first.text;

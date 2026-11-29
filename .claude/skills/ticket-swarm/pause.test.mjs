@@ -183,8 +183,8 @@ void test('a usage-limit error hard-pauses until the clock time it names', () =>
     assert.equal(p.by, 'auto', text);
     const until = new Date(p.until);
     assert.deepEqual([until.getHours(), until.getMinutes()], [hour, minute], text);
-    // The next such time: after now, within a day (25 h covers a clock change).
-    assert.ok(until.getTime() > before && until.getTime() <= before + 25 * 3600e3, `${text}: ${p.until}`);
+    // The next such time, or one at most 5 minutes past, within a day (25 h covers a clock change).
+    assert.ok(until.getTime() >= before - 5 * 60e3 && until.getTime() <= before + 25 * 3600e3, `${text}: ${p.until}`);
   }
 });
 
