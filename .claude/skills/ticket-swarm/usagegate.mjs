@@ -65,19 +65,24 @@ export class SwarmUsage extends SwarmBase {
   /**
    * Before each agent start: when a usage window is at the pause threshold, start nothing until it resets.
    * Running agents finish their run. Usage comes free with each agent stream; a stale reading is read again.
+   * Returns the milliseconds it paused.
    */
   async usageGate() {
     const at = this.pauseAt();
     if (!at) {
-      return;
+      return 0;
     }
     if (!this.usageAt || Date.now() - this.usageAt > 10 * 60e3) {
       await this.refreshUsage();
     }
+    const t0 = Date.now();
+    let paused = false;
     for (let over = overLimit(this.usage, at); over; over = overLimit(this.usage, at)) {
+      paused = true;
       this.pausing ||= this.pauseUntil(over);
       await this.pausing;
     }
+    return paused ? Date.now() - t0 : 0;
   }
 
   /** One pause shared by every waiting agent: log, sleep to the reset, read usage again. */

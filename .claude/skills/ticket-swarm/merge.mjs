@@ -32,7 +32,10 @@ export class SwarmMerge extends SwarmGates {
     const extra = `Task: the merge of ${ref} into ${into} is in progress and ${why}
 Finish it: keep the ticket's intent and the other side's changes, make the repo's commit hooks pass, stage the paths, and commit with git commit --no-edit. If you cannot, run git merge --abort and report resolved=false.`;
     const prompt = this.facts({ n, issue, role: 'merge', tier, extra });
+    const step = this.t(n).step ?? null;
+    this.setStep(n, 'merger');
     const out = await this.agent({ role: 'swarm-merger', n, cwd: p, tier, prompt, schema: MERGE_SCHEMA });
+    this.setStep(n, step);
     if (out.resolved && !gitOk(p, 'rev-parse', '-q', '--verify', 'MERGE_HEAD')) {
       return;
     }

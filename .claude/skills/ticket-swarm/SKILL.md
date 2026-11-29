@@ -59,6 +59,8 @@ Per ticket, per round:
 
 State and events live in `.claude/swarm/<key>.{json,log}`. A rerun of the same command resumes from the state file. Each agent run writes its stream to `.claude/swarm/<key>/<n>-<role>.jsonl` as the lines arrive (a split review adds `-<part>`); the next run of that role resets the file. `stream.mjs` reads it.
 
+Live data for a HUD: each ticket in the state file has `step` (`code`, `test`, `code+test`, `merge`, `merger`, `gates`, `review`, `squash` or `null`) and `stepAt`. A runner writes `.claude/swarm/<key>.alive` (`{ pid, t, cmd }`) every 10 s and removes it on a normal exit; a crash leaves it stale. Each agent run appends one line to `.claude/swarm/usage.jsonl`.
+
 ## Events to act on
 
 | Event line               | Action                                                                                                                                                                        |

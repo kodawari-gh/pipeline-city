@@ -29,6 +29,9 @@ export class Swarm extends SwarmTicket {
   /** A critical or permission stop keeps its worktrees; a rerun resumes it once the cause is fixed. */
   resumeStopped() {
     for (const [n, T] of Object.entries(this.state.tickets)) {
+      // A crashed runner leaves its last step in the state; no step runs now.
+      T.step = null;
+      T.stepAt = null;
       if (RESUMABLE.has(T.phase)) {
         T.phase = 'resume';
         delete T.reason;

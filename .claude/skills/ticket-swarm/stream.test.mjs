@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { readStream } from './stream.mjs';
+import { heartbeat, readStream, usageRecord } from './stream.mjs';
 
 const fixture = (name) => readFileSync(new URL(`fixtures/stream/${name}.jsonl`, import.meta.url), 'utf8');
 
@@ -145,4 +145,67 @@ void test('every partial write of a stream can be read', () => {
   for (let cut = 0; cut < end; cut++) {
     assert.equal(readStream(text.slice(0, cut)).result, null, `cut at ${cut}`);
   }
+});
+
+const ctx = {
+  t: '2026-11-29T10:00:00.000Z',
+  key: 'parent-277',
+  ticket: 281,
+  role: 'coder',
+  model: 'sonnet',
+  effort: 'medium',
+  limitWaitMs: 60_000,
+};
+
+void test('usageRecord joins the context and the data of a success stream', () => {
+  const s = readStream(fixture('success'));
+  assert.deepEqual(usageRecord(s, ctx), {
+    ...ctx,
+    costUsd: 0.0625,
+    usage: { input: 120, output: 45, cacheRead: 3000, cacheWrite: 800 },
+    durationMs: 12_345,
+    rateLimit: s.rateLimit,
+  });
+});
+
+void test('usageRecord records a failed agent run', () => {
+  const s = readStream(fixture('error'));
+  assert.deepEqual(usageRecord(s, ctx), {
+    ...ctx,
+    costUsd: 0,
+    usage: ZERO,
+    durationMs: s.durationMs,
+    rateLimit: null,
+  });
+});
+
+void test('usageRecord records a run that left no result line', () => {
+  for (const text of ['', fixture('cutoff')]) {
+    const s = readStream(text);
+    assert.deepEqual(usageRecord(s, ctx), {
+      ...ctx,
+      costUsd: 0,
+      usage: ZERO,
+      durationMs: null,
+      rateLimit: s.rateLimit,
+    });
+  }
+});
+
+void test('a usage record fits on one JSON line without loss', () => {
+  const record = usageRecord(readStream(fixture('success')), { ...ctx, limitWaitMs: 0 });
+  const line = JSON.stringify(record);
+  assert.ok(!line.includes('\n'));
+  assert.deepEqual(JSON.parse(line), record);
+});
+
+void test('heartbeat gives the process, the time and the command', () => {
+  const now = new Date('2026-11-29T10:00:05.250Z');
+  const beat = heartbeat(4321, now, 'run');
+  assert.deepEqual(Object.keys(beat).toSorted(), ['cmd', 'pid', 't']);
+  assert.equal(beat.pid, 4321);
+  assert.equal(beat.cmd, 'run');
+  assert.equal(new Date(beat.t).getTime(), now.getTime());
+  assert.deepEqual(structuredClone(beat), beat);
+  assert.ok(['string', 'number'].includes(typeof beat.t), `t is a ${typeof beat.t}`);
 });

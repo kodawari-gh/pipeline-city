@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, rmS
 import path from 'node:path';
 import { AGENT_ALLOW, AGENT_DENY, findClaude } from './agents.mjs';
 import { STOPPED, applyRetry } from './ladder.mjs';
+import { heartbeat } from './stream.mjs';
 
 /**
  * @typedef {{ keys: string[], dirs: string[] }} ShareDeps
@@ -54,6 +55,40 @@ export class SwarmBase {
   }
   save() {
     writeFileSync(this.statePath, JSON.stringify(this.state, null, 2));
+  }
+  /** Save what ticket `n` does now (`null`: no step runs) and when that step started. */
+  setStep(n, step) {
+    const T = this.t(n);
+    T.step = step;
+    T.stepAt = step ? new Date().toISOString() : null;
+    this.save();
+  }
+  /**
+   * Run `work` while `<key>.alive` says that this runner holds the run, with a new beat every 10 s.
+   * Only a normal end removes the file: a crash leaves it stale.
+   */
+  async holdRun(work) {
+    const file = path.join(this.dir, `${this.key}.alive`);
+    const cmd = process.argv.slice(2).join(' ');
+    const beat = () => {
+      const content = heartbeat(process.pid, new Date(), cmd);
+      writeFileSync(file, JSON.stringify(content));
+    };
+    beat();
+    const timer = setInterval(() => {
+      try {
+        beat();
+      } catch (error) {
+        // A reader can lock the file: the next beat writes it. A missed beat must not end the run.
+        console.error(`heartbeat not written: ${error.message}`);
+      }
+    }, 10e3);
+    try {
+      await work();
+      rmSync(file, { force: true });
+    } finally {
+      clearInterval(timer);
+    }
   }
   /** Apply the `retry` requests a CLI call left while this runner holds the state (it would overwrite a direct edit). */
   takeSlots() {

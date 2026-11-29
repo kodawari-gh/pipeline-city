@@ -72,6 +72,21 @@ function resultFields(result) {
   };
 }
 
+/**
+ * One line of `usage.jsonl`: what an agent run used.
+ * @param {ReturnType<typeof readStream>} stream
+ * @param {{ t: string, key: string, ticket: number, role: string, model: string, effort: string, limitWaitMs: number }} ctx
+ */
+export function usageRecord(stream, { t, key, ticket, role, model, effort, limitWaitMs }) {
+  const { costUsd, usage, durationMs, rateLimit } = stream;
+  return { t, key, ticket, role, model, effort, costUsd, usage, durationMs, limitWaitMs, rateLimit };
+}
+
+/** The content of a runner's `<key>.alive` file. */
+export function heartbeat(pid, now, cmd) {
+  return { pid, t: now.toISOString(), cmd };
+}
+
 /** What a stream says so far: its result, the last tool call and the last rate-limit data. */
 export function readStream(text) {
   let result = null;

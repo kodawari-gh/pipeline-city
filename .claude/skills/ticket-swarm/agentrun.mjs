@@ -6,7 +6,7 @@ import { branchName } from './base.mjs';
 import { StopError, critical } from './errors.mjs';
 import { tierName } from './ladder.mjs';
 import { sh, git } from './proc.mjs';
-import { readStream } from './stream.mjs';
+import { readStream, usageRecord } from './stream.mjs';
 import { parseStream } from './usage.mjs';
 import { SwarmUsage } from './usagegate.mjs';
 
@@ -19,7 +19,16 @@ function failureText(r, s) {
 }
 
 export class SwarmAgents extends SwarmUsage {
+  /** The model and effort an agent of `role` runs with at `tier`. */
+  agentTier(role, tier) {
+    return {
+      model: this.sw.roleModels?.[role.replace(/^swarm-/u, '')] ?? tier.model, // a pinned role skips the ladder's model
+      effort: (role === 'swarm-coder' && process.env.SWARM_EFFORT) || tier.effort,
+    };
+  }
+
   agentArgs(role, tier, schema) {
+    const { model, effort } = this.agentTier(role, tier);
     const mcp = path.join(this.root, '.mcp.json'); // the repo's MCP servers only, not the user's
     return [
       '-p',
@@ -28,9 +37,9 @@ export class SwarmAgents extends SwarmUsage {
       '--agent',
       role,
       '--model',
-      this.sw.roleModels?.[role.replace(/^swarm-/u, '')] ?? tier.model, // a pinned role skips the ladder's model
+      model,
       '--effort',
-      (role === 'swarm-coder' && process.env.SWARM_EFFORT) || tier.effort,
+      effort,
       '--output-format',
       'stream-json', // carries the plan usage (rate_limit_event) for the usage pause; the last line is the result
       '--verbose',
@@ -70,18 +79,23 @@ export class SwarmAgents extends SwarmUsage {
     let ask = prompt;
     let extra = 3; // timeouts that made a commit and so cost no attempt
     let attempt = 1;
+    let limitWaitMs = 0; // waited on a usage limit since the last run
     while (attempt <= 2) {
-      await this.usageGate();
+      limitWaitMs += await this.usageGate();
       const head = git(cwd, 'rev-parse', 'HEAD');
       const file = this.newStreamFile(n, role, part);
       const onOut = (d) => appendFileSync(file, d);
       const r = await sh(this.claude, args, { cwd, input: ask, timeoutMs: this.sw.agentTimeoutMin * 60e3, onOut });
+      this.logUsage(r.out, { ticket: n, role, tier, limitWaitMs });
+      limitWaitMs = 0;
       const s = this.takeResult(n, r.out);
       if (r.code === 0 && s.structured && !s.isError) {
         return this.accept(n, role, s);
       }
       const why = failureText(r, s);
+      const t0 = Date.now();
       if (await this.limitWait(why, limit)) {
+        limitWaitMs += Date.now() - t0;
         continue;
       }
       this.emit(`#${n} ${role} attempt ${attempt} failed: ${why}`);
@@ -96,7 +110,21 @@ export class SwarmAgents extends SwarmUsage {
     throw critical(`${role} agent failed twice`);
   }
 
-  /** What an agent stream says. Notes its usage reading and adds its cost to the ticket. */
+  /** Append the record of one agent run to `usage.jsonl`. */
+  logUsage(out, { ticket, role, tier, limitWaitMs }) {
+    const ctx = {
+      t: new Date().toISOString(),
+      key: this.key,
+      ticket,
+      role: role.replace(/^swarm-/u, ''),
+      ...this.agentTier(role, tier),
+      limitWaitMs,
+    };
+    const record = usageRecord(readStream(out), ctx);
+    appendFileSync(path.join(this.dir, 'usage.jsonl'), `${JSON.stringify(record)}\n`);
+  }
+
+  /** What an agent stream says.Notes its usage reading and adds its cost to the ticket. */
   takeResult(n, out) {
     const s = readStream(out);
     this.noteUsage(parseStream(out).limit); // the usage pause needs every window, not the short form
