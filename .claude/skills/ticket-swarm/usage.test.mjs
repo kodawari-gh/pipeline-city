@@ -45,7 +45,13 @@ void test('overLimit names the window at the threshold', () => {
 });
 
 void test('overLimit waits for the window that resets last when both are over', () => {
-  assert.equal(overLimit(info(0.99, 0.97), 95, NOW).window, 'seven_day');
+  assert.equal(overLimit(info(0.99, 1), 95, NOW).window, 'seven_day');
+});
+
+void test('overLimit pauses a weekly window at 100 only', () => {
+  assert.equal(overLimit(info(0.2, 0.99), 95, NOW), null);
+  assert.equal(overLimit(info(0.99, 0.99), 95, NOW).window, 'five_hour');
+  assert.equal(overLimit(info(0.2, 1), 95, NOW).window, 'seven_day');
 });
 
 void test('overLimit ignores a window whose reset time has passed', () => {
