@@ -16,7 +16,8 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { newAlerts, snapshot } from './hud-model.mjs';
+import { newAlerts } from './hud-alerts.mjs';
+import { snapshot } from './hud-model.mjs';
 
 const FIXTURE = fileURLToPath(new URL('fixtures/hud', import.meta.url));
 const NOW = new Date('2026-11-20T12:00:00.000Z');

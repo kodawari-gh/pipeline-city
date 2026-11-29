@@ -1,5 +1,6 @@
 // Reads the swarm files for the HUD. A missing or half-written file gives an empty value, never a throw.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { REQUEST_FILE } from './options.mjs';
 import { streamEvents } from './stream.mjs';
 
 /** The text of `file`; '' when it cannot be read. */
@@ -31,6 +32,15 @@ export function listFiles(dir) {
   } catch {
     return [];
   }
+}
+
+/** The keys of every run in `dir` with a state file, a log or a heartbeat. */
+export function runKeys(dir) {
+  const keys = listFiles(dir)
+    .filter((f) => !REQUEST_FILE.test(f))
+    .map((f) => /^(?<key>.+)\.(?:json|log|alive)$/u.exec(f)?.groups.key)
+    .filter(Boolean);
+  return [...new Set(keys)];
 }
 
 /** True when process `pid` exists. */

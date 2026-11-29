@@ -1,5 +1,16 @@
 // Shared dependencies (swarm.shareDeps: { keys, dirs }) and the removal of worktrees that link to them.
-import { existsSync, readFileSync, writeFileSync, rmSync, statSync, lstatSync, unlinkSync, rmdirSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+  statSync,
+  lstatSync,
+  unlinkSync,
+  rmdirSync,
+  readlinkSync,
+  readdirSync,
+} from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -27,6 +38,18 @@ export function isLink(p) {
   } catch {
     return false;
   }
+}
+/**
+ * The hashes of the shared installs the dependency links of checkout `p` point to. A dead link counts too.
+ * The main checkout may link to an install of older key files.
+ */
+export function linkedDeps(share, p) {
+  // A dead link throws on a stat, not on a read of the link.
+  return share.dirs
+    .map((d) => path.join(p, d))
+    .filter((d) => isLink(d))
+    .map((d) => /[/\\]deps-(?<hash>[0-9a-f]+)[/\\]/u.exec(readlinkSync(d))?.groups.hash)
+    .filter(Boolean);
 }
 /** Remove a dir, or only the link when it is a symlink or junction (never its target). */
 export function removeDir(p) {
@@ -63,6 +86,53 @@ export function removeWorktree(root, share, p) {
   }
   return !existsSync(p);
 }
+/** The hashes of the shared installs the main checkout and the worktrees `names` use. */
+function usedDeps(cfg, wtDir, names) {
+  const share = cfg.swarm.shareDeps;
+  const keep = new Set([depsHash(share, cfg.root), ...linkedDeps(share, cfg.root)]);
+  for (const d of names.filter((x) => !x.startsWith('deps-'))) {
+    try {
+      const m = readFileSync(depsMarker(path.join(wtDir, d)), 'utf8').split(' ');
+      if (m[0] === 'shared') {
+        keep.add(m[1]);
+      }
+    } catch {
+      // Not a worktree or no marker: it links nothing.
+    }
+  }
+  return keep;
+}
+
+/**
+ * Remove shared installs no ticket worktree links to. The one the main checkout links to stays, and the one
+ * for its key files.
+ */
+export function gcDeps(cfg, dry) {
+  const { root } = cfg;
+  const wtDir = path.join(root, '.claude', 'worktrees');
+  if (!existsSync(wtDir)) {
+    return [];
+  }
+  const names = readdirSync(wtDir);
+  const keep = usedDeps(cfg, wtDir, names);
+  const out = [];
+  for (const d of names.filter((x) => /^deps-[0-9a-f]+$/u.test(x))) {
+    if (keep.has(d.slice(5)) || existsSync(path.join(wtDir, `${d}.lock`))) {
+      continue;
+    }
+    const p = path.join(wtDir, d);
+    if (dry) {
+      out.push(`would remove shared deps ${d.slice(5)}`);
+    } else {
+      out.push(removeWorktree(root, null, p) ? `removed shared deps ${d.slice(5)}` : `could not remove ${p} (in use)`);
+    }
+  }
+  if (!dry) {
+    gitOk(root, 'worktree', 'prune');
+  }
+  return out;
+}
+
 /** Exclusive lock file; a lock older than 30 minutes is stale and taken over. */
 export async function takeLock(file) {
   for (;;) {

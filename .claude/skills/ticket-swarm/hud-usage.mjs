@@ -26,6 +26,37 @@ function series(list) {
     .map(([ms, rs]) => ({ t: new Date(ms).toISOString(), costUsd: totals(rs).costUsd }));
 }
 
+/** @typedef {{ t: string, key?: string, costUsd?: number, rateLimit?: { utilization: number | null } | null }} UsageRecord */
+
+/** The records with a readable time, oldest first. */
+const dated = (records) =>
+  records
+    .map((r) => Object.assign(r, { ms: Date.parse(r.t) }))
+    .filter((r) => !Number.isNaN(r.ms))
+    .toSorted((a, b) => a.ms - b.ms);
+
+const since = (list, from, end) => list.filter((r) => r.ms >= from && r.ms <= end);
+
+const lastHour = (list, end) => list.filter((r) => r.ms > end - HOUR && r.ms <= end);
+
+const newestLimit = (list) => list.findLast((r) => r.rateLimit)?.rateLimit ?? null;
+
+/**
+ * The spend of all runs, today (local time) and in the last hour, and the used share of the plan limit (null
+ * when no run read it).
+ * @param {UsageRecord[]} records
+ * @param {Date} now
+ */
+export function spendModel(records, now) {
+  const end = now.getTime();
+  const all = dated(records);
+  return {
+    spendToday: totals(since(all, new Date(end).setHours(0, 0, 0, 0), end)).costUsd,
+    spendPerHour: totals(lastHour(all, end)).costUsd,
+    usage: newestLimit(all)?.utilization ?? null,
+  };
+}
+
 /**
  * The usage of run `key`, of today (local time) and of the last 7 days, as of `now`. The plan limits are the
  * newest reading of any run.
@@ -33,10 +64,7 @@ function series(list) {
 export function usageModel(records, key, now) {
   const end = now.getTime();
   const midnight = new Date(end).setHours(0, 0, 0, 0);
-  const all = records
-    .map((r) => Object.assign(r, { ms: Date.parse(r.t) }))
-    .filter((r) => !Number.isNaN(r.ms))
-    .toSorted((a, b) => a.ms - b.ms);
+  const all = dated(records);
   const past = all.filter((r) => r.ms <= end);
   const run = all.filter((r) => r.key === key);
   return {
@@ -45,9 +73,9 @@ export function usageModel(records, key, now) {
     week: totals(past.filter((r) => r.ms > end - 7 * 24 * HOUR)),
     byModel: byModel(run),
     series: series(run),
-    burnUsdPerHour: totals(run.filter((r) => r.ms > end - HOUR && r.ms <= end)).costUsd,
+    burnUsdPerHour: totals(lastHour(run, end)).costUsd,
     limitWaits: run.filter((r) => r.limitWaitMs > 0).length,
     limitWaitMs: sum(run, (r) => r.limitWaitMs),
-    rateLimit: all.findLast((r) => r.rateLimit)?.rateLimit ?? null,
+    rateLimit: newestLimit(all),
   };
 }

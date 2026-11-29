@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The swarm HUD: a local server and a live page of the swarm runs.
-// Usage: node hud.mjs [--port 4471] [--no-open] [--root <dir>] [--shot <out.png> [--width N] [--theme light|dark]]
+// Usage: node hud.mjs [--port 4471] [--no-open] [--root <dir>]
+//   [--shot <out.png> [--view <name>] [--width N] [--theme light|dark]]
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -40,6 +41,7 @@ async function main(argv) {
       root: { type: 'string' },
       'no-open': { type: 'boolean' },
       shot: { type: 'string' },
+      view: { type: 'string' },
       width: { type: 'string', default: '1280' },
       theme: { type: 'string', default: 'light' },
     },
@@ -52,7 +54,9 @@ async function main(argv) {
   if (values.shot) {
     try {
       await server.loaded();
-      await shoot(server.url, values.shot, { width: Number(values.width), theme: values.theme });
+      // With a view, the shot is of HUD v2.
+      const page = values.view ? `${server.url}v2#${values.view}` : server.url;
+      await shoot(page, values.shot, { width: Number(values.width), theme: values.theme });
     } finally {
       server.close();
     }
