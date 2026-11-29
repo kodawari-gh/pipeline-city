@@ -5,10 +5,28 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chatRoutes, ownHost } from './hud-chat.mjs';
 import { reply, swarmExec } from './hud-control.mjs';
+import { insightsOf, RANGES } from './hud-insights.mjs';
 import { definitions } from './hud-roster.mjs';
 import { ticketDetail } from './hud-ticket.mjs';
 
 export { ownHost } from './hud-chat.mjs';
+
+const SCOPES = new Set(['repo', 'all']);
+
+/** `GET /insights?range=&scope=`: the insight numbers of a time range. Scope `all` reads the same repo for now. */
+function insightsRoute({ root }, { res, url }) {
+  const range = url.searchParams.get('range') ?? '7d';
+  const scope = url.searchParams.get('scope') ?? 'repo';
+  if (!Object.hasOwn(RANGES, range) || !SCOPES.has(scope)) {
+    reply(res, 400, { error: 'The range is 24h, 7d, 30d or all, and the scope is repo or all.' });
+    return;
+  }
+  try {
+    reply(res, 200, insightsOf(root, range));
+  } catch (error) {
+    reply(res, 500, { error: error.message });
+  }
+}
 
 /** `GET /ticket?key=&n=`: the ticket text, its diff and its transcripts. */
 async function ticket({ root, exec }, { req, res, url }) {
@@ -79,6 +97,7 @@ export function pageRoutes({ root, exec = swarmExec(root), orch, health, changed
     '/ticket': async (request) => ticket({ root, exec }, request),
     '/health-file': async (request) => healthFile({ root, health }, request),
     '/agent-file': async (request) => agentFile({ root }, request),
+    '/insights': (request) => insightsRoute({ root }, request),
   };
   return (req, res, url) => {
     if (req.method === 'GET' && Object.hasOwn(reads, url.pathname)) {
