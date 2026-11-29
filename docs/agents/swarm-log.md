@@ -335,6 +335,27 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #342 | 1 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/hud-insights.test.mjs: pass (12/12); npm run check: pass (10/10 gates); hud.mjs --shot --view insights, light: pass (7 d fixtures show empty states) ... |
 | #343 | 1 | opus medium | FAIL | runner check failed: npm run check |
 | #343 | 2 | opus medium | PASS | node --test .claude/skills/ticket-swarm/hud-lessons.test.mjs .claude/skills/ticket-swarm/hud-insights.test.mjs: PASS (26/26); npm run check: run by runner, passed; node ... |
+| #349 | 1 | sonnet medium | FAIL | runner check failed: node --test ".claude/skills/**/*.test.mjs" |
+| #349 | 2 | sonnet medium | FAIL | .claude/skills/ticket-swarm/pipeline.mjs: A file stage that omits`commands`, `rerun`or`splitAbove`, with no matching board.json key, stays without the value, but PIPELINE.md 3.1 (added here) says it gets the default. Fall back to the `DEFAULT_PIPELINE`stage values after the board keys in ... |
+| #349 | 3 | sonnet high | PASS | node --test .claude/skills/ticket-swarm/pipeline.test.mjs .claude/skills/ticket-swarm/drain.test.mjs: pass (25/25); npm run check: not rerun; the runner gate passed on this HEAD |
+| #350 | 1 | opus medium | PASS | node --test pipeline-work, drain, optimizer-loop, land, history .test.mjs: PASS (29/29) |
+| #357 | 1 | haiku medium | FAIL | runner check failed: node --test ".claude/skills/**/\*.test.mjs" |
+| #357 | 2 | haiku medium | PASS | node --test .claude/skills/ticket-swarm/health-pipeline.test.mjs .claude/skills/ticket-swarm/health.test.mjs: pass (40 of 40); npm run check: passed on the runner's run, not rerun |
+| #351 | 1 | opus medium | PASS | node --test .claude/skills/ticket-swarm/pipeline-stages.test.mjs .claude/skills/ticket-swarm/review.test.mjs .claude/skills/ticket-swarm/drain.test.mjs .claude/skills/ticket-swarm/land.test.mjs ... |
+| #352 | 1 | sonnet medium | FAIL | runner check failed: node --test ".claude/skills/**/*.test.mjs" |
+| #352 | 2 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/pipeline-ladder.test.mjs .claude/skills/ticket-swarm/drain.test.mjs .claude/skills/ticket-swarm/review.test.mjs: pass (24/24); npm run check: not rerun; the ... |
+| #353 | 1 | sonnet medium | FAIL | .claude/skills/ticket-swarm/start.mjs:`run`and`ticket`(line 56) still call`checkPipelineFile(cfg.root)` on a resume, so if the file becomes invalid after a run starts, its restart or resume is refused although its state holds a copy. Skip the file check when the state of that run key already ... |
+| #353 | 2 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/pipeline-copy.test.mjs .claude/skills/ticket-swarm/drain.test.mjs: pass (11/11); npm run check: pass (run by the runner on this HEAD, not rerun) |
+| #355 | 1 | sonnet medium | PASS | node --test hud-pipeline.test.mjs hud-v2-flow.test.mjs hud-model.test.mjs: pass (74/74); npm run check: pass (run by the runner on this HEAD, not rerun); hud.mjs --shot light.png --view ... |
+| #356 | 1 | sonnet medium | FAIL | .claude/skills/ticket-swarm/v2/pipeline-draft.mjs: renameRole runs on each keystroke and skips the sync when the old or new name is empty or shared, so clearing "tester" and typing "qa" leaves "t" in merge.order and profiles.no-tests.remove, which the editor cannot fix (only Discard). Fix: keep the ... |
+| #356 | 2 | sonnet medium | FAIL | runner check failed: node --test ".claude/skills/**/\*.test.mjs" |
+| #356 | 3 | sonnet high | PASS | node --test .claude/skills/ticket-swarm/hud-pipeline-save.test.mjs .claude/skills/ticket-swarm/pipeline.test.mjs: PASS (36/36); npm run check: not rerun; the runner ran it on this HEAD and it passed; ... |
+| #354 | 1 | sonnet medium | FAIL | runner check failed: node --test ".claude/skills/**/_.test.mjs" |
+| #354 | 2 | sonnet medium | FAIL | runner check failed: node --test ".claude/skills/\**/_.test.mjs" |
+| #354 | 3 | sonnet high | FAIL | runner check failed: node --test ".claude/skills/**/\*.test.mjs" |
+| #354 | 4 | sonnet high | FAIL | runner check failed: node --test ".claude/skills/**/_.test.mjs" |
+| #354 | 5 | sonnet xhigh | FAIL | runner check failed: node --test ".claude/skills/\**/_.test.mjs" |
+| #354 | 6 | sonnet xhigh | PASS | node --test .claude/skills/ticket-swarm/pipeline-profiles.test.mjs .claude/skills/ticket-swarm/pipeline.test.mjs .claude/skills/ticket-swarm/drain.test.mjs: pass (38/38, 0 fail); npm run check: not ... |
 | #344 | 1 | opus medium | FAIL | .claude/skills/ticket-swarm/hud-plan.test.mjs: The test file is missing, so the ticket's check fails and no acceptance item has a test. Add hud-plan.test.mjs: use a fake spawn with recorded streams, start startServer({ root, port: 0, exec, spawn, home }) and send real HTTP requests to POST /plan, ... |
 | #344 | 2 | opus high | PASS | node --test .claude/skills/ticket-swarm/hud-plan.test.mjs .claude/skills/ticket-swarm/ask-mcp.test.mjs: pass (21/21); npm run check: already run by the runner on this HEAD, passed (not rerun) |
 | #345 | 1 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/hud-plan.test.mjs: pass (14/14); npm run check: pass (run by the runner on this HEAD, not rerun); node .claude/skills/ticket-swarm/hud.mjs --shot ... |

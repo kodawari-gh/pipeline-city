@@ -8,10 +8,15 @@ import { critical } from './errors.mjs';
 import { sh, git, gitOk, cleanWorktree } from './proc.mjs';
 import { SwarmInstall } from './sharedinstall.mjs';
 
+/** The roles of the fixed loop: a stop and gc also clean these, whatever the pipeline says. */
+const LOOP_ROLES = ['coder', 'tester', 'merge'];
+
 export class SwarmWorktrees extends SwarmInstall {
-  async ensureWorktrees(n) {
+  /** Make the worktree and branch of each role of the `work` stage of `pipeline` (see `resolvePipeline`). */
+  async ensureWorktrees(n, pipeline = this.pipelineOf(n)) {
+    const roles = this.roles(n, pipeline);
     const fresh = [];
-    for (const role of this.roles(n)) {
+    for (const role of roles) {
       if (this.addWorktree(n, role)) {
         fresh.push(this.wt(n, role));
       }
@@ -20,7 +25,7 @@ export class SwarmWorktrees extends SwarmInstall {
       return;
     }
     if (this.sw.shareDeps) {
-      for (const role of this.roles(n)) {
+      for (const role of roles) {
         await this.ensureDeps(n, this.wt(n, role));
       }
       return;
@@ -62,8 +67,13 @@ export class SwarmWorktrees extends SwarmInstall {
     }
   }
 
-  removeWorktrees(n, { branches }) {
-    for (const role of ['coder', 'tester', 'merge']) {
+  /** Every role that can have a worktree of ticket `n`: those of the loop and of its pipeline. */
+  allRoles(n, pipeline = this.pipelineOf(n)) {
+    return [...new Set([...LOOP_ROLES, ...this.roles(n, pipeline)])];
+  }
+
+  removeWorktrees(n, { branches, pipeline }) {
+    for (const role of this.allRoles(n, pipeline)) {
       const p = this.wt(n, role);
       if (!removeWorktree(this.root, this.sw.shareDeps, p)) {
         this.emit(`#${n} could not remove ${p} (in use); gc retries`);
@@ -96,9 +106,9 @@ export class SwarmWorktrees extends SwarmInstall {
    * Keep each worktree's uncommitted work as a commit under refs/swarm/wip/<n>-<role> before a stop drops it.
    * Uses a private index and commit-tree: no hooks run and the worktree and branch stay as they are.
    */
-  saveWip(n) {
+  saveWip(n, pipeline = this.pipelineOf(n)) {
     const kept = [];
-    for (const role of ['coder', 'tester', 'merge']) {
+    for (const role of this.allRoles(n, pipeline)) {
       const p = this.wt(n, role);
       if (!existsSync(path.join(p, '.git')) || !git(p, 'status', '--porcelain')) {
         continue;

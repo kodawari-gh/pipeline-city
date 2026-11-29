@@ -2,16 +2,22 @@
 import { getIssue, setStatus } from '../update-gh-board/board.mjs';
 import { branchName } from './base.mjs';
 import { StopError } from './errors.mjs';
-import { routed, findingsNote } from './findings.mjs';
-import { EFFORTS, MODELS, ladderTier, tierName } from './ladder.mjs';
+import { routed, roleNote } from './findings.mjs';
+import { ladderTier, tierName } from './ladder.mjs';
+import { profileEvents, resolveFromCopy } from './pipeline-copy.mjs';
 import { settleWorkers, git, gitOk, cleanWorktree } from './proc.mjs';
 import { WORK_SCHEMA } from './schemas.mjs';
 import { OptimizeSignalError } from './signal.mjs';
 import { SwarmVerdict } from './verdict.mjs';
 
-/** The step name of a work round that runs `roles`; null when it runs none. */
-function workStep(roles) {
-  const names = ['coder', 'tester'].filter((r) => roles.includes(r)).map((r) => (r === 'coder' ? 'code' : 'test'));
+const STEP_NAMES = { coder: 'code', tester: 'test' };
+
+/** The stage kinds that check a merged round. */
+const CHECK_KINDS = new Set(['gates', 'review']);
+
+/** The step name of a work round that runs `roles`, in the order of `workers`; null when it runs none. */
+function workStep(roles, workers) {
+  const names = workers.filter((r) => roles.includes(r)).map((r) => STEP_NAMES[r] ?? r);
   return names.join('+') || null;
 }
 
@@ -23,17 +29,22 @@ function workerLine(p, out) {
 }
 
 export class SwarmTicket extends SwarmVerdict {
-  /** Mark the ticket running, move it to In progress and make its worktrees. Returns the issue. */
+  /**
+   * Mark the ticket running, move it to In progress, resolve its pipeline and make the worktrees of its work
+   * stage. A pipeline with no tester runs as `Tests: none`. Returns the issue.
+   */
   async startTicket(n) {
     const T = this.t(n);
     const issue = getIssue(this.cfg, n);
+    const pipeline = resolveFromCopy(this.state, this.sw, issue);
+    this.setPipeline(n, pipeline);
     T.cut = T.phase === 'resume';
     T.phase = 'running';
-    T.noTests = /^Tests:\s*none\b/imu.test(issue.body ?? '');
+    T.noTests = !this.workersOf(n, pipeline).some((a) => a.role === 'tester');
     this.save();
     setStatus(this.cfg, n, 'In progress');
     this.ensureBase(n);
-    await this.ensureWorktrees(n);
+    await this.ensureWorktrees(n, pipeline);
     return issue;
   }
 
@@ -72,29 +83,30 @@ export class SwarmTicket extends SwarmVerdict {
     }
     const planned = issue.item?.planned;
     const workers = this.roles(n).filter((r) => r !== 'merge');
-    if (T.noTests) {
-      this.emit(`#${n} Tests: none, no tester`);
+    const [ladder, who] = [this.ladderOf(n), this.pipelineOf(n).back?.who];
+    for (const line of profileEvents(T.noTests, this.pipelineOf(n).profile)) {
+      this.emit(`#${n} ${line}`);
     }
-    if (T.askSplit && (await this.splitAsked({ n, issue, tier: ladderTier(T, planned) }, workers))) {
+    if (T.askSplit && (await this.splitAsked({ n, issue, tier: ladderTier(T, planned, ladder) }, workers))) {
       return;
     }
-    let relaunch = routed(T, workers);
+    let relaunch = routed(T, workers, who);
     if (this.passedBeforeStop(n, this.wt(n, this.intRole(n)), workers)) {
       this.emit(`#${n} passed review before the stop: landing`);
-      return this.land(n, issue, ladderTier(T, planned));
+      return this.land(n, issue, ladderTier(T, planned, ladder));
     }
     // A pause cut the workers of this round before a restart: the round goes on, it is not a new one.
     let held = T.cut && T.rounds > 0 && T.heldRound === T.rounds ? 'pause' : null;
     let pending = this.reopen(n, workers) && !held;
     for (;;) {
-      const tier = ladderTier(T, planned);
+      const tier = ladderTier(T, planned, ladder);
       if (!tier) {
         throw new StopError('ladder exhausted', 'exhausted');
       }
       relaunch = await this.startRound(n, { tier, relaunch, held, pending });
       this.history.openRound(T, tier);
       this.save();
-      const round = { n, issue, tier };
+      const round = { n, issue, tier, pipeline: this.pipelineOf(n) };
       const outcome = await this.playRound(round, relaunch, workers);
       if (outcome === 'passed') {
         await this.pauseGate();
@@ -106,7 +118,7 @@ export class SwarmTicket extends SwarmVerdict {
       // A timeout cut the round: it goes on where it was.
       held = outcome === 'work' ? 'timeout' : null;
       pending = outcome === 'merge';
-      relaunch = routed(T, workers);
+      relaunch = routed(T, workers, who);
     }
   }
 
@@ -131,11 +143,15 @@ export class SwarmTicket extends SwarmVerdict {
 
   /**
    * Play one round. Returns 'passed' or 'failed', or the stage a timeout cut for the optimizer: 'work' (the
-   * workers) or 'merge' (the round merge, gates and review).
+   * workers) or 'merge' (the round merge, gates and review). `round.pipeline` is the resolved pipeline of the
+   * ticket (see `resolvePipeline`); its `work` stage gives the workers.
    */
-  async playRound(round, relaunch, workers) {
+  async playRound(round, relaunch, workers = this.roles(round.n, round.pipeline).filter((r) => r !== 'merge')) {
     const { n } = round;
     const T = this.t(n);
+    if (round.pipeline) {
+      this.setPipeline(n, round.pipeline);
+    }
     let stage = 'work';
     try {
       await this.workRound(round, relaunch);
@@ -173,7 +189,8 @@ export class SwarmTicket extends SwarmVerdict {
 
   /** The optimizer run that the owner asked for. An exhausted ladder has no tier: the top one then stands for it. */
   async splitAsked(round, workers) {
-    const tier = round.tier ?? { model: MODELS.at(-1), effort: EFFORTS.at(-1) };
+    const { models, efforts } = this.ladderOf(round.n);
+    const tier = round.tier ?? { model: models.at(-1), effort: efforts.at(-1) };
     const hit = { trigger: 'owner', reason: 'the owner asked for a split' };
     return this.checkpoint({ ...round, tier }, workers, hit);
   }
@@ -194,11 +211,12 @@ export class SwarmTicket extends SwarmVerdict {
     const timedOut = this.t(n).timedOutWork
       ? 'An earlier run timed out. Its work is committed on the branches (git log): check it, finish it, and commit after each small step.\n'
       : '';
-    const note = timedOut + findingsNote(this.t(n), relaunch);
+    const workers = this.workersOf(n).map((a) => a.role);
+    const noteOf = (role) => timedOut + roleNote(this.t(n), role, { relaunch, workers });
     const tip = git(this.wt(n, this.intRole(n)), 'rev-parse', 'HEAD');
     const blockers = [];
-    this.setStep(n, workStep(relaunch));
-    const jobs = relaunch.map(async (role) => this.runWorker(round, { role, tip, note, blockers }));
+    this.setStep(n, workStep(relaunch, workers));
+    const jobs = relaunch.map(async (role) => this.runWorker(round, { role, tip, note: noteOf(role), blockers }));
     await settleWorkers(jobs, blockers);
   }
 
@@ -207,8 +225,12 @@ export class SwarmTicket extends SwarmVerdict {
     const keptText = this.prepare(n, p, tip);
     await this.relinkDeps(n, p);
     const prompt = this.facts({ n, issue, role, tier, extra: keptText + note });
-    const out = await this.agent({ role: `swarm-${role}`, n, cwd: p, tier, prompt, schema: WORK_SCHEMA });
-    if (out.blocker && role === 'tester') {
+    const worker = this.workersOf(n).find((a) => a.role === role);
+    const agent = worker?.agent ?? `swarm-${role}`;
+    // A worker that shares an agent definition with another one writes its own stream file.
+    const part = agent === `swarm-${role}` ? undefined : role;
+    const out = await this.agent({ role: agent, as: role, n, cwd: p, tier, prompt, schema: WORK_SCHEMA, part });
+    if (out.blocker && worker?.owns === 'tests') {
       // A failing test is the coder's work, not a stop: the reviewer sends it back as a finding.
       this.emit(`#${n} tester note: ${out.blocker.slice(0, 200)}`);
     } else if (out.blocker) {
@@ -221,47 +243,58 @@ export class SwarmTicket extends SwarmVerdict {
     this.emit(`#${n} ${role} ${workerLine(p, out)}`);
   }
 
-  /** Round merge: base first (keeps the review honest), then coder, then tester. */
+  /** Round merge in the order of the `merge` stage. The default: base first (keeps the review honest), coder, tester. */
   async roundMerge({ n, issue, tier }, workers) {
     const int = this.intRole(n);
     const merge = this.wt(n, int);
     this.setStep(n, 'merge');
     cleanWorktree(merge);
-    await this.mergeBranch({ n, tier, issue, ref: this.baseOf(n), side: 'base' });
-    // Merge every role branch the integration branch does not hold yet (covers commits from an earlier, interrupted run).
-    for (const role of workers.filter((r) => r !== int)) {
-      if (!gitOk(merge, 'merge-base', '--is-ancestor', branchName(n, role), 'HEAD')) {
-        await this.mergeBranch({ n, tier, issue, ref: branchName(n, role), side: role });
+    const order = this.pipelineOf(n).stages.find((s) => s.kind === 'merge')?.order ?? [];
+    const sides = new Set([...order.filter((r) => r === 'base' || workers.includes(r)), 'base', ...workers]);
+    for (const side of [...sides].filter((r) => r !== int)) {
+      if (side === 'base') {
+        await this.mergeBranch({ n, tier, issue, ref: this.baseOf(n), side });
+      } else if (!gitOk(merge, 'merge-base', '--is-ancestor', branchName(n, side), 'HEAD')) {
+        // Merge each role branch the integration branch does not hold yet (covers commits of an interrupted run).
+        await this.mergeBranch({ n, tier, issue, ref: branchName(n, side), side });
       }
     }
     await this.relinkDeps(n, merge);
   }
 
-  /** Gates, then review. True on a PASS; else the ticket holds the findings for the next round. */
+  /**
+   * The check stages of the resolved pipeline, in the order of its `stages`: each `gates` and `review` stage.
+   * The first FAIL ends the round. True on a PASS of all; else the ticket holds the findings for the next round.
+   */
   async roundPasses(round) {
-    const { n, tier } = round;
+    const { n } = round;
     const T = this.t(n);
     const merge = this.wt(n, this.intRole(n));
-    // Repo gates run here, by the runner: a failure goes back to the workers without a reviewer run.
+    const stages = (round.pipeline ?? this.pipelineOf(n)).stages.filter((s) => CHECK_KINDS.has(s.kind));
     this.history.resetGates(T);
-    T.gateHead = git(merge, 'rev-parse', 'HEAD');
-    this.setStep(n, 'gates'); // saves the state
-    await this.pauseGate();
-    const failed = await this.runChecks(n, merge);
-    delete T.gateHead;
-    if (failed) {
-      this.gateFail(n, tier, failed);
-      return false;
+    const ran = [];
+    const commands = [];
+    const findings = [];
+    for (const stage of stages) {
+      const passed =
+        stage.kind === 'gates'
+          ? await this.gateStage(round, stage, merge)
+          : await this.reviewStage(round, { stage, merge, ran });
+      if (!passed) {
+        return false;
+      }
+      if (stage.kind === 'gates') {
+        ran.push(...(stage.commands ?? []));
+      } else {
+        commands.push(...passed.commands);
+        findings.push(...passed.findings);
+      }
     }
-    const rv = await this.reviewMerge(round, merge);
-    if (rv.verdict === 'PASS') {
-      T.commands = [...(this.sw.checks ?? []).map((c) => `${c}: ok (runner)`), ...rv.commands];
-      this.history.recordFindings(T, rv.findings);
-      this.history.closeRound(T, 'pass');
-      this.save();
-      return true;
-    }
-    this.reviewFail(n, rv);
-    return false;
+    this.logRow(n, round.tier, { verdict: 'PASS', commands });
+    T.commands = [...ran.map((c) => `${c}: ok (runner)`), ...commands];
+    this.history.recordFindings(T, findings);
+    this.history.closeRound(T, 'pass');
+    this.save();
+    return true;
   }
 }

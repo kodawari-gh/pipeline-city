@@ -1,6 +1,6 @@
 # Editable swarm pipeline: scope
 
-Status: scope only, not designed in detail and not built. Parent ticket 8 of the build order in [`SPEC.md`](SPEC.md).
+Status: tickets 1 to 6 of section 7 are built: the model, `pipeline show` and `check`; the `work` stage; the `merge`, `gates` and `review` stages in the order of the file; the way back and the ladder; the pipeline copy in the state (`pipeline`: of the run, and resolved in each ticket); the profiles. Of ticket 7, the HUD draws the round flow, the phase track and the agents of a step from that copy. The editor (ticket 8) is in the Agents view: `GET /pipeline` reads the file, and `POST /pipeline` `{ pipeline, dryRun }` returns `{ errors, diff }` and writes the file only with no error and no dry run. Parent ticket 8 of the build order in [`SPEC.md`](SPEC.md).
 
 ## 1. Problem
 
@@ -24,7 +24,9 @@ The loop is one data file. The runner reads it. The HUD draws it and edits it. W
 
 ### 3.1 The pipeline file
 
-- One JSON file per repo (proposed: `docs/agents/pipeline.json`), with a JSON schema and a version number.
+- One JSON file per repo, `docs/agents/pipeline.json`, with a version number. The schema is `pipeline.schema.json` in the skill folder; `pipeline.mjs` adds the order and name rules.
+- A file that omits `back`, `ladder` (or a key of it), `commands`, `rerun` or `splitAbove` gets the value of `board.json`, else of the default.
+- `run` and `ticket` refuse an invalid file for a new run. A run with a state does not read the file: it uses its copy, else the default.
 - The runner has a built-in default pipeline that is equal to the loop of today. A repo with no file uses it.
 - `swarm.mjs pipeline show` prints the pipeline in use. `swarm.mjs pipeline check` validates a file and names the field that is wrong.
 - The gate, ladder and role-model keys of `board.json` (`checks`, `rerun`, `gateFailsPerTier`, `roleModels`) move into the pipeline. The runner still reads the old keys when the file has none.
@@ -42,11 +44,15 @@ A pipeline is a **line of stages with one loop back**. It is not a free graph.
 | `land`     | 1, last   | Squash and close. Not editable in this scope                                                                       |
 
 - `gates` and `review` stages can be in any order between `merge` and `land`. Example: gates, review, then a second review by a UI reviewer.
-- A FAIL in any stage goes back to the `work` stage. The pipeline says who works again: the roles the findings name, or all workers.
+- A FAIL in any stage goes back to the `work` stage. The pipeline says who works again (`back.who`): `roles-in-findings` or `all-workers`. A finding that names no worker of the pipeline goes to all workers.
 - The ladder is part of the file: the models, the efforts, the soft fails per tier, the pinned model of a role.
 - **Profiles**: a pipeline can have named variants, chosen by a ticket label or a line of the ticket text. `Tests: none` becomes the built-in profile with no tester. Example: a `docs` profile with one worker and a cheap reviewer.
+  - A profile has `when`, and `remove` (roles), `stages` (by stage id, the settings that replace those of the stage; not `id` or `kind`), or both: `"docs": { "when": "docs", "remove": ["tester"], "stages": { "review": { "agents": [{ "role": "reviewer", "agent": "swarm-docs-reviewer" }] } } }`.
+  - Only the first profile that matches applies, in the order of the file. The built-in `no-tests` comes last when the file does not name it. The resolved pipeline names it in `profile`, and so do the events.
 
-Example, for the shape only (the first ticket fixes the names):
+Rules of the check: stage ids are unique; roles are unique over all stages and are not `base` or `merge`; each agent has a file in `.claude/agents/`; the merge order names `base` and each worker; `back.to` is the `work` stage; a profile removes known roles and leaves an agent in each stage. A worker can have `skipWhen`. A profile or `skipWhen` matches a ticket label or the start of a line of its text.
+
+Example:
 
 ```json
 {

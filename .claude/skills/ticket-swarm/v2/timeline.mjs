@@ -151,7 +151,7 @@ function verdictChip({ verdict, stage }) {
   return h('span', { class: 'verdict', 'data-tone': own.tone }, own.text);
 }
 
-function card(round, { ticket, next, live }) {
+function card(round, { ticket, next, live, pipeline }) {
   const { planned, stepAt } = ticket;
   const running = round.verdict === 'running';
   return h(
@@ -166,7 +166,7 @@ function card(round, { ticket, next, live }) {
       verdictChip(round),
     ),
     softNote(round, next),
-    running ? roundFlow(ticket, { agents: live }) : null,
+    running ? roundFlow(ticket, { agents: live, pipeline }) : null,
     h('ul', { class: 'events' }, ...rowsOf(round), ...(running ? liveRows(live, stepAt) : [])),
     findingList(round.findings),
   );
@@ -177,10 +177,11 @@ function card(round, { ticket, next, live }) {
  * @param {import('../hud-features.mjs').Ticket} ticket
  * @param {{ role: string, model: string | null, tool: { name: string, target: string } | null }[]} live the
  * agents that work on the ticket now
+ * @param {import('./stages.mjs').HudPipeline | null} [pipeline] that of the ticket
  */
-export function timeline(ticket, live) {
+export function timeline(ticket, live, pipeline) {
   const history = ticket.history ?? [];
-  const cards = history.map((round, i) => card(round, { ticket, next: history[i + 1], live }));
+  const cards = history.map((round, i) => card(round, { ticket, next: history[i + 1], live, pipeline }));
   const none = h('p', { class: 'muted' }, 'No round is recorded.');
   return h('div', { class: 'timeline' }, ...(cards.length > 0 ? cards.toReversed() : [none]));
 }

@@ -45,7 +45,7 @@ void test('a gate that fails again after a tester-only round goes to every worke
     t: () => T,
     wt: () => path.dirname(import.meta.dirname),
     intRole: () => 'merge',
-    testRe: /\.test\.mjs$/u,
+    ownerOf: (_n, f) => (f.endsWith('.test.mjs') ? 'tester' : 'coder'),
   };
   const failed = { cmd: 'node --test', tail: '✖ x\n  at ticket-swarm/gates.test.mjs:1:1' };
   const roles = (f) => SwarmGates.prototype.gateRoles.call(self, 1, f);

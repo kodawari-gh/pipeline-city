@@ -1,12 +1,12 @@
 // The routes of the HUD server that only its own address reads: the chats, the detail of a ticket, the file of
 // a health check and the definition file of an agent.
-import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chatRoutes, ownHost } from './hud-chat.mjs';
 import { reply, swarmExec } from './hud-control.mjs';
 import { insightsOf, RANGES } from './hud-insights.mjs';
 import { lessonRoutes } from './hud-lesson-routes.mjs';
+import { pipelineRoutes } from './hud-pipeline-routes.mjs';
 import { planRoutes } from './hud-plan-routes.mjs';
 import { definitions } from './hud-roster.mjs';
 import { ticketDetail } from './hud-ticket.mjs';
@@ -61,7 +61,8 @@ async function healthFile({ root, health }, { req, res, url }) {
       reply(res, 404, { error: 'This check has no file.' });
       return;
     }
-    reply(res, 200, { file, text: readFileSync(full, 'utf8').slice(0, FILE_MAX) });
+    const text = await readFile(full, 'utf8');
+    reply(res, 200, { file, text: text.slice(0, FILE_MAX) });
   } catch (error) {
     reply(res, 500, { error: error.message });
   }
@@ -87,15 +88,17 @@ async function agentFile({ root }, { req, res, url }) {
 }
 
 /**
- * The chat routes, the lesson and plan routes,`GET /ticket`, `GET /health-file` and `GET /agent-file`. The handler
- * returns true when it took the request. `spawn` runs the retro; `home` holds the lessons for all repos.
+ * The chat routes, the lesson, plan and pipeline routes, `GET /ticket`, `GET /health-file` and
+ * `GET /agent-file`. The handler returns true when it took the request. `spawn` runs the retro; `home` holds the
+ * lessons for all repos; `saved` runs after a write of the pipeline.
  * @param {{ root: string, exec?: import('./hud-control.mjs').Exec,
- *   orch: ReturnType<import('./hud-orch.mjs').orchestrators>, changed: () => void,
+ *   orch: ReturnType<import('./hud-orch.mjs').orchestrators>, changed: () => void, saved: () => Promise<void>,
  *   health: () => Promise<import('./health/index.mjs').Health | null>, spawn?: Function, home?: string }} options
  */
-export function pageRoutes({ root, exec = swarmExec(root), orch, health, changed, spawn, home }) {
+export function pageRoutes({ root, exec = swarmExec(root), orch, health, changed, saved, spawn, home }) {
   const chat = chatRoutes(orch, changed);
   const lessons = lessonRoutes({ root, home, spawn });
+  const pipelines = pipelineRoutes({ root, saved });
   const plans = planRoutes({ root, home, exec, spawn, changed });
   const reads = {
     '/ticket': async (request) => ticket({ root, exec }, request),
@@ -108,6 +111,6 @@ export function pageRoutes({ root, exec = swarmExec(root), orch, health, changed
       void reads[url.pathname]({ req, res, url });
       return true;
     }
-    return plans(req, res, url) || lessons(req, res, url) || chat(req, res, url);
+    return pipelines(req, res, url) || plans(req, res, url) || lessons(req, res, url) || chat(req, res, url);
   };
 }

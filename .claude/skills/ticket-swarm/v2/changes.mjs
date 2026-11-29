@@ -2,6 +2,7 @@
 // with no DOM, so Node can test it.
 import { isDone, ticketState } from './lanes.mjs';
 import { phaseOf } from './node.mjs';
+import { pipelineOf } from './stages.mjs';
 
 /**
  * @typedef {'created' | 'unblocked' | 'dispatched' | 'phase' | 'fail' | 'soft' | 'pass' | 'needs' | 'died' | 'paused'
@@ -34,6 +35,9 @@ const asks = ({ t, tickets }) => ['need', 'stopped'].includes(ticketState(t, tic
 
 const segment = ({ t }) => phaseOf(t).segments.indexOf('active');
 
+/** One side of a change, its ticket with the pipeline that `model` has for it. */
+const withPipeline = ({ t, ...side }, model) => ({ ...side, t: { ...t, pipeline: pipelineOf(t, model) } });
+
 /** True when a round of `next` has the verdict `verdict` and the same round of `old` did not. */
 function newRound(old, next, verdict) {
   const had = new Set((old.t.history ?? []).filter((r) => r.verdict === verdict).map((r) => r.round));
@@ -55,7 +59,11 @@ function ticketChanges(prev, next) {
   const before = ticketsOf(prev);
   return Array.from(ticketsOf(next), ([n, now]) => {
     const old = before.get(n);
-    const types = old ? Object.keys(TICKET_CHANGES).filter((type) => TICKET_CHANGES[type](old, now)) : ['created'];
+    const types = old
+      ? Object.keys(TICKET_CHANGES).filter((type) =>
+          TICKET_CHANGES[type](withPipeline(old, prev), withPipeline(now, next)),
+        )
+      : ['created'];
     return types.map((type) => ({ type, key: now.t.run ?? now.own, ticket: n }));
   }).flat();
 }

@@ -3,7 +3,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { getIssue } from '../update-gh-board/board.mjs';
 import { SwarmBase } from './base.mjs';
-import { EFFORTS, MODELS, ladderTier } from './ladder.mjs';
+import { MODELS, ladderTier } from './ladder.mjs';
 import { opt } from './options.mjs';
 import { MERGE_SCHEMA, WORK_SCHEMA } from './schemas.mjs';
 import { SwarmTicket } from './ticket.mjs';
@@ -11,10 +11,10 @@ import { SwarmTicket } from './ticket.mjs';
 export const DEBUG_ROLES = ['coder', 'tester', 'merger'];
 
 /** The model and effort the ladder gives ticket `T` now; the top model when it gives none. */
-function ladderOr(T, planned) {
+function ladderOr(T, planned, ladder) {
   const p = String(planned).toLowerCase();
-  const tier = MODELS.includes(p) || T.restart ? ladderTier(T, p) : null;
-  return tier ?? { model: MODELS.at(-1), effort: EFFORTS[0] };
+  const tier = MODELS.includes(p) || T.restart ? ladderTier(T, p, ladder) : null;
+  return tier ?? { model: ladder.models.at(-1), effort: ladder.efforts[0] };
 }
 
 class SwarmDebug extends SwarmTicket {
@@ -22,8 +22,8 @@ class SwarmDebug extends SwarmTicket {
   chosen = {};
   costs = 0;
 
-  agentTier(role, tier) {
-    return { ...super.agentTier(role, tier), ...this.chosen };
+  agentTier(role, tier, who) {
+    return { ...super.agentTier(role, tier, who), ...this.chosen };
   }
 
   /** A debug run never writes the state: a live runner holds it, and each would overwrite the other. */
@@ -85,7 +85,7 @@ class SwarmDebug extends SwarmTicket {
       throw new Error(`#${n} has no ${role} worktree (Tests: none)`);
     }
     await this.ensureWorktrees(n);
-    const tier = { ...ladderOr(T, issue.item?.planned), ...this.chosen };
+    const tier = { ...ladderOr(T, issue.item?.planned, this.ladderOf(n)), ...this.chosen };
     const extra = `This is a debug run that the owner started. Commit the work that you change.
 Guidance from the owner:
 ${prompt}

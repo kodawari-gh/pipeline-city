@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, promises, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -206,6 +206,17 @@ function commitFile(cwd, file) {
   git(cwd, 'commit', '-q', '--no-verify', '-m', file);
 }
 
+/** Windows holds a folder while a child process of the HUD runs in it. A folder left in temp is no failure. */
+async function removeDir(dir) {
+  try {
+    await promises.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch (error) {
+    if (error.code !== 'EPERM' && error.code !== 'EBUSY') {
+      throw error;
+    }
+  }
+}
+
 /**
  * A repository with the base `parent/277` and these items: stale are t5-coder (closed, with a linked
  * dependency folder), the branch ticket/8 (closed) and p277-catchup; kept are t6-coder (uncommitted work)
@@ -213,7 +224,7 @@ function commitFile(cwd, file) {
  */
 function repo(t) {
   const top = mkdtempSync(path.join(tmpdir(), 'stale-'));
-  t.after(() => rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  t.after(async () => removeDir(top));
   const root = path.join(top, 'repo');
   const shared = path.join(top, 'shared');
   mkdirSync(root);

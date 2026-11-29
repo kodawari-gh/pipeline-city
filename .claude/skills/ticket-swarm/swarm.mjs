@@ -40,6 +40,8 @@ const HELP = `swarm.mjs: ticket swarm runner (config docs/agents/board.json)
   watch <key> [--match <regex>] [--min <m>]      print new event-log lines that match (default: stops, needs, failures); exit at FINISHED or after <m> min (29)
   gc [--dry] [--only <name>] [--json]            remove stale worktrees and ticket branches, and unused shared installs (--dry: list only;
                                                  --only: one worktree or branch; --json: print the stale items)
+  pipeline show|check                            print the pipeline in use (docs/agents/pipeline.json, else the default),
+                                                 or name each wrong field of it
   deps                                           in a swarm worktree: replace shared dependency links with a private install
   lock [--name <name>] -- <command...>           run a command under a machine-wide mutex (default name: browser)
 run: base defaults to parent/<parent>, made from --from (default: the current branch) when missing; gc runs at the end.

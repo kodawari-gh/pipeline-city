@@ -5,8 +5,9 @@ import { loadConfig } from '../update-gh-board/board.mjs';
 import { AGENT_ALLOW, AGENT_DENY, findClaude } from './agents.mjs';
 import * as history from './history.mjs';
 import { processAlive, readJson, runnerLive } from './hud-files.mjs';
-import { STOPPED, applyRetry } from './ladder.mjs';
+import { DEFAULT_LADDER, STOPPED, applyRetry } from './ladder.mjs';
 import { changedFiles, livePeers, peerLines, pidAlive } from './peers.mjs';
+import { newState, ticketPipeline } from './pipeline-copy.mjs';
 import { heartbeat } from './stream.mjs';
 
 /**
@@ -57,7 +58,7 @@ export class SwarmBase {
     this.logPath = path.join(this.dir, `${key}.log`);
     this.state = existsSync(this.statePath)
       ? JSON.parse(readFileSync(this.statePath, 'utf8'))
-      : { key, base, tickets: {} };
+      : newState(this.root, this.sw, { key, base });
     if (base && this.state.base && base !== this.state.base) {
       throw new Error(`State ${this.statePath} uses base ${this.state.base}, not ${base}. Delete it to change base.`);
     }
@@ -239,16 +240,41 @@ export class SwarmBase {
   wt(n, role) {
     return path.join(this.root, '.claude', 'worktrees', `t${n}-${role}`);
   }
-  /**
-   * Worktree roles a ticket needs. `Tests: none` means no tester, and with one worker the coder's branch
-   * is the integration branch: no merge worktree.
-   */
-  roles(n) {
-    return this.t(n).noTests ? ['coder'] : ['coder', 'tester', 'merge'];
+  /** The resolved pipeline of ticket `n` (see `ticketPipeline`). */
+  pipelineOf(n) {
+    return ticketPipeline(this.state, this.sw, n);
+  }
+  ladderOf(n) {
+    return this.pipelineOf(n).ladder ?? DEFAULT_LADDER;
+  }
+  /** Keep the resolved pipeline of ticket `n` in its state. */
+  setPipeline(n, pipeline) {
+    this.t(n).pipeline = pipeline;
+  }
+  /** The agents of the `work` stage of ticket `n`: `{ role, agent, owns }`. */
+  workersOf(n, pipeline = this.pipelineOf(n)) {
+    return pipeline.stages.find((s) => s.kind === 'work')?.agents ?? [];
+  }
+  /** Worktree roles of a ticket: its workers, and `merge` for two or more (one worker's branch integrates). */
+  roles(n, pipeline = this.pipelineOf(n)) {
+    const workers = this.workersOf(n, pipeline).map((a) => a.role);
+    return workers.length > 1 ? [...workers, 'merge'] : workers;
   }
   /** The role whose worktree and branch hold the integration branch. */
-  intRole(n) {
-    return this.t(n).noTests ? 'coder' : 'merge';
+  intRole(n, pipeline = this.pipelineOf(n)) {
+    const workers = this.workersOf(n, pipeline);
+    return workers.length === 1 ? workers[0].role : 'merge';
+  }
+  /**
+   * The worker that owns file `f` of ticket `n`: a worker whose `owns` is a pattern that matches it, else the
+   * `tests` owner for a test file, else the `source` owner. Undefined when none owns it.
+   */
+  ownerOf(n, f, pipeline = this.pipelineOf(n)) {
+    const file = f.replaceAll('\\', '/');
+    const workers = this.workersOf(n, pipeline);
+    const kind = this.testRe.test(file) ? 'tests' : 'source';
+    const pattern = workers.find((a) => !['tests', 'source'].includes(a.owns) && new RegExp(a.owns, 'u').test(file));
+    return (pattern ?? workers.find((a) => a.owns === kind))?.role;
   }
   /** The branch ticket `n` starts from and lands on: of a sub-ticket, the integration branch of its source. */
   baseOf(n) {

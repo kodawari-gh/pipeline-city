@@ -51,16 +51,17 @@ function streamSink(file, onLimit) {
 }
 
 export class SwarmAgents extends SwarmTriggers {
-  /** The model and effort an agent of `role` runs with at `tier`. */
-  agentTier(role, tier) {
+  /** The model and effort of agent `role` at `tier` for ticket `n`. `as`: its pipeline role, else its own name. */
+  agentTier(role, tier, { n, as } = {}) {
+    const pin = this.ladderOf(n).pin?.[as ?? role.replace(/^swarm-/u, '')];
     return {
-      model: this.sw.roleModels?.[role.replace(/^swarm-/u, '')] ?? tier.model, // a pinned role skips the ladder's model
+      model: pin ?? tier.model, // a pinned role skips the ladder's model
       effort: (role === 'swarm-coder' && process.env.SWARM_EFFORT) || tier.effort,
     };
   }
 
-  agentArgs(role, tier, schema) {
-    const { model, effort } = this.agentTier(role, tier);
+  agentArgs(role, tier, { schema, ...who }) {
+    const { model, effort } = this.agentTier(role, tier, who);
     const mcp = path.join(this.root, '.mcp.json'); // the repo's MCP servers only, not the user's
     return [
       '-p',
@@ -106,8 +107,8 @@ export class SwarmAgents extends SwarmTriggers {
    * Run agent `role` for ticket `n` until it returns a result; two failed attempts stop the ticket.
    * `part` keeps the stream files of agents apart that run the same role at the same time.
    */
-  async agent({ role, n, cwd, tier, prompt, schema, part }) {
-    const args = this.agentArgs(role, tier, schema);
+  async agent({ role, n, cwd, tier, prompt, schema, part, as }) {
+    const args = this.agentArgs(role, tier, { schema, n, as });
     const limit = { who: `#${n} ${role}`, why: '', waits: 0 };
     let ask = prompt;
     let extra = 3; // timeouts that made a commit and so cost no attempt
@@ -123,9 +124,9 @@ export class SwarmAgents extends SwarmTriggers {
       const timeoutMs = this.sw.agentTimeoutMin * 60e3;
       const began = Date.now();
       const r = await sh(this.claude, args, { cwd, input: ask, timeoutMs, onOut, cuttable: true });
-      this.logUsage(r.out, { ticket: n, role, tier, limitWaitMs });
+      this.logUsage(r.out, { ticket: n, role, tier, as, limitWaitMs });
       limitWaitMs = 0;
-      const s = this.takeResult({ n, role, tier, began }, r);
+      const s = this.takeResult({ n, role, tier, as, began }, r);
       if (r.code === 0 && s.structured && !s.isError) {
         return this.accept(n, role, s);
       }
@@ -183,13 +184,13 @@ export class SwarmAgents extends SwarmTriggers {
   }
 
   /** Append the record of one agent run to `usage.jsonl`, and log its compaction count. */
-  logUsage(out, { ticket, role, tier, limitWaitMs }) {
+  logUsage(out, { ticket, role, tier, as, limitWaitMs }) {
     const ctx = {
       t: new Date().toISOString(),
       key: this.key,
       ticket,
       role: role.replace(/^swarm-/u, ''),
-      ...this.agentTier(role, tier),
+      ...this.agentTier(role, tier, { n: ticket, as }),
       limitWaitMs,
     };
     const s = readStream(out);
@@ -198,11 +199,11 @@ export class SwarmAgents extends SwarmTriggers {
   }
 
   /** What an agent stream says. Notes its usage reading, adds its cost to the ticket and records the attempt. */
-  takeResult({ n, role, tier, began }, r) {
+  takeResult({ n, role, tier, as, began }, r) {
     const ms = Date.now() - began;
     const s = readStream(r.out);
     this.noteUsage(parseStream(r.out).limit); // the usage pause needs every window, not the short form
-    const ran = this.agentTier(role, tier);
+    const ran = this.agentTier(role, tier, { n, as });
     const { usd, estimate } = costOf(s, ran.model);
     if (usd) {
       this.addCost(n, usd);

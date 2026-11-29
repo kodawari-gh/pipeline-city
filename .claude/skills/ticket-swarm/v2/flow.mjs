@@ -1,32 +1,28 @@
-// The round flow of a ticket: the swarm loop as a small graph, with the arrows of each FAIL back to the roles
-// that work again. SPEC section 4.10; the styles are in `flow.css`. The import has no DOM access, so Node can
-// test it.
+// The round flow of a ticket: the loop of its pipeline as a small graph, with the arrows of each FAIL back to
+// the roles that work again. SPEC section 4.10; the styles are in `flow.css`. The import has no DOM access, so
+// Node can test it.
 import { h, s } from './dom.mjs';
+import { layoutOf, SIZES } from './flow-layout.mjs';
 import { isDone } from './lanes.mjs';
 import { orb } from './marks.mjs';
+import { checkStages, stageIndex, workersOf } from './stages.mjs';
 
-/** The parts of a round after the workers, in order. */
-const STAGES = ['merge', 'gates', 'review'];
-const FAILABLE = new Set(STAGES);
-
-const workersOf = (ticket) => (ticket.noTests ? ['coder'] : ['coder', 'tester']);
-
-/** The roles that the findings of `round` name. With no tester, each finding is for the coder. */
-function namedRoles(ticket, round) {
-  const names = new Set((round.findings ?? []).map(({ role }) => (ticket.noTests ? 'coder' : role)));
-  return workersOf(ticket).filter((role) => names.has(role));
+/** The roles that the findings of `round` name. A finding for no worker of the pipeline is for all of them. */
+function namedRoles(workers, round) {
+  const names = new Set((round.findings ?? []).flatMap(({ role }) => (workers.includes(role) ? [role] : workers)));
+  return workers.filter((role) => names.has(role));
 }
 
 /**
  * The roles that work after `previous`, the last earlier round with findings (a stopped round has none): those
  * its findings name, else every worker.
  */
-function launched(ticket, previous) {
-  const named = previous ? namedRoles(ticket, previous) : [];
-  return named.length > 0 ? named : workersOf(ticket);
+function launched(workers, previous) {
+  const named = previous ? namedRoles(workers, previous) : [];
+  return named.length > 0 ? named : workers;
 }
 
-function workerState(ticket, role) {
+function workerState(ticket, role, workers) {
   const history = ticket.history ?? [];
   const round = history.at(-1);
   if (!round) {
@@ -34,7 +30,7 @@ function workerState(ticket, role) {
   }
   const ran = (round.agents ?? []).some((agent) => agent.role === role);
   const previous = history.slice(0, -1).findLast((r) => r.findings?.length);
-  const asked = launched(ticket, previous).includes(role);
+  const asked = launched(workers, previous).includes(role);
   const building = round.verdict === 'running' && (round.stage ?? 'build') === 'build';
   if (building) {
     // The runner records every attempt, also a cut or failed one: a live agent still works.
@@ -49,7 +45,8 @@ function workerState(ticket, role) {
   return ran || asked ? 'done' : 'skip';
 }
 
-function stageState(ticket, stage) {
+/** The state of check stage number `own` of `stages`. */
+function stageState(ticket, stages, own) {
   if (isDone(ticket) || ticket.step === 'squash') {
     return 'done';
   }
@@ -60,8 +57,7 @@ function stageState(ticket, stage) {
   if (round.verdict === 'pass') {
     return 'done';
   }
-  const at = STAGES.indexOf(round.stage);
-  const own = STAGES.indexOf(stage);
+  const at = stageIndex(stages, round.stage, round);
   if (own < at) {
     return 'done';
   }
@@ -76,81 +72,57 @@ function landState(ticket) {
 }
 
 /** The arrows of one failed round: from the stage that failed to each role the findings name. */
-function backsOf(ticket, round) {
+function backsOf(round, { workers, stages }) {
   const failed = round.verdict === 'fail' || round.verdict === 'soft';
-  if (!failed || !FAILABLE.has(round.stage)) {
+  const from = failed ? stages[stageIndex(stages, round.stage, round)]?.id : null;
+  if (!from) {
     return [];
   }
   const soft = round.verdict === 'soft';
-  return namedRoles(ticket, round).map((to) => ({ from: round.stage, to, round: round.round, soft }));
+  return namedRoles(workers, round).map((to) => ({ from, to, round: round.round, soft }));
 }
 
 /**
  * The nodes of the loop of `ticket` with their states (`skip`: not run in this round), and the arrows of its
  * failed rounds.
  * @param {import('../hud-features.mjs').Ticket} ticket
+ * @param {import('./stages.mjs').HudPipeline | null} [pipeline] that of the run; the default with none
  * @returns {{ nodes: { id: string, state: 'done' | 'active' | 'skip' | 'todo' }[],
  *   backs: { from: string, to: string, round: number, soft: boolean }[] }}
  */
-export function flowModel(ticket) {
-  const workers = workersOf(ticket).map((id) => ({ id, state: workerState(ticket, id) }));
-  const stages = STAGES.map((id) => ({ id, state: stageState(ticket, id) }));
+export function flowModel(ticket, pipeline = ticket.pipeline) {
+  const workers = workersOf(ticket, pipeline);
+  const stages = checkStages(pipeline);
   return {
-    nodes: [...workers, ...stages, { id: 'land', state: landState(ticket) }],
-    backs: (ticket.history ?? []).flatMap((round) => backsOf(ticket, round)),
+    nodes: [
+      ...workers.map((id) => ({ id, state: workerState(ticket, id, workers) })),
+      ...stages.map(({ id }, i) => ({ id, state: stageState(ticket, stages, i) })),
+      { id: 'land', state: landState(ticket) },
+    ],
+    backs: (ticket.history ?? []).flatMap((round) => backsOf(round, { workers, stages })),
   };
 }
 
-// The geometry, in drawing units: `[x, width]` of each node. The page scales the units with the width.
-const SIZES = {
-  narrow: {
-    width: 344,
-    coder: [0, 70],
-    tester: [0, 70],
-    merge: [90, 56],
-    gates: [158, 54],
-    review: [224, 68],
-    land: [304, 40],
-  },
-  wide: {
-    width: 640,
-    coder: [0, 110],
-    tester: [0, 110],
-    merge: [160, 100],
-    gates: [294, 96],
-    review: [424, 112],
-    land: [570, 70],
-  },
-};
-const HEIGHT = 112;
 const NODE_HEIGHT = 22;
-const MIDDLE = 56;
-const ROWS = { coder: 39, tester: 73 };
-/** The control height and the text baseline of the arrows above and below the nodes. */
-const LOOPS = { coder: { bend: 6, text: 11 }, tester: { bend: 106, text: 110 } };
-
-const rowOf = (ticket, id) => (ticket.noTests ? MIDDLE : (ROWS[id] ?? MIDDLE));
 
 const EDGE_CLASS = { done: 'ok', active: 'flow', skip: 'wait', todo: 'wait' };
 
-/** The lines from the workers to the merge, and from each part to the next. */
-function edgesOf(ticket, states, size) {
-  const [mergeX] = size.merge;
-  const fromWorkers = workersOf(ticket).map((id) => {
-    const [x, w] = size[id];
+/** The lines from the workers to the first part, and from each part to the next. */
+function edgesOf(states, { places, count, middle }) {
+  const chain = places.slice(count);
+  const [{ x: nextX }] = chain;
+  const fromWorkers = places.slice(0, count).map(({ id, x, w, y }) => {
     const from = x + w;
-    const mid = (from + mergeX) / 2;
-    const y = rowOf(ticket, id);
+    const mid = (from + nextX) / 2;
     const kind = states[id] === 'done' ? 'ok' : 'wait';
     return s('path', {
       class: `flow-edge ${kind}`,
-      d: `M${from},${y} C${mid},${y} ${mid},${MIDDLE} ${mergeX},${MIDDLE}`,
+      d: `M${from},${y} C${mid},${y} ${mid},${middle} ${nextX},${middle}`,
     });
   });
-  const chain = [...STAGES, 'land'];
-  const along = chain.slice(1).map((id, i) => {
-    const [x, w] = size[chain[i]];
-    const d = `M${x + w},${MIDDLE} H${size[id][0]}`;
+  const along = chain.slice(1).map(({ id, x }, i) => {
+    const before = chain[i];
+    const d = `M${before.x + before.w},${middle} H${x}`;
     return s('path', { class: `flow-edge ${EDGE_CLASS[states[id]]}`, d });
   });
   return [...fromWorkers, ...along];
@@ -161,7 +133,7 @@ const markOf = ({ round, soft }) => `R${round} ${soft ? '≈' : '✕'}`;
 let markers = 0;
 
 /** The red arrows and, per role, one line of text with the rounds and their marks. */
-function backArrows(ticket, backs, size) {
+function backArrows(backs, layout) {
   const id = `flow-back-${++markers}`;
   const head = s(
     'marker',
@@ -169,84 +141,87 @@ function backArrows(ticket, backs, size) {
     s('path', { class: 'flow-head', d: 'M0 0 6 3 0 6z' }),
   );
   const parts = [s('defs', {}, head)];
-  for (const to of workersOf(ticket)) {
+  // The upper half of the workers gets its arrows above the nodes, the rest below.
+  const used = { above: 0, below: 0 };
+  const { places, count, middle, height, width } = layout;
+  for (const [i, { id: to, x, w, y }] of places.slice(0, count).entries()) {
     const own = backs.filter((back) => back.to === to);
     if (own.length === 0) {
       continue;
     }
-    const [x, w] = size[to];
+    const above = i < count / 2;
+    const side = above ? -1 : 1;
+    const bend = above ? 6 : height - 6;
+    // An arrow to a worker between two others ends at its right side, clear of the outer nodes.
+    const inner = i > 0 && i < count - 1;
     const end = x + w / 2;
-    const side = to === 'tester' ? 1 : -1;
-    const y = rowOf(ticket, to) + (side * NODE_HEIGHT) / 2;
-    const { bend, text } = LOOPS[to];
+    const into = inner ? `${x + w + 16},${y} ${x + w},${y}` : `${end},${bend} ${end},${y + (side * NODE_HEIGHT) / 2}`;
     for (const from of new Set(own.map((back) => back.from))) {
-      const [fx, fw] = size[from];
-      const start = fx + fw / 2;
+      const source = places.find((place, k) => k >= count && place.id === from);
+      const start = source.x + source.w / 2;
       parts.push(
         s('path', {
           class: 'flow-edge back',
           'data-from': from,
           'data-to': to,
           'marker-end': `url(#${id})`,
-          d: `M${start},${MIDDLE + (side * NODE_HEIGHT) / 2} C${start},${bend} ${end},${bend} ${end},${y}`,
+          d: `M${start},${middle + (side * NODE_HEIGHT) / 2} C${start},${bend} ${into}`,
         }),
       );
     }
     const marks = [...new Set(own.map((back) => markOf(back)))].join(' · ');
-    parts.push(s('text', { x: size.width * 0.43, y: text }, `${marks} back to the ${to}`));
+    const slot = used[above ? 'above' : 'below']++;
+    const text = above ? 11 + 12 * slot : height - 2 - 12 * slot;
+    parts.push(s('text', { x: width * 0.43, y: text }, `${marks} back to the ${to}`));
   }
   return parts;
 }
 
-/** The role of the agent whose orb the node shows, or null: gates and land are no work of a model. */
-function roleOf(ticket, id) {
-  if (id === 'merge') {
-    return ticket.step === 'merger' ? 'merger' : null;
+/** The roles of the agents whose orbs a node shows: gates and land are no work of a model. */
+function rolesAt(ticket, { kind, roles }) {
+  if (kind === 'merge') {
+    return ticket.step === 'merger' ? ['merger'] : [];
   }
-  if (id === 'review') {
-    return 'reviewer';
-  }
-  return id === 'coder' || id === 'tester' ? id : null;
+  return kind === 'work' || kind === 'review' ? roles : [];
 }
 
-/** The orb of the agent of an active node. With a list of live agents, only an agent in it has one. */
-function orbOf(ticket, id, agents) {
-  const role = roleOf(ticket, id);
-  if (!role) {
-    return null;
-  }
-  if (!agents) {
-    return orb({ model: ticket.history?.at(-1)?.tier?.model ?? ticket.tier?.model, role });
-  }
-  const agent = agents.find((a) => a.role === role);
-  return agent ? orb({ model: agent.model, role }) : null;
+/** The orbs of the agents of an active node. With a list of live agents, only an agent in it has one. */
+function orbsOf(ticket, place, agents) {
+  return rolesAt(ticket, place).flatMap((role) => {
+    if (!agents) {
+      return [orb({ model: ticket.history?.at(-1)?.tier?.model ?? ticket.tier?.model, role })];
+    }
+    const agent = agents.find((a) => a.role === role);
+    return agent ? [orb({ model: agent.model, role })] : [];
+  });
 }
 
 const STATE_TEXT = { done: 'done', active: 'active', skip: 'not rerun', todo: 'to do' };
 const STATE_MARKS = { done: '✓', skip: '⊖' };
 
-function nodeOf(ticket, { id, state }, { size, agents }) {
-  const [x, w] = size[id];
-  const unit = (value) => `${(value / size.width) * 100}cqw`;
-  const top = rowOf(ticket, id) - NODE_HEIGHT / 2;
+function nodeOf(ticket, { state, place }, { width, agents }) {
+  const { id, kind, x, w, y } = place;
+  const unit = (value) => `${(value / width) * 100}cqw`;
+  const top = y - NODE_HEIGHT / 2;
   const mark = STATE_MARKS[state] ? h('span', { class: 'flow-mark', 'aria-hidden': 'true' }, STATE_MARKS[state]) : null;
   const label = `${id}: ${STATE_TEXT[state]}`;
-  const agentOrb = state === 'active' ? orbOf(ticket, id, agents) : null;
+  const orbs = state === 'active' ? orbsOf(ticket, place, agents) : [];
   const note = state === 'skip' ? h('small', {}, STATE_TEXT.skip) : null;
   return h(
     'span',
     {
       class: 'flow-node',
       'data-node': id,
+      'data-kind': kind,
       'data-state': state,
       title: label,
       'aria-label': label,
       // The orb is an image of its own, with the name of the agent.
-      role: agentOrb ? 'group' : 'img',
+      role: orbs.length > 0 ? 'group' : 'img',
       style: `left:${unit(x)};top:${unit(top)};width:${unit(w)};height:${unit(NODE_HEIGHT)};font-size:${unit(note ? 10 : 11)}`,
     },
     mark,
-    agentOrb,
+    ...orbs,
     note ? h('span', { class: 'flow-name' }, id, note) : id,
   );
 }
@@ -254,20 +229,30 @@ function nodeOf(ticket, { id, state }, { size, agents }) {
 /**
  * The round flow of `ticket` as an element.
  * @param {import('../hud-features.mjs').Ticket} ticket
- * @param {{ wide?: boolean, agents?: { role: string, model: string | null }[] | null }} [options] `wide` fills
- * the width of its place; `agents` are those at work now, else the orbs take the model of the round
+ * @param {{ wide?: boolean, agents?: { role: string, model: string | null }[] | null,
+ *   pipeline?: import('./stages.mjs').HudPipeline | null }} [options] `wide` fills the width of its place;
+ * `agents` are those at work now, else the orbs take the model of the round; `pipeline` is that of the run
  * @returns {HTMLElement}
  */
-export function roundFlow(ticket, { wide = false, agents = null } = {}) {
-  const size = wide ? SIZES.wide : SIZES.narrow;
-  const { nodes, backs } = flowModel(agents ? { ...ticket, agents } : ticket);
+export function roundFlow(ticket, { wide = false, agents = null, pipeline = ticket.pipeline } = {}) {
+  const { nodes, backs } = flowModel(agents ? { ...ticket, agents } : ticket, pipeline);
+  const workers = workersOf(ticket, pipeline).map((id) => ({ id, kind: 'work', roles: [id] }));
+  const checks = checkStages(pipeline).map(({ id, kind, agents: own = [] }) => ({
+    id,
+    kind,
+    roles: own.map((a) => a.role),
+  }));
+  const land = { id: 'land', kind: 'land', roles: [] };
+  const layout = layoutOf(workers, [...checks, land], wide ? SIZES.wide : SIZES.narrow);
+  const { width, height, places } = layout;
   const states = Object.fromEntries(nodes.map(({ id, state }) => [id, state]));
   const drawing = s(
     'svg',
-    { viewBox: `0 0 ${size.width} ${HEIGHT}`, 'aria-hidden': 'true' },
-    ...backArrows(ticket, backs, size),
-    ...edgesOf(ticket, states, size),
+    { viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true' },
+    ...backArrows(backs, layout),
+    ...edgesOf(states, layout),
   );
+  const drawn = nodes.map(({ state }, i) => nodeOf(ticket, { state, place: places[i] }, { width, agents }));
   const said = backs.map((back) => `${markOf(back)} from ${back.from} to the ${back.to}`).join(', ');
   return h(
     'div',
@@ -276,6 +261,6 @@ export function roundFlow(ticket, { wide = false, agents = null } = {}) {
       role: 'group',
       'aria-label': said ? `Round flow. Back: ${said}` : 'Round flow',
     },
-    h('div', { class: 'flow-canvas' }, drawing, ...nodes.map((node) => nodeOf(ticket, node, { size, agents }))),
+    h('div', { class: 'flow-canvas', style: `aspect-ratio:${width} / ${height}` }, drawing, ...drawn),
   );
 }

@@ -2,14 +2,14 @@
 // arguments.
 import path from 'node:path';
 import { STATUSES } from '../update-gh-board/board.mjs';
-import { agentList, liveRuns, pauseModel, slotsModel } from './hud-agents.mjs';
+import { agentList, liveRuns, pauseModel, slotsModel, worktreeOf } from './hud-agents.mjs';
 import { changedMs, processAlive, readJson, readLines, readText, runKeys, runnerLive } from './hud-files.mjs';
 import { barsModel } from './hud-hive.mjs';
 import { alertId, events, failures, logLines, rerunCommand, startedAt, ticketAlerts, unfinished } from './hud-log.mjs';
 import { featuresAndInbox } from './hud-inbox.mjs';
 import { leftoverWarnings } from './hud-leftovers.mjs';
 import { rosterModel, usageModel } from './hud-usage.mjs';
-import { ticketModel, ticketStates } from './hud-ticket.mjs';
+import { runPipeline, ticketModel, ticketStates } from './hud-ticket.mjs';
 
 /** @typedef {import('./peers.mjs').Peer} Peer */
 
@@ -51,6 +51,7 @@ function readRun(dir, key, { now, pidAlive, closed }) {
     key,
     base: state?.base ?? null,
     pause: pauseModel(dir, key, now),
+    pipeline: runPipeline(state),
     tickets,
     lines,
     live,
@@ -61,11 +62,12 @@ function readRun(dir, key, { now, pidAlive, closed }) {
   };
 }
 
-function summary({ key, base, pause, live, old, died, changedAt, tickets }) {
+function summary({ key, base, pause, pipeline, live, old, died, changedAt, tickets }) {
   const all = Object.values(tickets);
   return {
     key,
     base,
+    pipeline,
     pause,
     live,
     old,
@@ -87,14 +89,9 @@ function columns(board) {
 }
 
 /** The worktree role an agent works in. */
-function worktreeOf(a, tickets) {
-  const integration = tickets[a.ticket]?.noTests ? 'coder' : 'merge';
-  const role = a.role === 'coder' || a.role === 'tester' ? a.role : integration;
-  return `t${a.ticket}-${role}`;
-}
-
-function worktreeModels(worktrees, { agents, tickets, stale }) {
-  const busy = new Set(agents.filter((a) => !['free', 'paused'].includes(a.state)).map((a) => worktreeOf(a, tickets)));
+function worktreeModels(worktrees, { agents, tickets, pipeline, stale }) {
+  const working = agents.filter((a) => !['free', 'paused'].includes(a.state));
+  const busy = new Set(working.map((a) => worktreeOf(a, { tickets, pipeline })));
   const items = stale && new Map(stale.filter((i) => i.path).map((i) => [path.basename(i.path), i]));
   return worktrees.map(({ name, branch, sha, subject, dirtyFiles, added, deleted, wipRef, total }) => {
     const card = { name, branch, sha, subject, dirtyFiles, added, deleted, busy: busy.has(name), wipRef };
@@ -130,7 +127,9 @@ function crew(root, run, { now, board }) {
   const tickets = Object.entries(states).map((entry) => ticketModel(lines, entry, cards));
   const slots = slotsModel(root, dir, run);
   const pause = pauseModel(dir, key, now);
-  const agents = live ? agentList({ dir: path.join(dir, key), tickets, slots: slots.now, board, pause }) : [];
+  const streams = path.join(dir, key);
+  const { pipeline } = run;
+  const agents = live ? agentList({ dir: streams, tickets, slots: slots.now, board, pause, pipeline }) : [];
   return { tickets, slots, pause, agents };
 }
 
@@ -155,7 +154,7 @@ function runModel(root, run, { now, board, worktrees, stale }) {
     failures: failures(lines, states),
     events: events(lines),
     alerts: alerts(run),
-    worktrees: worktreeModels(worktrees, { agents, tickets: states, stale }),
+    worktrees: worktreeModels(worktrees, { agents, tickets: states, pipeline: run.pipeline, stale }),
     board: columns(board),
     usage: usageModel(readLines(path.join(dir, 'usage.jsonl')), key, now),
   };

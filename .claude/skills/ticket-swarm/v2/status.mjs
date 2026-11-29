@@ -70,6 +70,10 @@ export function healthMark({ health }) {
   return { score, tone: blocking > 0 ? 'red' : clean, text: healthSentence(health) };
 }
 
+/** True when the health checks say that the pipeline file has changes that are not committed. */
+export const pipelineDirty = ({ health }) =>
+  Boolean(health?.checks?.some((c) => c.id === 'pipeline-file' && c.status === 'warn'));
+
 /** The local hour and minute of a log time; the text itself when it is no date. */
 export function eventTime(t) {
   const date = new Date(t);

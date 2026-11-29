@@ -5,7 +5,9 @@ import { slotsMax } from './hud-actions.mjs';
 import { changedMs, listFiles, readJson, readText } from './hud-files.mjs';
 import { slotCount } from './hud-log.mjs';
 import { overlap } from './peers.mjs';
+import { hudPipeline } from './pipeline-copy.mjs';
 import { readStream, streamEvents } from './stream.mjs';
+import { checkStages, stageIndex, stageKindOf, stagesOf, workersOf } from './v2/stages.mjs';
 
 export { pauseModel } from './pause.mjs';
 
@@ -25,14 +27,37 @@ export function slotsModel(root, dir, { key, lines }) {
   return { now: slotCount(lines), pending, max: maxSlots(root) };
 }
 
-/** The roles that run in each step. */
-const STEP_ROLES = {
-  code: ['coder'],
-  test: ['tester'],
-  'code+test': ['coder', 'tester'],
-  merger: ['merger'],
-  review: ['reviewer'],
-};
+/** The names of a work step that are no role names. */
+const STEP_ROLE = { code: 'coder', test: 'tester' };
+
+/** The agents that run in the step of `ticket`, from its pipeline. A merge, gates or squash step has none. */
+function stepAgents(ticket, pipeline) {
+  const { step } = ticket;
+  if (step === 'merger') {
+    return [{ role: 'merger' }];
+  }
+  if (step === 'review') {
+    const stages = checkStages(pipeline);
+    return stages[stageIndex(stages, 'review', ticket.history?.at(-1))]?.agents ?? [];
+  }
+  if (!step || stageKindOf(step)) {
+    return [];
+  }
+  const roles = new Set(step.split('+').map((name) => STEP_ROLE[name] ?? name));
+  const work = stagesOf(pipeline).find((s) => s.kind === 'work');
+  return (work?.agents ?? []).filter((a) => roles.has(a.role));
+}
+
+/**
+ * The worktree an agent works in: that of its role, else the integration one. `tickets` are those of the run
+ * state; `pipeline` is what the HUD draws of the run.
+ */
+export function worktreeOf(a, { tickets, pipeline }) {
+  const T = tickets[a.ticket];
+  const workers = workersOf(T, T?.pipeline ? hudPipeline(T.pipeline) : pipeline);
+  const integration = workers.length === 1 ? workers[0] : 'merge';
+  return `t${a.ticket}-${workers.includes(a.role) ? a.role : integration}`;
+}
 
 /** True when the last tool call has no result yet and is a command under `swarm.mjs lock`. */
 function waitsOnLock(text) {
@@ -59,11 +84,15 @@ function agentState(text, lastTool) {
 }
 
 /**
- * The newest stream of `role` that has no result yet (a split review has one per part). Null when every stream
- * ended; '' when there is none.
+ * The newest stream of the agent of `role` that has no result yet (a split review has one per part). Null when
+ * every stream ended; '' when there is none. A role with the agent definition of another name has it in the
+ * stream name before its own.
  */
-function openStream(dir, n, role) {
-  const name = new RegExp(`^${n}-${role}(-\\d+)?\\.jsonl$`, 'u');
+function openStream(dir, n, { role, agent: definition = `swarm-${role}` }) {
+  const base = definition.replace(/^swarm-/u, '');
+  const stem = definition === `swarm-${role}` ? base : `${base}-${role}`;
+  const escaped = stem.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`);
+  const name = new RegExp(`^${n}-${escaped}(-\\d+)?\\.jsonl$`, 'u');
   const files = listFiles(dir)
     .filter((f) => name.test(f))
     .map((f) => path.join(dir, f))
@@ -72,8 +101,9 @@ function openStream(dir, n, role) {
   return open ?? (files.length > 0 ? null : '');
 }
 
-function agent({ dir, ticket }, role) {
-  const text = openStream(dir, ticket.n, role);
+function agent({ dir, ticket }, worker) {
+  const { role } = worker;
+  const text = openStream(dir, ticket.n, worker);
   if (text === null) {
     return [];
   }
@@ -104,8 +134,9 @@ function waiting(tickets, board) {
  * The cards of one running ticket. In a paused run, a ticket with no running agent holds at its step; a hard
  * pause cut the agents whose streams have no result.
  */
-function ticketAgents({ dir, ticket, pause }) {
-  const cards = (STEP_ROLES[ticket.step] ?? []).flatMap((role) => agent({ dir, ticket }, role));
+function ticketAgents({ dir, ticket, pause, pipeline }) {
+  const own = stepAgents(ticket, ticket.pipeline ?? pipeline);
+  const cards = own.flatMap((worker) => agent({ dir, ticket }, worker));
   if (!pause) {
     return cards;
   }
@@ -118,11 +149,11 @@ function ticketAgents({ dir, ticket, pause }) {
 
 /**
  * One entry per running role, then one per free slot with the ticket it takes next.
- * `dir` holds the run's streams; `tickets` are the model's tickets.
+ * `dir` holds the run's streams; `tickets` are the model's tickets; `pipeline` is that of the run.
  */
-export function agentList({ dir, tickets, slots, board, pause = null }) {
+export function agentList({ dir, tickets, slots, board, pause = null, pipeline = null }) {
   const running = tickets.filter((T) => T.phase === 'running');
-  const agents = running.flatMap((ticket) => ticketAgents({ dir, ticket, pause }));
+  const agents = running.flatMap((ticket) => ticketAgents({ dir, ticket, pause, pipeline }));
   const next = pause ? [] : waiting(tickets, board);
   const free = Array.from({ length: Math.max(0, slots - running.length) }, (_, i) => ({
     state: 'free',

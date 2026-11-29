@@ -2,8 +2,8 @@
 // section 5.6; the styles are in `agents.css`.
 import { EFFORTS, MODELS } from '../../ladder.mjs';
 import { h, icon } from '../dom.mjs';
-import { roundFlow } from '../flow.mjs';
 import { orb, tierBadge } from '../marks.mjs';
+import { pipelineEditor } from '../pipeline-editor.mjs';
 import { ask } from '../ticket-actions.mjs';
 
 /** The files a role with its own worktree writes. */
@@ -31,15 +31,6 @@ const STEPS = [
   ],
   ['Land', 'The runner makes one squash commit on the base, closes the issue and removes the worktrees.'],
 ];
-
-/** The ticket the round flow shows: a FAIL of the review, then a PASS. */
-const EXAMPLE = {
-  state: 'done',
-  history: [
-    { round: 1, verdict: 'fail', stage: 'review', findings: [{ role: 'coder' }, { role: 'tester' }] },
-    { round: 2, verdict: 'pass', agents: [{ role: 'coder' }, { role: 'tester' }] },
-  ],
-};
 
 const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
 const money = (usd) => `$${(usd ?? 0).toFixed(2)}`;
@@ -149,15 +140,9 @@ function legend() {
   );
 }
 
-function flow() {
+function flow(editor) {
   const steps = STEPS.map(([name, text]) => h('li', {}, h('b', {}, name), h('p', {}, text)));
-  return h(
-    'section',
-    { class: 'agents-card how' },
-    h('h2', {}, 'How a ticket runs'),
-    roundFlow(EXAMPLE, { wide: true }),
-    h('ol', {}, ...steps),
-  );
+  return h('section', { class: 'agents-card how' }, h('h2', {}, 'How a ticket runs'), editor, h('ol', {}, ...steps));
 }
 
 /** The first sentence of a description that says what the agent does. */
@@ -203,12 +188,12 @@ function roleCard(entry) {
   );
 }
 
-function cards({ models, roles }) {
+function cards({ models, roles }, editor) {
   return [
     h('h2', { class: 'agents-label' }, 'Models: the 9 rungs of the ladder'),
     h('div', { class: 'model-cards' }, ...models.map((model) => modelCard(model))),
     legend(),
-    flow(),
+    flow(editor),
     h('h2', { class: 'agents-label' }, 'Roles'),
     h('div', { class: 'role-cards' }, ...roles.map((role) => roleCard(role))),
   ];
@@ -225,14 +210,17 @@ function head(status) {
   );
 }
 
-export function render(el, model) {
+export function render(el, model, nav) {
   const roster = model?.roster;
   const status = model?.status;
   const seen = JSON.stringify([roster ?? null, status?.agents, status?.free]);
+  const old = el.querySelector(':scope > .agents');
   // An unchanged view stays, so that a button keeps its focus.
-  if (el.querySelector(':scope > .agents')?.dataset.seen === seen) {
+  if (old?.dataset.seen === seen) {
     return;
   }
-  const parts = roster ? cards(roster) : [h('p', {}, 'No agent data yet.')];
+  const parts = roster
+    ? cards(roster, pipelineEditor(nav.inspector, !old?.querySelector('.pipe-editor')))
+    : [h('p', {}, 'No agent data yet.')];
   el.replaceChildren(head(status), h('div', { class: 'agents', 'data-seen': seen }, ...parts));
 }

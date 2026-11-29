@@ -5,6 +5,7 @@ import { readJson, readText } from './hud-files.mjs';
 import { roundHistory } from './hud-history.mjs';
 import { loggedTier, logLines, ticketAlerts } from './hud-log.mjs';
 import { ladderTier, MODELS } from './ladder.mjs';
+import { hudPipeline } from './pipeline-copy.mjs';
 
 /** @typedef {{ role: string, model: string | null, tool: { name: string, target: string } | null }} Worker */
 /**
@@ -27,7 +28,8 @@ import { ladderTier, MODELS } from './ladder.mjs';
  *   phase: string | null, run: string | null, planned: string | null, round: number, costUsd: number,
  *   tier: { model: string, effort: string } | null, blockedBy: number[], openBlockers: number[],
  *   step: string | null, stepAt: string | null, reason: string | null,
- *   history: import('./hud-history.mjs').Round[], noTests: boolean, agents?: Worker[] }} Ticket
+ *   history: import('./hud-history.mjs').Round[], noTests: boolean, agents?: Worker[],
+ *   pipeline?: import('./v2/stages.mjs').HudPipeline }} Ticket
  */
 /** @typedef {'needs-you' | 'live' | 'pr' | 'planned'} Lane */
 /**
@@ -78,6 +80,7 @@ const runFields = (T) => ({
   reason: T?.reason ?? null,
   history: roundHistory(T),
   noTests: Boolean(T?.noTests),
+  ...(T?.pipeline && { pipeline: hudPipeline(T.pipeline) }),
 });
 
 /**
