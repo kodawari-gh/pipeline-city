@@ -56,7 +56,7 @@ function accessOf(role, description = '') {
 }
 
 /** The roles: each `swarm-*.md` agent definition, then the orchestrator, with its description and file. */
-function definitions(root) {
+export function definitions(root) {
   const agents = listFiles(path.join(root, '.claude', 'agents'))
     .map((name) => ({ role: /^swarm-(?<role>.+)\.md$/u.exec(name)?.groups.role, file: `.claude/agents/${name}` }))
     .filter((d) => d.role);

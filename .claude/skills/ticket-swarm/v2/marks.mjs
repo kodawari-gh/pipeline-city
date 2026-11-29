@@ -280,17 +280,19 @@ function start() {
 
 /**
  * The orb of an agent that thinks: its colour is the model (blue with no model), its pattern is the role.
- * @param {{ model?: string | null, role: string, size?: number, still?: boolean }} agent `size` in CSS px
+ * @param {{ model?: string | null, role: string, size?: number, still?: boolean, plain?: boolean }} agent
+ * `size` in CSS px; `plain` is the white mark of a role (the text colour), in place of blue
  */
-export function orb({ model, role, size = 20, still = false }) {
+export function orb({ model, role, size = 20, still = false, plain = false }) {
   start();
   const name = (model ?? '').toLowerCase();
-  const tone = MODELS.includes(name) ? name : 'blue';
+  const unknown = plain ? 'text' : 'blue';
+  const tone = MODELS.includes(name) ? name : unknown;
   const canvas = element('canvas', `orb c-${tone}`);
   canvas.style.width = `${size / 16}rem`;
   canvas.style.height = canvas.style.width;
   const pattern = Object.hasOwn(PATTERNS, role) ? PATTERNS[role] : 'breathing';
   orbs.set(canvas, { canvas, size, pattern, still, seen: false, painted: false });
   schedule();
-  return describe(canvas, tone === 'blue' ? role : `${capital(tone)} ${role}`);
+  return describe(canvas, tone === unknown ? role : `${capital(tone)} ${role}`);
 }
