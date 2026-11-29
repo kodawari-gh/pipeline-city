@@ -2,7 +2,8 @@
 // the shipped parents. Pure but for the run files of a run that comes without its content. SPEC section 10.
 import path from 'node:path';
 import { readJson, readText } from './hud-files.mjs';
-import { logLines, ticketAlerts } from './hud-log.mjs';
+import { loggedTier, logLines, ticketAlerts } from './hud-log.mjs';
+import { ladderTier, MODELS } from './ladder.mjs';
 
 /**
  * A ticket as GitHub has it. `blockedBy` holds issue numbers.
@@ -17,9 +18,10 @@ import { logLines, ticketAlerts } from './hud-log.mjs';
  */
 /**
  * `state` is the phase of the run that holds the ticket; with no run, the board status.
+ * `tier` is that of the run: null with no run.
  * @typedef {{ n: number, title: string | null, state: string | null, status: string | null,
  *   phase: string | null, run: string | null, planned: string | null, round: number, costUsd: number,
- *   blockedBy: number[] }} Ticket
+ *   tier: { model: string, effort: string } | null, blockedBy: number[] }} Ticket
  */
 /** @typedef {'needs-you' | 'live' | 'pr' | 'planned'} Lane */
 /**
@@ -50,6 +52,19 @@ function withContent(root, run) {
 
 const isClosed = (card, closed) => card.state === 'CLOSED' || closed.has(card.n);
 
+/** The tier of the last logged round of `run`; before it, the one the planned model gives. */
+function tierOf(card, run) {
+  if (!run) {
+    return null;
+  }
+  const logged = loggedTier(run.lines, card.n);
+  if (logged || !MODELS.includes(String(card.planned).toLowerCase())) {
+    return logged ?? null;
+  }
+  const { failures = 0, restart } = run.tickets[card.n];
+  return ladderTier({ failures, restart }, card.planned);
+}
+
 /** The first run holds the ticket: the runs come newest first and the old ones last. */
 function ticketOf(card, { runs, closed }) {
   const run = runs.find((r) => r.tickets[card.n]);
@@ -64,6 +79,7 @@ function ticketOf(card, { runs, closed }) {
     phase,
     run: run?.key ?? null,
     planned: card.planned ?? null,
+    tier: tierOf(card, run),
     round: T?.rounds ?? card.rounds ?? 0,
     costUsd: T?.cost ?? card.cost ?? 0,
     blockedBy: card.blockedBy ?? card.openBlockers ?? [],

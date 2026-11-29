@@ -1,10 +1,14 @@
 // The shell of HUD v2: the routes, the view model stream, the bars and the bottom panel. A view is the module
 // `views/<view>.mjs` with `render(el, model, nav)`; the shell needs no change for what a view shows.
+import { perform } from './actions.mjs';
+import { commandBox } from './command-box.mjs';
+import { focusMark, listenKeys } from './keys.mjs';
 import { parseHash } from './router.mjs';
 import { eventTime, inboxCount, lead, statusTexts } from './status.mjs';
 
 const byId = (id) => document.querySelector(`#${id}`);
-const state = { model: null, route: parseHash(location.hash), tab: 'log', actions: new Map() };
+// `focus` is the ticket of a new route that waits for its node.
+const state = { model: null, route: parseHash(location.hash), tab: 'log', actions: new Map(), focus: null };
 
 /** What a view gets besides the model: its route, a way to another one, and the inspector slot. */
 const navigation = () => ({
@@ -22,7 +26,17 @@ async function renderView() {
   if (route !== state.route) {
     return;
   }
-  module.render(byId('view'), state.model, navigation());
+  const view = byId('view');
+  // A new draw replaces the nodes: the focus stays on the same one.
+  const mark = focusMark(view);
+  module.render(view, state.model, navigation());
+  const wanted = state.focus ? view.querySelector(`.mini[data-n="${CSS.escape(state.focus)}"]`) : null;
+  if (wanted) {
+    state.focus = null;
+    wanted.focus();
+  } else if (mark) {
+    view.querySelector(mark)?.focus({ preventScroll: true });
+  }
   if (state.model?.hud.ready) {
     document.body.dataset.ready = '';
   }
@@ -88,6 +102,7 @@ function togglePanel() {
 
 function changeRoute() {
   state.route = parseHash(location.hash);
+  state.focus = state.route.query.sel ?? null;
   byId('view').replaceChildren();
   byId('inspector').replaceChildren();
   byId('inspector').hidden = true;
@@ -95,14 +110,48 @@ function changeRoute() {
   void renderView();
 }
 
+/** A request of a command. Its output comes with the stream; a refusal shows in the Output tab. */
+async function post(path, body) {
+  let failure = null;
+  try {
+    const headers = { 'content-type': 'application/json' };
+    const response = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body) });
+    if (!response.ok) {
+      const { error } = await response.json();
+      failure = { code: response.status, out: error };
+    }
+  } catch (error) {
+    failure = { code: 1, out: error.message };
+  }
+  if (failure) {
+    state.actions.set(`refused-${state.actions.size}`, { action: body.action, done: true, ...failure });
+    state.tab = 'output';
+    byId('panel').hidden = false;
+    renderPanel();
+  }
+}
+
+const app = {
+  go: (hash) => {
+    location.hash = hash;
+  },
+  panel: togglePanel,
+  post: (path, body) => void post(path, body),
+};
+
+function listenCommands() {
+  const box = commandBox(() => state.model, app);
+  byId('command').addEventListener('click', () => box.open());
+  listenKeys({
+    view: () => state.route.view,
+    busy: () => box.isOpen(),
+    perform: (action) => perform(action, { model: state.model, route: state.route, app, box }),
+  });
+}
+
 function listen() {
   addEventListener('hashchange', changeRoute);
-  addEventListener('keydown', (e) => {
-    if (e.ctrlKey && e.key.toLowerCase() === 'j') {
-      e.preventDefault();
-      togglePanel();
-    }
-  });
+  listenCommands();
   byId('panel-close').addEventListener('click', togglePanel);
   for (const button of document.querySelectorAll('[data-tab]')) {
     button.addEventListener('click', () => {

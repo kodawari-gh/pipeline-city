@@ -86,6 +86,7 @@ function readRun(dir, key, { now, pidAlive, closed }) {
   return {
     key,
     base: state?.base ?? null,
+    pause: pauseModel(dir, key, now),
     tickets,
     lines,
     live,
@@ -96,11 +97,12 @@ function readRun(dir, key, { now, pidAlive, closed }) {
   };
 }
 
-function summary({ key, base, live, old, died, changedAt, tickets }) {
+function summary({ key, base, pause, live, old, died, changedAt, tickets }) {
   const all = Object.values(tickets);
   return {
     key,
     base,
+    pause,
     live,
     old,
     died,

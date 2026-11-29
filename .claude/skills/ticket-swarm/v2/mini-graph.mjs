@@ -1,6 +1,6 @@
 // The small graph of a lane: mini nodes, edges and the land node. SPEC sections 4.6 and 4.7.
 import { h, icon, s } from './dom.mjs';
-import { layout } from './graph.mjs';
+import { layout, nodeLabel } from './graph.mjs';
 import { isDone, STATES, ticketState } from './lanes.mjs';
 
 // The sizes of the mock, in px of a 16 px rem.
@@ -105,7 +105,9 @@ function lines({ edges, tickets, at, land }) {
 
 function miniNode(t, siblings, feature) {
   if (t.fold) {
-    return h('div', { class: 'mini fold', 'data-state': 'done' }, `+${t.fold} done`);
+    const label = `${t.fold} done tickets`;
+    const props = { class: 'mini fold', 'data-state': 'done', role: 'group', tabindex: '0', 'aria-label': label };
+    return h('div', props, `+${t.fold} done`);
   }
   const state = ticketState(t, siblings);
   const { word } = STATES[state];
@@ -116,8 +118,11 @@ function miniNode(t, siblings, feature) {
     'data-n': t.n,
     'data-state': state,
     title: `#${t.n} ${title}`,
-    'aria-label': [`#${t.n}`, title, word, t.round ? `round ${t.round}` : ''].filter(Boolean).join(', '),
+    'aria-label': nodeLabel(t, siblings),
     href: feature === null ? null : `#feature/${feature}?sel=${t.n}`,
+    // A loose ticket opens nothing, but the arrows reach it.
+    role: feature === null ? 'group' : null,
+    tabindex: feature === null ? '0' : null,
   };
   return h(
     feature === null ? 'div' : 'a',
@@ -143,7 +148,18 @@ function landNode(feature) {
   );
 }
 
-/** The graph of the tickets of `feature`, with its land node. */
+/** The graph as a list for screen readers: each ticket, also a folded one, with its blockers. */
+function graphList({ n, tickets }) {
+  const numbers = new Set(tickets.map((t) => t.n));
+  const items = tickets.map((t) => {
+    const blockers = (t.blockedBy ?? []).filter((b) => numbers.has(b)).map((b) => `#${b}`);
+    const after = blockers.length > 0 ? `, blocked by ${blockers.join(' and ')}` : '';
+    return h('li', {}, `${nodeLabel(t, tickets)}${after}`);
+  });
+  return h('ul', { class: 'sr-only', 'aria-label': `Tickets of #${n}` }, ...items);
+}
+
+/** The graph of the tickets of `feature`, with its land node and its list form. */
 export function featureGraph(feature) {
   const tickets = folded(feature.tickets);
   const { nodes, edges } = layout(tickets);
@@ -165,6 +181,7 @@ export function featureGraph(feature) {
     place(landNode(feature), { x: land.x, y: land.y - LAND.h / 2 }, LAND),
   );
   Object.assign(graph.style, { width: rem(size.w), height: rem(size.h) });
+  graph.append(graphList(feature));
   return graph;
 }
 
