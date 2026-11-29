@@ -20,6 +20,7 @@ interface DirEntry {
 /** The parts of `node:fs` this test reads with. */
 interface NodeFs {
   readFileSync: (path: string, encoding: 'utf8') => string;
+  promises: { readFile: (path: string, encoding: 'utf8') => Promise<string> };
   readdirSync: (path: string, options: { withFileTypes: true }) => DirEntry[];
 }
 /** The part of `node:url` this test uses. */
@@ -137,9 +138,12 @@ describe('cable physics', () => {
     }
   });
 
-  it('every cable takes its sleeve from one place: no other file spells the sleeve colours', () => {
-    const files = sourceFiles(SRC);
-    const bad = files.filter((f) => /#171d29|#2a313d|#36457a|#8fa3d6/iu.test(fs.readFileSync(f, 'utf8')));
+  it('every cable takes its sleeve from one place: no other file spells the sleeve colours', async () => {
+    // read side by side: one at a time, the hundreds of files take over 1 s
+    const texts = await Promise.all(
+      sourceFiles(SRC).map(async (f) => [f, await fs.promises.readFile(f, 'utf8')] as const),
+    );
+    const bad = texts.filter(([, text]) => /#171d29|#2a313d|#36457a|#8fa3d6/iu.test(text)).map(([f]) => f);
     expect(bad).toStrictEqual([]);
   });
 });

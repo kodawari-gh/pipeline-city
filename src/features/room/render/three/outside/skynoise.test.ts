@@ -1,4 +1,4 @@
-import { assert, describe, expect, it } from 'vitest';
+import { assert, beforeAll, describe, expect, it } from 'vitest';
 import { DataTexture, RepeatWrapping } from 'three';
 import { NOISE_SIZE, bakeFbm, skyNoise } from './skynoise';
 
@@ -13,6 +13,12 @@ function must<T>(value: T): NonNullable<T> {
 describe('the baked sky noise', () => {
   const size = 64,
     map = bakeFbm(size);
+
+  // The full-size bake takes about 1 s: the hook pays it, not the test.
+  let t: DataTexture;
+  beforeAll(() => {
+    t = skyNoise();
+  });
 
   it('is a byte per channel, with one value in all four', () => {
     expect(map).toHaveLength(size * size * 4);
@@ -60,7 +66,6 @@ describe('the baked sky noise', () => {
   });
 
   it('is baked once and shared, wrapped and mipmapped', () => {
-    const t = skyNoise();
     expect(t).toBeInstanceOf(DataTexture);
     expect(skyNoise()).toBe(t);
     expect(t.image.width).toBe(NOISE_SIZE);

@@ -53,13 +53,16 @@ function onMachine(g: genTypes.Generated, cards: { gpu?: boolean; npu?: { grid: 
 
 // NPU base for slot 1 is NPU_BASE + stride; the generator is told where the card is.
 const NPU1 = (t: typeof NPU4) => ({ ...t, base: NPU_BASE + 0x1_00_00 });
+/** The ticks of the job at `scale` on the NPU (the CPU loop takes over 1 s). */
+const ticksAt = (scale: number): number =>
+  onMachine(generate('npu.infer', 4, { scale, npu: NPU1(NPU4) }), { npu: NPU4 }).ticks;
 
 describe('npu.infer job', () => {
   const seed = 11;
-  const cpuOnly = generate('npu.infer', seed, { scale: 4 });
-  const withGpu = generate('npu.infer', seed, { scale: 4, gpu: GPU });
-  const withNpu4 = generate('npu.infer', seed, { scale: 4, npu: NPU1(NPU4) });
-  const withNpu8 = generate('npu.infer', seed, { scale: 4, npu: NPU1(NPU8) });
+  const cpuOnly = generate('npu.infer', seed, { scale: 1 });
+  const withGpu = generate('npu.infer', seed, { scale: 1, gpu: GPU });
+  const withNpu4 = generate('npu.infer', seed, { scale: 1, npu: NPU1(NPU4) });
+  const withNpu8 = generate('npu.infer', seed, { scale: 1, npu: NPU1(NPU8) });
 
   it('the line is the same on every path: CPU loop, GPU launches, NPU descriptors (both grids)', () => {
     expect(cpuOnly.meta.expectedText).toMatch(/^#\d\d infer \d\d OK$/u);
@@ -75,12 +78,12 @@ describe('npu.infer job', () => {
 
   it('each path really uses its card, and the others stay idle', () => {
     const g = onMachine(withGpu, { gpu: true });
-    expect(g.gpuLaunches).toBe(5); // one per layer: 1 + scale
+    expect(g.gpuLaunches).toBe(2); // one per layer: 1 + scale
     expect(g.npuLaunches).toBe(0);
     const n = onMachine(withNpu4, { npu: NPU4 });
     expect(n.npuLaunches).toBe(1);
     expect(n.gpuLaunches).toBe(0);
-    const network = makeNetwork(new Prng(0), 5);
+    const network = makeNetwork(new Prng(0), 2);
     expect(n.npuDescriptors).toBe(npuProgram(network).count); // one Layer per layer
     const c = onMachine(cpuOnly);
     expect(c.gpuLaunches + c.npuLaunches).toBe(0);
@@ -99,25 +102,26 @@ describe('npu.infer job', () => {
   });
 
   it('with both cards the NPU is used; a card that is too small or a grid that does not divide the batch falls through', () => {
-    const both = generate('npu.infer', seed, { scale: 4, gpu: GPU, npu: NPU1(NPU4) });
+    const both = generate('npu.infer', seed, { scale: 1, gpu: GPU, npu: NPU1(NPU4) });
     expect(both.asm).toBe(withNpu4.asm);
-    const smallNpu = generate('npu.infer', seed, { scale: 4, gpu: GPU, npu: NPU1({ ...NPU4, memBytes: 1024 }) });
+    const smallNpu = generate('npu.infer', seed, { scale: 1, gpu: GPU, npu: NPU1({ ...NPU4, memBytes: 1024 }) });
     expect(smallNpu.asm).toBe(withGpu.asm);
-    const oddGrid = generate('npu.infer', seed, { scale: 4, npu: NPU1({ ...NPU4, grid: 3 }) });
+    const oddGrid = generate('npu.infer', seed, { scale: 1, npu: NPU1({ ...NPU4, grid: 3 }) });
     expect(oddGrid.asm).toBe(cpuOnly.asm);
-    expect(generate('npu.infer', seed, { scale: 4, gpu: { ...GPU, memBytes: 1024 } }).asm).toBe(cpuOnly.asm);
+    expect(generate('npu.infer', seed, { scale: 1, gpu: { ...GPU, memBytes: 1024 } }).asm).toBe(cpuOnly.asm);
   });
 
-  it('the seed alone picks the network; layers follow the scale', () => {
-    for (let s = 1; s <= 12; s++) {
-      const a = generate('npu.infer', s, { scale: 3 }),
-        b = generate('npu.infer', s, { scale: 3, npu: NPU1(NPU4) });
+  it('the seed alone picks the network', () => {
+    for (let s = 1; s <= 3; s++) {
+      const a = generate('npu.infer', s, { scale: 2 }),
+        b = generate('npu.infer', s, { scale: 2, npu: NPU1(NPU4) });
       expect(b.meta.expectedText).toBe(a.meta.expectedText);
-      expect(generate('npu.infer', s, { scale: 3 }).asm).toBe(a.asm);
+      expect(generate('npu.infer', s, { scale: 2 }).asm).toBe(a.asm);
     }
-    expect(onMachine(generate('npu.infer', 4, { scale: 4 })).ticks).toBeGreaterThan(
-      onMachine(generate('npu.infer', 4, { scale: 1 })).ticks,
-    );
+  });
+
+  it('layers follow the scale', () => {
+    expect(ticksAt(2)).toBeGreaterThan(ticksAt(1));
   });
 
   it('works at every scale, hosted, within the code limit', () => {

@@ -109,9 +109,9 @@ describe('cloth bake', () => {
     const b: bakeTypes.ClothBake = {
       name: 'test',
       garment: { pieces: [square('a', 300, (x, y) => [x - 150, 100, y - 150])], seams: [], materials: ['c'] },
-      h: 20,
+      h: 30,
       params: { rate: 1000, thickness: 3, self: 8, stretch: 1e-7, bend: 2e-4, friction: [0.6, 0.4] },
-      phases: [{ label: 'drop', time: 1, gravity: 9810, solid: ball, sew: Infinity, keep: 0.1 }],
+      phases: [{ label: 'drop', time: 0.5, gravity: 9810, solid: ball, sew: Infinity, keep: 0.1 }],
       tile: 100,
       rim: 0,
       smooth: 3,

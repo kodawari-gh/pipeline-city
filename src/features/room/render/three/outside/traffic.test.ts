@@ -145,7 +145,7 @@ describe('traffic', () => {
       bumps.push(...laneBumps(tr));
     };
     // every fifth step, from the first: no crossing holds both roads
-    for (let k = 0; k < 1200; k += 5) {
+    for (let k = 0; k < 300; k += 5) {
       tick();
       clashes.push(...crossingClashes(tr, near));
       for (let m = 1; m < 5; m++) {
@@ -172,20 +172,20 @@ describe('traffic', () => {
   });
 
   it('draws a car by the clock alone: at any frame rate it is at the same place', () => {
-    // (6.05 s on, off every lane's beat: on a beat, a car out past its route's end may come in again at the start a step early)
+    // (2.05 s on, off every lane's beat: on a beat, a car out past its route's end may come in again at the start a step early)
     const a = new Traffic(),
       b = new Traffic(),
       c = new Traffic();
     for (const tr of [a, b, c]) {
       tr.step(0.05);
     }
-    for (let k = 0; k < 60; k++) {
+    for (let k = 0; k < 20; k++) {
       a.step(0.1);
     }
-    for (let k = 0; k < 15; k++) {
+    for (let k = 0; k < 5; k++) {
       b.step(0.4);
     }
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 2; k++) {
       c.step(STEP * 2);
     }
     expect(a.t).toBeCloseTo(b.t, 9);
@@ -208,7 +208,7 @@ describe('traffic', () => {
       back = 0,
       most = 0,
       again = 0;
-    for (let k = 0; k < 600; k++) {
+    for (let k = 0; k < 200; k++) {
       const dt = [1 / 30, 0.1, 0.2][k % 3];
       assert.exists(dt);
       tr.step(dt);

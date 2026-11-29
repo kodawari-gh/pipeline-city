@@ -82,6 +82,10 @@ let store: typeof storeApi;
 let hover: typeof hoverApi;
 let base: Snapshot;
 
+// (the first load of the HUD's module graph takes about 1 s: it goes with the file's load, not with the first test)
+await import('@/core/ui/Hud');
+await import('@/app/store');
+
 beforeEach(async () => {
   vi.resetModules();
   const mem = new Map<string, string>();

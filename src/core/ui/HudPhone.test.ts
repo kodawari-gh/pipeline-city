@@ -119,6 +119,10 @@ let Hud: () => unknown;
 let store: typeof storeApi;
 let base: Snapshot;
 
+// (the first load of the HUD's module graph takes about 1 s: it goes with the file's load, not with the first test)
+await import('@/core/ui/Hud');
+await import('@/app/store');
+
 /**
  * Loads the HUD fresh, with a new game on it. The window is a desktop one (1920 wide); `phoneQuery` is whether matchMedia
  * matches the phone query `(max-width: 48em)`. That query is the only phone check, so the width stays at the desktop value.
