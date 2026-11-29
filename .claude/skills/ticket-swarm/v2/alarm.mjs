@@ -1,4 +1,4 @@
-// The sound and the desktop notice of a new inbox item. The sounds and their switches are those of v1.
+// The sound and the desktop notice of a new inbox item. `hud.sound.<name>` = `off` in the storage mutes one.
 
 // A note is [frequency, start, length, end frequency]; times are in seconds.
 const SOUNDS = {

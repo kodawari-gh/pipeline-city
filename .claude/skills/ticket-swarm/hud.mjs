@@ -54,7 +54,7 @@ async function main(argv) {
   if (values.shot) {
     try {
       await server.loaded();
-      // With a view, the shot is of HUD v2.
+      // With no view, `/` shows the Map.
       const page = values.view ? `${server.url}v2#${values.view}` : server.url;
       await shoot(page, values.shot, { width: Number(values.width), theme: values.theme });
     } finally {

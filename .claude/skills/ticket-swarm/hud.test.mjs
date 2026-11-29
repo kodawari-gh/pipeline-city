@@ -270,10 +270,21 @@ void test('the page and the orb engine are served with no network use', { timeou
   assert.equal(page.status, 200);
   assert.match(page.headers.get('content-type'), /^text\/html/u);
   const html = await page.text();
-  assert.match(html, /prefers-color-scheme/u);
-  assert.match(html, /prefers-reduced-motion/u);
   const remote = /(?:\bsrc\s*=|<link\b[^>]*\bhref\s*=|@import|url\(|\bfrom|\bimport\()\s*["']?(?:https?:)?\/\//iu;
   assert.doesNotMatch(html, remote);
+  const links = html.matchAll(/<link\b[^>]*\bhref="(?<href>[^"]+\.css)"/gu);
+  const styles = await Promise.all(
+    Array.from(links, async ({ groups }) => {
+      const sheet = await fetch(new URL(groups.href, `${url}/`));
+      assert.equal(sheet.status, 200, groups.href);
+      return sheet.text();
+    }),
+  );
+  const css = styles.join('\n');
+  // Both themes follow the system, and the motion preference is read.
+  assert.match(css, /prefers-color-scheme|color-scheme:\s*light dark/u);
+  assert.match(css, /prefers-reduced-motion/u);
+  assert.doesNotMatch(css, remote);
 
   const orbs = await fetch(`${url}/orbs.js`);
   assert.equal(orbs.status, 200);

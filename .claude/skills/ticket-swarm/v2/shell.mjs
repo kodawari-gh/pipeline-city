@@ -12,6 +12,8 @@ import { eventTime, inboxCount, lead, statusTexts } from './status.mjs';
 const byId = (id) => document.querySelector(`#${id}`);
 // `focus` is the ticket of a new route that waits for its node.
 const state = { model: null, route: parseHash(location.hash), tab: 'log', actions: new Map(), focus: null };
+/** The open event stream, and the run it asks for (undefined: the server picks one). */
+const stream = { source: null, key: undefined };
 
 /** What a view gets besides the model: its route, a way to another one, the inspector slot and a redraw. */
 const navigation = () => ({
@@ -116,6 +118,7 @@ function changeRoute() {
   byId('inspector').replaceChildren();
   byId('inspector').hidden = true;
   markActivity();
+  follow();
   void renderView();
 }
 
@@ -173,8 +176,26 @@ function listen() {
   }
 }
 
-function connect() {
-  const source = new EventSource('/events');
+/** The run of a Feature route, when there is one: its agents, branches, slots and log come with it. */
+function runOfRoute() {
+  const { view, arg } = state.route;
+  const key = `p${arg}`;
+  return view === 'feature' && state.model?.runs.some((r) => r.key === key) ? key : undefined;
+}
+
+/** Reads the run of the route in a new stream, when the open one holds another run. */
+function follow() {
+  const key = runOfRoute();
+  if (stream.source && key !== stream.key && (key === undefined || key !== state.model.hud.selected)) {
+    connect(key);
+  }
+}
+
+function connect(key) {
+  stream.source?.close();
+  const source = new EventSource(key ? `/events?${new URLSearchParams({ key })}` : '/events');
+  stream.source = source;
+  stream.key = key;
   source.addEventListener('message', (e) => {
     const prev = state.model;
     state.model = JSON.parse(e.data);
@@ -183,6 +204,7 @@ function connect() {
     renderBars();
     renderPanel();
     void renderView();
+    follow();
   });
   source.addEventListener('action', (e) => {
     const action = JSON.parse(e.data);
@@ -191,7 +213,7 @@ function connect() {
   });
 }
 
-/** The theme choice of v1 holds here too; with no choice, the system theme. */
+/** The stored theme choice; with none, the system theme. */
 function applyTheme() {
   const theme = localStorage.getItem('hud.theme');
   if (theme === 'light' || theme === 'dark') {
