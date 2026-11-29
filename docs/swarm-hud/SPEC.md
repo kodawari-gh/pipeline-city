@@ -169,6 +169,16 @@ Places and sizes:
 - Agents: 44 px in white on each role card, as the mark of the role.
 - A free slot has no orb. A dashed ring with no motion says "idle".
 
+### 4.10 Round flow
+
+The swarm runs each ticket in rounds. The text of this loop is in `.claude/skills/ticket-swarm/SKILL.md` ("What the script does"). No diagram of it exists today. The round flow is that diagram, live, for one ticket.
+
+- Nodes, from left to right: **coder** and **tester** side by side (they run in parallel), then **merge**, **gates**, **review**, **land**.
+- A node is done (green border, tick), active (state colour ring; the orb of the agent when a model works), not run in this round (dashed, `not rerun`), or to do (dashed, grey).
+- A FAIL draws a red dashed arrow from the step that failed back to each role that the findings name: from review to the coder, to the tester, or to both; from gates to the workers. The arrow has the round and its mark (`R1 ✕`, `R2 ≈`).
+- A ticket with the line `Tests: none` has no tester node. A merge that needs the merger agent shows its orb on the merge node.
+- The phase track of a node (4.4) is the same flow on one line, with no back arrows.
+
 ## 5. Views
 
 ### 5.1 Map: all the features
@@ -204,7 +214,7 @@ The inspector replaces the Events panel, the Worktrees panel and the ticket menu
 - Actions: Retry (menu: on a model), Debug…, Ask for a split (runs the optimizer), Hold.
 - **Branches** (only while worktrees exist): `ticket/316`, `-coder`, `-tester` with added and deleted lines and one state word (`clean`, `4 files changed`, `wip saved`, `stale`). Open in VS Code. A stale one has its own Clean up.
 - Tabs:
-  - **Timeline**: one card per round, newest first. Head: round, tier badge, verdict chip. Rows: each agent with time and cost, merge, each gate with its time, the review. A FAIL lists its findings with the role tag and the severity. A soft FAIL says why the tier does not climb. The running round shows the live agent with its thinking orb and its last tool.
+  - **Timeline**: one card per round, newest first. Head: round, tier badge, verdict chip. The running round shows its round flow (4.10) first. Rows: each agent with time and cost, merge, each gate with its time, the review. A FAIL lists its findings with the role tag and the severity. A soft FAIL says why the tier does not climb. The running round shows the live agent with its thinking orb and its last tool.
   - **Brief**: the ticket text, the acceptance list (ticked by the last review), the test seam, blocked by, blocks.
   - **Diff**: the diff of the integration branch against the base.
   - **Transcripts**: the agent streams of each round.
@@ -250,6 +260,7 @@ A grill session in the page. It ends in tickets on the board. Steps: **1 Grill, 
 
 - **Models**: one card per model, in its colour. Letter tile, rungs, mean cost per agent run, round pass rate with its counts, "Plan it when" (the rubric of `update-gh-board`), and "Learned here" (lessons from Insights).
 - **How to read a tier**: the 9 badges in order, then stop, and the person label. It is the legend of the HUD.
+- **How a ticket runs**: the round flow (4.10) at full width with one line per step: who runs, what a FAIL does, when the tier climbs. It is the picture of the swarm for a new user.
 - **Roles**: Coder, Tester, Reviewer, Merger, Optimizer, Orchestrator. The orb pattern of the role, one line on the job, the access (own worktree and which files, or read-only), the tier it runs at (ladder, or pinned by `swarm.roleModels`), and 30-day numbers: runs, mean time, mean cost. A button opens the agent definition file.
 - Later: a table of ticket kind against model with the first-pass rate, when tickets have a kind label.
 
