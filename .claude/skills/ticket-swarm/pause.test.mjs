@@ -154,9 +154,15 @@ void test('autoPauseFor pauses at atPercent until the reset of that limit', () =
 void test('autoPauseFor follows atPercent and mode of the config', () => {
   const cfg = cfgOf({ atPercent: 80, mode: 'hard' });
   assert.equal(autoPauseFor(limitOf(79), null, cfg), null);
-  const p = autoPauseFor(limitOf(80, 'seven_day'), null, cfg);
+  const p = autoPauseFor(limitOf(80, 'session'), null, cfg);
   assert.equal(p.mode, 'hard');
-  assert.equal(p.reason, 'usage 80% of seven_day');
+  assert.equal(p.reason, 'usage 80% of session');
+});
+void test('autoPauseFor pauses a weekly window at 100 only', () => {
+  for (const window of ['seven_day', 'week (all models)']) {
+    assert.equal(autoPauseFor(limitOf(99, window), null, CFG), null);
+    assert.equal(autoPauseFor(limitOf(100, window), null, CFG).reason, `usage 100% of ${window}`);
+  }
 });
 
 void test('autoPauseFor is off when swarm.autoPause is omitted', () => {

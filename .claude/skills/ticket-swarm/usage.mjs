@@ -32,8 +32,16 @@ function windowsOf(info) {
   return info.unifiedWindows ?? { [info.rateLimitType ?? 'limit']: info };
 }
 
+/** The names of the 5-hour window: in an agent stream, and in the `/usage` text. */
+const SHORT_WINDOWS = new Set(['five_hour', 'session']);
+
+/** The percent at which a window pauses the runs: `atPercent` for the 5-hour window, 100 for each other one. */
+export function limitPercent(window, atPercent) {
+  return SHORT_WINDOWS.has(window) ? atPercent : 100;
+}
+
 /**
- * The usage window at or over `atPercent` that resets last, with its reset time in ms; null when none is.
+ * The usage window at or over its limit percent that resets last, with its reset time in ms; null when none is.
  * A window whose reset time has passed is not over: its count started again.
  * @param {RateLimitInfo | null} info
  * @returns {OverLimit | null}
@@ -43,7 +51,7 @@ export function overLimit(info, atPercent, now = Date.now()) {
   for (const [window, w] of Object.entries(windowsOf(info))) {
     const percent = Math.round((w.utilization ?? 0) * 100);
     const resetsAt = (w.resetsAt ?? 0) * 1000;
-    if (percent >= atPercent && resetsAt > now && (!worst || resetsAt > worst.resetsAt)) {
+    if (percent >= limitPercent(window, atPercent) && resetsAt > now && (!worst || resetsAt > worst.resetsAt)) {
       worst = { window, percent, resetsAt };
     }
   }
