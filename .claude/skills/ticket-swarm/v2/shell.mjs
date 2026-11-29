@@ -1,6 +1,7 @@
 // The shell of HUD v2: the routes, the view model stream, the bars and the bottom panel. A view is the module
 // `views/<view>.mjs` with `render(el, model, nav)`; the shell needs no change for what a view shows.
 import { perform } from './actions.mjs';
+import { alarm, listenAudio } from './alarm.mjs';
 import { diffModel } from './changes.mjs';
 import * as stage from './choreography.mjs';
 import { commandBox } from './command-box.mjs';
@@ -178,6 +179,7 @@ function connect() {
     const prev = state.model;
     state.model = JSON.parse(e.data);
     stage.add(diffModel(prev, state.model), prev, state.model);
+    alarm(state.model);
     renderBars();
     renderPanel();
     void renderView();
@@ -198,6 +200,7 @@ function applyTheme() {
 }
 
 applyTheme();
+listenAudio();
 listen();
 changeRoute();
 renderPanel();

@@ -2,12 +2,15 @@
 // the features and the stale items come in as arguments.
 import path from 'node:path';
 import { featuresModel } from './hud-features.mjs';
-import { changedMs } from './hud-files.mjs';
+import { changedMs, listFiles, readJson, readText } from './hud-files.mjs';
 import { MODELS } from './ladder.mjs';
 import { alertId, holdId, ticketAlerts } from './hud-log.mjs';
 import { allDecisions, answeredIds, stampTime } from './decisions.mjs';
 
-const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+// The page keeps `G` (go to a view), `J` and `K` (move) and `O` (open the ticket).
+const LETTERS = 'ABCDEFHILMNPQRSTUVWXYZ';
+/** The actions of `<key>.actions.jsonl` that answer an item of the inbox. */
+const ANSWERS = new Set(['answer', 'retry', 'split', 'restart', 'gc']);
 /** The time of an item that no source dates: older than every dated one. */
 const UNDATED = new Date(0).toISOString();
 
@@ -70,6 +73,7 @@ function decisionItem(d, title, run) {
     detail: d.text,
     at: d.since,
     deadline: d.deadline ?? null,
+    fallback: d.fallback ?? null,
     answers: lettered(kind === 'stop' ? decidedStopAnswers(d, run) : optionAnswers(d)),
   };
 }
@@ -209,12 +213,46 @@ function dated(root, item) {
   return ms ? { ...item, at: new Date(ms).toISOString() } : item;
 }
 
-/** `featuresModel` of the root, and its `inbox`: the open decisions with the rest of `inboxModel`. */
+/** The time of the last answer in the swarm folder `dir`; null with none. */
+function lastAnswer(dir) {
+  const asked = listFiles(path.join(dir, 'ask'))
+    .filter((f) => f.endsWith('.answer.json'))
+    .map((f) => readJson(path.join(dir, 'ask', f))?.t);
+  const logged = listFiles(dir)
+    .filter((f) => f.endsWith('actions.jsonl'))
+    .flatMap((f) => readText(path.join(dir, f)).split('\n'))
+    .map((line) => {
+      try {
+        const { t, action, code = 0 } = JSON.parse(line);
+        return ANSWERS.has(action) && code === 0 ? t : null;
+      } catch {
+        return null;
+      }
+    });
+  const times = [...asked, ...logged].filter(Boolean);
+  return times.length > 0 ? newest(times) : null;
+}
+
+/** Sets `asks` on each ticket that has an item: its node and its lane show it. */
+function markAsking({ features = [], loose = [] }, inbox) {
+  for (const ticket of [...features.flatMap((f) => f.tickets), ...loose]) {
+    if (inbox.some((i) => i.ticket === ticket.n && (!ticket.run || ticket.run === i.key))) {
+      ticket.asks = true;
+    }
+  }
+}
+
+/**
+ * `featuresModel` of the root, its `inbox` (the open decisions with the rest of `inboxModel`) and `answeredAt`,
+ * the time of the last answer.
+ */
 export function featuresAndInbox({ root, runs, boards, stale = [], now, closed }) {
   const features = featuresModel({ root, runs, boards, closed });
   const dir = path.join(root, '.claude', 'swarm');
   const asks = allDecisions(dir, now, closed);
   const answered = answeredIds(dir);
   const aged = stale.map((item) => dated(root, item));
-  return { ...features, inbox: inboxModel({ runs, features, stale: aged, now, closed, asks, answered }) };
+  const inbox = inboxModel({ runs, features, stale: aged, now, closed, asks, answered });
+  markAsking(features, inbox);
+  return { ...features, inbox, answeredAt: lastAnswer(dir) };
 }

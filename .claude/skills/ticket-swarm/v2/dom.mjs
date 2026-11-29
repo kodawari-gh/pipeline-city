@@ -18,6 +18,10 @@ export const s = (tag, props = {}, ...kids) =>
   fill(document.createElementNS('http://www.w3.org/2000/svg', tag), props, kids);
 
 const ICONS = {
+  lock: ['M3.5 7.25h9v6.25h-9z', 'M5.5 7.25V5a2.5 2.5 0 0 1 5 0v2.25'],
+  question: ['M2 3h12v8H8l-3 2.5V11H2z', 'M8 5.25v3.5M6.25 7h3.5'],
+  trash: ['M2.75 4.25h10.5M6 4.25V2.5h4v1.75', 'M4 4.25l.5 9.25h7l.5-9.25'],
+  clock: ['M8 1.75a6.25 6.25 0 1 0 0 12.5 6.25 6.25 0 0 0 0-12.5z', 'M8 4.5V8l2.25 1.5'],
   live: ['M8 2.5a5.5 5.5 0 1 0 5.5 5.5', 'M8 6.5v3M6.5 8h3'],
   died: ['M8 1.75a6.25 6.25 0 1 0 0 12.5 6.25 6.25 0 0 0 0-12.5z', 'M5.75 5.75l4.5 4.5M10.25 5.75l-4.5 4.5'],
   need: ['M8 2 14.5 13.5h-13z', 'M8 6.5v3M8 11.5v.1'],

@@ -11,7 +11,8 @@ import { MODELS } from './ladder.mjs';
 /** @typedef {{ run?: string[][], url?: string }} Action */
 /**
  * @typedef {{ id: string, source: 'runner' | 'ask' | 'permission', key: string, ticket: number | null,
- *   text: string, options: { label: string, action: Action }[], since: string, deadline?: string | null }} Decision
+ *   text: string, options: { label: string, action: Action }[], since: string, deadline?: string | null,
+ *   fallback?: string }} Decision
  */
 
 export const DEFAULT_TIMEOUT_MIN = 30;
@@ -192,7 +193,8 @@ function requested(dir, id, now) {
   // "Always allow" of a permission prompt adds its rule before the answer is written.
   const adds = (label) => (label === 'Always allow' && request.rule ? [['allow', request.rule]] : []);
   const choices = labels.map((label) => option(label, ...adds(label)));
-  return { id, source, key, ticket, text, options: choices, since, deadline };
+  const fallback = deadline ? { fallback: request.default } : {};
+  return { id, source, key, ticket, text, options: choices, since, deadline, ...fallback };
 }
 
 /** The ids that have an answer file in `<dir>/ask/`. */

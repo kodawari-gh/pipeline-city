@@ -138,7 +138,7 @@ Decisions: the header badge counts the open decisions, and each new one shows a 
 
 `retry` only writes the request: with no live runner, rerun the run command.
 
-The view model's `inbox` (`hud-inbox.mjs`) lists all that waits for the owner. A `STOP critical`, and a stopped ticket that the log says nothing of, is no decision. Its Hold sends `answer` too: nothing runs, and the item leaves the inbox until the ticket is retried or stops again. "Restart runner" of a dead run sends `restart`.
+The view model's `inbox` (`hud-inbox.mjs`) lists all that waits for the owner. A `STOP critical`, and a stopped ticket that the log says nothing of, is no decision. Its Hold sends `answer` too: nothing runs, and the item leaves the inbox until the ticket is retried or stops again. "Restart runner" of a dead run sends `restart`. The v2 Inbox view shows the items: `J` `K` move, the letter of a button answers, `O` opens the ticket. Only a new item plays a sound and a desktop notice.
 
 ## Events to act on
 
