@@ -16,7 +16,6 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { newAlerts } from './hud-alerts.mjs';
 import { snapshot } from './hud-model.mjs';
 
 const FIXTURE = fileURLToPath(new URL('fixtures/hud', import.meta.url));
@@ -646,32 +645,6 @@ void test('the died alert has a stable id of its own', (t) => {
   assert.equal(again.id, died.id);
   const ids = idsOf(view(fx.root));
   assert.equal(new Set(ids).size, ids.length);
-});
-
-const alert = (id, kind = 'need') => ({ id, kind, ticket: 1, text: id, command: null });
-
-void test('newAlerts gives every alert on the first load with nothing played', () => {
-  const next = [alert('a'), alert('b', 'died')];
-  assert.deepEqual(newAlerts([], next, new Set()), next);
-});
-
-void test('newAlerts leaves out the alerts that already played, as after a reload', () => {
-  const next = [alert('a'), alert('b'), alert('c')];
-  assert.deepEqual(newAlerts([], next, new Set(['a', 'c'])), [next[1]]);
-  assert.deepEqual(newAlerts([], next, new Set(['a', 'b', 'c'])), []);
-});
-
-void test('newAlerts gives only what the next list adds', () => {
-  const prev = [alert('a')];
-  const next = [alert('a'), alert('b', 'blocked')];
-  assert.deepEqual(newAlerts(prev, next, new Set(['a'])), [next[1]]);
-  assert.deepEqual(newAlerts(prev, next, new Set()), [next[1]]);
-  assert.deepEqual(newAlerts(next, next, new Set(['a', 'b'])), []);
-  assert.deepEqual(newAlerts(prev, [], new Set()), []);
-});
-
-void test('newAlerts does not repeat a played alert that went away and came back', () => {
-  assert.deepEqual(newAlerts([], [alert('a')], new Set(['a'])), []);
 });
 
 void test('SKILL.md has a HUD section with the command, the options and the read-only note', () => {

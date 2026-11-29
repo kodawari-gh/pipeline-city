@@ -1,4 +1,4 @@
-// The actions of a ticket in the inspector. Each one sends the request that v1 sends.
+// The actions of a ticket in the inspector. Each one sends a `POST /action` request.
 import { EFFORTS, MODELS, STOPPED } from '../ladder.mjs';
 import { h } from './dom.mjs';
 

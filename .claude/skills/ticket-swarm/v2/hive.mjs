@@ -12,7 +12,7 @@ function element(tag, className, ...kids) {
   return el;
 }
 
-/** The same request as the stepper of v1, and as `swarm.mjs slots`. */
+/** The same request as `swarm.mjs slots`. */
 async function send(key, k) {
   const response = await fetch('/action', {
     method: 'POST',

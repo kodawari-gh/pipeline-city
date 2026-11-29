@@ -16,7 +16,7 @@ const plural = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 /**
  * Starts the orchestrator of `parent`. Start swarm goes through `/action`, which checks the blocking checks; a
- * failing one is overridden here by the click. Restart runner goes to `/orch`, as in v1: it restarts a dead runner.
+ * failing one is overridden here by the click. Restart runner goes to `/orch`: it restarts a dead runner.
  */
 async function start(parent, action) {
   view.sent.set(parent, { busy: true });

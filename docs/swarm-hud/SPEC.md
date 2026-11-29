@@ -1,6 +1,6 @@
 # Swarm HUD v2: UI and UX spec
 
-Status: proposal, not built. It replaces the one-page HUD of `.claude/skills/ticket-swarm/hud.html` (v1).
+Status: parents 1 to 3 of section 11 are built. It replaced the first one-page HUD (v1).
 
 - Mock: [`mock.html`](mock.html). Open the file in a browser. It has sample data and no server. Views: `#map` `#feature` `#inbox` `#plan` `#agents` `#insights` `#health`. Query: `?theme=light|dark`, `?still` (no demo loop), `?sel=316` (open the inspector). The Feature view runs a demo loop: a ticket lands, the next one is unblocked, an agent goes to it. The thinking orbs load only over http: run `python -m http.server 8765` in the repo root and open `http://127.0.0.1:8765/docs/swarm-hud/mock.html`. Opened as a file, the mock shows a ring with a moving dot in their place.
 - Screenshots: [`mocks/`](mocks). The mock is the reference for sizes, colours and spacing. This file is the reference for behaviour.

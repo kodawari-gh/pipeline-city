@@ -1,4 +1,5 @@
-// The Health view of HUD v2: the score, one sentence, and the checks by group. SPEC section 5.8.
+// The Health view of HUD v2: the score, one sentence, and the checks by group. SPEC section 5.8. Above the
+// groups, one row per thing that finished work left behind (`model.warnings`), with its command.
 import { h, icon, s } from '../dom.mjs';
 import { fixLine, needsValue } from '../fix.mjs';
 import { healthSentence } from '../status.mjs';
@@ -91,6 +92,43 @@ function group(id, checks) {
   );
 }
 
+function groups({ checks }) {
+  const ids = [...new Set(checks.map((c) => c.group))];
+  const sections = ids.map((id) =>
+    group(
+      id,
+      checks.filter((c) => c.group === id),
+    ),
+  );
+  return h('div', { class: 'health-groups' }, ...sections);
+}
+
+function runGc() {
+  void state.nav.post('/action', { key: null, action: 'gc', args: {} });
+}
+
+function warningRow({ id, text, command }) {
+  return h(
+    'li',
+    { 'data-check': id },
+    h('div', { class: 'left-text' }, h('p', {}, text), command ? h('code', {}, command) : null),
+    id === 'stale' ? button('Clean up', 'gc', { click: runGc }) : null,
+  );
+}
+
+/** The warnings of the model; null for none. */
+function leftovers(warnings) {
+  if (warnings.length === 0) {
+    return null;
+  }
+  return h(
+    'section',
+    { class: 'health-group' },
+    h('header', {}, h('h2', {}, 'Warnings')),
+    h('ul', { class: 'health-left' }, ...warnings.map((warning) => warningRow(warning))),
+  );
+}
+
 /** The score in a ring: one arc per status, as long as its share of the counted checks. */
 function ring({ checks, score }) {
   const total = checks.filter((c) => c.status !== 'skip').length;
@@ -146,25 +184,21 @@ function hero(health) {
 export function render(el, model, nav) {
   state.nav = nav;
   const health = model?.health;
+  const warnings = model?.warnings ?? [];
+  const seen = JSON.stringify([health ?? null, warnings]);
+  // An unchanged view stays, so that a button keeps its focus.
+  if (el.querySelector(':scope > .health')?.dataset.seen === seen) {
+    return;
+  }
   const head = h(
     'header',
     { class: 'health-head' },
     h('h1', {}, 'Health'),
     h('p', {}, 'What must be green for agents to work well in this repo.'),
   );
-  if (!health) {
-    el.replaceChildren(head, h('p', { class: 'health-wait' }, 'The checks have no result yet.'));
-    return;
-  }
-  const ids = [...new Set(health.checks.map((c) => c.group))];
-  const groups = ids.map((id) =>
-    group(
-      id,
-      health.checks.filter((c) => c.group === id),
-    ),
-  );
-  el.replaceChildren(
-    head,
-    h('div', { class: 'health' }, hero(health), h('div', { class: 'health-groups' }, ...groups)),
-  );
+  const left = leftovers(warnings);
+  const parts = health
+    ? [hero(health), left, groups(health)]
+    : [h('p', { class: 'health-wait' }, 'The checks have no result yet.'), left];
+  el.replaceChildren(head, h('div', { class: 'health', 'data-seen': seen }, ...parts));
 }
