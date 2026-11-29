@@ -332,3 +332,4 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #340 | 1 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/hud-roster.test.mjs .claude/skills/ticket-swarm/hud-v2-flow.test.mjs: pass (22/22); npm run check: pass (run by the runner on this HEAD, not rerun); hud.mjs ... |
 | #341 | 1 | haiku medium | FAIL | runner check failed: npm run check |
 | #341 | 2 | haiku medium | PASS | node --test .claude/skills/ticket-swarm/hud-insights.test.mjs .claude/skills/ticket-swarm/usage.test.mjs: pass (23/23); npm run check: not rerun, runner already passed it on this HEAD |
+| #342 | 1 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/hud-insights.test.mjs: pass (12/12); npm run check: pass (10/10 gates); hud.mjs --shot --view insights, light: pass (7 d fixtures show empty states) ... |

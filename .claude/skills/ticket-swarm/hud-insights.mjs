@@ -151,5 +151,12 @@ export function insightsOf(root, range, now = new Date()) {
   const history = tickets.flatMap((t) => t.history);
   const to = now.getTime();
   const span = RANGES[range];
-  return insights({ usage, rows, history, from: Number.isFinite(span) ? to - span : -Infinity, to });
+  const input = { usage, rows, history };
+  if (!Number.isFinite(span)) {
+    return { ...insights({ ...input, to }), previous: null };
+  }
+  const from = to - span;
+  // The tiles of the span before this one, for the change of a tile.
+  const previous = insights({ ...input, from: from - span, to: from - 1 }).tiles;
+  return { ...insights({ ...input, from, to }), previous };
 }
