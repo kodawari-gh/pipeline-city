@@ -134,6 +134,13 @@ async function readStale(root) {
   return JSON.parse(await output(process.execPath, [SWARM, 'gc', '--dry', '--json'], options));
 }
 
+/** The numbers of the closed issues. A run does not learn that an issue was closed after it ended. */
+async function readClosed(root) {
+  const args = ['issue', 'list', '--state', 'closed', '--limit', '5000', '--json', 'number'];
+  const issues = JSON.parse(await output('gh', args, { cwd: root, timeout: 60e3 }));
+  return issues.map((i) => i.number);
+}
+
 /** A source that reads git and GitHub. */
 function liveSource(root) {
   return {
@@ -141,6 +148,7 @@ function liveSource(root) {
     peers: readPeers.bind(null, root),
     stale: readStale.bind(null, root),
     board: readBoard.bind(null, root),
+    closed: readClosed.bind(null, root),
   };
 }
 
@@ -167,13 +175,18 @@ function recordedSource(root) {
       const { boards } = await read();
       return boards?.[n] ?? null;
     },
+    closed: async () => {
+      const { closed = [] } = await read();
+      return closed;
+    },
   };
 }
 
 /**
- * Where the worktrees, live runs and boards of `root` come from.
+ * Where the worktrees, live runs, boards and closed issues of `root` come from.
  * @returns {Promise<{ worktrees: () => Promise<Worktree[]>, peers: () => Promise<import('./peers.mjs').Peer[]>,
- *   stale: () => Promise<import('./stale.mjs').StaleItem[]>, board: (n: number) => Promise<object | null> }>}
+ *   stale: () => Promise<import('./stale.mjs').StaleItem[]>, board: (n: number) => Promise<object | null>,
+ *   closed: () => Promise<number[]> }>}
  */
 export async function dataSource(root) {
   return (await isCheckout(root)) ? liveSource(root) : recordedSource(root);

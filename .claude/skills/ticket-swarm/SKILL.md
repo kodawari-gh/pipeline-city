@@ -100,6 +100,8 @@ It serves one live page on 127.0.0.1 and opens the browser.
 
 It reads the run files in `.claude/swarm/`, the git worktrees, the live runs (`peers`) and the parent's board. A root that is no git checkout takes its worktrees, live runs and boards from `<root>/hud-data.json`. It is read-only apart from `POST /action`.
 
+A closed issue (`gh issue list`) asks for nothing: it has no decision and no alert. A run with no runner and a closed parent goes to the collapsed **Finished runs** group of the run list. A run with no parent goes there when all its tickets are done or closed.
+
 The header lists the live runs (key, tickets, pid), with a badge on those that change the same files.
 
 Alerts show as banners and make sounds. The bell menu has the sound switches and asks for desktop notifications ("needs you" and "runner died", while the tab is hidden). `vendor/thinking-orbs/` holds the `thinking-orbs` 0.3.1 engine (MIT): do not edit it.

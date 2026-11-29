@@ -208,10 +208,12 @@ export function openDecisions(dir, lines, now) {
     .toSorted((a, b) => String(a.since).localeCompare(String(b.since)));
 }
 
-/** The open decisions of every run in `dir`. */
-export function allDecisions(dir, now) {
+/** The open decisions of every run in `dir`. A stop of a `closed` issue needs nobody. */
+export function allDecisions(dir, now, closed = new Set()) {
   const logs = listFiles(dir).filter((f) => f.endsWith('.log'));
   const lists = [[], ...logs.map((f) => readText(path.join(dir, f)).split(/\r?\n/u))];
   const found = new Map(lists.flatMap((lines) => openDecisions(dir, lines, now)).map((d) => [d.id, d]));
-  return [...found.values()].toSorted((a, b) => String(a.since).localeCompare(String(b.since)));
+  return [...found.values()]
+    .filter((d) => d.source !== 'runner' || !closed.has(d.ticket))
+    .toSorted((a, b) => String(a.since).localeCompare(String(b.since)));
 }
