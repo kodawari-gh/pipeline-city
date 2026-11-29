@@ -5,6 +5,7 @@ import { findClaude } from './agents.mjs';
 import { privateDeps } from './deps.mjs';
 import { gc, staleList } from './gc.mjs';
 import { opt, REQUEST_FILE } from './options.mjs';
+import { pipelineCommand } from './pipeline.mjs';
 import { probeUsage } from './proc.mjs';
 import { usageLine } from './usage.mjs';
 import { watch, WATCH_MATCH } from './watch.mjs';
@@ -56,4 +57,5 @@ export const COMMANDS = {
   watch: watchRun,
   gc: collect,
   deps: privateDeps,
+  pipeline: pipelineCommand,
 };

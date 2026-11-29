@@ -1,6 +1,6 @@
 # Editable swarm pipeline: scope
 
-Status: scope only, not designed in detail and not built. Parent ticket 8 of the build order in [`SPEC.md`](SPEC.md).
+Status: ticket 1 of section 7 is built (the model, `pipeline show` and `check`). The runner and the HUD do not read the pipeline yet. Parent ticket 8 of the build order in [`SPEC.md`](SPEC.md).
 
 ## 1. Problem
 
@@ -24,7 +24,9 @@ The loop is one data file. The runner reads it. The HUD draws it and edits it. W
 
 ### 3.1 The pipeline file
 
-- One JSON file per repo (proposed: `docs/agents/pipeline.json`), with a JSON schema and a version number.
+- One JSON file per repo, `docs/agents/pipeline.json`, with a version number. The schema is `pipeline.schema.json` in the skill folder; `pipeline.mjs` adds the order and name rules.
+- A file that omits `back`, `ladder` (or a key of it), `commands`, `rerun` or `splitAbove` gets the value of `board.json`, else of the default.
+- `run` and `ticket` refuse an invalid file.
 - The runner has a built-in default pipeline that is equal to the loop of today. A repo with no file uses it.
 - `swarm.mjs pipeline show` prints the pipeline in use. `swarm.mjs pipeline check` validates a file and names the field that is wrong.
 - The gate, ladder and role-model keys of `board.json` (`checks`, `rerun`, `gateFailsPerTier`, `roleModels`) move into the pipeline. The runner still reads the old keys when the file has none.
@@ -46,7 +48,9 @@ A pipeline is a **line of stages with one loop back**. It is not a free graph.
 - The ladder is part of the file: the models, the efforts, the soft fails per tier, the pinned model of a role.
 - **Profiles**: a pipeline can have named variants, chosen by a ticket label or a line of the ticket text. `Tests: none` becomes the built-in profile with no tester. Example: a `docs` profile with one worker and a cheap reviewer.
 
-Example, for the shape only (the first ticket fixes the names):
+Rules of the check: stage ids are unique; roles are unique over all stages and are not `base` or `merge`; each agent has a file in `.claude/agents/`; the merge order names `base` and each worker; `back.to` is the `work` stage; a profile removes known roles and leaves an agent in each stage. A worker can have `skipWhen`. A profile or `skipWhen` matches a ticket label or the start of a line of its text.
+
+Example:
 
 ```json
 {

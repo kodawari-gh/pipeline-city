@@ -1,6 +1,7 @@
 // The commands that start a run: run, catchup and ticket.
 import { Swarm } from './loop.mjs';
 import { opt } from './options.mjs';
+import { checkPipelineFile } from './pipeline.mjs';
 import { git, gitOk } from './proc.mjs';
 
 /** The parent's base branch parent/<n>, made from `from` when missing. Never checked out. */
@@ -22,6 +23,7 @@ function parentNumber(cmd, a) {
 
 async function run({ cfg, current }, a) {
   const parent = parentNumber('run', a);
+  checkPipelineFile(cfg.root);
   const s = new Swarm(
     cfg,
     `p${parent}`,
@@ -51,6 +53,7 @@ async function ticket({ cfg, current }, a) {
     throw new Error('No base branch: pass --base');
   }
   const only = String(a[0]).split(',').map(Number).filter(Boolean);
+  checkPipelineFile(cfg.root);
   const s = new Swarm(cfg, `t${only.join('-')}`, base);
   s.sw.slots = Math.max(s.sw.slots, only.length);
   s.emit(`START tickets ${only.map((n) => `#${n}`).join(' ')} base ${s.base}`);
