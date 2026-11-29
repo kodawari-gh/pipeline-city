@@ -55,6 +55,21 @@ function lastEvent(event) {
   return `${eventTime(event.t)} ${ticket}${event.text}`;
 }
 
+/** `Ready`, or how many blocking checks fail. */
+export function healthSentence({ blocking }) {
+  return blocking === 0 ? 'Ready' : `Not ready: ${plural(blocking, 'blocking check fails', 'blocking checks fail')}`;
+}
+
+/** The score of the activity and status bars with its tone and words; null before the first checks. */
+export function healthMark({ health }) {
+  if (!health) {
+    return null;
+  }
+  const { score, blocking } = health;
+  const clean = score === 100 ? 'green' : 'amber';
+  return { score, tone: blocking > 0 ? 'red' : clean, text: healthSentence(health) };
+}
+
 /** The local hour and minute of a log time; the text itself when it is no date. */
 export function eventTime(t) {
   const date = new Date(t);

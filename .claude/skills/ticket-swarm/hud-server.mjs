@@ -33,10 +33,12 @@ const parentOf = (base) => Number(/^parent\/(?<n>\d+)$/u.exec(base ?? '')?.group
 
 /**
  * A clean up removed folders: the cards must show it. The stale items come first, so no read still runs in
- * the repo when the cards change.
+ * the repo when the cards change. A health fix changes what the checks find.
  */
 async function rereadAfter(cache, event) {
-  if (event.action === 'gc' && event.done) {
+  if (event.action === 'health-fix' && event.done) {
+    await cache.health.refresh(true);
+  } else if (event.action === 'gc' && event.done) {
     await cache.stale.refresh(true);
     await cache.refreshWorktrees();
   }
@@ -228,8 +230,9 @@ async function parts({ root, exec, spawn, kill, home }) {
   };
   const orch = orchestrators({ root, spawn, kill, home, changed: turnEnded });
   hub = streams(root, (changed) => dataCache(source, changed), orch);
-  const act = control({ root, exec, publish: hub.publish });
-  return { hub, act, chat: pageRoutes({ root, exec, orch, changed: hub.schedule }) };
+  const health = () => hub.cache.health.first();
+  const act = control({ root, exec, publish: hub.publish, health });
+  return { hub, act, chat: pageRoutes({ root, exec, orch, health, changed: hub.schedule }) };
 }
 
 /**

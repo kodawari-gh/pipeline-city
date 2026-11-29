@@ -7,6 +7,7 @@ import { SELF } from './agents.mjs';
 import { ActionError, toArgv } from './hud-actions.mjs';
 import { answerJob } from './hud-answer.mjs';
 import { readJson, runKeys, runnerLive } from './hud-files.mjs';
+import { claudeBin } from './hud-procs.mjs';
 
 /** @typedef {(argv: string[], onOut?: (text: string) => void) => Promise<{ code: number, out: string }>} Exec */
 
@@ -23,15 +24,28 @@ class RefusalError extends Error {
   }
 }
 
+/** The `[program, args, options]` of an `argv` of `toArgv`. */
+function program(root, argv) {
+  const [first, ...rest] = argv;
+  if (first === 'shell') {
+    return [rest[0], [], { shell: true }];
+  }
+  if (first === 'claude') {
+    return [claudeBin(root), rest];
+  }
+  return [process.execPath, first === 'board.mjs' ? [BOARD, ...rest] : [SELF, ...argv]];
+}
+
 /**
- * Run `node swarm.mjs <argv>` in `root`; an `argv` that starts with `board.mjs` runs that script.
+ * Run `node swarm.mjs <argv>` in `root`; an `argv` that starts with `board.mjs` runs that script, one with
+ * `shell` runs a command line, and one with `claude` runs Claude.
  * `onOut` gets the output as it arrives.
  * @returns {Exec}
  */
 export const swarmExec = (root) => async (argv, onOut) =>
   new Promise((resolve) => {
-    const command = argv[0] === 'board.mjs' ? [BOARD, ...argv.slice(1)] : [SELF, ...argv];
-    const child = spawn(process.execPath, command, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+    const [file, args, options] = program(root, argv);
+    const child = spawn(file, args, { ...options, cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     const take = (chunk) => {
       out = (out + chunk).slice(-OUT_MAX);
@@ -81,9 +95,19 @@ function boardConfig(root) {
   }
 }
 
+/** The job of a health fix: it needs no run. */
+async function fixJob(root, body, health) {
+  const argv = toArgv(body, await health(), boardConfig(root));
+  const { action, id } = body;
+  return { key: null, action, kind: `${action}/${id}`, n: null, runs: [argv], log: { id, argv } };
+}
+
 /** The job of a request: the commands that it stands for, run one after the other. */
-async function parse(root, req) {
+async function parse(root, req, health) {
   const body = await readBody(req);
+  if (body?.action === 'health-fix') {
+    return fixJob(root, body, health);
+  }
   const key = typeof body?.key === 'string' && /^\w[\w-]*$/u.test(body.key) ? body.key : null;
   // A question can wait before its run has a state file.
   if (key && body.action === 'answer') {
@@ -176,9 +200,11 @@ async function perform({ root, exec, publish, running }, job, id) {
 
 /**
  * The handler of `POST /action`. It answers when the command starts; `publish` gets its output and its end.
- * @param {{ root: string, exec?: Exec, publish: (event: object) => void }} options
+ * `health` gives the result of the health checks: a health fix comes from it.
+ * @param {{ root: string, exec?: Exec, publish: (event: object) => void,
+ *   health: () => Promise<import('./health/index.mjs').Health | null> }} options
  */
-export function control({ root, exec = swarmExec(root), publish }) {
+export function control({ root, exec = swarmExec(root), publish, health }) {
   /** The `<key>/<action>` of each command that runs now. */
   const running = new Set();
   let count = 0;
@@ -186,7 +212,7 @@ export function control({ root, exec = swarmExec(root), publish }) {
   return async (req, res, origin) => {
     try {
       guard(req, origin);
-      const job = await parse(root, req);
+      const job = await parse(root, req, health);
       if (running.has(job.kind)) {
         throw new RefusalError(409, `A ${job.action} action${job.key ? ' of this run' : ''} still runs.`);
       }

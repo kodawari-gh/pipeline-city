@@ -35,7 +35,14 @@ function timedCache({ read, ms, label, empty = [] }, changed) {
     pending ??= load();
     await pending;
   };
-  return { refresh, items: () => items, error: () => failure };
+  /** The items; it waits for the first read. */
+  const first = async () => {
+    if (items === null) {
+      await (pending ?? refresh(true));
+    }
+    return items;
+  };
+  return { refresh, first, items: () => items, error: () => failure };
 }
 
 /** The parts of `source` that are read again when old. */
