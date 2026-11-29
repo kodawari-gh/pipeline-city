@@ -37,20 +37,20 @@ export class SwarmLand extends SwarmCatchUp {
     setStatus(this.cfg, n, 'In review');
     const merge = this.wt(n, this.intRole(n));
     this.setStep(n, 'merge');
-    await this.mergeBranch({ n, tier, issue, ref: this.base, side: 'base' });
+    await this.mergeBranch({ n, tier, issue, ref: this.baseOf(n), side: 'base' });
     this.setStep(n, 'squash');
     // Swarm log rows land with the squash.
-    if (this.sw.log) {
+    if (this.sw.log && T.rows.length > 0) {
       this.commitLog(n, merge);
     }
     const subject = `#${n} ${issue.title}`.slice(0, 72);
     const msg = `${subject}\n\nSwarm: ${T.rounds} round(s), final tier ${tierName(tier)}.\n\n${this.coAuthor(tier.model)}`;
     const sha = await this.squash(n, msg);
-    this.emit(`#${n} squashed as ${sha.slice(0, 8)} on ${this.base}`);
+    this.emit(`#${n} squashed as ${sha.slice(0, 8)} on ${this.baseOf(n)}`);
     const cost = T.cost || 0;
     done(this.cfg, n, {
       rounds: T.rounds,
-      body: `Squashed as ${sha} on \`${this.base}\` after ${T.rounds} round(s), API cost $${cost.toFixed(2)}.\n\nReviewer checks:\n${(T.commands || []).map((c) => `- ${c}`).join('\n')}`,
+      body: `Squashed as ${sha} on \`${this.baseOf(n)}\` after ${T.rounds} round(s), API cost $${cost.toFixed(2)}.\n\nReviewer checks:\n${(T.commands || []).map((c) => `- ${c}`).join('\n')}`,
       cost,
     });
     this.removeWorktrees(n, { branches: true });
@@ -74,18 +74,21 @@ export class SwarmLand extends SwarmCatchUp {
     git(merge, 'commit', '-m', `Swarm log for #${n}`);
   }
 
-  /** Squash ticket/<n> onto base as one commit, without touching unrelated staged work. */
+  /** Squash ticket/<n> onto its base as one commit, without touching unrelated staged work. */
   async squash(n, msg) {
     const ref = branchName(n, this.intRole(n));
+    const base = this.baseOf(n);
     const wl = git(this.root, 'worktree', 'list', '--porcelain');
-    const block = wl.split(/\r?\n\r?\n/u).find((b) => b.includes(`branch refs/heads/${this.base}`));
+    // A whole line: the branch `ticket/7` is not `ticket/7-coder`.
+    const line = `branch refs/heads/${base}`;
+    const block = wl.split(/\r?\n\r?\n/u).find((b) => b.split(/\r?\n/u).includes(line));
     const msgFile = path.join(this.dir, `msg-${n}.txt`);
     writeFileSync(msgFile, msg);
     if (!block) {
       const tree = git(this.root, 'rev-parse', `${ref}^{tree}`);
-      const old = git(this.root, 'rev-parse', this.base);
+      const old = git(this.root, 'rev-parse', base);
       const sha = git(this.root, 'commit-tree', tree, '-p', old, '-F', msgFile);
-      git(this.root, 'update-ref', `refs/heads/${this.base}`, sha, old);
+      git(this.root, 'update-ref', `refs/heads/${base}`, sha, old);
       return sha;
     }
     const { dir } = /^worktree (?<dir>.*)$/mu.exec(block).groups;

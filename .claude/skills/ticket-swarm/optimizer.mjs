@@ -8,16 +8,18 @@ import { MODELS } from './ladder.mjs';
 
 /**
  * The ticket state a trigger reads. `triggered` lists the triggers that already started the optimizer.
- * @typedef {{ attempts?: Attempt[], failRounds?: number, cost?: number,
+ * `unfinished`: the last review failed on work left undone because of the ticket size.
+ * @typedef {{ attempts?: Attempt[], failRounds?: number, cost?: number, unfinished?: boolean,
  *   triggered?: string[] }} TicketState
  */
 
 /**
- * `swarm.optimizer` of the board config. An omitted limit turns its trigger off; a timeout always triggers.
+ * `swarm.optimizer` of the board config. An omitted limit turns its trigger off; a timeout and a size FAIL always
+ * trigger.
  * @typedef {{ compactions?: number, failRounds?: number, cost?: number }} Limits
  */
 
-/** @typedef {'timeout' | 'compactions' | 'failRounds' | 'cost'} TriggerName */
+/** @typedef {'timeout' | 'size' | 'compactions' | 'failRounds' | 'cost'} TriggerName */
 
 /**
  * A sub-ticket of a proposed split. `covers` lists source acceptance items it takes over in other words;
@@ -43,6 +45,7 @@ function checks(T, limits) {
   );
   return [
     ['timeout', timeouts > 0 ? `${timeouts} of ${attempts.length} agent run(s) timed out` : null],
+    ['size', T.unfinished ? 'the review found work left undone because of the ticket size' : null],
     [
       'compactions',
       compactions > (limits.compactions ?? Infinity)

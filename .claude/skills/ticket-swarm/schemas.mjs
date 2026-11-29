@@ -49,6 +49,11 @@ export const REVIEW_SCHEMA = {
         required: ['role', 'file', 'problem', 'size'],
       },
     },
+    unfinished: {
+      type: 'boolean',
+      description:
+        'FAIL only: true when work is left undone because the ticket is too big for one agent run; false when the done work is wrong, forgotten or poor',
+    },
     permission: PERMISSION_FIELD,
   },
   required: ['verdict', 'commands', 'findings', 'permission'],

@@ -271,3 +271,4 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #305 | 2 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/ : FAIL to start on Node 24 (a directory argument gives MODULE_NOT_FOUND; not a branch fault), replaced by the glob form below; node --test ... |
 | #306 | 1 | sonnet medium | FAIL | runner check failed: npm run check |
 | #306 | 2 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/ : did not run any tests (Node 24 does not accept a directory, MODULE_NOT_FOUND); replaced by the glob form below; node --test ... |
+| #307 | 1 | opus medium | PASS | node --test ".claude/skills/ticket-swarm/*.test.mjs": pass (292/292); node --test .claude/skills/ticket-swarm/ (literal ticket form): cannot run on Node 24.19, which loads the directory as a module ... |

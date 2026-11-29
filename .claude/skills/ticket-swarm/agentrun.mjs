@@ -5,7 +5,7 @@ import { SELF, AGENT_TOOLS, agentsJson } from './agents.mjs';
 import { branchName } from './base.mjs';
 import { StopError, critical } from './errors.mjs';
 import { tierName } from './ladder.mjs';
-import { SwarmPause } from './pause-gate.mjs';
+import { SwarmTriggers } from './optimizer-gate.mjs';
 import { sh, git } from './proc.mjs';
 import { costOf, readStream, usageRecord } from './stream.mjs';
 import { parseStream } from './usage.mjs';
@@ -36,7 +36,7 @@ function streamSink(file, onLimit) {
   };
 }
 
-export class SwarmAgents extends SwarmPause {
+export class SwarmAgents extends SwarmTriggers {
   /** The model and effort an agent of `role` runs with at `tier`. */
   agentTier(role, tier) {
     return {
@@ -127,6 +127,9 @@ export class SwarmAgents extends SwarmPause {
         continue;
       }
       this.emit(`#${n} ${role} attempt ${attempt} failed: ${why}`);
+      if (r.timedOut) {
+        this.yieldToOptimizer({ n, role, cwd });
+      }
       const progress = r.timedOut && git(cwd, 'rev-parse', 'HEAD') !== head;
       ask = prompt + this.retryNote(cwd, r, progress);
       if (progress && extra > 0) {
@@ -264,7 +267,7 @@ Your worktree (cwd): ${this.wt(n, at)}
 Commands already run in this worktree. Run each one bare, with no "cd ... &&" prefix and no "&&" chain: allow rules match only a bare command, and a chained one is refused.
 Commit hooks always run. When a hook fails, fix the cause (a hook that says to update a baseline means run that update) and commit again.
 Your branch: ${branchName(n, at)}
-Base branch: ${this.base}
+Base branch: ${this.baseOf(n)}
 Round ${this.t(n).rounds}, tier ${tierName(tier)}.
 Co-author line for commits: ${this.coAuthor(tier.model)}
 ${this.ruleLines(role)}${extra}`;
