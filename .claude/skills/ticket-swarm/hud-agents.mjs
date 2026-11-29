@@ -1,9 +1,28 @@
 // The agents at work in a live run, from its ticket steps and agent streams, and its free slots.
 import path from 'node:path';
-import { changedMs, listFiles, readText } from './hud-files.mjs';
+import { loadConfig } from '../update-gh-board/board.mjs';
+import { slotsMax } from './hud-actions.mjs';
+import { changedMs, listFiles, readJson, readText } from './hud-files.mjs';
+import { slotCount } from './hud-log.mjs';
 import { readStream, streamEvents } from './stream.mjs';
 
 export { pauseModel } from './pause.mjs';
+
+/** The slot limit of the board config; a root with no config has the default one. */
+function maxSlots(root) {
+  try {
+    return slotsMax(loadConfig(root));
+  } catch {
+    return slotsMax(null);
+  }
+}
+
+/** The slot count the runner has, the one an untaken request asks for, and the limit. */
+export function slotsModel(root, dir, { key, lines }) {
+  const asked = readJson(path.join(dir, `${key}.slots.json`))?.slots;
+  const pending = Number.isInteger(asked) && asked > 0 ? asked : null;
+  return { now: slotCount(lines), pending, max: maxSlots(root) };
+}
 
 /** The roles that run in each step. */
 const STEP_ROLES = {

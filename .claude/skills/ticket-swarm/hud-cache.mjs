@@ -71,5 +71,15 @@ export function dataCache(source, changed) {
   const board = (n) => boards.get(n) ?? null;
   const stale = timedCache({ read: source.stale, ms: STALE_MS, label: 'stale worktrees' }, changed);
   const closed = timedCache({ read: source.closed, ms: BOARD_MS, label: 'closed issues' }, changed);
-  return { stale, closed, refreshWorktrees, refreshBoard, worktrees: () => worktrees, peers: () => peers, board };
+  const branches = timedCache({ read: source.branches, ms: STALE_MS, label: 'merged branches' }, changed);
+  return {
+    stale,
+    closed,
+    branches,
+    refreshWorktrees,
+    refreshBoard,
+    worktrees: () => worktrees,
+    peers: () => peers,
+    board,
+  };
 }

@@ -1,9 +1,8 @@
 // The view model of the swarm HUD, built from the files in `.claude/swarm/`. Git and board data come in as
 // arguments.
 import path from 'node:path';
-import { loadConfig, STATUSES } from '../update-gh-board/board.mjs';
-import { slotsMax } from './hud-actions.mjs';
-import { agentList, pauseModel } from './hud-agents.mjs';
+import { STATUSES } from '../update-gh-board/board.mjs';
+import { agentList, pauseModel, slotsModel } from './hud-agents.mjs';
 import { changedMs, listFiles, readJson, readLines, readText, runnerLive } from './hud-files.mjs';
 import {
   alertId,
@@ -12,19 +11,17 @@ import {
   logLines,
   loggedTier,
   rerunCommand,
-  slotCount,
   startedAt,
   ticketAlerts,
   unfinished,
 } from './hud-log.mjs';
+import { leftoverWarnings } from './hud-leftovers.mjs';
 import { usageModel } from './hud-usage.mjs';
 import { ladderTier, tierAt, MODELS, STOPPED } from './ladder.mjs';
 import { REQUEST_FILE } from './options.mjs';
 import { overlap, pidAlive as processAlive } from './peers.mjs';
 
 /** @typedef {import('./peers.mjs').Peer} Peer */
-
-export { newAlerts } from './hud-alerts.mjs';
 
 /**
  * @typedef {{ name: string, branch: string, sha: string, subject: string, dirtyFiles: number, added: number,
@@ -190,22 +187,6 @@ function alerts({ key, base, lines, tickets, died, old, closed }) {
   return list;
 }
 
-/** The slot limit of the board config; a root with no config has the default one. */
-function maxSlots(root) {
-  try {
-    return slotsMax(loadConfig(root));
-  } catch {
-    return slotsMax(null);
-  }
-}
-
-/** The slot count the runner has, the one an untaken request asks for, and the limit. */
-function slotsModel(root, dir, { key, lines }) {
-  const asked = readJson(path.join(dir, `${key}.slots.json`))?.slots;
-  const pending = Number.isInteger(asked) && asked > 0 ? asked : null;
-  return { now: slotCount(lines), pending, max: maxSlots(root) };
-}
-
 function runModel(root, run, { now, board, worktrees, stale }) {
   const dir = path.join(root, '.claude', 'swarm');
   const { key, lines, tickets: states, live, died } = run;
@@ -247,20 +228,25 @@ function liveRuns(peers) {
 /**
  * Everything the HUD page shows: every run, newest change first and the old ones last, the run `key`
  * (default: the first), the live runs (`peers`) and the stale and kept items of `gc` (`stale`). `closed` holds
- * the closed issues. `run` is null when there is no such run.
+ * the closed issues and `branches` the merged branches. `warnings` names what is left behind. `run` is null
+ * when there is no such run.
  * @param {string} root the repo root
  * @param {Date} now
  * @param {{ key?: string, board?: object | null, worktrees?: Worktree[], peers?: Peer[],
- *   stale?: import('./stale.mjs').StaleItem[], closed?: Set<number>, pidAlive?: (pid: number) => boolean }} opts
+ *   stale?: import('./stale.mjs').StaleItem[], closed?: Set<number>,
+ *   branches?: import('./hud-leftovers.mjs').MergedBranch[], pidAlive?: (pid: number) => boolean }} opts
  */
 export function snapshot(root, now, opts = {}) {
   const { key, board = null, worktrees = [], peers = [], stale, closed = new Set(), pidAlive = processAlive } = opts;
+  const { branches = [] } = opts;
   const dir = path.join(root, '.claude', 'swarm');
   const found = runKeys(dir)
     .map((k) => readRun(dir, k, { now, pidAlive, closed }))
     .toSorted((a, b) => Number(a.old) - Number(b.old) || b.changedAt.localeCompare(a.changedAt));
   const selected = key ? found.find((r) => r.key === key) : found[0];
+  const liveBases = new Set(found.filter((r) => r.live).map((r) => r.base));
   return {
+    warnings: leftoverWarnings({ stale: stale ?? [], branches, closed, liveBases }),
     runs: found.map((r) => summary(r)),
     run: selected ? runModel(root, selected, { now, board, worktrees, stale }) : null,
     peers: liveRuns(peers),

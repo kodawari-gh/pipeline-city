@@ -2051,11 +2051,12 @@
         const list = model.run?.alerts ?? [];
         const pause = model.run?.pause ?? null;
         const others = otherDecisions(model);
+        const warnings = model.warnings ?? [];
         // Unchanged banners stay, so a "Copied" button keeps its text.
-        const text = JSON.stringify([pause, list, others.map((d) => d.id)]);
+        const text = JSON.stringify([pause, list, others.map((d) => d.id), warnings]);
         if (text === bannerText) return;
         bannerText = text;
-        $('banners').hidden = !pause && list.length === 0 && others.length === 0;
+        $('banners').hidden = !pause && list.length + others.length + warnings.length === 0;
         $('banners').replaceChildren(
           ...(pause ? [pauseBanner(pause)] : []),
           ...others.map(decisionBanner),
@@ -2065,6 +2066,14 @@
               { class: `banner ${alertHue(a)}`, 'data-alert': a.id },
               h('div', {}, a.text),
               a.command ? command(a.command) : null,
+            ),
+          ),
+          ...warnings.map((w) =>
+            h(
+              'div',
+              { class: 'banner amber', 'data-warning': w.id },
+              h('div', {}, w.text),
+              w.command ? command(w.command) : null,
             ),
           ),
         );

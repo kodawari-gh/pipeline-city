@@ -141,6 +141,51 @@ async function readClosed(root) {
   return issues.map((i) => i.number);
 }
 
+/** The default branch as the last fetch left it. */
+async function defaultRef(root) {
+  const head = await git(root, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD');
+  return head.trim() || 'origin/main';
+}
+
+/**
+ * The local branches and the branches on GitHub whose tip the default branch holds, but for those a worktree
+ * has checked out.
+ */
+async function readBranches(root) {
+  const base = await defaultRef(root);
+  const format = '--format=%(refname:short)%09%(worktreepath)';
+  const localList = await git(root, 'for-each-ref', format, 'refs/heads/');
+  const rows = localList
+    .split(/\r?\n/u)
+    .filter(Boolean)
+    .map((row) => row.split('\t'));
+  const busy = new Set(rows.filter(([, tree]) => tree).map(([name]) => name));
+  const merged = await git(root, 'for-each-ref', '--format=%(refname:short)', `--merged=${base}`, 'refs/heads/');
+  const local = merged.split(/\r?\n/u).filter(Boolean);
+  // GitHub itself is asked: a remote-tracking ref stays after GitHub deleted its branch.
+  const heads = await output('git', ['-C', root, 'ls-remote', '--heads', 'origin'], { timeout: 60e3 });
+  const remote = await Promise.all(
+    heads
+      .split(/\r?\n/u)
+      .filter(Boolean)
+      .map(async (row) => {
+        const [sha, ref] = row.split('\t');
+        const name = ref.replace(/^refs\/heads\//u, '');
+        try {
+          await output('git', ['-C', root, 'merge-base', '--is-ancestor', sha, base]);
+          return name;
+        } catch {
+          return null;
+        }
+      }),
+  );
+  const found = [
+    ...local.map((name) => ({ name, remote: false })),
+    ...remote.filter(Boolean).map((name) => ({ name, remote: true })),
+  ];
+  return found.filter((b) => !busy.has(b.name) && b.name !== base.replace(/^origin\//u, ''));
+}
+
 /** A source that reads git and GitHub. */
 function liveSource(root) {
   return {
@@ -149,6 +194,7 @@ function liveSource(root) {
     stale: readStale.bind(null, root),
     board: readBoard.bind(null, root),
     closed: readClosed.bind(null, root),
+    branches: readBranches.bind(null, root),
   };
 }
 
@@ -179,6 +225,10 @@ function recordedSource(root) {
       const { closed = [] } = await read();
       return closed;
     },
+    branches: async () => {
+      const { branches = [] } = await read();
+      return branches;
+    },
   };
 }
 
@@ -186,7 +236,7 @@ function recordedSource(root) {
  * Where the worktrees, live runs, boards and closed issues of `root` come from.
  * @returns {Promise<{ worktrees: () => Promise<Worktree[]>, peers: () => Promise<import('./peers.mjs').Peer[]>,
  *   stale: () => Promise<import('./stale.mjs').StaleItem[]>, board: (n: number) => Promise<object | null>,
- *   closed: () => Promise<number[]> }>}
+ *   closed: () => Promise<number[]>, branches: () => Promise<import('./hud-leftovers.mjs').MergedBranch[]> }>}
  */
 export async function dataSource(root) {
   return (await isCheckout(root)) ? liveSource(root) : recordedSource(root);

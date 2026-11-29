@@ -45,7 +45,7 @@ Per ticket, per round:
 
 **Cost**: the sum of `total_cost_usd` of every agent run on the ticket (API-equivalent USD), written to the board on Done or stop.
 
-**Dependencies**: `swarm.install` runs in new worktrees. With `swarm.shareDeps` (`keys`: the lockfiles; `dirs`: the install folders), it runs once per hash of the key files, in a detached worktree `.claude/worktrees/deps-<hash>`, and each ticket worktree links its `dirs` there. A ticket that changes a key file gets its own shared install on the next round. An agent that must change dependencies runs `swarm.mjs deps` first: it swaps the links for a private install. `gc` removes shared installs that nothing links to. Never remove a swarm worktree with `git worktree remove --force` or `rm -rf`: on Windows the link is a junction, and both delete through it into the shared install that every checkout uses. Let the runner or `gc` remove it (they unlink first). By hand, unlink the `dirs` first (on Windows `cmd /c rmdir <worktree>\<dir>`), then remove the folder. Tool caches that live in an install folder must move to a per-worktree path in the repo's config.
+**Dependencies**: `swarm.install` runs in new worktrees. With `swarm.shareDeps` (`keys`: the lockfiles; `dirs`: the install folders), it runs once per hash of the key files, in a detached worktree `.claude/worktrees/deps-<hash>`, and each ticket worktree links its `dirs` there. A ticket that changes a key file gets its own shared install on the next round. An agent that must change dependencies runs `swarm.mjs deps` first: it swaps the links for a private install. `gc` removes shared installs that nothing links to; the one the main checkout links to stays. Never remove a swarm worktree with `git worktree remove --force` or `rm -rf`: on Windows the link is a junction, and both delete through it into the shared install that every checkout uses. Let the runner or `gc` remove it (they unlink first). By hand, unlink the `dirs` first (on Windows `cmd /c rmdir <worktree>\<dir>`), then remove the folder. Tool caches that live in an install folder must move to a per-worktree path in the repo's config.
 
 **Lock**: agents wrap the commands in `swarm.locked` with `swarm.mjs lock`, so only one runs on the machine at a time. The runner does the same for its gates.
 
@@ -101,6 +101,8 @@ It serves one live page on 127.0.0.1 and opens the browser.
 It reads the run files in `.claude/swarm/`, the git worktrees, the live runs (`peers`) and the parent's board. A root that is no git checkout takes its worktrees, live runs and boards from `<root>/hud-data.json`. It is read-only apart from `POST /action`.
 
 A closed issue (`gh issue list`) asks for nothing: it has no decision and no alert. A run with no runner and a closed parent goes to the collapsed **Finished runs** group of the run list. A run with no parent goes there when all its tickets are done or closed.
+
+A warning banner names what is left behind, with the command that removes it: the stale items of `gc`, and each local or GitHub branch that the default branch holds and no worktree uses. A `parent/<n>` branch counts only when issue `<n>` is closed; the base of a live run does not count. The check reads the default branch as the last `git fetch` left it.
 
 The header lists the live runs (key, tickets, pid), with a badge on those that change the same files.
 

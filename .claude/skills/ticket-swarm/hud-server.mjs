@@ -38,13 +38,14 @@ function message({ root, cache, orch }, key) {
   const now = new Date();
   const closed = new Set(cache.closed.items());
   const lists = { worktrees: cache.worktrees() ?? [], peers: cache.peers(), stale: cache.stale.items() ?? [] };
-  const git = { ...lists, closed };
+  const git = { ...lists, closed, branches: cache.branches.items() ?? [] };
   const first = snapshot(root, now, { key, ...git });
   const selected = key ?? first.runs[0]?.key ?? null;
   const parent = parentOf(first.runs.find((r) => r.key === selected)?.base);
   const board = parent === null ? null : cache.board(parent);
   const model = board?.data ? snapshot(root, now, { key, ...git, board: board.data }) : first;
-  const read = [cache.worktrees(), cache.stale.items(), cache.closed.items()].every((list) => list !== null);
+  const lazy = [cache.stale, cache.closed, cache.branches].map((c) => c.items());
+  const read = [cache.worktrees(), ...lazy].every((list) => list !== null);
   const ready = read && (parent === null || Boolean(board && !board.pending));
   const auto = { chats: orch.chats(), orchestrators: orch.list() };
   const decisions = allDecisions(path.join(root, '.claude', 'swarm'), now, closed);
@@ -212,12 +213,14 @@ export async function startServer({ root, port, ...options }) {
   });
   const stopWatch = watchSwarm(root, hub.schedule);
   const { cache } = hub;
-  const loaded = Promise.all([cache.refreshWorktrees(), cache.stale.refresh(true), cache.closed.refresh(true)]);
+  const timed = [cache.stale, cache.closed, cache.branches];
+  const loaded = Promise.all([cache.refreshWorktrees(), ...timed.map((c) => c.refresh(true))]);
   // The tick also shows a runner whose heartbeat grew stale: no file changes then.
   const timer = setInterval(() => {
     void cache.refreshWorktrees();
-    void cache.stale.refresh(false);
-    void cache.closed.refresh(false);
+    for (const c of timed) {
+      void c.refresh(false);
+    }
     hub.schedule();
   }, GIT_MS);
   const follow = setInterval(hub.follow, FOLLOW_MS);

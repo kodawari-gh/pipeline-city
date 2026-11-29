@@ -1,8 +1,8 @@
 // Remove what finished work left behind: the worktrees and branches that `stale.mjs` calls stale.
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { getIssue } from '../update-gh-board/board.mjs';
-import { depsHash, depsMarker, removeWorktree } from './deps.mjs';
+import { gcDeps, removeWorktree } from './deps.mjs';
 import { listFiles, processAlive, readJson, runnerLive } from './hud-files.mjs';
 import { parseWorktrees } from './hud-git.mjs';
 import { REQUEST_FILE } from './options.mjs';
@@ -252,49 +252,6 @@ export function gc(cfg, { dry = false, only } = {}) {
   }
   if (cfg.swarm?.shareDeps) {
     out.push(...gcDeps(cfg, dry));
-  }
-  return out;
-}
-
-/** The hashes of the shared installs the main checkout and the worktrees `names` use. */
-function usedDeps(cfg, wtDir, names) {
-  const keep = new Set([depsHash(cfg.swarm.shareDeps, cfg.root)]);
-  for (const d of names.filter((x) => !x.startsWith('deps-'))) {
-    try {
-      const m = readFileSync(depsMarker(path.join(wtDir, d)), 'utf8').split(' ');
-      if (m[0] === 'shared') {
-        keep.add(m[1]);
-      }
-    } catch {
-      // Not a worktree or no marker: it links nothing.
-    }
-  }
-  return keep;
-}
-
-/** Remove shared installs no ticket worktree links to, except the one for the main checkout's key files. */
-function gcDeps(cfg, dry) {
-  const { root } = cfg;
-  const wtDir = path.join(root, '.claude', 'worktrees');
-  if (!existsSync(wtDir)) {
-    return [];
-  }
-  const names = readdirSync(wtDir);
-  const keep = usedDeps(cfg, wtDir, names);
-  const out = [];
-  for (const d of names.filter((x) => /^deps-[0-9a-f]+$/u.test(x))) {
-    if (keep.has(d.slice(5)) || existsSync(path.join(wtDir, `${d}.lock`))) {
-      continue;
-    }
-    const p = path.join(wtDir, d);
-    if (dry) {
-      out.push(`would remove shared deps ${d.slice(5)}`);
-    } else {
-      out.push(removeWorktree(root, null, p) ? `removed shared deps ${d.slice(5)}` : `could not remove ${p} (in use)`);
-    }
-  }
-  if (!dry) {
-    gitOk(root, 'worktree', 'prune');
   }
   return out;
 }
