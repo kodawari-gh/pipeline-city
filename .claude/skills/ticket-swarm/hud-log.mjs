@@ -123,13 +123,16 @@ function openLines(lines) {
   for (const l of lines.filter((x) => x.ticket !== null)) {
     const kind = alertKind(l.text);
     if (kind) {
-      open.set(l.ticket, { kind, text: l.text });
+      open.set(l.ticket, { kind, text: l.text, t: l.t });
     } else if (CLEARS.test(l.text)) {
       open.delete(l.ticket);
     }
   }
   return open;
 }
+
+/** The stable id of an alert. `t` is the time of its log line; an alert from the state alone has none. */
+export const alertId = (key, { t, kind, ticket }) => `${key}|${t ?? ''}|${kind}|${ticket ?? ''}`;
 
 /** What needs the owner now: the open log lines, and each stopped ticket of the state the log says nothing of. */
 export function ticketAlerts({ key, lines, tickets, rerun }) {
@@ -143,7 +146,8 @@ export function ticketAlerts({ key, lines, tickets, rerun }) {
       open.set(Number(n), { kind, text: `${head}: ${T.reason ?? ''}` });
     }
   }
-  return [...open].map(([ticket, { kind, text }]) => ({
+  return [...open].map(([ticket, { kind, text, t }]) => ({
+    id: alertId(key, { t, kind, ticket }),
     kind,
     ticket,
     text,

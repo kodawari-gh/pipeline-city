@@ -15,7 +15,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { snapshot } from './hud-model.mjs';
+import { newAlerts, snapshot } from './hud-model.mjs';
 
 const FIXTURE = fileURLToPath(new URL('fixtures/hud', import.meta.url));
 const NOW = new Date('2026-11-20T12:00:00.000Z');
@@ -525,4 +525,92 @@ void test('a half-written state file or heartbeat never throws', (t) => {
   fx.write('p200.json', '{"key":"p200","tickets":{"201":');
   assert.doesNotThrow(() => view(fx.root));
   assert.doesNotThrow(() => view(fx.root, { key: 'p200' }));
+});
+
+const idsOf = (v) => v.run.alerts.map((a) => a.id);
+
+void test('each alert id holds the run key, the log line time, the kind and the ticket', (t) => {
+  const { alerts } = view(fixture(t).root).run;
+  const times = { 202: '10:45', 203: '10:55', 204: '10:35', 207: '11:10' };
+  assert.equal(alerts.length, 4);
+  for (const { id, kind, ticket: n } of alerts) {
+    assert.equal(typeof id, 'string');
+    for (const part of ['p200', times[n], kind, String(n)]) {
+      assert.ok(id.includes(part), `${id} has no ${part}`);
+    }
+  }
+  assert.equal(new Set(alerts.map((a) => a.id)).size, alerts.length);
+});
+
+void test('alert ids stay the same on a later snapshot with more log lines', (t) => {
+  const fx = fixture(t);
+  const before = idsOf(view(fx.root));
+  appendFileSync(fx.file('p200.log'), '11:50 #201 note more work.\n');
+  const later = snapshot(fx.root, new Date(NOW.getTime() + 600_000), { board: BOARD, pidAlive });
+  assert.ok(before.every((id) => typeof id === 'string' && id));
+  assert.deepEqual(
+    idsOf(later).filter((id) => before.includes(id)),
+    before,
+  );
+});
+
+void test('a later NEED line of the same ticket gets a new alert id', (t) => {
+  const fx = fixture(t);
+  const [first] = alertsOf(view(fx.root), 'need');
+  appendFileSync(
+    fx.file('p200.log'),
+    '11:50 #202 round 2 haiku medium: coder\n11:55 #202 NEED permission: coder needs permission: npm run seed\n',
+  );
+  const [second] = alertsOf(view(fx.root), 'need');
+  assert.ok(first.id && second.id);
+  assert.notEqual(second.id, first.id);
+});
+
+void test('the died alert has a stable id of its own', (t) => {
+  const fx = fixture(t);
+  fx.write('p200.alive', beat(31_000));
+  const [died] = alertsOf(view(fx.root), 'died');
+  const later = new Date(NOW.getTime() + 600_000);
+  const [again] = alertsOf(snapshot(fx.root, later, { pidAlive }), 'died');
+  assert.equal(typeof died.id, 'string');
+  assert.ok(died.id.includes('p200'));
+  assert.equal(again.id, died.id);
+  const ids = idsOf(view(fx.root));
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+const alert = (id, kind = 'need') => ({ id, kind, ticket: 1, text: id, command: null });
+
+void test('newAlerts gives every alert on the first load with nothing played', () => {
+  const next = [alert('a'), alert('b', 'died')];
+  assert.deepEqual(newAlerts([], next, new Set()), next);
+});
+
+void test('newAlerts leaves out the alerts that already played, as after a reload', () => {
+  const next = [alert('a'), alert('b'), alert('c')];
+  assert.deepEqual(newAlerts([], next, new Set(['a', 'c'])), [next[1]]);
+  assert.deepEqual(newAlerts([], next, new Set(['a', 'b', 'c'])), []);
+});
+
+void test('newAlerts gives only what the next list adds', () => {
+  const prev = [alert('a')];
+  const next = [alert('a'), alert('b', 'blocked')];
+  assert.deepEqual(newAlerts(prev, next, new Set(['a'])), [next[1]]);
+  assert.deepEqual(newAlerts(prev, next, new Set()), [next[1]]);
+  assert.deepEqual(newAlerts(next, next, new Set(['a', 'b'])), []);
+  assert.deepEqual(newAlerts(prev, [], new Set()), []);
+});
+
+void test('newAlerts does not repeat a played alert that went away and came back', () => {
+  assert.deepEqual(newAlerts([], [alert('a')], new Set(['a'])), []);
+});
+
+void test('SKILL.md has a HUD section with the command, the options and the read-only note', () => {
+  const text = readFileSync(new URL('SKILL.md', import.meta.url), 'utf8').replaceAll('\r', '');
+  const section = text.split(/^(?=#{2,3} )/mu).find((s) => /^#{2,3} .*\bHUD\b/u.test(s));
+  assert.ok(section, 'no HUD heading');
+  for (const word of ['hud.mjs', '--root', '--shot', '--width', '--theme', '.claude/swarm']) {
+    assert.ok(section.includes(word), `the HUD section has no ${word}`);
+  }
+  assert.match(section, /read[- ]only/iu);
 });

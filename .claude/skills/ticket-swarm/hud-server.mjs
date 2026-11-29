@@ -11,6 +11,7 @@ const GIT_MS = 5e3;
 const BOARD_MS = 2 * 60e3;
 const FILES = {
   '/': ['hud.html', 'text/html; charset=utf-8'],
+  '/alerts.mjs': ['hud-alerts.mjs', 'text/javascript; charset=utf-8'],
   '/orbs.js': ['vendor/thinking-orbs/engine.es.js', 'text/javascript; charset=utf-8'],
 };
 

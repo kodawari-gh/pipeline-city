@@ -5,6 +5,7 @@ import { STATUSES } from '../update-gh-board/board.mjs';
 import { agentList } from './hud-agents.mjs';
 import { changedMs, listFiles, readJson, readLines, readText } from './hud-files.mjs';
 import {
+  alertId,
   events,
   failures,
   logLines,
@@ -17,6 +18,8 @@ import {
 } from './hud-log.mjs';
 import { usageModel } from './hud-usage.mjs';
 import { ladderTier, tierAt, MODELS } from './ladder.mjs';
+
+export { newAlerts } from './hud-alerts.mjs';
 
 /**
  * @typedef {{ name: string, branch: string, sha: string, subject: string, dirtyFiles: number, added: number,
@@ -156,7 +159,8 @@ function alerts({ key, base, lines, tickets, died }) {
   const list = ticketAlerts({ key, lines, tickets, rerun });
   if (died) {
     const text = 'The runner died: no live heartbeat, and the log has no FINISHED line.';
-    list.unshift({ kind: 'died', ticket: null, text, command: rerun });
+    const id = alertId(key, { t: lines.at(-1)?.t, kind: 'died', ticket: null });
+    list.unshift({ id, kind: 'died', ticket: null, text, command: rerun });
   }
   return list;
 }
