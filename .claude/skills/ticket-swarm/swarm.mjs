@@ -36,7 +36,8 @@ const HELP = `swarm.mjs: ticket swarm runner (config docs/agents/board.json)
                                                  one agent in the ticket's worktree with your guidance; no squash, no close
   usage                                          plan usage per window and its reset time (claude -p /usage: no model call, no cost)
   watch <key> [--match <regex>] [--min <m>]      print new event-log lines that match (default: stops, needs, failures); exit at FINISHED or after <m> min (29)
-  gc [--dry]                                     remove worktrees and branches of closed tickets, and unused shared installs (--dry: list only)
+  gc [--dry] [--only <name>] [--json]            remove stale worktrees and ticket branches, and unused shared installs (--dry: list only;
+                                                 --only: one worktree or branch; --json: print the stale items)
   deps                                           in a swarm worktree: replace shared dependency links with a private install
   lock [--name <name>] -- <command...>           run a command under a machine-wide mutex (default name: browser)
 run: base defaults to parent/<parent>, made from --from (default: the current branch) when missing; gc runs at the end.

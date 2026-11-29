@@ -87,7 +87,14 @@ const ACTIONS = {
     const note = textArg(args.note ?? '', 'note');
     return ['catchup', parent, ...(note ? ['--note', note] : [])];
   },
-  gc: ({ args }) => ['gc', ...(flagArg(args, 'dry') ? ['--dry'] : [])],
+  gc: ({ args }) => {
+    const dry = flagArg(args, 'dry');
+    const { only } = args;
+    if (only !== undefined && (typeof only !== 'string' || !/^\w[\w/-]*$/u.test(only))) {
+      throw new ActionError('No such worktree or branch.');
+    }
+    return ['gc', ...(dry ? ['--dry'] : []), ...(only ? ['--only', only] : [])];
+  },
   debug: ({ key, args, run }) => {
     const n = ticketArg(args, run);
     const prompt = textArg(args.prompt, 'prompt');

@@ -1,6 +1,7 @@
 // The git and board data of the HUD. The server adds them to the snapshot of `hud-model.mjs`.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { text as readAll } from 'node:stream/consumers';
 import { readJson } from './hud-files.mjs';
@@ -9,7 +10,7 @@ import { readJson } from './hud-files.mjs';
 
 const BOARD = path.join(import.meta.dirname, '..', 'update-gh-board', 'board.mjs');
 const SWARM = path.join(import.meta.dirname, 'swarm.mjs');
-const SWARM_WORKTREE = /^t(?<n>\d+)-(?<role>[a-z]+)$/u;
+const SWARM_WORKTREE = /^(?:t(?<n>\d+)-(?<role>[a-z]+)|p\d+-catchup)$/u;
 
 /** The files, added lines and deleted lines of `git diff --numstat` output. A binary file adds no line. */
 function diffTotals(text) {
@@ -82,7 +83,7 @@ async function isCheckout(root) {
   return top !== '' && path.relative(top, root) === '';
 }
 
-/** The ticket worktrees of the checkout `root`, with their tip subjects, diffs and wip refs. */
+/** The swarm worktrees of the checkout `root`, with their tip subjects, diffs and wip refs. */
 async function readWorktrees(root) {
   const porcelain = await git(root, 'worktree', 'list', '--porcelain');
   const dirs = porcelain
@@ -99,6 +100,7 @@ async function readWorktrees(root) {
   return Promise.all(
     ticketTrees.map(async (w) => {
       const { n, role } = SWARM_WORKTREE.exec(w.name).groups;
+      // A catch-up worktree matches no wip ref.
       const ref = `refs/swarm/wip/${n}-${role}`;
       const subject = await git(root, 'log', '-1', '--format=%s', w.sha);
       return Object.assign(w, { subject: subject.trim(), wipRef: refs.has(ref) ? ref : null });
@@ -121,11 +123,23 @@ async function readPeers(root) {
   }
 }
 
+/** The stale and kept items, from `swarm.mjs gc --json`, so the HUD and `gc` agree. */
+async function readStale(root) {
+  // With no worktree folder and no ticket branch there is no item: do not start a process in the repo.
+  const trees = existsSync(path.join(root, '.claude', 'worktrees'));
+  if (!trees && (await git(root, 'for-each-ref', 'refs/heads/ticket/')) === '') {
+    return [];
+  }
+  const options = { cwd: root, timeout: 120e3 };
+  return JSON.parse(await output(process.execPath, [SWARM, 'gc', '--dry', '--json'], options));
+}
+
 /** A source that reads git and GitHub. */
 function liveSource(root) {
   return {
     worktrees: readWorktrees.bind(null, root),
     peers: readPeers.bind(null, root),
+    stale: readStale.bind(null, root),
     board: readBoard.bind(null, root),
   };
 }
@@ -145,6 +159,10 @@ function recordedSource(root) {
       const { peers = [] } = await read();
       return peers;
     },
+    stale: async () => {
+      const { stale = [] } = await read();
+      return stale;
+    },
     board: async (n) => {
       const { boards } = await read();
       return boards?.[n] ?? null;
@@ -155,7 +173,7 @@ function recordedSource(root) {
 /**
  * Where the worktrees, live runs and boards of `root` come from.
  * @returns {Promise<{ worktrees: () => Promise<Worktree[]>, peers: () => Promise<import('./peers.mjs').Peer[]>,
- *   board: (n: number) => Promise<object | null> }>}
+ *   stale: () => Promise<import('./stale.mjs').StaleItem[]>, board: (n: number) => Promise<object | null> }>}
  */
 export async function dataSource(root) {
   return (await isCheckout(root)) ? liveSource(root) : recordedSource(root);

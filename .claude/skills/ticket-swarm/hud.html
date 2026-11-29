@@ -728,6 +728,23 @@
         justify-self: end;
       }
 
+      .tree > .leftover {
+        grid-area: auto;
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-width: 0;
+      }
+
+      .leftover > .cut {
+        flex: 1;
+      }
+
+      .leftover > .pill {
+        flex: none;
+      }
+
       .column {
         padding: 0.5rem 0.75rem;
         border-bottom: 1px solid var(--line);
@@ -1082,6 +1099,7 @@
         <span id="state" class="pill grey">offline</span>
         <span id="elapsed" class="stat muted" title="Elapsed time of the run"></span>
         <span id="done" class="stat muted" title="Tickets done"></span>
+        <span id="stale" class="pill amber" title="Stale worktrees and branches" hidden></span>
         <div class="actions" id="run-actions" hidden>
           <span class="split">
             <button id="pause">Pause</button>
@@ -1089,7 +1107,7 @@
           </span>
           <button id="drain" title="Start no new ticket; finish the running ones">Drain</button>
           <button id="catchup" title="Merge the current branch into the parent branch">Catch up</button>
-          <button id="cleanup" title="Remove what closed tickets left behind">Clean up</button>
+          <button id="cleanup" title="Remove every stale worktree and branch">Clean up all</button>
         </div>
         <div class="tools">
           <button id="inbox" title="Decisions that wait for you" hidden></button>
@@ -1754,33 +1772,66 @@
         );
       }
 
-      function trees(run) {
-        const list = run?.worktrees ?? [];
-        $('trees').replaceChildren(
-          ...(list.length
-            ? list.map((w) =>
-                h(
-                  'div',
-                  { class: 'tree' },
-                  cut(w.name),
-                  cut(`${w.sha.slice(0, 7)} ${w.subject}`, 'muted'),
-                  cut(`${w.dirtyFiles} ${w.dirtyFiles === 1 ? 'file' : 'files'}`, 'num'),
-                  h(
-                    'span',
-                    { class: 'cut num', title: `${w.added} added, ${w.deleted} deleted` },
-                    h('span', { class: 'green' }, `+${w.added}`),
-                    ' ',
-                    h('span', { class: 'red' }, `−${w.deleted}`),
-                  ),
-                  h(
-                    'span',
-                    { class: `pill ${w.busy ? 'blue' : 'grey'}`, title: w.wipRef },
-                    w.busy ? 'busy' : w.wipRef ? 'wip' : 'idle',
-                  ),
-                ),
-              )
-            : [h('p', { class: 'empty' }, 'No ticket worktree.')]),
+      /** The badge of a stale or kept item, with its reason; a stale one has its own clean up. */
+      function leftover(name, stale, reason) {
+        const attrs = {
+          'data-focus': `clean/${name}`,
+          'aria-label': `Clean up ${name}`,
+          onclick: () => cleanOne(name, reason),
+        };
+        return h(
+          'div',
+          { class: 'leftover' },
+          stale ? h('span', { class: 'pill amber' }, 'stale') : null,
+          cut(reason, stale ? 'muted' : 'amber'),
+          stale ? h('button', attrs, 'Clean up') : null,
         );
+      }
+
+      /** A stale or kept branch with no worktree. */
+      const branchCard = (i) =>
+        h(
+          'div',
+          { class: 'tree' },
+          cut(i.branch),
+          cut('branch with no worktree', 'muted'),
+          leftover(i.branch, !i.keep, i.reason),
+        );
+
+      function trees(run, stale) {
+        const list = run?.worktrees ?? [];
+        const branches = run ? stale.filter((i) => !i.path) : [];
+        const cards = list
+          .map((w) =>
+            h(
+              'div',
+              { class: 'tree' },
+              cut(w.name),
+              cut(`${w.sha.slice(0, 7)} ${w.subject}`, 'muted'),
+              cut(`${w.dirtyFiles} ${w.dirtyFiles === 1 ? 'file' : 'files'}`, 'num'),
+              h(
+                'span',
+                { class: 'cut num', title: `${w.added} added, ${w.deleted} deleted` },
+                h('span', { class: 'green' }, `+${w.added}`),
+                ' ',
+                h('span', { class: 'red' }, `−${w.deleted}`),
+              ),
+              h(
+                'span',
+                { class: `pill ${w.busy ? 'blue' : 'grey'}`, title: w.wipRef },
+                w.busy ? 'busy' : w.wipRef ? 'wip' : 'idle',
+              ),
+              w.reason ? leftover(w.name, w.stale, w.reason) : null,
+            ),
+          )
+          .concat(branches.map(branchCard));
+        $('trees').replaceChildren(...(cards.length ? cards : [h('p', { class: 'empty' }, 'No ticket worktree.')]));
+      }
+
+      function staleCount(stale) {
+        const count = stale.filter((i) => !i.keep).length;
+        $('stale').hidden = count === 0;
+        $('stale').textContent = `${count} stale`;
       }
 
       const COLUMN_HUE = { Ready: 'amber', 'In progress': 'blue', 'In review': 'purple', Done: 'green' };
@@ -2027,7 +2078,8 @@
         agents(model.run);
         tickets(model.run);
         events(model.run);
-        trees(model.run);
+        trees(model.run, model.stale);
+        staleCount(model.stale);
         board(model.run, model.hud);
         chatPanel(model.hud);
         if (!$('pick').hidden) runList();
@@ -2386,11 +2438,16 @@
           act('catchup', { note: note.value }),
         );
       });
+      function cleanOne(name, reason) {
+        const text = `Remove ${name} (${reason}).`;
+        ask(`Clean up ${name}?`, [h('p', {}, text)], 'Clean up', () => act('gc', { only: name }));
+      }
+
       $('cleanup').addEventListener('click', () => {
         const dry = h('input', { type: 'checkbox' });
-        const text = 'Remove the worktrees and branches of closed tickets, and unused shared installs.';
+        const text = 'Remove every stale worktree and ticket branch, and unused shared installs. Unsaved work stays.';
         const only = h('label', { class: 'field check' }, dry, h('span', {}, 'Only list what it would remove'));
-        ask('Clean up?', [h('p', {}, text), only], 'Clean up', () => act('gc', { dry: dry.checked }));
+        ask('Clean up all?', [h('p', {}, text), only], 'Clean up', () => act('gc', { dry: dry.checked }));
       });
       $('toast-close').addEventListener('click', () => ($('toast').hidden = true));
       document.addEventListener('pointerdown', (e) => {

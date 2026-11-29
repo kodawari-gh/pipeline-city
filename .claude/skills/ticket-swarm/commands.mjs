@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { findClaude } from './agents.mjs';
 import { privateDeps } from './deps.mjs';
-import { gc } from './gc.mjs';
+import { gc, staleList } from './gc.mjs';
 import { MODELS, STOPPED } from './ladder.mjs';
 import { opt, REQUEST_FILE } from './options.mjs';
 import { probeUsage } from './proc.mjs';
@@ -61,7 +61,12 @@ async function watchRun(cfg, a) {
 }
 
 function collect(cfg, a) {
-  for (const line of gc(cfg, { dry: a.includes('--dry') })) {
+  if (a.includes('--json')) {
+    // The HUD reads the items: a JSON list removes nothing.
+    console.log(JSON.stringify(staleList(cfg)));
+    return;
+  }
+  for (const line of gc(cfg, { dry: a.includes('--dry'), only: opt(a, '--only') })) {
     console.log(line);
   }
 }

@@ -132,19 +132,17 @@ function worktreeOf(a, tickets) {
   return `t${a.ticket}-${role}`;
 }
 
-function worktreeModels(worktrees, agents, tickets) {
+function worktreeModels(worktrees, { agents, tickets, stale }) {
   const busy = new Set(agents.filter((a) => !['free', 'paused'].includes(a.state)).map((a) => worktreeOf(a, tickets)));
-  return worktrees.map(({ name, branch, sha, subject, dirtyFiles, added, deleted, wipRef }) => ({
-    name,
-    branch,
-    sha,
-    subject,
-    dirtyFiles,
-    added,
-    deleted,
-    busy: busy.has(name),
-    wipRef,
-  }));
+  const items = stale && new Map(stale.filter((i) => i.path).map((i) => [path.basename(i.path), i]));
+  return worktrees.map(({ name, branch, sha, subject, dirtyFiles, added, deleted, wipRef }) => {
+    const card = { name, branch, sha, subject, dirtyFiles, added, deleted, busy: busy.has(name), wipRef };
+    if (!items) {
+      return card;
+    }
+    const item = items.get(name);
+    return { ...card, stale: Boolean(item && !item.keep), reason: item?.reason ?? null };
+  });
 }
 
 function alerts({ key, base, lines, tickets, died }) {
@@ -174,7 +172,7 @@ function slotsModel(root, dir, { key, lines }) {
   return { now: slotCount(lines), pending, max: maxSlots(root) };
 }
 
-function runModel(root, run, { now, board, worktrees }) {
+function runModel(root, run, { now, board, worktrees, stale }) {
   const dir = path.join(root, '.claude', 'swarm');
   const { key, lines, tickets: states, live, died } = run;
   const cards = new Map((board?.children ?? []).map((c) => [c.n, c]));
@@ -193,7 +191,7 @@ function runModel(root, run, { now, board, worktrees }) {
     failures: failures(lines, states),
     events: events(lines),
     alerts: alerts(run),
-    worktrees: worktreeModels(worktrees, agents, states),
+    worktrees: worktreeModels(worktrees, { agents, tickets: states, stale }),
     board: columns(board),
     usage: usageModel(readLines(path.join(dir, 'usage.jsonl')), key, now),
   };
@@ -213,14 +211,16 @@ function liveRuns(peers) {
 }
 
 /**
- * Everything the HUD page shows: every run, newest change first, the run `key` (default: the first) and
- * the live runs (`peers`). `run` is null when there is no such run.
+ * Everything the HUD page shows: every run, newest change first, the run `key` (default: the first),
+ * the live runs (`peers`) and the stale and kept items of `gc` (`stale`). `run` is null when there is no
+ * such run.
  * @param {string} root the repo root
  * @param {Date} now
  * @param {{ key?: string, board?: object | null, worktrees?: Worktree[], peers?: Peer[],
- *   pidAlive?: (pid: number) => boolean }} opts
+ *   stale?: import('./stale.mjs').StaleItem[], pidAlive?: (pid: number) => boolean }} opts
  */
-export function snapshot(root, now, { key, board = null, worktrees = [], peers = [], pidAlive = processAlive } = {}) {
+export function snapshot(root, now, opts = {}) {
+  const { key, board = null, worktrees = [], peers = [], stale, pidAlive = processAlive } = opts;
   const dir = path.join(root, '.claude', 'swarm');
   const found = runKeys(dir)
     .map((k) => readRun(dir, k, { now, pidAlive }))
@@ -228,7 +228,8 @@ export function snapshot(root, now, { key, board = null, worktrees = [], peers =
   const selected = key ? found.find((r) => r.key === key) : found[0];
   return {
     runs: found.map((r) => summary(r)),
-    run: selected ? runModel(root, selected, { now, board, worktrees }) : null,
+    run: selected ? runModel(root, selected, { now, board, worktrees, stale }) : null,
     peers: liveRuns(peers),
+    stale: stale ?? [],
   };
 }

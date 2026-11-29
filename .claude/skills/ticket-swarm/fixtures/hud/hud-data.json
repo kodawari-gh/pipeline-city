@@ -31,6 +31,23 @@
       "wipRef": "refs/swarm/wip/202-coder"
     }
   ],
+  "stale": [
+    {
+      "path": "C:/work/repo/.claude/worktrees/t201-tester",
+      "branch": "ticket/201-tester",
+      "ticket": 201,
+      "reason": "ticket closed",
+      "keep": false
+    },
+    {
+      "path": "C:/work/repo/.claude/worktrees/t202-coder",
+      "branch": "ticket/202-coder",
+      "ticket": 202,
+      "reason": "keep: unsaved work",
+      "keep": true
+    },
+    { "path": null, "branch": "ticket/199-coder", "ticket": 199, "reason": "branch already in the base", "keep": false }
+  ],
   "peers": [
     {
       "key": "p200",
