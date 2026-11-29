@@ -76,19 +76,20 @@ export class Swarm extends SwarmTicket {
     return ready;
   }
 
-  /** The tickets that can start now: resumed ones first, then the ready ones. */
+  /** The tickets that can start now: resumed ones first, then split ones and sub-tickets, then the ready ones. */
   queue(ready, running, warned) {
-    const resume = Object.entries(this.state.tickets)
-      .filter(([, T]) => T.phase === 'resume')
-      .map(([n]) => Number(n));
-    return [...new Set([...resume, ...ready])].filter(
+    const tickets = Object.entries(this.state.tickets);
+    const numbers = (test) => tickets.filter(([, T]) => test(T)).map(([n]) => Number(n));
+    const resume = numbers((T) => T.phase === 'resume');
+    const split = numbers((T) => T.phase === 'split' || (T.source && T.phase === 'new'));
+    return [...new Set([...resume, ...split, ...ready])].filter(
       (n) => !running.has(n) && !this.debugging(n) && this.canStart(n, warned),
     );
   }
 
   canStart(n, warned) {
     const T = this.state.tickets[n];
-    if (T && !['new', 'resume'].includes(T.phase)) {
+    if (T && !['new', 'resume', 'split'].includes(T.phase)) {
       return false;
     }
     const issue = getIssue(this.cfg, n);
@@ -104,7 +105,12 @@ export class Swarm extends SwarmTicket {
     if (issue.openBlockers?.length) {
       return false;
     }
-    return this.hasModel(n, issue.item?.planned, warned);
+    // A split ticket waits for its sub-tickets and runs no ladder.
+    if (T?.split) {
+      return this.splitDone(n);
+    }
+    // A kept optimizer answer may have set the planned model to Parent already.
+    return Boolean(T?.answer) || this.hasModel(n, issue.item?.planned, warned);
   }
 
   hasModel(n, planned, warned) {

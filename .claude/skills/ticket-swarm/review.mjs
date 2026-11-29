@@ -38,5 +38,6 @@ export function mergeReviews(reviews) {
     verdict: reviews.every((r) => r.verdict === 'PASS') ? 'PASS' : 'FAIL',
     findings: reviews.flatMap((r) => r.findings ?? []),
     commands: reviews.flatMap((r) => r.commands ?? []),
+    ...(reviews.some((r) => r.unfinished) && { unfinished: true }),
   };
 }

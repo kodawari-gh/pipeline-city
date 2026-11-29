@@ -5,17 +5,23 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { run } from '../update-gh-board/board.mjs';
 import { StopError } from './errors.mjs';
+import { OptimizeSignalError } from './signal.mjs';
 import { PROBE_ARGS, parseUsageText, usageText } from './usage.mjs';
 
 /** Wait for every worker before a stop, so none is cut off mid-commit. */
 export async function settleWorkers(jobs, blockers) {
   const settled = await Promise.allSettled(jobs);
-  const err = settled.find((r) => r.status === 'rejected');
+  const errors = settled.filter((r) => r.status === 'rejected').map((r) => r.reason);
+  // A failure or a blocker comes before an optimizer start.
+  const err = errors.find((e) => !(e instanceof OptimizeSignalError));
   if (err) {
-    throw err.reason;
+    throw err;
   }
   if (blockers.length > 0) {
     throw new StopError(blockers.join(' | '), 'blocked');
+  }
+  if (errors.length > 0) {
+    throw errors[0];
   }
 }
 

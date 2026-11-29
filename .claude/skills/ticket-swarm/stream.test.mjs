@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { heartbeat, readStream, usageRecord } from './stream.mjs';
+import { costOf, heartbeat, readStream, usageRecord } from './stream.mjs';
 
 const fixture = (name) => readFileSync(new URL(`fixtures/stream/${name}.jsonl`, import.meta.url), 'utf8');
 
@@ -162,9 +162,11 @@ void test('usageRecord joins the context and the data of a success stream', () =
   assert.deepEqual(usageRecord(s, ctx), {
     ...ctx,
     costUsd: 0.0625,
+    costEstimate: false,
     usage: { input: 120, output: 45, cacheRead: 3000, cacheWrite: 800 },
     durationMs: 12_345,
     rateLimit: s.rateLimit,
+    compactions: 0,
   });
 });
 
@@ -173,9 +175,11 @@ void test('usageRecord records a failed agent run', () => {
   assert.deepEqual(usageRecord(s, ctx), {
     ...ctx,
     costUsd: 0,
+    costEstimate: false,
     usage: ZERO,
     durationMs: s.durationMs,
     rateLimit: null,
+    compactions: 0,
   });
 });
 
@@ -185,9 +189,11 @@ void test('usageRecord records a run that left no result line', () => {
     assert.deepEqual(usageRecord(s, ctx), {
       ...ctx,
       costUsd: 0,
+      costEstimate: true,
       usage: ZERO,
       durationMs: null,
       rateLimit: s.rateLimit,
+      compactions: 0,
     });
   }
 });
@@ -199,6 +205,46 @@ void test('a usage record fits on one JSON line without loss', () => {
   assert.deepEqual(JSON.parse(line), record);
 });
 
+const turnWith = (id, input, output) =>
+  JSON.stringify({
+    type: 'assistant',
+    message: {
+      id,
+      role: 'assistant',
+      content: [{ type: 'text', text: 'working' }],
+      usage: { input_tokens: input, output_tokens: output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+    },
+  });
+const compactLine = JSON.stringify({ type: 'system', subtype: 'compact_boundary' });
+
+void test('readStream counts the compactions of a run', () => {
+  assert.equal(readStream([compactLine, compactLine, turnWith('m1', 1, 1)].join('\n')).compactions, 2);
+  assert.equal(readStream(fixture('success')).compactions, 0);
+});
+
+void test('a run with no final cost has an estimated cost from its turns', () => {
+  // Two lines of one message count once: 1000 input and 100 output tokens of sonnet.
+  const text = [turnWith('m1', 1000, 100), turnWith('m1', 1000, 100), turnWith('m2', 0, 0)].join('\n');
+  const cost = costOf(readStream(text), 'sonnet');
+  assert.equal(cost.estimate, true);
+  assert.ok(Math.abs(cost.usd - 0.0045) < 1e-12, `cost is ${cost.usd}`);
+  const opus = costOf(readStream(text), 'claude-opus-4');
+  assert.ok(Math.abs(opus.usd - 0.0225) < 1e-12);
+});
+
+void test('a final cost is kept as it is and is not an estimate', () => {
+  const text = [turnWith('m1', 1000, 100), '{"type":"result","subtype":"success","total_cost_usd":0.5}'].join('\n');
+  assert.deepEqual(costOf(readStream(text), 'sonnet'), { usd: 0.5, estimate: false });
+});
+
+void test('a timed-out run keeps its estimated cost and its compactions in the usage record', () => {
+  const text = [compactLine, turnWith('m1', 1000, 100)].join('\n');
+  const record = usageRecord(readStream(text), ctx);
+  assert.equal(record.costEstimate, true);
+  assert.equal(record.compactions, 1);
+  assert.ok(Math.abs(record.costUsd - 0.0045) < 1e-12);
+});
+
 void test('heartbeat gives the process, the time and the command', () => {
   const now = new Date('2026-11-29T10:00:05.250Z');
   const beat = heartbeat(4321, now, 'run');
@@ -208,4 +254,42 @@ void test('heartbeat gives the process, the time and the command', () => {
   assert.equal(new Date(beat.t).getTime(), now.getTime());
   assert.deepEqual(structuredClone(beat), beat);
   assert.ok(['string', 'number'].includes(typeof beat.t), `t is a ${typeof beat.t}`);
+});
+
+const USAGE = {
+  input_tokens: 1000,
+  output_tokens: 200,
+  cache_read_input_tokens: 5000,
+  cache_creation_input_tokens: 300,
+};
+const usageLine = (id, usage = USAGE) =>
+  JSON.stringify({
+    type: 'assistant',
+    message: { id, role: 'assistant', model: 'claude-sonnet-5-5', content: [{ type: 'text', text: 'working' }], usage },
+  });
+
+void test('a cut stream keeps the compactions it had before the cut', () => {
+  const s = readStream([compactLine, usageLine('m1'), compactLine].join('\n'));
+  assert.equal(s.result, null);
+  assert.equal(s.compactions, 2);
+});
+
+void test('a cut stream without a final cost gets an estimate from its usage', () => {
+  const s = readStream([usageLine('m1'), usageLine('m2')].join('\n'));
+  assert.equal(s.result, null);
+  assert.equal(costOf(s, 'claude-sonnet-5-5').estimate, true);
+  assert.ok(costOf(s, 'claude-sonnet-5-5').usd > 0, `estimate is ${costOf(s, 'claude-sonnet-5-5').usd}`);
+});
+
+void test('the estimate grows with the usage of the stream', () => {
+  const doubled = { ...USAGE, input_tokens: USAGE.input_tokens * 2, output_tokens: USAGE.output_tokens * 2 };
+  const one = costOf(readStream(usageLine('m1')), 'claude-sonnet-5-5').usd;
+  const more = costOf(readStream(usageLine('m1', doubled)), 'claude-sonnet-5-5').usd;
+  assert.ok(more > one, `${more} is not above ${one}`);
+});
+
+void test('the estimate counts a message once when its lines repeat', () => {
+  const once = costOf(readStream(usageLine('m1')), 'claude-sonnet-5-5').usd;
+  const twice = costOf(readStream([usageLine('m1'), usageLine('m1')].join('\n')), 'claude-sonnet-5-5').usd;
+  assert.ok(Math.abs(once - twice) < 1e-12, `${once} vs ${twice}`);
 });

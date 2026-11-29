@@ -78,6 +78,8 @@ export class SwarmGates extends SwarmWorktrees {
     }));
     // A gate failure is mostly a coder/tester mismatch, not a weak model.
     softOrHardFail(T, true, this.sw.gateFailsPerTier);
+    T.failRounds = (T.failRounds ?? 0) + 1;
+    T.unfinished = false;
     this.save();
   }
 
@@ -100,7 +102,7 @@ export class SwarmGates extends SwarmWorktrees {
   /** Review the integration branch: a diff over `swarm.reviewMaxLines` gets one reviewer per part, 3 at a time. */
   async review({ n, issue, cwd, tier }) {
     const parts = reviewParts(
-      git(cwd, 'diff', '--numstat', '--no-renames', `${this.base}...HEAD`),
+      git(cwd, 'diff', '--numstat', '--no-renames', `${this.baseOf(n)}...HEAD`),
       this.sw.reviewMaxLines,
     );
     const total = Math.max(parts.length, 1);
@@ -135,6 +137,6 @@ export class SwarmGates extends SwarmWorktrees {
     const tag = this.t(n).noTests
       ? 'The ticket says Tests: none. Tag every finding coder.'
       : 'Tag each finding with the role whose branch must fix it: tester for test files, coder for everything else.';
-    return `Review: git diff ${this.base}...HEAD in your worktree. Do not edit, stage or commit.\n${ran}${tag}\n`;
+    return `Review: git diff ${this.baseOf(n)}...HEAD in your worktree. Do not edit, stage or commit.\n${ran}${tag}\n`;
   }
 }
