@@ -1,7 +1,8 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import { Container, Graphics } from 'pixi.js';
 import { label, mix } from '@/core/render/ink';
 import type { Theme } from '@/core/render/theme';
-import { planFar, planNear, type DieArt, type PlanStyle } from '../../../cpu/render/die/dieart';
+import * as dieart from '../../../cpu/render/die/dieart';
 import { nicGlyph, nicGlyphArea } from './nicglyph';
 import { nicGeo } from './niclayout';
 import type { NicBlock, NicBlockKind, NicLink, NicLinkKind, NicPlan } from './nicplan';
@@ -42,13 +43,15 @@ const nicTitle = (plan: NicPlan): string => {
 };
 
 /** How the die is drawn: the CPU die's art (`planFar`, `planNear`) with the card's colours and symbols. */
-function nicStyle(plan: NicPlan): PlanStyle<NicBlock, NicLink> {
+function nicStyle(plan: NicPlan): dieart.PlanStyle<NicBlock, NicLink> {
   return {
     color: (T, b) => T[NIC_KIND_COLOR[b.kind]],
     linkColor: (T, l) => T[NIC_LINK_COLOR[l.kind]],
-    frame: (b) => !!b.frame,
+    frame: (b) => Boolean(b.frame),
     symbol: (b) => nicGlyphArea(b),
-    draw: (g, T, b, _a, c, put) => nicGlyph(g, T, b, c, put, plan.input),
+    draw: (g, block, { T, color, put }) => {
+      nicGlyph({ g, T, block, color, put, input: plan.input });
+    },
     cells: () => [],
   };
 }
@@ -59,15 +62,15 @@ function nicFar(g: Graphics, T: Theme, plan: NicPlan): void {
   g.roundRect(D.x, D.y, D.w, D.h, 8)
     .fill({ color: mix(T.die, '#000000', 0.3) })
     .stroke({ width: 2.5, color: mix(T.line, T.alu, 0.5) });
-  planFar(g, T, plan.blocks, nicStyle(plan));
+  dieart.planFar(g, T, { blocks: plan.blocks, style: nicStyle(plan) });
 }
 
 /** Traces, symbols and names of a plan, and the strip under the blocks. */
-function nicNear(T: Theme, plan: NicPlan): DieArt {
-  const art = planNear(T, plan, nicStyle(plan)),
+function nicNear(T: Theme, plan: NicPlan): dieart.DieArt {
+  const art = dieart.planNear(T, plan, nicStyle(plan)),
     D = plan.die,
     sy = D.y + D.h - 30 + 15,
-    names = art.names;
+    { names } = art;
   names.addChild(label(nicTitle(plan), D.x + 14, sy, 15, T.mute, { weight: '700', a: 0.9 }));
   const legend = new Graphics();
   names.addChild(legend);
@@ -75,11 +78,11 @@ function nicNear(T: Theme, plan: NicPlan): DieArt {
   const items = NIC_LEGEND.filter((e) => e.key !== 'bad' || plan.input.heat),
     widths = items.map((e) => 14 + e.text.length * 7.4 + 14);
   let lx = D.x + D.w - 14 - widths.reduce((n, w) => n + w, 0) + 8;
-  items.forEach((e, k) => {
+  for (const [k, e] of items.entries()) {
     legend.roundRect(lx, sy - 4, 9, 9, 2).fill({ color: T[e.key] });
     names.addChild(label(e.text, lx + 14, sy, 11, T.mute, { a: 0.9 }));
-    lx += widths[k]!;
-  });
+    lx += widths[k] ?? 0;
+  }
   return art;
 }
 

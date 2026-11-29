@@ -1,14 +1,9 @@
 import { specsOfKind } from '../../board/sim/specs';
 import type { Pt } from '../../cpu/render/core/cpuplan';
-import {
-  gpuPlanInput,
-  type GpuBlock,
-  type GpuLinkKind,
-  type GpuPlan as DiePlan,
-  type GpuPlanInput,
-} from './plan/gpuplan';
+import * as gpuplan from './plan/gpuplan';
 import { DIE_GAP, gpuCells, GPU_DIE, GPU_MEM, gpuPlan as dieOf, maskParts } from './plan/gpuplans';
 import type { Rect } from '../../board/render/layout/layout';
+import { must } from '../sim/must';
 
 // The floorplan of a graphics card (docs/GPU.md section 7), in card-local units: (0, 0) is the PCB's north-west corner. The die's insides come
 // from `gpu/gpuplans.ts` (the same slicing layout and router as the CPU die) and are moved under the fans; this file lays the card round it
@@ -27,14 +22,18 @@ const SHROUD_X = 150,
 export const CARD_TOP = 150;
 
 /** The width of the two dies side by side (the layout space of a plan): the main die, the gap, the card memory. */
-const dieSpan = (kind: GpuPlanInput['kind']): number => GPU_DIE[kind].w + DIE_GAP + GPU_MEM.w;
+const dieSpan = (kind: gpuplan.GpuPlanInput['kind']): number => GPU_DIE[kind].w + DIE_GAP + GPU_MEM.w;
+
+/** The microarchitecture of a card, from its spec. */
+const kindOf = (s: ReturnType<typeof specsOfKind<'gpu'>>[number]): gpuplan.GpuPlanInput['kind'] =>
+  gpuplan.gpuPlanInput(must(s.gpu, 'card spec')).kind;
 
 /** Card size by the spec's `visual` key; the card hangs from its slot's rail (`CARD_TOP`): the fans over the dies, the main die as tall as the card. */
 export const GPU_LEN: Record<string, number> = Object.fromEntries(
-  specsOfKind('gpu').map((s) => [s.visual, dieSpan(gpuPlanInput(s.gpu!).kind) + 2 * MARGIN + SHROUD_X + TAIL]),
+  specsOfKind('gpu').map((s) => [s.visual, dieSpan(kindOf(s)) + 2 * MARGIN + SHROUD_X + TAIL]),
 );
 export const GPU_H: Record<string, number> = Object.fromEntries(
-  specsOfKind('gpu').map((s) => [s.visual, DIE_Y + GPU_DIE[gpuPlanInput(s.gpu!).kind].h + MARGIN]),
+  specsOfKind('gpu').map((s) => [s.visual, DIE_Y + GPU_DIE[kindOf(s)].h + MARGIN]),
 );
 
 /** A fan module seen edge-on, like the case fans (card-local rectangle, long side along x). */
@@ -61,15 +60,15 @@ export interface GpuPlan {
   body: Rect;
   fans: GpuFan[];
   /** The die's plan (die coordinates) and where its north-west corner is on the card. */
-  die: DiePlan;
+  die: gpuplan.GpuPlan;
   /** The main die and the memory die, card-local. */
   core: Rect;
   memory: Rect;
   origin: { x: number; y: number };
   /** Every block of the die, card-local: the hover table's parts (`id` is the plan's block id, `sm0.lanes` on a multi-SM card). */
-  blocks: { id: string; kind: GpuBlock['kind']; rect: Rect; sm: number | undefined }[];
+  blocks: { id: string; kind: gpuplan.GpuBlock['kind']; rect: Rect; sm: number | undefined }[];
   /** The routed links, moved to card-local points. */
-  links: { id: string; kind: GpuLinkKind; pts: Pt[]; lanes: number }[];
+  links: { id: string; kind: gpuplan.GpuLinkKind; pts: Pt[]; lanes: number }[];
   /** PCIe link block, on the die's west edge. */
   link: Rect;
   /** Program counter and current instruction (SM 0's front end). */
@@ -96,7 +95,7 @@ export interface GpuPlan {
   mem: Rect;
 }
 
-const FALLBACK: GpuPlanInput = {
+const FALLBACK: gpuplan.GpuPlanInput = {
   kind: 'simd',
   sms: 1,
   warps: 1,
@@ -109,70 +108,113 @@ const FALLBACK: GpuPlanInput = {
 };
 
 /** The plan input of a card, from its spec (so a new tier needs no change here). */
-function gpuInputOf(visual: string): GpuPlanInput {
+function gpuInputOf(visual: string): gpuplan.GpuPlanInput {
   const s = specsOfKind('gpu').find((x) => x.visual === visual);
-  return s?.gpu ? gpuPlanInput(s.gpu) : FALLBACK;
+  return s?.gpu ? gpuplan.gpuPlanInput(s.gpu) : FALLBACK;
 }
 
 /** Cooling fans a GPU shows along its top edge: one, two, three by tier. */
-export const gpuFanCount = (visual: string): number => Number(/(\d)$/.exec(visual)?.[1] ?? 1);
+export const gpuFanCount = (visual: string): number => Number(/\d$/u.exec(visual)?.[0] ?? 1);
 
 const cache = new Map<string, GpuPlan>();
 
+/** `n` fans spaced evenly along the shroud. */
+function fansOf(shroud: Rect, n: number): GpuFan[] {
+  const cell = shroud.w / n,
+    fw = Math.min(FAN_W, cell - 120);
+  return Array.from({ length: n }, (_, k) => ({
+    x: shroud.x + cell * (k + 0.5) - fw / 2,
+    y: FAN_Y,
+    w: fw,
+    h: FAN_H,
+  }));
+}
+
+type Die = GpuPlan['die'];
+type Move = (r: Rect) => Rect;
+
+const blockGetter =
+  (die: Die) =>
+  (id: string): gpuplan.GpuBlock =>
+    must(
+      die.blocks.find((b) => b.id === id),
+      `block ${id}`,
+    );
+
+/** The eight register rows of an SM, from its register cells (`per` columns). */
+const regRowsOf = (cells: Rect[], per: number): Rect[] =>
+  Array.from({ length: 8 }, (_, r): Rect => {
+    const a = must(cells[r * per], 'register cell'),
+      z = must(cells[r * per + per - 1], 'register cell');
+    return { x: a.x, y: a.y, w: z.x + z.w - a.x, h: a.h };
+  });
+
+interface SmInput {
+  die: Die;
+  sms: number;
+  /** Lanes of one SM. */
+  per: number;
+  /** Die coordinates to card coordinates. */
+  mv: Move;
+}
+
+/** The parts of the plan that come from the SMs: the cells of every SM, and the blocks of the first one. */
+function smParts({ die, sms, per, mv }: SmInput) {
+  const get = blockGetter(die);
+  const laneCells: Rect[] = [],
+    maskBits: Rect[] = [],
+    regSets: RegSet[] = [],
+    warpCells: GpuPlan['warpCells'] = [];
+  for (let k = 0; k < sms; k++) {
+    const p = sms > 1 ? `sm${k}.` : '';
+    laneCells.push(...gpuCells(get(`${p}lanes`)).map((r) => mv(r)));
+    maskBits.push(...maskParts(get(`${p}mask`).rect, per).bits.map((r) => mv(r)));
+    const regCells = gpuCells(get(`${p}regs`));
+    regSets.push({ lane0: k * per, cols: per, rows: regRowsOf(regCells, per).map((r) => mv(r)) });
+    const wb = die.blocks.find((b) => b.id === `${p}warps`);
+    if (wb) {
+      for (const [warp, r] of gpuCells(wb).entries()) {
+        warpCells.push({ sm: k, warp, rect: mv(r) });
+      }
+    }
+  }
+  return { laneCells, maskBits, regSets, warpCells, ...firstSm({ die, sms, per, mv }) };
+}
+
+function firstSm({ die, sms, per, mv }: SmInput) {
+  const get = blockGetter(die),
+    p = sms > 1 ? 'sm0.' : '';
+  const m = maskParts(get(`${p}mask`).rect, per),
+    banks = die.blocks.find((b) => b.id === `${p}banks`) ?? get(`${p}arb`);
+  return {
+    lanesBlock: mv(get(`${p}lanes`).rect),
+    regs: mv(get(`${p}regs`).rect),
+    mask: mv(m.strip),
+    maskStack: mv(m.stack),
+    maskSlots: m.slots.map((r) => mv(r)),
+    pc: mv((die.blocks.find((b) => b.id === 'pc') ?? get(`${p}fetch`)).rect),
+    bankBars: gpuCells(banks).map((r) => mv(r)),
+  };
+}
+
 export function gpuPlan(visual: string): GpuPlan {
   const hit = cache.get(visual);
-  if (hit) return hit;
+  if (hit) {
+    return hit;
+  }
   const input = gpuInputOf(visual),
     die = dieOf(input),
     { lanes, banks, memBytes } = input;
   const w = GPU_LEN[visual] ?? SHROUD_X + 2 * MARGIN + die.die.w + TAIL,
     h = GPU_H[visual] ?? DIE_Y + die.die.h + MARGIN;
   const shroud: Rect = { x: SHROUD_X, y: MARGIN, w: die.die.w + 2 * MARGIN, h: h - 2 * MARGIN };
-  const n = gpuFanCount(visual),
-    cell = shroud.w / n;
-  const fans: GpuFan[] = Array.from({ length: n }, (_, k) => {
-    const fw = Math.min(FAN_W, cell - 120);
-    return { x: shroud.x + cell * (k + 0.5) - fw / 2, y: FAN_Y, w: fw, h: FAN_H };
-  });
+  const fans = fansOf(shroud, gpuFanCount(visual));
   const origin = { x: SHROUD_X + MARGIN, y: DIE_Y },
     body: Rect = { x: origin.x, y: origin.y, w: die.die.w, h: die.die.h };
   const mv = (r: Rect): Rect => ({ x: r.x + origin.x, y: r.y + origin.y, w: r.w, h: r.h });
-  const get = (id: string): GpuBlock => die.blocks.find((b) => b.id === id)!;
-  const per = lanes / input.sms,
-    laneCells: Rect[] = [],
-    maskBits: Rect[] = [],
-    regSets: RegSet[] = [],
-    warpCells: GpuPlan['warpCells'] = [];
-  let first: { lanes: Rect; regs: Rect; mask: ReturnType<typeof maskParts>; pc: Rect; banks: Rect[] } | null = null;
-  for (let k = 0; k < input.sms; k++) {
-    const p = input.sms > 1 ? `sm${k}.` : '',
-      lb = get(`${p}lanes`),
-      rb = get(`${p}regs`),
-      mb = get(`${p}mask`);
-    laneCells.push(...gpuCells(lb).map(mv));
-    const m = maskParts(mb.rect, per);
-    maskBits.push(...m.bits.map(mv));
-    const rc = gpuCells(rb),
-      rows = Array.from({ length: 8 }, (_, r): Rect => {
-        const a = rc[r * per]!,
-          z = rc[r * per + per - 1]!;
-        return mv({ x: a.x, y: a.y, w: z.x + z.w - a.x, h: a.h });
-      });
-    regSets.push({ lane0: k * per, cols: per, rows });
-    const wb = die.blocks.find((b) => b.id === `${p}warps`);
-    if (wb) gpuCells(wb).forEach((r, warp) => warpCells.push({ sm: k, warp, rect: mv(r) }));
-    if (!first) {
-      const bb = die.blocks.find((b) => b.id === `${p}banks`) ?? get(`${p}arb`);
-      first = {
-        lanes: mv(lb.rect),
-        regs: mv(rb.rect),
-        mask: { ...m, strip: mv(m.strip), stack: mv(m.stack), slots: m.slots.map(mv) },
-        pc: mv((die.blocks.find((b) => b.id === 'pc') ?? get(`${p}fetch`)).rect),
-        banks: gpuCells(bb).map(mv),
-      };
-    }
-  }
-  const f = first!;
+  const get = blockGetter(die);
+  const per = lanes / input.sms;
+  const sms = smParts({ die, sms: input.sms, per, mv });
   const plan: GpuPlan = {
     visual,
     lanes,
@@ -195,20 +237,10 @@ export function gpuPlan(visual: string): GpuPlan {
       pts: l.pts.map((p): Pt => [p[0] + origin.x, p[1] + origin.y]),
     })),
     link: mv(get('pcie').rect),
-    pc: f.pc,
-    laneCells,
-    lanesBlock: f.lanes,
-    mask: f.mask.strip,
-    maskBits,
-    maskStack: f.mask.stack,
-    maskSlots: f.mask.slots,
-    regs: f.regs,
-    regRows: regSets[0]!.rows,
-    regSets,
+    ...sms,
+    regRows: must(sms.regSets[0], 'register set').rows,
     perSm: per,
     decode: mv(get(input.sms > 1 ? 'sm0.decode' : 'decode').rect),
-    warpCells,
-    bankBars: f.banks,
     mem: mv(get('dram').rect),
   };
   cache.set(visual, plan);
@@ -226,14 +258,26 @@ export interface GpuPart {
  * (`pcie`, `fetch`, `regs`, `sm0.lanes`...), the SM frames, and the shroud last. */
 export function gpuParts(p: GpuPlan): GpuPart[] {
   const out: GpuPart[] = [];
-  p.fans.forEach((f, k) => out.push({ id: `fan${k}`, rect: f, inner: false }));
-  p.laneCells.forEach((r, k) => out.push({ id: `lane${k}`, rect: r, inner: true }));
-  p.bankBars.forEach((r, k) => out.push({ id: `bank${k}`, rect: r, inner: true }));
+  for (const [k, f] of p.fans.entries()) {
+    out.push({ id: `fan${k}`, rect: f, inner: false });
+  }
+  for (const [k, r] of p.laneCells.entries()) {
+    out.push({ id: `lane${k}`, rect: r, inner: true });
+  }
+  for (const [k, r] of p.bankBars.entries()) {
+    out.push({ id: `bank${k}`, rect: r, inner: true });
+  }
   const per = p.warpCells.filter((w) => w.sm === 0).length;
-  p.warpCells.forEach((w) => out.push({ id: `warp${w.sm * per + w.warp}`, rect: w.rect, inner: true }));
+  for (const w of p.warpCells) {
+    out.push({ id: `warp${w.sm * per + w.warp}`, rect: w.rect, inner: true });
+  }
   out.push({ id: 'maskstack', rect: p.maskStack, inner: true });
-  for (const b of p.blocks.filter((x) => x.kind !== 'sm')) out.push({ id: b.id, rect: b.rect, inner: true });
-  for (const b of p.blocks.filter((x) => x.kind === 'sm')) out.push({ id: b.id, rect: b.rect, inner: true });
+  for (const b of p.blocks.filter((x) => x.kind !== 'sm')) {
+    out.push({ id: b.id, rect: b.rect, inner: true });
+  }
+  for (const b of p.blocks.filter((x) => x.kind === 'sm')) {
+    out.push({ id: b.id, rect: b.rect, inner: true });
+  }
   out.push({ id: 'fins', rect: p.shroud, inner: true });
   return out;
 }

@@ -77,7 +77,7 @@ Code: `src/features/economy/sim/bill.ts` (`billTick`, called first in `advanceBa
 - **Unpaid**: `billGraceTicks` (120) after the first unpaid bill the wall is cut (`powerCut`): a powered machine is hard-powered-off (like the power button), and the power button refuses with the reason (`Snapshot.noPowerReason`). The moment the money covers the debt it is paid and the wall comes back; the machine stays off until the player presses power. **Known risk**: a cut machine earns nothing, so a player at $0 can only recover by selling spares (`sell`); the balance of rate and grace is a placeholder to tune.
 - **Snapshot**: `bill` (`BillSnap`: rate, period, `nextTick`, `accruedWh` / `accruedCost` since the last bill, `unpaid`, `cutTick`, `cut`, `last`, `paidTotal`), null when there is no bill. Log events of kind `bill`.
 - **HUD**: a chip beside reputation: `$cost mm:ss` (running cost and time to the next bill), amber `$N due, cut in ...` while unpaid, red `CUT $N` when cut; click for the popover (rate, draw now, Wh and cost since the last bill, next and last bill, total paid).
-- **Save**: the optional `bill` block (`SavedBill` in `save.ts`, additive, no version bump) carries the meter (`wh`), the billed energy, the due tick, the unpaid amount and since when, the cut flag, the total paid and the last bill. A save without it starts a fresh meter and a new clock.
+- **Save**: the optional `bill` block (`SavedBill` in `saveTypes.ts`, additive, no version bump) carries the meter (`wh`), the billed energy, the due tick, the unpaid amount and since when, the cut flag, the total paid and the last bill. A save without it starts a fresh meter and a new clock.
 
 ## Sandbox
 

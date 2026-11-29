@@ -1,17 +1,8 @@
 // The city's soft glow (`view.ts`): the light a night photo spreads round every bright thing. The picture's bright parts go down a chain of
 // targets, each half the last and blurred on the way, then back up it, each step added to the sharper one above. So a lit window has a tight
 // halo, a lit street a wide one. The window's quad adds the result to the picture.
-import {
-  AdditiveBlending,
-  HalfFloatType,
-  NoBlending,
-  ShaderMaterial,
-  Vector2,
-  WebGLRenderTarget,
-  type Blending,
-  type Texture,
-  type WebGLRenderer,
-} from 'three';
+import { AdditiveBlending, HalfFloatType, NoBlending, ShaderMaterial, Vector2, WebGLRenderTarget } from 'three';
+import type * as threeTypes from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 /** The chain's length: its last target is 1/32 of the picture each way. */
@@ -54,89 +45,100 @@ void main() {
   gl_FragColor = vec4((side + corner * 2.0) / 12.0, 1.0);
 }`;
 
-const step = (fragmentShader: string, blending: Blending): ShaderMaterial =>
-  new ShaderMaterial({
+/** A step of the chain: its material and the uniforms it reads (see `TAP`). */
+interface Step {
+  mat: ShaderMaterial;
+  u: {
+    src: threeTypes.IUniform<threeTypes.Texture | null>;
+    fr: threeTypes.IUniform<Vector2>;
+    px: threeTypes.IUniform<Vector2>;
+  };
+}
+
+const step = (fragmentShader: string, blending: threeTypes.Blending): Step => {
+  const u: Step['u'] = { src: { value: null }, fr: { value: new Vector2(1, 1) }, px: { value: new Vector2(1, 1) } };
+  const mat = new ShaderMaterial({
     vertexShader: VERT,
     fragmentShader,
     blending,
     depthTest: false,
     depthWrite: false,
     toneMapped: false,
-    uniforms: { src: { value: null }, fr: { value: new Vector2(1, 1) }, px: { value: new Vector2(1, 1) } },
+    uniforms: { ...u },
   });
+  return { mat, u };
+};
+
+/** A target and the size of the picture in it. */
+interface Picture {
+  target: WebGLRenderTarget;
+  w: number;
+  h: number;
+}
 
 export class CityGlow {
   private levels: WebGLRenderTarget[] = [];
-  private bright = step(BRIGHT, NoBlending);
-  private down = step(DOWN, NoBlending);
-  private up = step(UP, AdditiveBlending);
-  private quad = new FullScreenQuad(this.bright);
+  private readonly bright = step(BRIGHT, NoBlending);
+  private readonly down = step(DOWN, NoBlending);
+  private readonly up = step(UP, AdditiveBlending);
+  private readonly quad = new FullScreenQuad(this.bright.mat);
 
   /** The glow, the size of half the picture. */
-  get texture(): Texture | null {
+  get texture(): threeTypes.Texture | null {
     return this.levels[0]?.texture ?? null;
   }
 
-  /** The glow of `source`, whose first `w` by `h` pixels hold the picture. */
-  run(renderer: WebGLRenderer, source: WebGLRenderTarget, w: number, h: number): void {
-    this.fit(source.width, source.height);
+  /** The glow of `source`'s picture: its target's first `w` by `h` pixels. */
+  run(renderer: threeTypes.WebGLRenderer, source: Picture): void {
+    this.fit(source.target.width, source.target.height);
     const auto = renderer.autoClear,
-      sizes: [number, number][] = [];
+      chain: Picture[] = [];
     renderer.autoClear = false;
-    let from = source,
-      fw = w,
-      fh = h;
-    this.levels.forEach((to, i) => {
-      const tw = Math.max(1, Math.ceil(fw / 2)),
-        th = Math.max(1, Math.ceil(fh / 2));
-      this.pass(renderer, i ? this.down : this.bright, from, fw, fh, to, tw, th);
-      sizes.push([tw, th]);
+    let from = source;
+    for (const [i, target] of this.levels.entries()) {
+      const to = { target, w: Math.max(1, Math.ceil(from.w / 2)), h: Math.max(1, Math.ceil(from.h / 2)) };
+      this.pass(renderer, i ? this.down : this.bright, { from, to });
+      chain.push(to);
       from = to;
-      fw = tw;
-      fh = th;
-    });
-    for (let i = LEVELS - 2; i >= 0; i--)
-      this.pass(
-        renderer,
-        this.up,
-        this.levels[i + 1]!,
-        sizes[i + 1]![0],
-        sizes[i + 1]![1],
-        this.levels[i]!,
-        sizes[i]![0],
-        sizes[i]![1],
-      );
+    }
+    let below: Picture | undefined;
+    for (const to of chain.toReversed()) {
+      if (below) {
+        this.pass(renderer, this.up, { from: below, to });
+      }
+      below = to;
+    }
     renderer.autoClear = auto;
   }
 
   private pass(
-    renderer: WebGLRenderer,
-    mat: ShaderMaterial,
-    from: WebGLRenderTarget,
-    fw: number,
-    fh: number,
-    to: WebGLRenderTarget,
-    tw: number,
-    th: number,
+    renderer: threeTypes.WebGLRenderer,
+    { mat, u }: Step,
+    { from, to }: { from: Picture; to: Picture },
   ): void {
-    mat.uniforms['src']!.value = from.texture;
-    (mat.uniforms['fr']!.value as Vector2).set(fw / from.width, fh / from.height);
-    (mat.uniforms['px']!.value as Vector2).set(1 / from.width, 1 / from.height);
-    to.viewport.set(0, 0, tw, th);
-    to.scissor.set(0, 0, tw, th);
-    to.scissorTest = true;
-    renderer.setRenderTarget(to);
+    const { width, height, texture } = from.target;
+    u.src.value = texture;
+    u.fr.value.set(from.w / width, from.h / height);
+    u.px.value.set(1 / width, 1 / height);
+    to.target.viewport.set(0, 0, to.w, to.h);
+    to.target.scissor.set(0, 0, to.w, to.h);
+    to.target.scissorTest = true;
+    renderer.setRenderTarget(to.target);
     this.quad.material = mat;
     this.quad.render(renderer);
   }
 
   /** The chain for a picture of this size: it only changes with the picture's target. */
   private fit(w: number, h: number): void {
-    const first = this.levels[0],
+    const [first] = this.levels,
       tw = Math.ceil(w / 2),
       th = Math.ceil(h / 2);
-    if (first && first.width === tw && first.height === th) return;
-    for (const t of this.levels) t.dispose();
+    if (first && first.width === tw && first.height === th) {
+      return;
+    }
+    for (const t of this.levels) {
+      t.dispose();
+    }
     this.levels = [];
     let lw = w,
       lh = h;
@@ -148,10 +150,12 @@ export class CityGlow {
   }
 
   dispose(): void {
-    for (const t of this.levels) t.dispose();
-    this.bright.dispose();
-    this.down.dispose();
-    this.up.dispose();
+    for (const t of this.levels) {
+      t.dispose();
+    }
+    this.bright.mat.dispose();
+    this.down.mat.dispose();
+    this.up.mat.dispose();
     this.quad.dispose();
   }
 }

@@ -5,6 +5,7 @@
 // coupling capacitors sit on those lines); side B's PET pairs are the system's transmitters, the card's receivers. Side B is the card's
 // component side, side A its solder side.
 import { PCIE_RAILS } from '../layout/layout';
+import { must } from '@/core/render/must';
 
 const MM = 23;
 /** How far the finger tab reaches below the slot's line, down into the slot. */
@@ -14,22 +15,37 @@ export const KEY = { at: 11.65 * MM, w: 1.9 * MM };
 /** A gold finger: its width (1 mm pitch), its length, and how far in from the tab's edge it starts. */
 export const FINGER = { w: 0.7 * MM, len: 4.2 * MM, from: 0.5 * MM };
 /** The pins on each face of an edge `lanes` wide (the CEM spec: 18, 32, 49, 82). */
-export const edgePins = (lanes: number) => (lanes <= 1 ? 18 : lanes <= 4 ? 32 : lanes <= 8 ? 49 : 82);
+export const edgePins = (lanes: number): number => {
+  if (lanes <= 1) {
+    return 18;
+  }
+  if (lanes <= 4) {
+    return 32;
+  }
+  return lanes <= 8 ? 49 : 82;
+};
 /** The tab's length for `lanes`: the 11 pins to the key, the key, the rest, half a pitch past the last. */
-export const tabLen = (lanes: number) => KEY.at + KEY.w + (edgePins(lanes) - 10.5) * MM;
+export const tabLen = (lanes: number): number => KEY.at + KEY.w + (edgePins(lanes) - 10.5) * MM;
 /**
  * A card's finger tab in slot `slot` (layout x: its bracket end and length): `lanes` wide, cut short where the card (to `x1`) or the slot ends
  * first (card3d's `pcieTab`; a NIC's copper is routed for it).
  */
 export function tabOf(slot: number, x1: number, lanes: number): { x: number; w: number } {
-  const rail = PCIE_RAILS[slot]!;
+  const rail = must(PCIE_RAILS[slot], 'PCIe rail');
   return { x: rail.x + 20, w: Math.min(Math.min(rail.w, x1 - rail.x) - 40, tabLen(lanes)) };
 }
 /** Pin `p`'s middle along the tab from its bracket end (1 mm apart, the key between 11 and 12). */
-export const pinAt = (p: number) => (p <= 11 ? (p - 0.5) * MM : KEY.at + KEY.w + (p - 11.5) * MM);
+export const pinAt = (p: number): number => (p <= 11 ? (p - 0.5) * MM : KEY.at + KEY.w + (p - 11.5) * MM);
 /** Side B's PETp pin of lane `k` (its PETn the next one). */
-export const txPin = (k: number) =>
-  k === 0 ? 14 : k < 4 ? 19 + 4 * (k - 1) : k < 8 ? 33 + 4 * (k - 4) : 50 + 4 * (k - 8);
+export const txPin = (k: number): number => {
+  if (k === 0) {
+    return 14;
+  }
+  if (k < 4) {
+    return 19 + 4 * (k - 1);
+  }
+  return k < 8 ? 33 + 4 * (k - 4) : 50 + 4 * (k - 8);
+};
 
 const lane = (side: 'PER' | 'PET', k: number) => [`${side}${k}+`, `${side}${k}-`];
 const G = 'GND';
@@ -128,6 +144,8 @@ const SIDE_B: readonly string[] = [
  */
 export function edgeNet(side: 'A' | 'B', p: number, lanes: number): string {
   const n = (side === 'A' ? SIDE_A : SIDE_B)[p - 1] ?? 'NC';
-  if (n === 'PRSNT2#') return p === edgePins(lanes) - 1 ? n : 'NC';
+  if (n === 'PRSNT2#') {
+    return p === edgePins(lanes) - 1 ? n : 'NC';
+  }
   return n;
 }

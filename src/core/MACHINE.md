@@ -9,7 +9,7 @@ Code: `src/core/sim` (import from `src/core/sim`). No DOM imports.
 - API: `addDomain(name, rate, onTick)`, `setRate(name, rate)` (a partial phase is rescaled and floored, deterministic), `getRate`, `ticks(name)`, `advance(subTicks)`, `advanceBaseTick()`, `subTicks`, `baseTicks`.
 - Cross-domain transfer: `schedule(destDomain, delayTicks, fn)` runs `fn` on the Nth upcoming destination tick (min 1) just before that tick's `onTick`. Latency is in destination ticks.
 
-## Machine (`machine.ts`)
+## Machine (`machine.ts`; one cycle of the cores is `CoreStepper` in `machineStep.ts`)
 
 `new Machine({ramSize, seed, cpuRate, displayRate, displayLatency})` owns `ram` (Uint8Array), `regs` (Int32Array(16)), `bus`, `clock`, `prng`, `display`, `status`, `intc` (the interrupt controller, always on the bus at `INTC_BASE`).
 
@@ -24,7 +24,7 @@ Code: `src/core/sim` (import from `src/core/sim`). No DOM imports.
 `new Machine({cores: n, mem})` has `n` cores (default 1). A `Core` owns what is per CPU: `regs`, `intc`, `mpu`, `timer`, `mmu`, its `engine`, and where its program starts (`entry`, 0 for core 0) and its stack (`stackTop`, the top of RAM unless given), plus the interrupt wait and guard stall counters. `machine.regs`, `intc`, `mpu`, `timer`, `mmu`, `engine` are core 0's, so single-core code is unchanged. RAM, the clock, the display, storage and every other device are shared.
 
 - With more than one core the four per-core devices are wrapped in a `BankedDevice` at the same address: an access goes to the bank of `bus.core`, the core the machine is serving (`bus.serve(k, core.mpu)`, which also picks that core's protection unit). With one core the devices are attached directly.
-- `stepCpu` steps every core in index order (a halted or missing engine does nothing), so a save and seed give the same cycles. `attach(engine, program)` powers every core on and installs the engine on core 0; `attachCore(k, engine, program, {entry, stackTop})` installs one on core k. Programs are position independent except for data addresses. Device interrupt lines go to core 0's controller (routing comes with the interrupt controller banks, `MULTICORE.md` M5).
+- `stepCpu` steps every core in index order (a halted or missing engine does nothing), so a save and seed give the same cycles. `attach(engine, program)` powers every core on and installs the engine on core 0; `attachCore(k, engine, {program, entry, stackTop})` installs one on core k. Programs are position independent except for data addresses. Device interrupt lines go to core 0's controller (routing comes with the interrupt controller banks, `MULTICORE.md` M5).
 - `mem` is the `MemSystem` ([`ENGINES.md`](ENGINES.md)) the cores share; with more than one core it is handed to every engine (`useMemSystem`) and reset by `attach`.
 
 ## Engine interface (`engine.ts`)

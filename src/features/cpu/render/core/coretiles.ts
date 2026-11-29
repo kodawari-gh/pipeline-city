@@ -3,13 +3,12 @@
 // Trace panel draws the same model as its core selector.
 
 import type { CoresSnap, OooSnap, PipeSnap } from '../../sim/pipesnap';
-import { CommitStall, DispatchStall, FetchStall } from '../../sim/engines/view';
-import { SlotKind } from '../../sim/engines/view';
-import { opClass, type OpClass } from '../die/diemotion';
+import { CommitStall, DispatchStall, FetchStall, SlotKind } from '../../sim/engines/view';
+import * as diemotion from '../die/diemotion';
 import type { CoreRate } from './corestats';
 
 /** One cell of a tile's pipeline: the class of the instruction in it, or null when nothing is. */
-export type TileCell = OpClass | null;
+export type TileCell = diemotion.OpClass | null;
 
 export interface TileModel {
   core: number;
@@ -37,17 +36,19 @@ export interface TileModel {
   sub: string;
 }
 
+/** A colour channel 0..1 as two hex digits. */
+const hexByte = (v: number): string =>
+  Math.round(v * 255)
+    .toString(16)
+    .padStart(2, '0');
+
 const hsl = (h: number, s: number, l: number): string => {
   const f = (n: number) => {
     const k = (n + h * 12) % 12;
     const a = s * Math.min(l, 1 - l);
     return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
   };
-  const c = (v: number) =>
-    Math.round(v * 255)
-      .toString(16)
-      .padStart(2, '0');
-  return `#${c(f(0))}${c(f(8))}${c(f(4))}`;
+  return `#${hexByte(f(0))}${hexByte(f(8))}${hexByte(f(4))}`;
 };
 
 /**
@@ -55,7 +56,7 @@ const hsl = (h: number, s: number, l: number): string => {
  * the thread, so the threads of one job read as one family and two jobs as two.
  */
 export function threadTint(job: number, thread: number): string {
-  const h = (((Math.imul(job >>> 0, 2654435761) >>> 0) >>> 8) % 360) / 360;
+  const h = (((Math.imul(job >>> 0, 2_654_435_761) >>> 0) >>> 8) % 360) / 360;
   const step = Math.min(7, thread) / 7;
   return hsl(h, 0.7, 0.5 + 0.18 * step);
 }
@@ -70,7 +71,7 @@ export function coreColor(core: number): string {
 }
 
 /** One structure of the out-of-order engine as a gauge: `used` of `cap` slots (each the class of the instruction in it, `done` when it has finished), and why it made no progress this cycle. */
-interface OooGauge {
+export interface OooGauge {
   name: string;
   used: number;
   cap: number;
@@ -79,7 +80,7 @@ interface OooGauge {
 }
 
 /** An execution unit: the class of the instruction in it and how far through its latency it is (0..1). */
-interface OooUnit {
+export interface OooUnit {
   name: string;
   cls: TileCell;
   progress: number;
@@ -107,7 +108,7 @@ const COMMIT_WHY: Record<number, string> = {
 };
 const UNIT_NAMES = ['ALU0', 'ALU1', 'MUL', 'LSU'];
 
-const clsOf = (op: string): TileCell => (op ? opClass(op) : null);
+const clsOf = (op: string): TileCell => (op ? diemotion.opClass(op) : null);
 
 /** The usage of each structure of an out-of-order core's snapshot, for the tile: used slots by instruction class, the stall cause, the units' progress. */
 export function oooStages(o: OooSnap): OooStages {
@@ -157,15 +158,19 @@ export function oooStages(o: OooSnap): OooStages {
 
 /** The cells of one pipeline snapshot. */
 export function pipeCells(p: PipeSnap | undefined): { cells: TileCell[]; fill: number } {
-  if (!p) return { cells: [], fill: 0 };
+  if (!p) {
+    return { cells: [], fill: 0 };
+  }
   if (p.ooo) {
     return {
-      cells: p.ooo.units.map((u) => (u.op ? opClass(u.op) : null)),
-      fill: p.ooo.rob.length ? p.ooo.robCount / p.ooo.rob.length : 0,
+      cells: p.ooo.units.map((u) => (u.op ? diemotion.opClass(u.op) : null)),
+      fill: p.ooo.rob.length > 0 ? p.ooo.robCount / p.ooo.rob.length : 0,
     };
   }
-  return { cells: p.stages.map((s) => (s.kind === SlotKind.Instr && s.op ? opClass(s.op) : null)), fill: 0 };
+  return { cells: p.stages.map((s) => (s.kind === SlotKind.Instr && s.op ? diemotion.opClass(s.op) : null)), fill: 0 };
 }
+
+const idleSub = (parked: boolean) => (parked ? 'parked' : 'kernel');
 
 /** The tiles of a multicore snapshot, in core order. `rates` are the hardware cores' rates (corestats.ts), by hardware core. */
 export function tileModels(c: CoresSnap, rates: readonly CoreRate[] = []): TileModel[] {
@@ -173,7 +178,8 @@ export function tileModels(c: CoresSnap, rates: readonly CoreRate[] = []): TileM
     const { cells, fill } = pipeCells(c.tiles[l.hw]);
     const running = l.job !== 0,
       asleep = l.parked && !running,
-      r = rates[l.hw];
+      r = rates[l.hw],
+      ooo = c.tiles[l.hw]?.ooo;
     return {
       core: l.core,
       hw: l.hw,
@@ -187,9 +193,9 @@ export function tileModels(c: CoresSnap, rates: readonly CoreRate[] = []): TileM
       stall: asleep ? 0 : (r?.stall ?? 0),
       cells: asleep ? cells.map(() => null) : cells,
       fill,
-      ooo: c.tiles[l.hw]?.ooo && !asleep ? oooStages(c.tiles[l.hw]!.ooo!) : null,
+      ooo: ooo && !asleep ? oooStages(ooo) : null,
       label: `C${l.core}`,
-      sub: running ? `T${l.thread}` : l.parked ? 'parked' : 'kernel',
+      sub: running ? `T${l.thread}` : idleSub(l.parked),
     };
   });
 }
@@ -198,10 +204,7 @@ export function tileModels(c: CoresSnap, rates: readonly CoreRate[] = []): TileM
 export function tileRect(
   k: number,
   n: number,
-  w: number,
-  gap: number,
-  maxW: number,
-  h: number,
+  { w, gap, maxW, h }: { w: number; gap: number; maxW: number; h: number },
 ): { x: number; y: number; w: number; h: number } {
   const tw = Math.min(maxW, (w - gap * (n - 1)) / n);
   return { x: k * (tw + gap), y: 0, w: tw, h };
@@ -225,7 +228,9 @@ export function washModels(c: CoresSnap, rates: readonly CoreRate[] = []): WashM
       out.push(w);
     }
     w.models.push(m);
-    if (m.selected) w.selected = true;
+    if (m.selected) {
+      w.selected = true;
+    }
   }
-  return out.sort((a, b) => a.hw - b.hw);
+  return out.toSorted((a, b) => a.hw - b.hw);
 }

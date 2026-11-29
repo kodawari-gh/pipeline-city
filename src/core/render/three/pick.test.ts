@@ -24,10 +24,10 @@ describe('the pick ray', () => {
     root.add(hit, box(0));
     root.updateMatrixWorld(true);
     const cam = camera();
-    expect(idOf(pick([root], cam, 0, 0))).toBe('socket');
+    expect(idOf(pick([root], cam, { nx: 0, ny: 0 }))).toBe('socket');
     expect(cam.layers.test(hit.layers)).toBe(false);
     expect(drawnMeshes(root)).toBe(1);
-    expect(hit.castShadow || hit.receiveShadow).toBe(false);
+    expect([hit.castShadow, hit.receiveShadow]).toStrictEqual([false, false]);
   });
 
   it('skips a hidden unseen box and a see-through mesh', () => {
@@ -38,7 +38,8 @@ describe('the pick ray', () => {
     root.add(hit, glass, part);
     root.updateMatrixWorld(true);
     hit.visible = false;
-    expect(idOf(pick([root], camera(), 0, 0))).toBe('part');
+    const cam = camera();
+    expect(idOf(pick([root], cam, { nx: 0, ny: 0 }))).toBe('part');
   });
 
   it('finds the depth of the surface behind a plate that only takes a click (`skip`)', () => {
@@ -48,8 +49,8 @@ describe('the pick ray', () => {
     root.add(plate, part);
     root.updateMatrixWorld(true);
     const cam = camera();
-    expect(pickPoint([root], cam, 0, 0)?.z).toBeCloseTo(5.5);
-    expect(pickPoint([root], cam, 0, 0, (o) => idOf(o) === 'case.side')?.z).toBeCloseTo(0.5);
-    expect(pickPoint([root], cam, 0, 0, () => true)).toBeNull();
+    expect(pickPoint([root], cam, { nx: 0, ny: 0 })?.z).toBeCloseTo(5.5);
+    expect(pickPoint([root], cam, { nx: 0, ny: 0, skip: (o) => idOf(o) === 'case.side' })?.z).toBeCloseTo(0.5);
+    expect(pickPoint([root], cam, { nx: 0, ny: 0, skip: () => true })).toBeNull();
   });
 });

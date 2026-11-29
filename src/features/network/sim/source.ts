@@ -9,7 +9,9 @@ export class NetworkSource<J extends Job> implements WorkSource<J> {
   constructor(readonly cap: number) {}
 
   offer(job: J): boolean {
-    if (this.list.length >= this.cap) return false;
+    if (this.list.length >= this.cap) {
+      return false;
+    }
     this.list.push(job);
     return true;
   }
@@ -34,16 +36,19 @@ export class NetworkSource<J extends Job> implements WorkSource<J> {
  * age band (`bandTicks` of age per band); inside a band a web offer goes before the others; then the oldest. The list is
  * in arrival order, so "oldest" is the first of equals. Returns undefined when none may start.
  */
-export function pickOffer<J extends Job & { cls: string }>(
-  offers: readonly J[],
-  now: number,
-  bandTicks: number,
-  mayStart: (j: J) => boolean,
-): J | undefined {
+export function pickOffer<J extends Job & { cls: string }>(opts: {
+  offers: readonly J[];
+  now: number;
+  bandTicks: number;
+  mayStart: (j: J) => boolean;
+}): J | undefined {
+  const { offers, now, bandTicks, mayStart } = opts;
   let best: J | undefined;
   let bestBand = -1;
   for (const j of offers) {
-    if (!mayStart(j)) continue;
+    if (!mayStart(j)) {
+      continue;
+    }
     const band = Math.floor(Math.max(0, now - j.arrival) / bandTicks);
     if (!best || band > bestBand || (band === bestBand && j.cls === 'web' && best.cls !== 'web')) {
       best = j;

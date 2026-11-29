@@ -1,20 +1,20 @@
-import { Container, Graphics } from 'pixi.js';
+import type { Container, Graphics } from 'pixi.js';
 import type { BrandId } from '@/core/render/brands';
 import { brandSprite } from '@/core/render/brands/pixi';
 import { disc } from '@/core/render/ink';
-import { BR, CASE_GLASS, type Rect } from '@/features/board/render/layout/layout';
+import * as layout from '@/features/board/render/layout/layout';
 
 export type CaseKind = 'oem' | 'matte' | 'gamer' | 'show';
-/** The look of each case tier, Mini to Full. The outside (exterior.ts) and the inside (desk/props/case.ts) both read it, so they cannot drift. */
+/** The look of each case tier, Mini to Full. The outside (exterior.ts) and the inside (desk/props/caseTones.ts) both read it, so they cannot drift. */
 export const CASE_KIND: readonly CaseKind[] = ['oem', 'matte', 'gamer', 'show'];
 
 /**
  * The glass window of a case, in world units, the same for the outside (the hole in the body) and the inside (the glass sheen): none on the
  * OEM tower's solid side (the box is its whole side), the upper part on the matte case, the full front on the gaming case and the showcase.
  */
-export function caseWindow(kind: CaseKind): Rect {
-  const gl = CASE_GLASS,
-    x0 = BR.io.x + BR.io.w + 110,
+export function caseWindow(kind: CaseKind): layout.Rect {
+  const gl = layout.CASE_GLASS,
+    x0 = layout.BR.io.x + layout.BR.io.w + 110,
     x1 = gl.x + gl.w - 56,
     inset = 56;
   return { x: x0, y: gl.y + inset, w: x1 - x0, h: (gl.h - 2 * inset) * (kind === 'matte' ? 0.74 : 1) };
@@ -27,8 +27,11 @@ export function caseWindow(kind: CaseKind): Rect {
 /** Corner cuts, clockwise from the top left: top left, top right, bottom right, bottom left (0 = square). */
 export type Cuts = [number, number, number, number];
 
+/** A box with the radius of its corners. */
+export type RoundRect = layout.Rect & { radius: number };
+
 /** The points of a rectangle with its corners cut at 45 degrees. */
-export function cutRect(x: number, y: number, w: number, h: number, [tl, tr, br, bl]: Cuts): number[] {
+export function cutRect({ x, y, w, h }: layout.Rect, [tl, tr, br, bl]: Cuts): number[] {
   return [
     x + tl,
     y,
@@ -55,28 +58,39 @@ export const CASE_CUTS: Record<CaseKind, Cuts> = { oem: SQUARE, matte: SQUARE, g
 /** The corner cuts of each kind's window: the gaming case has one cut corner, the others none. The outside and the glass sheen inside both read them. */
 export const WINDOW_CUTS: Record<CaseKind, Cuts> = { oem: SQUARE, matte: SQUARE, gamer: [0, 460, 0, 0], show: SQUARE };
 
+/** One corner's cut grown by `d`. */
+const grownCut = (v: number, d: number): number => (v ? Math.max(0, v + d) : 0);
+
 /** The cuts of a box grown by `d` on every side (a cut grows with it so the edges stay parallel); a square corner stays square. */
-export const growCuts = (c: Cuts, d: number): Cuts => c.map((v) => (v ? Math.max(0, v + d) : 0)) as Cuts;
+export const growCuts = ([tl, tr, br, bl]: Cuts, d: number): Cuts => [
+  grownCut(tl, d),
+  grownCut(tr, d),
+  grownCut(br, d),
+  grownCut(bl, d),
+];
 
 /** True if any corner is cut. */
-export const isCut = (c: Cuts) => c.some((v) => v > 0);
+export const isCut = (c: Cuts): boolean => c.some((v) => v > 0);
 
 /** A rounded box, or a box with cut corners when `cuts` is given. Returns the graphics for `.fill()` / `.stroke()`. */
-export function outline(g: Graphics, x: number, y: number, w: number, h: number, r: number, cuts?: Cuts): Graphics {
-  return cuts ? g.poly(cutRect(x, y, w, h, cuts)) : g.roundRect(x, y, w, h, r);
+export function outline(g: Graphics, r: RoundRect, cuts?: Cuts): Graphics {
+  return cuts ? g.poly(cutRect(r, cuts)) : g.roundRect(r.x, r.y, r.w, r.h, r.radius);
 }
 
 /** A grid of round holes (staggered rows) inside `r`; the caller fills. */
-export function holes(g: Graphics, r: Rect, pitch: number, rad: number) {
-  for (let y = r.y + pitch / 2, k = 0; y < r.y + r.h; y += pitch * 0.87, k++)
-    for (let x = r.x + pitch / 2 + (k % 2) * (pitch / 2); x < r.x + r.w - pitch / 4; x += pitch) g.circle(x, y, rad);
+export function holes(g: Graphics, r: layout.Rect, { pitch, rad }: { pitch: number; rad: number }): void {
+  for (let y = r.y + pitch / 2, k = 0; y < r.y + r.h; y += pitch * 0.87, k++) {
+    for (let x = r.x + pitch / 2 + (k % 2) * (pitch / 2); x < r.x + r.w - pitch / 4; x += pitch) {
+      g.circle(x, y, rad);
+    }
+  }
 }
 
 /** A honeycomb (pointy hexagons, `s` the side) inside `r`; the caller fills. */
-export function hexes(g: Graphics, r: Rect, s: number, gap: number) {
+export function hexes(g: Graphics, r: layout.Rect, { s, gap }: { s: number; gap: number }): void {
   const w = Math.sqrt(3) * s,
     hs = s - gap * 0.6;
-  for (let y = r.y + s, k = 0; y < r.y + r.h - s * 0.5; y += s * 1.5, k++)
+  for (let y = r.y + s, k = 0; y < r.y + r.h - s * 0.5; y += s * 1.5, k++) {
     for (let x = r.x + w / 2 + (k % 2) * (w / 2); x < r.x + r.w - w / 2 + 1; x += w) {
       const pts: number[] = [];
       for (let i = 0; i < 6; i++) {
@@ -85,10 +99,11 @@ export function hexes(g: Graphics, r: Rect, s: number, gap: number) {
       }
       g.poly(pts);
     }
+  }
 }
 
 /** Slanted vent slots (parallelograms leaning east), `n` of them side by side in `r`; the caller fills. */
-export function slots(g: Graphics, r: Rect, n: number, lean: number) {
+export function slots(g: Graphics, r: layout.Rect, { n, lean }: { n: number; lean: number }): void {
   const pitch = r.w / n,
     w = pitch * 0.5;
   for (let k = 0; k < n; k++) {
@@ -98,7 +113,11 @@ export function slots(g: Graphics, r: Rect, n: number, lean: number) {
 }
 
 /** A screw head: a disc with a slot, lit from the top left. */
-export function screw(g: Graphics, x: number, y: number, r: number, tone: string, edge: string) {
+export function screw(
+  g: Graphics,
+  { x, y, r }: { x: number; y: number; r: number },
+  { tone, edge }: { tone: string; edge: string },
+): void {
   disc(g, x, y, r, { fill: tone, stroke: edge, lw: Math.max(3, r * 0.14), sa: 0.8 });
   disc(g, x - r * 0.25, y - r * 0.3, r * 0.3, { fill: '#ffffff', fa: 0.25 });
   g.moveTo(x - r * 0.55, y + r * 0.1)
@@ -113,12 +132,14 @@ export function screw(g: Graphics, x: number, y: number, r: number, tone: string
 export function brandLockup(
   root: Container,
   id: BrandId,
-  x: number,
-  y: number,
-  h: number,
-  ink: string,
-  acc: string | null = null,
-  a = 0.85,
-) {
-  root.addChild(brandSprite(id, x, y, h, ink, { acc, alpha: a }));
+  {
+    x,
+    y,
+    h,
+    ink,
+    acc = null,
+    a = 0.85,
+  }: { x: number; y: number; h: number; ink: string; acc?: string | null; a?: number },
+): void {
+  root.addChild(brandSprite(id, { x, y, h, ink, acc, alpha: a }));
 }

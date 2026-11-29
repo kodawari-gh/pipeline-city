@@ -3,10 +3,10 @@
 // (`NetSnap.frames`) as a rate (`FrameMeter`); the transfers in flight are the sim's (`NetSnap.transfers`); the heat is the card's own (`DeviceSnap.tempC`,
 // `throttle`, `powerW`). Pure (no Pixi): the glyphs read it (nicglyph.ts) and the tests build it.
 import type { Snapshot } from '@/worker/protocol';
-import { getSpec, type NicSpec } from '../../../board/sim/specs';
+import * as specs from '../../../board/sim/specs';
 import type { Binding } from '../../sim/specs';
 import { linkOf } from '../jackleds';
-import { busy, lineFrames, loadOf, type FrameMeter } from '../plan/netmeter';
+import * as netmeter from '../plan/netmeter';
 import { BOARD_NIC } from './nicplan';
 
 /** A transfer in flight on the card: its job's name and how far it is. */
@@ -84,30 +84,38 @@ interface Port {
   loadW: number;
 }
 
-/** The port of the card in header slot `slot` (`BOARD_NIC`: the chip on the motherboard, which has no heat of its own in the sim) or null when the snapshot has none. */
+/** The port of the chip on the motherboard (it has no heat of its own in the sim), or null when the board has none. */
+function boardPortOf(s: Snapshot): Port | null {
+  const rated = s.board.features.ethernetMbps;
+  return rated > 0
+    ? {
+        plugged: s.net?.port.kind === 'board',
+        rated,
+        burnt: s.board.burnt,
+        hot: false,
+        tempC: 0,
+        throttleC: 0,
+        unstableC: 0,
+        damageC: 0,
+        powerW: 0,
+        idleW: 0,
+        loadW: 0,
+      }
+    : null;
+}
+
+/** The port of the card in header slot `slot` (`BOARD_NIC`: the chip on the motherboard) or null when the snapshot has none. */
 function portOf(s: Snapshot, slot: string): Port | null {
-  const net = s.net;
   if (slot === BOARD_NIC) {
-    const rated = s.board.features.ethernetMbps;
-    return rated > 0
-      ? {
-          plugged: net?.port.kind === 'board',
-          rated,
-          burnt: s.board.burnt,
-          hot: false,
-          tempC: 0,
-          throttleC: 0,
-          unstableC: 0,
-          damageC: 0,
-          powerW: 0,
-          idleW: 0,
-          loadW: 0,
-        }
-      : null;
+    return boardPortOf(s);
   }
+  const { net } = s;
   const dev = s.devices.find((d) => d.slot === slot && d.kind === 'nic');
-  if (!dev) return null;
-  const spec = getSpec(dev.spec) as NicSpec | undefined;
+  if (!dev) {
+    return null;
+  }
+  const found = specs.getSpec(dev.spec),
+    spec = found?.kind === 'nic' ? found : undefined;
   return {
     plugged: net?.port.kind === 'nic' && net.port.deviceId === dev.id,
     rated: spec?.mbps ?? 0,
@@ -124,27 +132,47 @@ function portOf(s: Snapshot, slot: string): Port | null {
 }
 
 /** The card in header slot `slot` of the snapshot as the view shows it (or the chip on the motherboard, `BOARD_NIC`), or null when the snapshot has no such card. */
-export function nicShow(
-  s: Snapshot | null | undefined,
-  slot: string,
-  meter: Pick<FrameMeter, 'rx' | 'tx'>,
-  ms: number,
-): NicShow | null {
-  const p = s ? portOf(s, slot) : null;
-  if (!s || !p) return null;
-  const net = s.net,
-    { plugged, rated } = p,
-    link = plugged && linkOf(s).pc;
-  const mbps = link ? net!.port.mbps : 0,
-    line = lineFrames(mbps),
-    rx = link ? meter.rx : 0,
-    tx = link ? meter.tx : 0;
-  const flows = (dir: 'down' | 'up'): NicFlow[] =>
-    plugged
-      ? (net?.transfers ?? []).filter((t) => t.dir === dir).map((t) => ({ label: t.label, percent: t.percent }))
-      : [];
-  // (the sim has one NIC device: its buffers are this port's only while the cable is in it)
-  const mine = plugged ? net?.stack.nic : undefined;
+function nicFlows(opts: { net: Snapshot['net'] | undefined; plugged: boolean; dir: 'down' | 'up' }): NicFlow[] {
+  const { net, plugged, dir } = opts;
+  if (!plugged) {
+    return [];
+  }
+  return (net?.transfers ?? []).filter((t) => t.dir === dir).map((t) => ({ label: t.label, percent: t.percent }));
+}
+
+function orZero(on: boolean, n: number | undefined): number {
+  return on ? (n ?? 0) : 0;
+}
+
+type PortSnap = NonNullable<ReturnType<typeof portOf>>;
+
+function nicShowPort(opts: {
+  s: Snapshot;
+  p: PortSnap;
+  plugged: boolean;
+  link: boolean;
+  mbps: number;
+}): Pick<
+  NicShow,
+  | 'powered'
+  | 'plugged'
+  | 'link'
+  | 'state'
+  | 'reason'
+  | 'mbps'
+  | 'rated'
+  | 'burnt'
+  | 'hot'
+  | 'tempC'
+  | 'throttleC'
+  | 'unstableC'
+  | 'damageC'
+  | 'powerW'
+  | 'idleW'
+  | 'loadW'
+> {
+  const { s, p, plugged, link, mbps } = opts;
+  const { net } = s;
   return {
     powered: s.powered && !s.power.tripped,
     plugged,
@@ -152,7 +180,7 @@ export function nicShow(
     state: net?.state ?? 'no-device',
     reason: net?.reason ?? null,
     mbps,
-    rated,
+    rated: p.rated,
     burnt: p.burnt,
     hot: p.hot,
     tempC: p.tempC,
@@ -162,28 +190,102 @@ export function nicShow(
     powerW: p.powerW,
     idleW: p.idleW,
     loadW: p.loadW,
+  };
+}
+
+function nicShowTraffic(opts: {
+  net: Snapshot['net'];
+  plugged: boolean;
+  rx: number;
+  tx: number;
+  line: number;
+}): Pick<
+  NicShow,
+  | 'rx'
+  | 'tx'
+  | 'rxTotal'
+  | 'txTotal'
+  | 'rxLoad'
+  | 'txLoad'
+  | 'rxAct'
+  | 'txAct'
+  | 'downs'
+  | 'ups'
+  | 'waiting'
+  | 'offers'
+  | 'binding'
+  | 'limitMbps'
+  | 'downloaded'
+  | 'uploaded'
+> {
+  const { net, plugged, rx, tx, line } = opts;
+  return {
     rx,
     tx,
-    rxTotal: plugged ? (net?.frames.rx ?? 0) : 0,
-    txTotal: plugged ? (net?.frames.tx ?? 0) : 0,
-    rxLoad: loadOf(rx, line),
-    txLoad: loadOf(tx, line),
-    rxAct: busy(rx, line),
-    txAct: busy(tx, line),
-    downs: flows('down'),
-    ups: flows('up'),
-    waiting: plugged ? (net?.uploadsWaiting ?? 0) : 0,
-    offers: plugged ? (net?.offers.length ?? 0) : 0,
+    rxTotal: orZero(plugged, net?.frames.rx),
+    txTotal: orZero(plugged, net?.frames.tx),
+    rxLoad: netmeter.loadOf(rx, line),
+    txLoad: netmeter.loadOf(tx, line),
+    rxAct: netmeter.busy(rx, line),
+    txAct: netmeter.busy(tx, line),
+    downs: nicFlows({ net, plugged, dir: 'down' }),
+    ups: nicFlows({ net, plugged, dir: 'up' }),
+    waiting: orZero(plugged, net?.uploadsWaiting),
+    offers: orZero(plugged, net?.offers.length),
     binding: plugged ? (net?.bandwidth.binding ?? null) : null,
-    limitMbps: plugged ? (net?.bandwidth.downMbps ?? 0) : 0,
-    downloaded: plugged ? (net?.counters.downloaded ?? 0) : 0,
-    uploaded: plugged ? (net?.counters.uploaded ?? 0) : 0,
+    limitMbps: orZero(plugged, net?.bandwidth.downMbps),
+    downloaded: orZero(plugged, net?.counters.downloaded),
+    uploaded: orZero(plugged, net?.counters.uploaded),
+  };
+}
+
+function nicShowBuffers(
+  mine: NonNullable<Snapshot['net']>['stack']['nic'] | undefined,
+): Pick<NicShow, 'fifo' | 'rxUsed' | 'txUsed' | 'drops' | 'dmaWords' | 'driver'> {
+  return {
     fifo: mine?.fifo ?? 0,
     rxUsed: mine?.rxUsed ?? 0,
     txUsed: mine?.txUsed ?? 0,
     drops: mine?.drops ?? 0,
     dmaWords: mine?.dmaWords ?? 0,
     driver: mine?.enabled ?? false,
+  };
+}
+
+function nicShowOf(opts: {
+  s: Snapshot;
+  p: PortSnap;
+  meter: Pick<netmeter.FrameMeter, 'rx' | 'tx'>;
+  ms: number;
+}): NicShow {
+  const { s, p, meter, ms } = opts;
+  const { net } = s,
+    { plugged } = p,
+    link = plugged && linkOf(s).pc;
+  const mbps = link ? net.port.mbps : 0,
+    line = netmeter.lineFrames(mbps),
+    rx = link ? meter.rx : 0,
+    tx = link ? meter.tx : 0;
+  // (the sim has one NIC device: its buffers are this port's only while the cable is in it)
+  const mine = plugged ? net?.stack.nic : undefined;
+  return {
+    ...nicShowPort({ s, p, plugged, link, mbps }),
+    ...nicShowTraffic({ net, plugged, rx, tx, line }),
+    ...nicShowBuffers(mine),
     ms,
   };
+}
+
+export function nicShow(opts: {
+  snap: Snapshot | null | undefined;
+  slot: string;
+  meter: Pick<netmeter.FrameMeter, 'rx' | 'tx'>;
+  ms: number;
+}): NicShow | null {
+  const { snap: s, slot, meter, ms } = opts;
+  const p = s ? portOf(s, slot) : null;
+  if (!s || !p) {
+    return null;
+  }
+  return nicShowOf({ s, p, meter, ms });
 }

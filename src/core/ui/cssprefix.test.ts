@@ -1,29 +1,47 @@
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 
 // No @types/node in this project: the file system is reached through untyped imports (tests only).
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as fsMod from 'node:fs';
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as urlMod from 'node:url';
 
-const fs = fsMod as any;
+interface NodeUrl {
+  fileURLToPath: (url: URL) => string;
+}
+interface NodeFs {
+  readFileSync: (path: string, encoding: 'utf8') => string;
+}
+const isNodeUrl = (mod: unknown): mod is NodeUrl => typeof mod === 'object' && mod !== null && 'fileURLToPath' in mod;
+const isNodeFs = (mod: unknown): mod is NodeFs => typeof mod === 'object' && mod !== null && 'readFileSync' in mod;
+assert(isNodeUrl(urlMod), 'node:url loads');
+assert(isNodeFs(fsMod), 'node:fs loads');
+const nodeUrl = urlMod;
+
+const fs = fsMod;
 
 const css: string = fs
-  .readFileSync(urlMod.fileURLToPath(new URL('ui.css', import.meta.url)), 'utf8')
-  .replaceAll(/\/\*[\s\S]*?\*\//g, '');
+  .readFileSync(nodeUrl.fileURLToPath(new URL('ui.css', import.meta.url)), 'utf8')
+  .replaceAll(/\/\*[\s\S]*?\*\//gu, '');
 /** The declaration blocks of the sheet (the inner ones of an `@media` too). */
-const blocks = [...css.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]!);
+const blocks = [...css.matchAll(/\{(?<body>[^{}]*)\}/gu)].map((m) => {
+  assert.exists(m[1]);
+  return m[1];
+});
+
+/** True when the plain property comes before its prefixed twin in one block (the minifier keeps only the last of the two). */
+const plainFirst = (b: string): boolean => {
+  const plain = b.search(/(?<![-\w])backdrop-filter\s*:/u);
+  const prefixed = b.indexOf('-webkit-backdrop-filter');
+  return plain >= 0 && prefixed !== -1 && plain < prefixed;
+};
 
 describe('ui.css vendor prefixes', () => {
   it('writes -webkit-backdrop-filter before backdrop-filter', () => {
     // The build's CSS minifier (LightningCSS) keeps only the last of a prefixed property and its twin. With the unprefixed one first the compiled
     // game kept `-webkit-backdrop-filter` alone, which Chrome ignores: every panel lost its blur in the build and kept it in `npm run dev`.
-    const bad = blocks.filter((b) => {
-      const plain = b.search(/(?<![-\w])backdrop-filter\s*:/),
-        prefixed = b.indexOf('-webkit-backdrop-filter');
-      return plain >= 0 && prefixed !== -1 && plain < prefixed;
-    });
-    expect(bad).toEqual([]);
+    const bad = blocks.filter((b) => plainFirst(b));
+    expect(bad).toStrictEqual([]);
   });
 });
 

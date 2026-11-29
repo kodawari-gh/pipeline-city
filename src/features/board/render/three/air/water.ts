@@ -3,15 +3,8 @@
 // water's temperature at that place of the loop (`waterAt`: hot from the pump to the radiator's core, cooling along its lanes, cold on the way back, heated again
 // across the pump's cold plate), and bands of light run along it at the speed of the flow. It is drawn over the picture, through the hoses and the radiator's
 // plates: the hose's own sleeve and the radiator's body glow by their temperature (`PartSkin.thermal`) round it.
-import {
-  DoubleSide,
-  Float32BufferAttribute,
-  InstancedBufferAttribute,
-  InstancedBufferGeometry,
-  Mesh,
-  ShaderMaterial,
-  type PerspectiveCamera,
-} from 'three';
+import * as THREE from 'three';
+import { must } from '@/core/render/must';
 import { THERMAL_BEND, thermalGlsl } from '@/core/render/three/thermal';
 import type { WaterNet } from './waternet';
 
@@ -84,34 +77,50 @@ const STRENGTH = 1,
 /** The water's temperature, shown from the loop's mean this many times as far (the loop's own rise is a few kelvins: on the scale the parts glow by it would not show). */
 const SPREAD = 3.5;
 
+/** What a frame of the water shows. */
+export interface WaterFrame {
+  /** The temperatures at the two ends of the thermal scale. */
+  lo: number;
+  hi: number;
+  /** The water where it leaves the pump and where it comes back. */
+  hotC: number;
+  coldC: number;
+  /** How hard the pump drives it (0 to 1; 0 is still water). */
+  flow: number;
+  /** Game seconds. */
+  dt: number;
+}
+
 /** The water of one machine, as a mesh. */
 export class Water {
-  readonly mesh: Mesh;
-  private readonly geo = new InstancedBufferGeometry();
-  private readonly mat: ShaderMaterial;
+  readonly mesh: THREE.Mesh;
+  private readonly geo = new THREE.InstancedBufferGeometry();
+  private readonly mat: THREE.ShaderMaterial;
   private phase = 0;
+  /** The water's temperature at each knot: the material reads this array. */
+  private readonly knotTemps = Array.from({ length: KNOTS }, () => 25);
 
   constructor(private readonly net: WaterNet) {
     // one strip: two ends, two sides
-    this.geo.setAttribute('corner', new Float32BufferAttribute([0, -1, 0, 1, 1, -1, 1, 1], 2));
+    this.geo.setAttribute('corner', new THREE.Float32BufferAttribute([0, -1, 0, 1, 1, -1, 1, 1], 2));
     // (`position` is needed for the draw count; the shader does not read it)
-    this.geo.setAttribute('position', new Float32BufferAttribute(new Float32Array(12), 3));
+    this.geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(12), 3));
     this.geo.setIndex([0, 1, 2, 1, 3, 2]);
     const n = net.runs.length,
       a = new Float32Array(3 * n),
       b = new Float32Array(3 * n),
       info = new Float32Array(4 * n);
-    net.runs.forEach((r, i) => {
+    for (const [i, r] of net.runs.entries()) {
       a.set(r.a, 3 * i);
       b.set(r.b, 3 * i);
       info.set([r.sa, r.sb, r.r, r.ph], 4 * i);
-    });
-    this.geo.setAttribute('iA', new InstancedBufferAttribute(a, 3));
-    this.geo.setAttribute('iB', new InstancedBufferAttribute(b, 3));
-    this.geo.setAttribute('iInfo', new InstancedBufferAttribute(info, 4));
+    }
+    this.geo.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 3));
+    this.geo.setAttribute('iB', new THREE.InstancedBufferAttribute(b, 3));
+    this.geo.setAttribute('iInfo', new THREE.InstancedBufferAttribute(info, 4));
     this.geo.instanceCount = n;
     const s = Array.from({ length: KNOTS }, (_, i) => net.stops[Math.min(i, net.stops.length - 1)] ?? 0);
-    this.mat = new ShaderMaterial({
+    this.mat = new THREE.ShaderMaterial({
       // (laid over the picture: two runs that overlap at a bend are one colour, so they add nothing; both faces, a strip's winding turns with the run's way)
       vertexShader: VERT,
       fragmentShader: FRAG,
@@ -119,11 +128,11 @@ export class Water {
       depthWrite: false,
       depthTest: false,
       toneMapped: false,
-      side: DoubleSide,
+      side: THREE.DoubleSide,
       uniforms: {
         uPixel: { value: 0.002 },
         uS: { value: s },
-        uK: { value: new Array<number>(KNOTS).fill(25) },
+        uK: { value: this.knotTemps },
         uLo: { value: 25 },
         uHi: { value: 55 },
         uStrength: { value: STRENGTH },
@@ -132,42 +141,33 @@ export class Water {
         uMove: { value: 0 },
       },
     });
-    this.mesh = new Mesh(this.geo, this.mat);
+    this.mesh = new THREE.Mesh(this.geo, this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1002;
-    this.mesh.raycast = () => {};
+    this.mesh.raycast = () => {
+      // never picked: the water is only a picture
+    };
   }
 
-  /**
-   * Per frame. `lo`, `hi`: the temperatures at the two ends of the thermal scale; `hotC`, `coldC`: the water where it leaves the pump and where it comes back;
-   * `flow`: how hard the pump drives it (0 to 1; 0 is still water); `dt`: game seconds; `pxHeight`: the view's height in pixels.
-   */
-  frame(
-    cam: PerspectiveCamera,
-    pxHeight: number,
-    lo: number,
-    hi: number,
-    hotC: number,
-    coldC: number,
-    flow: number,
-    dt: number,
-  ): void {
+  /** Per frame. `pxHeight`: the view's height in pixels. */
+  frame(cam: THREE.PerspectiveCamera, pxHeight: number, now: WaterFrame): void {
+    const { lo, hi, hotC, coldC, flow, dt } = now;
     const u = this.mat.uniforms,
       mean = (hotC + coldC) / 2,
       f = Math.max(0, Math.min(1, flow));
     this.phase = (this.phase + dt * SPEED * f) % 1000;
-    const k = u['uK']!.value as number[];
+    const k = this.knotTemps;
     for (let i = 0; i < KNOTS; i++) {
       const level = this.net.level[Math.min(i, this.net.level.length - 1)] ?? 0;
       k[i] = mean + SPREAD * (coldC + level * (hotC - coldC) - mean);
     }
-    u['uLo']!.value = lo;
-    u['uHi']!.value = hi;
-    u['uPhase']!.value = this.phase;
-    u['uMove']!.value = Math.min(1, f * 3);
+    must(u['uLo'], 'uLo').value = lo;
+    must(u['uHi'], 'uHi').value = hi;
+    must(u['uPhase'], 'uPhase').value = this.phase;
+    must(u['uMove'], 'uMove').value = Math.min(1, f * 3);
     // still water is dimmer: the pump has stopped
-    u['uStrength']!.value = STRENGTH * (0.45 + 0.55 * Math.min(1, f * 3));
-    u['uPixel']!.value = 2 / (cam.projectionMatrix.elements[5]! * Math.max(1, pxHeight));
+    must(u['uStrength'], 'uStrength').value = STRENGTH * (0.45 + 0.55 * Math.min(1, f * 3));
+    must(u['uPixel'], 'uPixel').value = 2 / (cam.projectionMatrix.elements[5] * Math.max(1, pxHeight));
   }
 
   dispose(): void {

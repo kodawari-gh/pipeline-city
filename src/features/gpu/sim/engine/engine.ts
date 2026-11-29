@@ -96,25 +96,27 @@ export interface GpuEngine {
   /** Lane slots idle through divergence, summed over instructions. */
   readonly idleLaneSlots: number;
   /** Registers zero, `activeLanes` lanes active, pc and counters back at the start. Memory is left as it is. */
-  reset(pc?: number, activeLanes?: number): void;
+  reset: (pc?: number, activeLanes?: number) => void;
   /** SMs and warps for the view; engines without warps leave it out and the port shows one SM with one warp. */
-  smViews?(): GpuSmView[];
+  smViews?: () => GpuSmView[];
   /** The caches (one L1 per SM, the shared L2) with what they hold; engines without caches leave it out. */
-  cacheViews?(): GpuCacheView[];
+  cacheViews?: () => GpuCacheView[];
   /** Run ONE card cycle. Returns the instruction issued in it, or null when the cycle was spent waiting. Throws `GpuFault` on a kernel fault. */
-  step(): GpuStep | null;
+  step: () => GpuStep | null;
 }
 
 /** Whether two configs describe the same card (every field, not a chosen few), so a new field cannot silently keep the old core. */
 export function sameGpuConfig(a: GpuConfig | null, b: GpuConfig | null): boolean {
-  if (!a || !b) return a === b;
-  const ra = { ...a, kind: a.kind ?? 'simd' } as unknown as Record<string, unknown>,
-    rb = { ...b, kind: b.kind ?? 'simd' } as unknown as Record<string, unknown>;
-  const ka = Object.keys(ra)
-    .filter((k) => ra[k] !== undefined)
-    .sort();
-  const kb = Object.keys(rb)
-    .filter((k) => rb[k] !== undefined)
-    .sort();
-  return ka.length === kb.length && ka.every((k, n) => k === kb[n] && ra[k] === rb[k]);
+  if (!a || !b) {
+    return a === b;
+  }
+  const ra = setFields(a),
+    rb = setFields(b);
+  return ra.size === rb.size && [...ra].every(([k, v]) => rb.get(k) === v);
+}
+
+/** The fields a config sets, with its `kind` filled in. */
+function setFields(c: GpuConfig): Map<string, unknown> {
+  const all = Object.entries({ ...c, kind: c.kind ?? 'simd' });
+  return new Map<string, unknown>(all.filter(([, v]) => v !== undefined));
 }

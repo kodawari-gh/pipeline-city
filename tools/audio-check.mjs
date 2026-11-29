@@ -9,352 +9,141 @@
 // Not in this check (ticket #67): loop seams (offline: `tools/loop-seams.mjs`); memory across three level-ups (vitest: music.levelKey.test.ts).
 // The decoded stem keys at boot are printed as INFO only.
 // The manifest counts are read from src/app/audio/mixTokens.ts (generated; plain JSON inside a TS const).
+// The checks are in tools/audio-check-checks.mjs, the page code in tools/audio-check-page.mjs, the server in tools/audio-check-server.mjs.
 // env: PORT (5198), CHROME_PATH (default: the installed Chrome)
 // exit: 0 all checks pass; 1 a check failed; 2 software GL or no renderer; 3 build, server or port problem
-import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { checkDecodes, checkGesture, checkSpam, instrumentedPage, settleDecodes } from './audio-check-checks.mjs';
+import { decodesSeen, stemKeys } from './audio-check-page.mjs';
+import { serveBuild } from './audio-check-server.mjs';
+import { rendererName } from './shot-page.mjs';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
-const flag = (n, d) => {
-  const i = args.indexOf('--' + n);
-  return i < 0 ? d : args[i + 1];
+/** The value after `--name`; `d` when the flag is absent; undefined when no value follows it. */
+const flag = (/** @type {string} */ n, /** @type {string} */ d) => {
+  const i = args.indexOf(`--${n}`);
+  return i === -1 ? d : args[i + 1];
 };
-const PORT = Number(process.env.PORT || 5198);
+const envPort = process.env.PORT ?? '';
+const PORT = Number(envPort === '' ? 5198 : envPort);
 const url = `http://localhost:${PORT}/`;
-const png = flag('png', '');
+const png = flag('png', '') ?? '';
 
 // ---- the manifest counts ----
-const tokens = readFileSync(resolve(ROOT, 'src/app/audio/mixTokens.ts'), 'utf8');
-const at = (key) => {
+const tokens = readFileSync(path.resolve(import.meta.dirname, '../src/app/audio/mixTokens.ts'), 'utf8');
+const at = (/** @type {string} */ key) => {
   const i = tokens.indexOf(`"${key}": {`);
-  if (i < 0) throw new Error(`no ${key} in mixTokens.ts`);
+  if (i === -1) {
+    throw new Error(`no ${key} in mixTokens.ts`);
+  }
   return i;
 };
-const field = (name, from) => {
-  const m = new RegExp(`"${name}": (\\d+)`).exec(tokens.slice(from));
-  if (!m) throw new Error(`no ${name} after ${from}`);
+const field = (/** @type {string} */ name, /** @type {number} */ from) => {
+  const m = new RegExp(`"${name}": (\\d+)`, 'u').exec(tokens.slice(from));
+  if (m === null) {
+    throw new Error(`no ${name} after ${String(from)}`);
+  }
   return Number(m[1]);
 };
-const AMB = {
+const amb = {
   amb_room_city_loop: field('samples', at('amb_room_city_loop')),
   amb_machine_hum_loop: field('samples', at('amb_machine_hum_loop')),
 };
 const MUSIC = at('music');
-const LOOP = field('loopSamples', MUSIC),
-  MENU_LOOP = field('menuLoopSamples', MUSIC),
-  PAD = field('loopPadSamples', MUSIC);
-
-// ---- the build and the server ----
-const run = (script, a) =>
-  new Promise((ok) => {
-    const p = spawn(process.execPath, [script, ...a], { cwd: ROOT, stdio: 'inherit' });
-    p.on('exit', (c) => ok(c));
-  });
-const up = async () => {
-  try {
-    return (await fetch(url)).ok;
-  } catch {
-    return false;
-  }
+const counts = {
+  amb,
+  loop: field('loopSamples', MUSIC),
+  menuLoop: field('menuLoopSamples', MUSIC),
+  pad: field('loopPadSamples', MUSIC),
 };
-if (!args.includes('--no-build')) {
-  if (await run('node_modules/vite/bin/vite.js', ['build'])) {
-    console.log('The build failed.');
-    process.exit(3);
-  }
-}
-const answers = async () => {
-  try {
-    await fetch(url);
-    return true;
-  } catch {
-    return false;
-  }
-};
-if (await answers()) {
-  console.log(`Port ${PORT} is taken by another server: set PORT to a free port.`);
-  process.exit(3);
-}
-const server = spawn(
-  process.execPath,
-  ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort'],
-  { cwd: ROOT, stdio: 'ignore' },
-);
-const stop = () => {
-  try {
-    server.kill();
-  } catch {
-    /* gone */
-  }
-};
-process.on('exit', stop);
-for (let i = 0; i < 100 && !(await up()); i++) await new Promise((r) => setTimeout(r, 300));
-if (!(await up())) {
-  console.log('The preview server did not start.');
-  stop();
-  process.exit(3);
-}
 
-// ---- the page: record every decode, context, and source start (runs before the game's scripts) ----
-function instrument() {
-  const A = (window.__audio = { contexts: [], starts: [], decodes: [], peak: 0, blocks: 0 });
-  window.__audioProbe = {}; // read by engine.ts (its voice and stem counts); absent in a normal game
-  const urls = new WeakMap();
-  const arrayBuffer = Response.prototype.arrayBuffer;
-  Response.prototype.arrayBuffer = function () {
-    const u = this.url;
-    return arrayBuffer.call(this).then((b) => {
-      urls.set(b, u);
-      return b;
-    });
-  };
-  const decode = BaseAudioContext.prototype.decodeAudioData;
-  BaseAudioContext.prototype.decodeAudioData = function (data, ...rest) {
-    const u = urls.get(data) ?? '?';
-    return decode.call(this, data, ...rest).then((buf) => {
-      A.decodes.push({ url: u, length: buf.length, rate: buf.sampleRate });
-      return buf;
-    });
-  };
-  const AC = window.AudioContext;
-  window.AudioContext = class extends AC {
-    constructor(o) {
-      super(o);
-      A.contexts.push(this);
-    }
-  };
-  // the output tap: a script processor on the node that feeds the destination (the engine's fade), muted on its own way out
-  const taps = new WeakSet();
-  const connect = AudioNode.prototype.connect;
-  AudioNode.prototype.connect = function (to, ...rest) {
-    const r = connect.call(this, to, ...rest);
-    if (to instanceof AudioDestinationNode && !taps.has(this)) {
-      taps.add(this);
-      const ctx = this.context;
-      const sp = ctx.createScriptProcessor(1024, 1, 1);
-      const mute = ctx.createGain();
-      mute.gain.value = 0;
-      connect.call(this, sp);
-      connect.call(sp, mute);
-      connect.call(mute, to);
-      sp.onaudioprocess = (e) => {
-        const d = e.inputBuffer.getChannelData(0);
-        let m = A.peak;
-        for (let i = 0; i < d.length; i++) {
-          const a = Math.abs(d[i]);
-          if (a > m) m = a;
-        }
-        A.peak = m;
-        A.blocks++;
-      };
-    }
-    return r;
-  };
-  for (const n of ['AudioScheduledSourceNode', 'AudioBufferSourceNode', 'OscillatorNode', 'ConstantSourceNode']) {
-    const P = window[n]?.prototype;
-    if (!P || !Object.prototype.hasOwnProperty.call(P, 'start')) continue;
-    const start = P.start;
-    P.start = function (...a) {
-      A.starts.push({ at: performance.now(), buffer: this.buffer?.length ?? 0 });
-      return start.apply(this, a);
-    };
-  }
-}
+const stop = await serveBuild({ port: PORT, url, skipBuild: args.includes('--no-build') });
 
+const chrome = process.env.CHROME_PATH ?? '';
 const gpu = ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'];
 const browser = await chromium.launch({
   headless: true,
-  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
+  ...(chrome === '' ? { channel: 'chrome' } : { executablePath: chrome }),
   args: gpu,
 });
+
+/** @typedef {{ name: string, detail: string, ok?: boolean, info?: boolean }} Result */
+/** @type {Result[]} */
 const results = [];
+/** @type {import('./audio-check-checks.mjs').Check} */
 const check = (name, ok, detail) => {
   results.push({ name, ok, detail });
 };
-let code = 0;
+/** True while nothing set an exit code. */
+const noExitCode = () => (process.exitCode ?? 0) === 0 || process.exitCode === '';
+
 try {
   const context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
-  const p = await context.newPage();
-  await p.addInitScript(instrument);
-  const errors = [],
-    warnings = [];
-  p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  /** @type {string[]} */
+  const errors = [];
+  /** @type {string[]} */
+  const warnings = [];
+  const p = await instrumentedPage(context, errors);
   p.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`);
-    if (m.text().includes('ambience loop length differs')) warnings.push(m.text().slice(0, 200));
+    if (m.text().includes('ambience loop length differs')) {
+      warnings.push(m.text().slice(0, 200));
+    }
   });
   await p.goto(url);
-  const renderer = await p.evaluate(() => {
-    const g = document.createElement('canvas').getContext('webgl2');
-    const e = g?.getExtension('WEBGL_debug_renderer_info');
-    return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown';
-  });
+  const renderer = await p.evaluate(rendererName);
   console.log('GL renderer:', renderer);
-  if (/swiftshader|llvmpipe|software/i.test(renderer)) {
+  if (/swiftshader|llvmpipe|software/iu.test(renderer)) {
     console.log('The browser fell back to software GL: stopping.');
     process.exitCode = 2;
     throw new Error('software GL');
   }
-  await p.waitForSelector('.pl-menu.mainmenu .pl-spine', { timeout: 150000 });
+  await p.waitForSelector('.pl-menu.mainmenu .pl-spine', { timeout: 150_000 });
 
-  // decodes run before any gesture (OfflineAudioContext): wait until they stop (3 s with no new one)
-  let last = -1,
-    still = 0;
-  for (let i = 0; i < 240 && still < 6; i++) {
-    await p.waitForTimeout(500);
-    const n = await p.evaluate(() => window.__audio.decodes.length);
-    if (n === last) still++;
-    else {
-      still = 0;
-      last = n;
-    }
-  }
-  const pre = await p.evaluate(() => ({
-    contexts: window.__audio.contexts.length,
-    starts: window.__audio.starts.length,
-  }));
-  check(
-    'no sound before the first gesture',
-    pre.contexts === 0 && pre.starts === 0,
-    `before a click: ${pre.contexts} AudioContext, ${pre.starts} source starts`,
-  );
-
-  await p.mouse.click(4, 4);
-  let unlocked = false;
-  for (let i = 0; i < 30 && !unlocked; i++) {
-    await p.waitForTimeout(300);
-    unlocked = await p.evaluate(() => window.__audio.contexts[0]?.state === 'running');
-  }
-  // the menu stem starts after the unlock, and its decode can take longer than a short wait: poll up to 20 s for a stem
-  for (let i = 0; i < 40; i++) {
-    if (await p.evaluate(() => window.__audio.decodes.some((d) => d.url.includes('/music/stems/')))) break;
-    await p.waitForTimeout(500);
-  }
-  await p.waitForTimeout(1000);
-  const post = await p.evaluate(() => ({
-    state: window.__audio.contexts[0]?.state ?? 'none',
-    contexts: window.__audio.contexts.length,
-    starts: window.__audio.starts.length,
-  }));
-  check(
-    'unlock after the first gesture',
-    unlocked && post.contexts === 1 && post.starts > pre.starts,
-    `context ${post.state}, ${post.contexts} context(s), ${post.starts - pre.starts} source start(s) after the click`,
-  );
-
-  const decodes = await p.evaluate(() => window.__audio.decodes);
-  const ambLines = [];
-  let ambOk = true;
-  for (const [id, want] of Object.entries(AMB)) {
-    const got = decodes.filter((d) => d.url.includes(`/ambience/${id}.ogg`));
-    if (!got.length) {
-      ambOk = false;
-      ambLines.push(`${id} not decoded`);
-      continue;
-    }
-    const bad = got.filter((d) => d.length !== want);
-    if (bad.length) ambOk = false;
-    ambLines.push(`${id} ${got[0].length}/${want}`);
-  }
-  check('decode ambience = manifest (exact)', ambOk, ambLines.join('; '));
-
-  const stems = decodes.filter((d) => d.url.includes('/music/stems/'));
-  const stemBad = stems.filter((d) => d.length < (d.url.includes('/music_menu_') ? MENU_LOOP : LOOP) + 2 * PAD);
-  check(
-    'decode stems >= padded length',
-    stems.length > 0 && stemBad.length === 0,
-    `${stems.length} stem(s) decoded, ${stemBad.length} short (padded: ${LOOP + 2 * PAD} game, ${MENU_LOOP + 2 * PAD} menu)`,
-  );
-
-  const keysBoot = await p.evaluate(() => window.__audioProbe.stemKeys());
+  // decodes run before any gesture (OfflineAudioContext): wait until they stop
+  await settleDecodes(p);
+  await checkGesture(p, check);
+  checkDecodes(await p.evaluate(decodesSeen), counts, check);
+  const keysBoot = await p.evaluate(stemKeys);
   results.push({ info: true, name: 'stem keys decoded at boot', detail: String(keysBoot) });
 
-  // ---- 64x spam: a second page with the cue board (`?debug`). Its buttons call playCue: the real admission and voice pool ----
-  const q = await context.newPage();
-  await q.addInitScript(instrument);
-  q.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  q.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`);
-  });
-  await q.goto(`${url}?debug`);
-  await q.waitForSelector('.pl-menu.mainmenu .pl-spine', { timeout: 150000 });
-  await q.waitForSelector('#cue-board button', { timeout: 60000 });
-  await q.mouse.click(4, 4);
-  await q.waitForFunction(() => window.__audio.contexts[0]?.state === 'running', null, { timeout: 20000 });
-  // the cue board loads every cue file: let the decodes settle (3 s with no new one) so the cues are ready to play
-  let qLast = -1,
-    qStill = 0;
-  for (let i = 0; i < 240 && qStill < 6; i++) {
-    await q.waitForTimeout(500);
-    const n = await q.evaluate(() => window.__audio.decodes.length);
-    if (n === qLast) qStill++;
-    else {
-      qStill = 0;
-      qLast = n;
-    }
+  // ---- 64x spam: a second page ----
+  await checkSpam(await instrumentedPage(context, errors), url, check);
+
+  check('no console or page error', errors.length === 0, errors.length > 0 ? errors.slice(0, 3).join(' | ') : 'none');
+  if (warnings.length > 0) {
+    check('ambience length warning', false, warnings.join(' | '));
   }
-  await q.evaluate(() => {
-    window.__audio.peak = 0;
-    window.__audio.blocks = 0;
-  });
-  const spam = await q.evaluate(
-    async (ids) => {
-      const A = window.__audio,
-        probe = window.__audioProbe;
-      const bs = ids.map((id) => [...document.querySelectorAll('#cue-board button')].find((b) => b.textContent === id));
-      if (bs.some((b) => !b)) return { missing: true };
-      const starts0 = A.starts.length,
-        t0 = performance.now();
-      let max = 0,
-        calls = 0;
-      while (performance.now() - t0 < 8000) {
-        for (const b of bs) {
-          b.click();
-          calls++;
-          max = Math.max(max, probe.voices());
-        }
-        await new Promise((r) => setTimeout(r, 15));
-      }
-      return { missing: false, calls, max, starts: A.starts.length - starts0, peak: A.peak, blocks: A.blocks };
-    },
-    ['install', 'cable_connect', 'cable_disconnect'],
-  );
-  check(
-    '64x spam: voices never above 24',
-    !spam.missing && spam.starts > 0 && spam.max <= 24,
-    spam.missing
-      ? 'cue board buttons not found'
-      : `${spam.calls} cue calls in 8 s, ${spam.starts} source starts, most voices at once ${spam.max} (cap 24)`,
-  );
-  check(
-    '64x spam: master peak under 1.0',
-    !spam.missing && spam.blocks > 0 && spam.peak < 1.0,
-    spam.missing ? 'no run' : `peak ${spam.peak.toFixed(3)} over ${spam.blocks} render blocks`,
-  );
 
-  check('no console or page error', errors.length === 0, errors.length ? errors.slice(0, 3).join(' | ') : 'none');
-  if (warnings.length) check('ambience length warning', false, warnings.join(' | '));
-
-  if (png) await p.screenshot({ path: resolve(png) });
-} catch (e) {
-  if (!process.exitCode) {
+  if (png !== '') {
+    await p.screenshot({ path: path.resolve(png) });
+  }
+} catch (error) {
+  if (noExitCode()) {
     process.exitCode = 1;
   }
-  check('run completed', false, String(e.message ?? e));
+  check('run completed', false, error instanceof Error ? error.message : String(error));
 } finally {
   await browser.close();
   stop();
 }
 
-for (const r of results)
-  console.log(r.info ? `INFO  ${r.name}: ${r.detail}` : `${r.ok ? 'PASS' : 'FAIL'}  ${r.name}: ${r.detail}`);
-const checks = results.filter((r) => !r.info);
-if (checks.some((r) => !r.ok) && !process.exitCode) process.exitCode = 1;
+/** @param {Result} r */
+function tag(r) {
+  if (r.info === true) {
+    return 'INFO';
+  }
+  return r.ok === true ? 'PASS' : 'FAIL';
+}
+for (const r of results) {
+  console.log(`${tag(r)}  ${r.name}: ${r.detail}`);
+}
+const checks = results.filter((r) => r.info !== true);
+if (checks.some((r) => r.ok !== true) && noExitCode()) {
+  process.exitCode = 1;
+}
 console.log(
   'Not in this check: loop seams (tools/loop-seams.mjs); memory across three level-ups (music.levelKey.test.ts).',
 );
-process.exit(process.exitCode ?? (checks.every((r) => r.ok) ? 0 : 1));
+process.exit(process.exitCode ?? (checks.every((r) => r.ok === true) ? 0 : 1));

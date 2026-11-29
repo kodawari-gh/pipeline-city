@@ -1,6 +1,7 @@
 // The watts behind the power lens (docs/render/power.md): where the machine's draw goes, cable by cable and part by part, from one snapshot. Directions are
 // source to sink: wall to machine, supply to board, board to part. Pure: no Three, no DOM, so it is tested alone (`ledger.test.ts`).
 import type { Snapshot } from '@/worker/protocol';
+import { must } from '@/core/render/must';
 import { assignLeads } from '@/features/board/sim/cables';
 import { fanHost } from '@/features/board/sim/board';
 import { getSpec } from '@/features/board/sim/specs';
@@ -40,9 +41,9 @@ export interface Ledger {
   /** What each regulator hands on (`out`, W: the processor's, the memory's) and what it wastes as heat (`loss`, W): it takes in the two. */
   vrm: { cpu: { out: number; loss: number }; ram: { out: number; loss: number } };
   /** Is this cable out of its socket? Only a cable the sim lists (it needs it, or it is plugged) can be. */
-  missing(id: string): boolean;
+  missing: (id: string) => boolean;
   /** The state of a cable's run. */
-  state(id: string): FlowState;
+  state: (id: string) => FlowState;
 }
 
 /** The watts as words: a decimal under 10 W, whole above. */
@@ -54,9 +55,152 @@ const HEADER: Readonly<Record<string, string>> = { cooler: 'cpufan', 'vrm-sink':
 
 const sum = (a: Iterable<number>): number => {
   let t = 0;
-  for (const x of a) t += x;
+  for (const x of a) {
+    t += x;
+  }
   return t;
 };
+
+type Device = Snapshot['devices'][number];
+/** A part's draw now: nothing while the machine is off. */
+type Watts = (d: { powerW: number }) => number;
+/** A card that may take PCIe leads. */
+interface Card {
+  slot: string;
+  loadW: number;
+  w: number;
+}
+
+/** What the split reads: the cards, the SATA drives' slots, and what the whole machine and its processor draw. */
+interface Draws {
+  w: Watts;
+  cards: Card[];
+  sata: ReadonlyMap<string, string>;
+  pcW: number;
+  cpuW: number;
+  monW: number;
+}
+
+/** What each of a card's feeds brings (each lead, and the slot): its draw in equal shares. */
+const shareOf = (c: Card): number => c.w / (assignLeads([c]).length + 1);
+
+/** The board header cable that feeds a part: a fan follows the part that hosts it, a loop's pump has its own. */
+function headerOf(s: Snapshot, d: Device): string | undefined {
+  if (d.kind !== 'fan') {
+    return HEADER[d.kind];
+  }
+  const host = fanHost(d.slot),
+    h = s.devices.find((x) => x.slot === host);
+  return h ? HEADER[h.kind] : undefined;
+}
+
+/** The fans: a heatsink's, a sink's and the pump on their board header; a case fan on its mount's cord to the hub, and the hub's cord carries them all. */
+function fanWatts(cable: Map<string, number>, s: Snapshot, w: Watts): void {
+  let hub = 0;
+  for (const d of s.devices) {
+    if (d.kind === 'fan' && fanHost(d.slot) === null) {
+      cable.set(`fan:${d.slot}`, w(d));
+      hub += w(d);
+      continue;
+    }
+    const id = headerOf(s, d);
+    if (id !== undefined) {
+      cable.set(id, (cable.get(id) ?? 0) + w(d));
+    }
+  }
+  cable.set('sysfan', hub);
+}
+
+/** Each cable's draw. A cord that is out carries nothing. */
+function cableWatts(s: Snapshot, draws: Draws, missing: (id: string) => boolean): Map<string, number> {
+  const { w, cards, pcW, cpuW } = draws;
+  const sataDrives = s.devices.filter((d) => draws.sata.has(d.slot));
+  const cable = new Map<string, number>();
+  // the PCIe leads
+  for (const l of assignLeads(cards)) {
+    const card = cards.find((q) => q.slot === l.slot);
+    cable.set(l.lead, shareOf(must(card, 'card of the lead')));
+  }
+  for (const d of sataDrives) {
+    cable.set(`${d.id}:power`, w(d));
+  }
+  fanWatts(cable, s, w);
+  cable.set('cpu', cpuW);
+  const drivesW = sum(sataDrives.map((d) => w(d))),
+    leads = [...cable].filter(([id]) => /^pcie\d*$/u.test(id)),
+    leadsW = sum(leads.map(([, x]) => x));
+  cable.set('atx', Math.max(0, pcW - cpuW - drivesW - leadsW));
+  cable.set('pcmains', pcW);
+  cable.set('monmains', draws.monW);
+  for (const [id] of cable) {
+    if (missing(id)) {
+      cable.set(id, 0);
+    }
+  }
+  return cable;
+}
+
+/** What a part takes through the board's copper. */
+function boardShare(d: Device, draws: Draws): number {
+  if (draws.sata.has(d.slot)) {
+    return 0;
+  }
+  const card = draws.cards.find((c) => c.slot === d.slot);
+  return card ? shareOf(card) : draws.w(d);
+}
+
+/** Each part's draw, its share through the board, and the draw of each kind of part. */
+function partWatts(s: Snapshot, draws: Draws): Pick<Ledger, 'part' | 'board' | 'kinds'> {
+  const part = new Map<string, number>();
+  const board = new Map<string, number>();
+  const kinds = new Map<string, KindDraw>();
+  for (const d of s.devices) {
+    if (d.kind === 'psu') {
+      part.set(d.id, draws.pcW);
+      continue;
+    }
+    part.set(d.id, draws.w(d));
+    board.set(d.id, boardShare(d, draws));
+    if (d.kind === 'display') {
+      continue;
+    }
+    const k = kinds.get(d.kind) ?? { w: 0, ids: [] };
+    k.w += draws.w(d);
+    k.ids.push(d.id);
+    kinds.set(d.kind, k);
+  }
+  return { part, board, kinds };
+}
+
+/** The regulators: the processor's hands on the processor's draw, the memory's the sticks' (what each wastes is the heat it makes: `VrmSnap.heatW`). */
+function vrmWatts(s: Snapshot, on: boolean, out: { cpu: number; ram: number }): Ledger['vrm'] {
+  const loss = (heatW: number | undefined): number => (on ? Math.max(0, heatW ?? 0) : 0);
+  return {
+    cpu: { out: out.cpu, loss: loss(s.board?.vrm?.heatW) },
+    ram: { out: out.ram, loss: loss(s.board?.ramVrm?.heatW) },
+  };
+}
+
+/** What the split reads, from a snapshot. */
+function drawsOf(s: Snapshot, on: boolean): Draws {
+  const w: Watts = (d) => (on ? d.powerW : 0);
+  const kindW = (kind: string): number => sum(s.devices.filter((d) => d.kind === kind).map((d) => w(d)));
+  const monW = kindW('display'),
+    drives = s.storage.filter((d) => d.slot.startsWith('sata'));
+  return {
+    w,
+    monW,
+    cpuW: kindW('cpu'),
+    pcW: on ? Math.max(0, s.power.totalW - monW) : 0,
+    sata: new Map(drives.map((d) => [d.slot, d.deviceId] as const)),
+    cards: s.devices
+      .filter((d) => (d.kind === 'gpu' || d.kind === 'npu') && !d.burnt)
+      .map((d) => ({ slot: d.slot, loadW: getSpec(d.spec)?.loadW ?? 0, w: w(d) })),
+  };
+}
+
+/** The state of a run that is not cut: it carries watts or stands still. */
+const flowOf = (w: number): FlowState => (w > 0.05 ? 'on' : 'idle');
 
 /**
  * Split the machine's draw over its cables: the PC cord carries what the machine takes less the monitor, the monitor's cord the monitor, the 8-pin the CPU, each
@@ -66,97 +210,27 @@ const sum = (a: Iterable<number>): number => {
  */
 export function powerLedger(s: Snapshot): Ledger {
   const on = s.powered && !s.power.off;
-  const w = (d: { powerW: number }): number => (on ? d.powerW : 0);
-  const hasPsu = s.devices.some((d) => d.kind === 'psu'),
-    hasMonitor = s.devices.some((d) => d.kind === 'display');
-  const monW = sum(s.devices.filter((d) => d.kind === 'display').map(w));
-  const cpuW = sum(s.devices.filter((d) => d.kind === 'cpu').map(w));
-  const sata = new Map(s.storage.filter((d) => d.slot.startsWith('sata')).map((d) => [d.slot, d.deviceId] as const));
-  const sataDrives = s.devices.filter((d) => sata.has(d.slot));
-  const pcW = on ? Math.max(0, s.power.totalW - monW) : 0;
-
-  const cable = new Map<string, number>();
-  // the PCIe leads: a card's share is its draw over its leads and the slot
-  const cards = s.devices
-    .filter((d) => (d.kind === 'gpu' || d.kind === 'npu') && !d.burnt)
-    .map((d) => ({ slot: d.slot, loadW: getSpec(d.spec)?.loadW ?? 0, w: w(d) }));
-  for (const l of assignLeads(cards)) {
-    const c = cards.find((q) => q.slot === l.slot)!;
-    cable.set(l.lead, c.w / (assignLeads([c]).length + 1));
-  }
-  for (const d of sataDrives) cable.set(`${d.id}:power`, w(d));
-  // the fans: a heatsink's, a sink's and the pump on their board header; a case fan on its mount's cord to the hub, and the hub's cord carries them all
-  let hub = 0;
-  for (const d of s.devices) {
-    if (d.kind === 'fan') {
-      const host = fanHost(d.slot);
-      if (host === null) {
-        cable.set(`fan:${d.slot}`, w(d));
-        hub += w(d);
-        continue;
-      }
-      const h = s.devices.find((x) => x.slot === host),
-        id = h ? HEADER[h.kind] : undefined;
-      if (id) cable.set(id, (cable.get(id) ?? 0) + w(d));
-    } else if (HEADER[d.kind]) cable.set(HEADER[d.kind]!, (cable.get(HEADER[d.kind]!) ?? 0) + w(d)); // (a loop's pump)
-  }
-  cable.set('sysfan', hub);
-  cable.set('cpu', cpuW);
-  cable.set(
-    'atx',
-    Math.max(
-      0,
-      pcW - cpuW - sum(sataDrives.map(w)) - sum([...cable].filter(([id]) => /^pcie\d*$/.test(id)).map(([, x]) => x)),
-    ),
-  );
-  cable.set('pcmains', pcW);
-  cable.set('monmains', monW);
-
+  const draws = drawsOf(s, on);
   const listed = new Map<string, boolean>(s.cables.map((c) => [c.id, c.connected]));
   const missing = (id: string): boolean => listed.get(id) === false;
-  // (a cord that is out carries nothing)
-  for (const [id] of cable) if (missing(id)) cable.set(id, 0);
-
-  const part = new Map<string, number>();
-  const board = new Map<string, number>();
-  const kinds = new Map<string, KindDraw>();
-  for (const d of s.devices) {
-    if (d.kind === 'psu') {
-      part.set(d.id, pcW);
-      continue;
-    }
-    part.set(d.id, w(d));
-    const card = cards.find((c) => c.slot === d.slot);
-    board.set(d.id, sata.has(d.slot) ? 0 : card ? card.w / (assignLeads([card]).length + 1) : w(d));
-    if (d.kind === 'display') continue;
-    const k = kinds.get(d.kind) ?? { w: 0, ids: [] };
-    k.w += w(d);
-    k.ids.push(d.id);
-    kinds.set(d.kind, k);
-  }
+  const cable = cableWatts(s, draws, missing);
+  const parts = partWatts(s, draws);
   const loadW = on ? s.power.totalW : 0;
-  // the regulators: the processor's hands on the processor's draw, the memory's the sticks' (what each wastes is the heat it makes: `VrmSnap.heatW`)
-  const vrm = {
-    cpu: { out: cpuW, loss: on ? Math.max(0, s.board?.vrm?.heatW ?? 0) : 0 },
-    ram: { out: kinds.get('ram')?.w ?? 0, loss: on ? Math.max(0, s.board?.ramVrm?.heatW ?? 0) : 0 },
-  };
   return {
     on,
-    hasPsu,
-    hasMonitor,
-    monW,
-    pcW,
+    hasPsu: s.devices.some((d) => d.kind === 'psu'),
+    hasMonitor: s.devices.some((d) => d.kind === 'display'),
+    monW: draws.monW,
+    pcW: draws.pcW,
     wallW: s.energy.wallW,
     loadW,
     budgetW: s.power.budgetW,
     tripped: s.power.tripped,
     refW: Math.max(60, loadW),
-    part,
+    ...parts,
     cable,
-    board,
-    kinds,
-    vrm,
+    vrm: vrmWatts(s, on, { cpu: draws.cpuW, ram: parts.kinds.get('ram')?.w ?? 0 }),
     missing,
-    state: (id) => (missing(id) ? 'missing' : (cable.get(id) ?? 0) > 0.05 ? 'on' : 'idle'),
+    state: (id) => (missing(id) ? 'missing' : flowOf(cable.get(id) ?? 0)),
   };
 }

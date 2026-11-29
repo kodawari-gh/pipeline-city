@@ -2,9 +2,10 @@
 // and three ways to run it: as NPU descriptors, as a GPU kernel launched once per layer, or as a CPU loop. All three compute the same
 // numbers; `networkExpected` is the plain-JS answer. Matrices are int32, row-major unless a function says tile-major.
 
+import { must } from '../../cpu/sim/must';
 import { assembleGpu } from '../../gpu/sim/isa/asm';
 import { NPU_DESC_WORDS, NPU_LAYER_WORDS, NpuOp } from '@/core/sim/memmap';
-import { Prng } from '@/core/sim/prng';
+import type { Prng } from '@/core/sim/prng';
 import type { Kernel } from '../../jobs/sim/gen/kernels';
 
 /** The batch and the layers are `M` x `M`. A grid of 4 or 8 divides it. */
@@ -31,15 +32,23 @@ export function makeNetwork(rng: Prng, layers: number): Network {
   };
 }
 
+/** A sum wrapped to int32, as the machines add. */
+// oxlint-disable-next-line unicorn/prefer-math-trunc -- `| 0` wraps the sum to int32; Math.trunc does not
+const int32 = (v: number): number => v | 0;
+
 /** The activations after each layer; the last one is the answer. */
 export function networkExpected(n: Network): number[] {
   let x = n.x0;
   for (let l = 0; l < n.layers; l++) {
-    const out = new Array<number>(M * M);
+    const w = must(n.w[l], 'layer weights'),
+      b = must(n.b[l], 'layer biases');
+    const out = Array.from({ length: M * M }, () => 0);
     for (let i = 0; i < M; i++) {
       for (let j = 0; j < M; j++) {
-        let s = n.b[l]![i]!;
-        for (let k = 0; k < M; k++) s = (s + Math.imul(n.w[l]![i * M + k]!, x[k * M + j]!)) | 0;
+        let s = b[i] ?? 0;
+        for (let k = 0; k < M; k++) {
+          s = int32(s + Math.imul(w[i * M + k] ?? 0, x[k * M + j] ?? 0));
+        }
         out[i * M + j] = Math.max(0, s);
       }
     }
@@ -49,12 +58,21 @@ export function networkExpected(n: Network): number[] {
 }
 
 /** What the job prints: the sum of the final activations, low 6 bits. */
-export const networkChecksum = (n: Network): number => networkExpected(n).reduce((s, v) => (s + v) | 0, 0) & 63;
+export const networkChecksum = (n: Network): number => {
+  let sum = 0;
+  for (const v of networkExpected(n)) {
+    sum = int32(sum + v);
+  }
+  return sum & 63;
+};
 
 // ---------- NPU path: one Layer descriptor per layer ----------
 
 /** Card memory plan for the NPU path (byte addresses). Row-major, like the other paths. */
-export const NPU_LAYOUT = { x: [0x0, 0x100] as const, w: 0x200, b: 0x800, desc: 0x900 } as const;
+export const NPU_LAYOUT = { x: [0x0, 0x1_00] as const, w: 0x2_00, b: 0x8_00, desc: 0x9_00 } as const;
+
+/** The activation buffer a layer reads: they ping-pong between the two. */
+const bufferAt = (l: number): number => NPU_LAYOUT.x[l % 2 === 0 ? 0 : 1];
 
 /**
  * The NPU's whole program: `layers` Layer descriptors (4 words each) followed by their parameter blocks (NPU_LAYER_WORDS each), as
@@ -63,18 +81,13 @@ export const NPU_LAYOUT = { x: [0x0, 0x100] as const, w: 0x200, b: 0x800, desc: 
 export function npuProgram(n: Network): { words: number[]; count: number; finalAt: number } {
   const words: number[] = [];
   const blockAt = (l: number) => NPU_LAYOUT.desc + n.layers * NPU_DESC_WORDS * 4 + l * NPU_LAYER_WORDS * 4;
-  for (let l = 0; l < n.layers; l++) words.push(NpuOp.Layer, blockAt(l), 0, 0);
   for (let l = 0; l < n.layers; l++) {
-    words.push(
-      NPU_LAYOUT.w + l * M * M * 4,
-      NPU_LAYOUT.x[l % 2]!,
-      NPU_LAYOUT.x[(l + 1) % 2]!,
-      NPU_LAYOUT.b + l * M * 4,
-      M,
-      1,
-    );
+    words.push(NpuOp.Layer, blockAt(l), 0, 0);
   }
-  return { words, count: n.layers, finalAt: NPU_LAYOUT.x[n.layers % 2]! };
+  for (let l = 0; l < n.layers; l++) {
+    words.push(NPU_LAYOUT.w + l * M * M * 4, bufferAt(l), bufferAt(l + 1), NPU_LAYOUT.b + l * M * 4, M, 1);
+  }
+  return { words, count: n.layers, finalAt: bufferAt(n.layers) };
 }
 
 /** Bytes of card memory the NPU path needs. */
@@ -83,14 +96,15 @@ export const npuBytes = (n: Network): number => NPU_LAYOUT.desc + 4 * npuProgram
 // ---------- GPU path: one kernel, one launch per layer ----------
 
 /** Card memory plan for the GPU path: 4 argument words just under the arrays, code below them. */
-export const GPU_NET_LAYOUT = { args: 0x1f0, x: [0x200, 0x300] as const, w: 0x400, b: 0xa00 } as const;
+export const GPU_NET_LAYOUT = { args: 0x1_f0, x: [0x2_00, 0x3_00] as const, w: 0x4_00, b: 0xa_00 } as const;
 
 /** The layer kernel: reads W, X, OUT and bias addresses from the argument words, so one upload serves every layer. */
 export function gpuLayerSource(lanes: number): string {
   const A = GPU_NET_LAYOUT.args;
   let k = '';
-  for (let i = 0; i < M; i++)
+  for (let i = 0; i < M; i++) {
     k += `        vld v5, ${4 * i}(v2)\n        vld v6, ${32 * i}(v3)\n        vmul v5, v5, v6\n        vadd v4, v4, v5\n`;
+  }
   return `
         lane v1
         mpush
@@ -130,8 +144,9 @@ export const gpuLayerCode = (lanes: number): Uint32Array => assembleGpu(gpuLayer
 /** cpu_layer(W = a0, X = a1, OUT = a2, bias = a3): one dense layer with relu, row-major. */
 export function cpuLayer(ns: string): Kernel {
   const body: string[] = ['li t4, 8', `${ns}_i:`, 'mv t3, a1', `${ns}_j:`, 'li t0, 0'];
-  for (let k = 0; k < M; k++)
+  for (let k = 0; k < M; k++) {
     body.push(`lw t2, ${4 * k}(a0)`, `lw t1, ${32 * k}(t3)`, 'mul t2, t2, t1', 'add t0, t0, t2');
+  }
   body.push(
     'lw t1, 0(a3)',
     'add t0, t0, t1',

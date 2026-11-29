@@ -1,4 +1,5 @@
 import type { Block, BlockKind, Pt, Rect } from '../core/cpuplan';
+import { clean, intoPin, outOfPin } from './wiring';
 
 // The geometry of the symbols drawn inside blocks (blockart.ts) that the wires need to know: where a symbol's pins are, so a link can run into the
 // symbol (the A and B of an ALU, the +4 / branch / interrupt inputs of the next-PC multiplexer) instead of stopping at the block's edge
@@ -27,9 +28,9 @@ const GLYPH_KINDS: ReadonlySet<BlockKind> = new Set<BlockKind>([
 /** Whether a block is drawn as a symbol (the dispatch stage is a queue by kind but a set of lanes by look). */
 const isGlyph = (b: Block): boolean => GLYPH_KINDS.has(b.kind) || b.id === 'disp';
 /** The lanes a dispatch stage passes at once ("4 a cycle"). */
-export const laneCount = (b: Pick<Block, 'sub'>): number => Number(/^(\d+)/.exec(b.sub ?? '')?.[1] ?? 2);
+export const laneCount = (b: Pick<Block, 'sub'>): number => Number(/^(?<lanes>\d+)/u.exec(b.sub ?? '')?.[1] ?? 2);
 /** The number of words a fetch block reads at once ("FETCH × 4"). */
-export const fetchWidth = (b: Pick<Block, 'label'>): number => Number(/×\s*(\d+)/.exec(b.label)?.[1] ?? 1);
+export const fetchWidth = (b: Pick<Block, 'label'>): number => Number(/×\s*(?<words>\d+)/u.exec(b.label)?.[1] ?? 1);
 
 /** A narrow tall block (a queue, a latch) carries its name rotated along its left side. */
 export const isTall = (b: { kind: string; rect: Rect; label: string }): boolean => {
@@ -68,8 +69,36 @@ export function latchSlots(a: Rect): Rect[] {
   return Array.from({ length: n }, (_, k) => ({ x: a.x, y: a.y + k * (a.h / n) + 1.5, w: a.w, h: a.h / n - 3 }));
 }
 
+export interface HazardGeom {
+  bx: number;
+  rd: Rect;
+  rs: Rect;
+  r: number;
+  cx: number;
+  cy: number;
+  lamp: Rect;
+}
+export interface ForwardGeom {
+  busx: number;
+  muxes: { mx: number; my: number; mw: number; mh: number }[];
+  xo: number;
+}
+export interface BundleGeom {
+  box: Rect;
+  lanes: Rect[];
+  xo: number;
+}
+export interface DeviceGeom {
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  upY: number;
+  downY: number;
+}
+
 /** The geometry of the small control symbols (shared by the drawing, the pins and the live lamps). */
-export function hazardGeom(a: Rect) {
+export function hazardGeom(a: Rect): HazardGeom {
   const bx = a.x + 2,
     rd = { x: bx + 6, y: a.y + a.h * 0.12, w: Math.min(30, a.w * 0.2), h: a.h * 0.3 },
     rs = { x: bx + 6, y: a.y + a.h * 0.58, w: rd.w, h: a.h * 0.3 };
@@ -84,7 +113,7 @@ export function hazardGeom(a: Rect) {
   };
   return { bx, rd, rs, r, cx, cy, lamp };
 }
-export function forwardGeom(a: Rect) {
+export function forwardGeom(a: Rect): ForwardGeom {
   const busx = a.x + a.w * 0.1,
     mx = a.x + a.w * 0.36,
     mw = Math.min(34, a.w * 0.2),
@@ -92,7 +121,7 @@ export function forwardGeom(a: Rect) {
   const muxes = [0, 1].map((k) => ({ mx, my: a.y + a.h * (k ? 0.54 : 0.04), mw, mh }));
   return { busx, muxes, xo: mx + mw + 16 };
 }
-export function bundleGeom(a: Rect) {
+export function bundleGeom(a: Rect): BundleGeom {
   const box = { x: a.x, y: a.y + a.h * 0.2, w: a.w * 0.34, h: a.h * 0.6 };
   const lanes = [0, 1].map((k) => ({
     x: a.x + a.w * 0.52,
@@ -102,7 +131,7 @@ export function bundleGeom(a: Rect) {
   }));
   return { box, lanes, xo: a.x + a.w - 6 };
 }
-export function deviceGeom(a: Rect) {
+export function deviceGeom(a: Rect): DeviceGeom {
   const cx = a.x + a.w * 0.36,
     cy = a.y + a.h / 2,
     rx = Math.min(a.w * 0.2, 34),
@@ -116,164 +145,140 @@ export interface Pins {
   out: Pt | null;
 }
 
+type PinsOf = (a: Rect, b: Block) => Pins;
+
+/** In at the middle of the left edge, out at the middle of the right one. */
+const through: PinsOf = ({ x, y, w, h }) => ({ ins: { in: [x, y + h / 2] }, out: [x + w, y + h / 2] });
+
+const decodePins: PinsOf = ({ x, y, w, h }, b) => {
+  const at = isVertical(b) ? y + h * 0.2 : y + Math.min(14, h * 0.4) / 2;
+  return { ins: { in: [x, at] }, out: [x + w, at] };
+};
+
+/** A multiplexer with three inputs: `at` is where it starts, `mw` its width. */
+function muxPins({ y, h }: Rect, { at: mx, mw }: { at: number; mw: number }, names: [string, string, string]): Pins {
+  const mh = Math.min(h, 40),
+    my = y + (h - mh) / 2;
+  const ins = Object.fromEntries(names.map((name, k): [string, Pt] => [name, [mx - 7, my + mh * ((k + 0.5) / 3)]]));
+  return { ins, out: [mx + mw + 7, my + mh / 2] };
+}
+
+const nextPcPins: PinsOf = (a) =>
+  muxPins(a, { at: a.x + a.w * 0.38, mw: Math.min(a.w * 0.35, 46) }, ['+4', 'br', 'irq']);
+
+const writeBackPins: PinsOf = (a) =>
+  muxPins(a, { at: a.x + a.w * 0.4, mw: Math.min(a.w * 0.3, 40) }, ['alu', 'mem', 'pc+4']);
+
+const adderPins: PinsOf = ({ x, y, w, h }) => {
+  const r = Math.min(h / 2, w / 5, 17),
+    cx = x + w / 2,
+    cy = y + h / 2;
+  return { ins: { in: [cx - r - 7, cy - r * 0.55] }, out: [cx + r + 7, cy] };
+};
+
+const aluPins: PinsOf = ({ x, y, w, h }) => {
+  const ah = Math.min(h, 56),
+    ay = y + (h - ah) / 2,
+    aw = Math.min(w * 0.5, 88),
+    ax = x + w * 0.2,
+    ow = Math.max(0, Math.min(40, x + w - (ax + aw + 8)));
+  return { ins: { in: [ax - 18, ay + ah / 2] }, out: [ax + aw + 8 + ow, ay + ah / 2] };
+};
+
+const branchPins: PinsOf = ({ x, y, w, h }) => {
+  const bh = Math.min(h, 40),
+    by = y + (h - bh) / 2,
+    bw = Math.min(w * 0.4, 56),
+    bx = x + w * 0.25;
+  return { ins: { in: [bx - 14, by + bh / 2] }, out: [bx + bw + 32, by + bh / 2] };
+};
+
+const hazardPins: PinsOf = (a) => ({ ins: { in: [hazardGeom(a).bx, a.y + a.h / 2] }, out: null });
+
+const forwardPins: PinsOf = (a) => ({
+  ins: { in: [forwardGeom(a).busx, a.y + a.h / 2] },
+  out: [a.x + a.w, a.y + a.h / 2],
+});
+
+const bundlePins: PinsOf = (a) => ({ ins: {}, out: [bundleGeom(a).xo, a.y + a.h / 2] });
+
+const devicePins: PinsOf = (a) => {
+  const g = deviceGeom(a);
+  return { ins: { in: [a.x, g.cy] }, out: [a.x + a.w, g.downY] };
+};
+
+const mulPins: PinsOf = ({ x, y, w, h }) => ({
+  ins: { in: [x + 2, y + h / 2] },
+  out: [x + w * 0.62 + Math.min(60, w * 0.3), y + h / 2],
+});
+
+const lsuPins: PinsOf = ({ x, y, w, h }) => {
+  const r = Math.min(h / 2.4, 14),
+    cx = x + r + 10;
+  return { ins: { in: [cx - r - 12, y + h / 2] }, out: [x + w, y + h / 2] };
+};
+
+/** The pins by kind of symbol (a latch has none). */
+const PINS: Partial<Record<BlockKind, PinsOf>> = {
+  pc: through,
+  fetch: through,
+  imm: through,
+  decode: decodePins,
+  nextpc: nextPcPins,
+  wb: writeBackPins,
+  pcadd: adderPins,
+  alu: aluPins,
+  branch: branchPins,
+  hazard: hazardPins,
+  forward: forwardPins,
+  bundle: bundlePins,
+  mmio: devicePins,
+  mul: mulPins,
+  lsu: lsuPins,
+};
+
 export function glyphPins(b: Block): Pins | null {
-  if (!hasSymbol(b)) return null;
-  const a = glyphArea(b);
-  if (!a) return null;
-  const { x, y, w, h } = a;
-  if (b.id === 'disp') return { ins: { in: [x, y + h / 2] }, out: [x + w, y + h / 2] };
-  switch (b.kind) {
-    case 'pc':
-    case 'fetch':
-    case 'imm':
-      return { ins: { in: [x, y + h / 2] }, out: [x + w, y + h / 2] };
-    case 'decode': {
-      if (isVertical(b)) return { ins: { in: [x, y + h * 0.2] }, out: [x + w, y + h * 0.2] };
-      const wh = Math.min(14, h * 0.4);
-      return { ins: { in: [x, y + wh / 2] }, out: [x + w, y + wh / 2] };
-    }
-    case 'nextpc': {
-      const mh = Math.min(h, 40),
-        mw = Math.min(w * 0.35, 46),
-        mx = x + w * 0.38,
-        my = y + (h - mh) / 2;
-      const iy = (k: number, n: number) => my + mh * ((k + 0.5) / n);
-      return {
-        ins: { '+4': [mx - 7, iy(0, 3)], br: [mx - 7, iy(1, 3)], irq: [mx - 7, iy(2, 3)] },
-        out: [mx + mw + 7, my + mh / 2],
-      };
-    }
-    case 'wb': {
-      const mh = Math.min(h, 40),
-        mw = Math.min(w * 0.3, 40),
-        mx = x + w * 0.4,
-        my = y + (h - mh) / 2;
-      const iy = (k: number) => my + mh * ((k + 0.5) / 3);
-      return {
-        ins: { alu: [mx - 7, iy(0)], mem: [mx - 7, iy(1)], 'pc+4': [mx - 7, iy(2)] },
-        out: [mx + mw + 7, my + mh / 2],
-      };
-    }
-    case 'pcadd': {
-      const r = Math.min(h / 2, w / 5, 17),
-        cx = x + w / 2,
-        cy = y + h / 2;
-      return { ins: { in: [cx - r - 7, cy - r * 0.55] }, out: [cx + r + 7, cy] };
-    }
-    case 'alu': {
-      const ah = Math.min(h, 56),
-        ay = y + (h - ah) / 2,
-        aw = Math.min(w * 0.5, 88),
-        ax = x + w * 0.2,
-        ow = Math.max(0, Math.min(40, x + w - (ax + aw + 8)));
-      return { ins: { in: [ax - 18, ay + ah / 2] }, out: [ax + aw + 8 + ow, ay + ah / 2] };
-    }
-    case 'branch': {
-      const bh = Math.min(h, 40),
-        by = y + (h - bh) / 2,
-        bw = Math.min(w * 0.4, 56),
-        bx = x + w * 0.25;
-      return { ins: { in: [bx - 14, by + bh / 2] }, out: [bx + bw + 32, by + bh / 2] };
-    }
-    case 'hazard': {
-      const g = hazardGeom(a);
-      return { ins: { in: [g.bx, y + h / 2] }, out: null };
-    }
-    case 'forward': {
-      const g = forwardGeom(a);
-      return { ins: { in: [g.busx, y + h / 2] }, out: [x + w, y + h / 2] };
-    }
-    case 'bundle':
-      return { ins: {}, out: [bundleGeom(a).xo, y + h / 2] };
-    case 'mmio': {
-      const g = deviceGeom(a);
-      return { ins: { in: [x, g.cy] }, out: [x + w, g.downY] };
-    }
-    case 'latch':
-      return null;
-    case 'mul':
-      return { ins: { in: [x + 2, y + h / 2] }, out: [x + w * 0.62 + Math.min(60, w * 0.3), y + h / 2] };
-    case 'lsu': {
-      const r = Math.min(h / 2.4, 14),
-        cx = x + r + 10;
-      return { ins: { in: [cx - r - 12, y + h / 2] }, out: [x + w, y + h / 2] };
-    }
-    default:
-      return null;
+  const a = hasSymbol(b) ? glyphArea(b) : null;
+  if (!a) {
+    return null;
   }
+  const pinsOf = b.id === 'disp' ? through : PINS[b.kind];
+  return pinsOf ? pinsOf(a, b) : null;
+}
+
+/** Which input of the next-PC multiplexer a link feeds. */
+function nextPcInput(linkId: string): string {
+  if (linkId.includes('pcadd')) {
+    return '+4';
+  }
+  return linkId.includes('irq') ? 'irq' : 'br';
 }
 
 /** The input pin a link enters a symbol at (the next-PC multiplexer has three, write-back three). */
 export function inPinFor(b: Block, linkId: string, pins: Pins): Pt | undefined {
-  if (b.kind === 'nextpc') return pins.ins[linkId.includes('pcadd') ? '+4' : linkId.includes('irq') ? 'irq' : 'br'];
-  if (b.kind === 'wb') return pins.ins[/lsu|l3|mem/.test(linkId) ? 'mem' : 'alu'];
+  if (b.kind === 'nextpc') {
+    return pins.ins[nextPcInput(linkId)];
+  }
+  if (b.kind === 'wb') {
+    return pins.ins[/lsu|l3|mem/u.test(linkId) ? 'mem' : 'alu'];
+  }
   return pins.ins['in'] ?? Object.values(pins.ins)[0];
-}
-
-const sideOf = (p: Pt, r: Rect): 'W' | 'E' | 'N' | 'S' =>
-  Math.abs(p[0] - r.x) < 0.6 ? 'W' : Math.abs(p[0] - (r.x + r.w)) < 0.6 ? 'E' : Math.abs(p[1] - r.y) < 0.6 ? 'N' : 'S';
-
-const clean = (pts: Pt[]): Pt[] => {
-  const out: Pt[] = [];
-  for (const p of pts) {
-    const n = out.length;
-    if (n >= 1 && out[n - 1]![0] === p[0] && out[n - 1]![1] === p[1]) continue;
-    if (n >= 2) {
-      const u = out[n - 2]!,
-        v = out[n - 1]!;
-      if ((u[0] === v[0] && v[0] === p[0]) || (u[1] === v[1] && v[1] === p[1])) out.pop();
-    }
-    out.push(p);
-  }
-  return out;
-};
-
-/** The trace from a block's edge point `e` into the symbol's input pin `p`: through a channel just left of the pins, so it never crosses the symbol. */
-function intoPin(b: Block, e: Pt, p: Pt): Pt[] {
-  const r = b.rect,
-    xc = Math.max(r.x + 4, p[0] - 5),
-    top = r.y + 5,
-    bot = r.y + r.h - 4;
-  switch (sideOf(e, r)) {
-    case 'W':
-      return [e, [xc, e[1]], [xc, p[1]], p];
-    case 'N':
-      return [e, [e[0], top], [xc, top], [xc, p[1]], p];
-    case 'S':
-      return [e, [e[0], bot], [xc, bot], [xc, p[1]], p];
-    default:
-      return [e, [e[0] - 4, e[1]], [e[0] - 4, top], [xc, top], [xc, p[1]], p];
-  }
-}
-
-/** The trace from a symbol's output pin `p` out to the block's edge point `e`, through a channel just right of the symbol. */
-function outOfPin(b: Block, p: Pt, e: Pt): Pt[] {
-  const r = b.rect,
-    xr = Math.min(r.x + r.w - 4, p[0] + 5),
-    top = r.y + 5,
-    bot = r.y + r.h - 4;
-  switch (sideOf(e, r)) {
-    case 'E':
-      return [p, [xr, p[1]], [xr, e[1]], e];
-    case 'N':
-      return [p, [xr, p[1]], [xr, top], [e[0], top], e];
-    case 'S':
-      return [p, [xr, p[1]], [xr, bot], [e[0], bot], e];
-    default:
-      return [p, [xr, p[1]], [xr, top], [r.x + 4, top], [r.x + 4, e[1]], e];
-  }
 }
 
 /**
  * Run a routed link on into the symbols it joins: out of the output pin of its `from` block, in at the input pin of its `to` block (where those
  * blocks have a symbol). The routed part between the two edges is unchanged.
  */
-export function dockLink(from: Block, to: Block, id: string, pts: Pt[]): Pt[] {
-  if (pts.length < 2) return pts;
+export function dockLink({ from, to, id }: { from: Block; to: Block; id: string }, pts: Pt[]): Pt[] {
+  const [first] = pts,
+    last = pts.at(-1);
+  if (pts.length < 2 || !first || !last) {
+    return pts;
+  }
   const pf = glyphPins(from),
     pt = glyphPins(to);
-  const head = pf?.out ? outOfPin(from, pf.out, pts[0]!) : [pts[0]!];
+  const head = pf?.out ? outOfPin(from, pf.out, first) : [first];
   const pin = pt ? inPinFor(to, id, pt) : undefined;
-  const tail = pin ? intoPin(to, pts[pts.length - 1]!, pin) : [pts[pts.length - 1]!];
+  const tail = pin ? intoPin(to, last, pin) : [last];
   return clean([...head, ...pts.slice(1, -1), ...tail]);
 }

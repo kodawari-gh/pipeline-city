@@ -1,7 +1,8 @@
 // The case and the board of Build my PC (docs/PC_PARTS.md "Build my PC mode"): why a new one is refused, and its fit, run whole on the game: the parts in
 // its way come out, the case or board is fitted, and those parts go back. The Build session's commands (`buildsession.ts`) use both. Pure TS: no DOM.
 import type { Game } from '@/worker/game/game';
-import { caseHolds, upgradeBoard, upgradeCase } from './board';
+import { caseHolds, upgradeCase } from './board';
+import { upgradeBoard } from './boardEdit';
 import { FitJob } from './buildfit';
 import { stateOf } from './buildscript';
 import type { Shown } from './buildspecs';

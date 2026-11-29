@@ -2,8 +2,8 @@
 // `stressAmount` is the pure function of the snapshot (music.ts). Layer ids: `music_shimmer_<KEY>`, `music_stress_<KEY>`, `music_bed_<KEY>`.
 // Gains are linear: dB = the token dB (MIX.music.layerGainDb) + 20 log10(target) (music-spec.md §4 and §8). The spec names no call for a low-pass, so the fake
 // records every call by name and a filter is found by its frequency argument (4000 or 3000 Hz).
-import { describe, expect, it } from 'vitest';
-import { createDirector, type DirectorSnap } from './director';
+import { assert, describe, expect, it } from 'vitest';
+import * as audioDirector from './director';
 import { keyName, keyPcForLevel } from './keys';
 import { MIX } from './mixTokens';
 import { BAR_S, stressAmount } from './music';
@@ -13,29 +13,50 @@ interface Rec {
   args: unknown[];
 }
 
+/** The calls named `name` on the stem `id`. */
+const callsOn = (calls: Rec[], name: string, id: string): Rec[] =>
+  calls.filter((c) => c.name === name && c.args[0] === id);
+
+/** True when a call names this id and carries this frequency (a low-pass). */
+const isFilteredAt = (calls: Rec[], id: string, hz: number): boolean =>
+  calls.some((c) => c.args[0] === id && c.args.includes(hz));
+
+/** The low-pass calls at `hz` on the stem `id`. */
+const lowPassCallsAt = (calls: Rec[], id: string, hz: number): Rec[] =>
+  callsOn(calls, 'setMusicLowpass', id).filter((c) => c.args[1] === hz);
+
 /** A fake sink: every method call is recorded by name and arguments, whatever the name. */
 function recordingBackend() {
   const calls: Rec[] = [];
-  const sink = new Proxy({} as Record<string, (...a: unknown[]) => void>, {
-    get: (_t, name) => (typeof name === 'string' ? (...args: unknown[]) => void calls.push({ name, args }) : undefined),
-    has: () => true,
-  });
+  const sink = new Proxy(
+    {},
+    {
+      get: (_t, name) =>
+        typeof name === 'string' ? (...args: unknown[]) => void calls.push({ name, args }) : undefined,
+      has: () => true,
+    },
+  );
   return {
-    sink: sink as unknown as Parameters<typeof createDirector>[0],
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the Proxy records every call, so it stands in for the whole sink
+    sink: sink as unknown as Parameters<typeof audioDirector.createDirector>[0],
     calls,
     named: (name: string) => calls.filter((c) => c.name === name),
     /** The last gain (dB) sent for an id, or undefined. */
     lastGain: (id: string): number | undefined => {
-      const g = calls.filter((c) => c.name === 'setMusicGain' && c.args[0] === id);
-      return g.length ? (g.at(-1)!.args[1] as number) : undefined;
+      const gain = callsOn(calls, 'setMusicGain', id).at(-1)?.args[1];
+      return typeof gain === 'number' ? gain : undefined;
     },
     /** The last start or stop for an id: 'start', 'stop', or undefined. */
     lastOn: (id: string): 'start' | 'stop' | undefined => {
       const on = calls.filter((c) => (c.name === 'startMusic' || c.name === 'stopMusic') && c.args[0] === id);
-      return on.length ? (on.at(-1)!.name === 'startMusic' ? 'start' : 'stop') : undefined;
+      const latest = on.at(-1);
+      if (latest === undefined) {
+        return undefined;
+      }
+      return latest.name === 'startMusic' ? 'start' : 'stop';
     },
     /** A call that names this id and carries this frequency (a low-pass). */
-    filtered: (id: string, hz: number) => calls.some((c) => c.args[0] === id && c.args.includes(hz)),
+    filtered: (id: string, hz: number) => isFilteredAt(calls, id, hz),
   };
 }
 
@@ -44,17 +65,16 @@ const keyed = (layer: string, level: number) => `music_${layer}_${keyOf(level)}`
 const tokenDb = (layer: keyof typeof MIX.music.layerGainDb) => MIX.music.layerGainDb[layer];
 const linear = (db: number) => 10 ** (db / 20);
 
-interface Extra {
-  net?: { state: string; transfers?: unknown[] };
-  keyActivity?: string;
+type Extra = Pick<Partial<audioDirector.DirectorSnap>, 'net' | 'keyActivity' | 'vrm' | 'power' | 'bill'> & {
   devices?: { id: string; throttle: number; tempC?: number }[];
-  vrm?: { loadRatio: number; tempC?: number; throttleC?: number; damageC?: number };
-  power?: { totalW: number; budgetW: number; tripped?: boolean };
-  bill?: { unpaid: number };
-}
+};
 
 /** A game snapshot with the fields the layers read. Healthy unless `extra` says otherwise. */
-function snapOf(level: number, phase = 'running', extra: Extra = {}): DirectorSnap {
+function snapOf(
+  level: number,
+  phase: audioDirector.DirectorSnap['phase'] = 'running',
+  extra: Extra = {},
+): audioDirector.DirectorSnap {
   return {
     log: [],
     level: { level },
@@ -65,13 +85,13 @@ function snapOf(level: number, phase = 'running', extra: Extra = {}): DirectorSn
     power: { totalW: 10, budgetW: 100, tripped: false },
     bill: { unpaid: 0 },
     ...extra,
-  } as unknown as DirectorSnap;
+  };
 }
 
 /** A director in the running game at `level`, unlocked, with one snapshot played. */
 function game(level: number, extra: Extra = {}) {
   const b = recordingBackend();
-  const d = createDirector(b.sink);
+  const d = audioDirector.createDirector(b.sink);
   d.onUnlock();
   d.onScene('game');
   d.onSnapshot(snapOf(level, 'running', extra));
@@ -81,20 +101,20 @@ function game(level: number, extra: Extra = {}) {
 const SH = (level: number) => keyed('shimmer', level);
 const ST = (level: number) => keyed('stress', level);
 
-describe('stressAmount: the worst term, clamped to 0..1', () => {
-  const snap = (opts: {
-    throttles?: number[];
-    loadRatio?: number;
-    totalW?: number;
-    budgetW?: number;
-    tempC?: number;
-  }) =>
-    ({
-      devices: (opts.throttles ?? [1]).map((throttle, i) => ({ id: `d${i}`, throttle, tempC: 40 })),
-      vrm: { loadRatio: opts.loadRatio ?? 0.5, tempC: opts.tempC ?? 40, throttleC: 90, damageC: 105 },
-      power: { totalW: opts.totalW ?? 10, budgetW: opts.budgetW ?? 100, tripped: false },
-    }) as unknown as Parameters<typeof stressAmount>[0];
+/** The parts of a snapshot that `stressAmount` reads. Healthy unless `opts` says otherwise. */
+const snap = (opts: {
+  throttles?: number[];
+  loadRatio?: number;
+  totalW?: number;
+  budgetW?: number;
+  tempC?: number;
+}) => ({
+  devices: (opts.throttles ?? [1]).map((throttle, i) => ({ id: `d${i}`, throttle, tempC: 40 })),
+  vrm: { loadRatio: opts.loadRatio ?? 0.5, tempC: opts.tempC ?? 40, throttleC: 90, damageC: 105 },
+  power: { totalW: opts.totalW ?? 10, budgetW: opts.budgetW ?? 100, tripped: false },
+});
 
+describe('stressAmount: the worst term, clamped to 0..1', () => {
   it('a healthy machine has no stress', () => {
     expect(stressAmount(snap({}))).toBe(0);
   });
@@ -137,7 +157,8 @@ describe('stressAmount: the worst term, clamped to 0..1', () => {
   it('a power ratio over the budget is its own term', () => {
     const power = stressAmount(snap({ totalW: 115, budgetW: 100 }));
     const both = stressAmount(snap({ totalW: 115, budgetW: 100, loadRatio: 1.05 }));
-    expect(both).toBe(Math.max(power, stressAmount(snap({ loadRatio: 1.05 }))));
+    const loadOnly = stressAmount(snap({ loadRatio: 1.05 }));
+    expect(both).toBe(Math.max(power, loadOnly));
   });
 
   it('stays within 0..1 for extreme input', () => {
@@ -175,9 +196,12 @@ describe('shimmer: plays while data flows', () => {
 
   it('saturated: +2 dB over the link-up level, with a 4 kHz low-pass', () => {
     const { b, d } = game(1, { net: { state: 'link-up', transfers: [] } });
-    const linkUp = b.lastGain(SH(1))!;
+    const linkUp = b.lastGain(SH(1));
+    assert.exists(linkUp);
     d.onSnapshot(snapOf(1, 'running', { net: { state: 'saturated', transfers: [] } }));
-    expect(b.lastGain(SH(1))! - linkUp).toBeCloseTo(2, 9);
+    const lastGainResult = b.lastGain(SH(1));
+    assert.exists(lastGainResult);
+    expect(lastGainResult - linkUp).toBeCloseTo(2, 9);
     expect(b.lastGain(SH(1))).toBeCloseTo(tokenDb('shimmer') + 2, 9);
     expect(b.filtered(SH(1), 4000)).toBe(true);
   });
@@ -195,9 +219,10 @@ describe('shimmer: plays while data flows', () => {
   it('link down with no data fades the shimmer out over one bar', () => {
     const { b, d } = game(1, { net: { state: 'link-up', transfers: [] } });
     d.onSnapshot(snapOf(1, 'running', { net: { state: 'down', transfers: [] } }));
-    const stop = b.calls.filter((c) => c.name === 'stopMusic' && c.args[0] === SH(1)).at(-1);
+    const stop = callsOn(b.calls, 'stopMusic', SH(1)).at(-1);
     expect(stop).toBeDefined();
-    expect(stop!.args[1] as number).toBeCloseTo(BAR_S * 1000, 0);
+    assert.exists(stop);
+    expect(stop.args[1]).toBeCloseTo(BAR_S * 1000, 0);
   });
 });
 
@@ -217,7 +242,11 @@ describe('stress: the layer follows stressAmount', () => {
   it('more stress is louder: the layer gain rises with stressAmount', () => {
     const mild = game(1, { vrm: { loadRatio: 1.1 } });
     const hard = game(1, { vrm: { loadRatio: 1.6 } });
-    expect(linear(hard.b.lastGain(ST(1))!)).toBeGreaterThan(linear(mild.b.lastGain(ST(1))!));
+    const hardGain = hard.b.lastGain(ST(1));
+    assert.exists(hardGain);
+    const mildGain = mild.b.lastGain(ST(1));
+    assert.exists(mildGain);
+    expect(linear(hardGain)).toBeGreaterThan(linear(mildGain));
   });
 
   it('the gain is linear: stress^1.5 on the token dB (loadRatio 1.1 is stress 0.5: -15 dB)', () => {
@@ -227,16 +256,18 @@ describe('stress: the layer follows stressAmount', () => {
 
   it('the stress layer enters over one bar', () => {
     const { b } = game(1, stressed);
-    const start = b.calls.filter((c) => c.name === 'startMusic' && c.args[0] === ST(1)).at(-1);
-    expect(start!.args[1] as number).toBeCloseTo(BAR_S * 1000, 0);
+    const start = callsOn(b.calls, 'startMusic', ST(1)).at(-1);
+    assert.exists(start);
+    expect(start.args[1]).toBeCloseTo(BAR_S * 1000, 0);
   });
 
   it('the stress layer leaves over one bar when the machine recovers', () => {
     const { b, d } = game(1, stressed);
     d.onSnapshot(snapOf(1, 'running', { devices: [{ id: 'cpu', throttle: 1 }] }));
-    const stop = b.calls.filter((c) => c.name === 'stopMusic' && c.args[0] === ST(1)).at(-1);
+    const stop = callsOn(b.calls, 'stopMusic', ST(1)).at(-1);
     expect(stop).toBeDefined();
-    expect(stop!.args[1] as number).toBeCloseTo(BAR_S * 1000, 0);
+    assert.exists(stop);
+    expect(stop.args[1]).toBeCloseTo(BAR_S * 1000, 0);
   });
 });
 
@@ -248,11 +279,10 @@ describe('debt: an unpaid bill muffles the bed', () => {
 
   it('the bill low-pass on the bed fades in over 1 s', () => {
     const { b } = game(1, { bill: { unpaid: 12 } });
-    const lp = b.calls
-      .filter((c) => c.name === 'setMusicLowpass' && c.args[0] === keyed('bed', 1) && c.args[1] === 3000)
-      .at(-1);
+    const lp = lowPassCallsAt(b.calls, keyed('bed', 1), 3000).at(-1);
     expect(lp).toBeDefined();
-    expect(lp!.args[2]).toBe(1000);
+    assert.exists(lp);
+    expect(lp.args[2]).toBe(1000);
   });
 
   it('a paid bill (nothing unpaid) has no 3 kHz low-pass on the bed', () => {
@@ -265,6 +295,6 @@ describe('debt: an unpaid bill muffles the bed', () => {
     const from = b.calls.length;
     d.onSnapshot(snapOf(1, 'running', { bill: { unpaid: 0 } }));
     const after = b.calls.slice(from);
-    expect(after.some((c) => c.args[0] === keyed('bed', 1) && c.args.includes(3000))).toBe(false);
+    expect(isFilteredAt(after, keyed('bed', 1), 3000)).toBe(false);
   });
 });

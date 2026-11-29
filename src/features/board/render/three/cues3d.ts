@@ -3,11 +3,19 @@
 // running job a veil over the old part (it is about to leave), a dashed pulsing ring and a turning arc ("the new part goes here next").
 import type { Snapshot } from '@/worker/protocol';
 import type { Anchor } from '../board';
+import { must } from '@/core/render/must';
 
 interface Cue {
   id: string;
   kind: 'key' | 'swap';
   veil: boolean;
+}
+
+/** How a box looks round its part's rectangle. */
+interface Box {
+  kind: string;
+  pad: number;
+  spinner: boolean;
 }
 
 const CSS = `
@@ -22,15 +30,37 @@ const CSS = `
 
 /** What the snapshot has the player waiting on: the key to pull, and the installs queued behind the running job. */
 export function cuesOf(s: Snapshot | null): Cue[] {
-  if (!s) return [];
+  if (!s) {
+    return [];
+  }
   const out: Cue[] = [];
   const keys = [];
-  if (s.phase === 'done-remove-key' && s.plugged) keys.push(s.plugged);
-  if (s.plugged && s.keyActivity === 'done' && s.plugged.stage !== 'done') keys.push(s.plugged);
-  for (const k of keys)
-    if (!out.some((c) => c.id === `key:${k.id}`)) out.push({ id: `key:${k.id}`, kind: 'key', veil: false });
-  for (const p of s.pendingSwaps) out.push({ id: p.replacesId ?? p.target, kind: 'swap', veil: !!p.replacesId });
+  if (s.phase === 'done-remove-key' && s.plugged) {
+    keys.push(s.plugged);
+  }
+  if (s.plugged && s.keyActivity === 'done' && s.plugged.stage !== 'done') {
+    keys.push(s.plugged);
+  }
+  for (const k of keys) {
+    if (!out.some((c) => c.id === `key:${k.id}`)) {
+      out.push({ id: `key:${k.id}`, kind: 'key', veil: false });
+    }
+  }
+  for (const p of s.pendingSwaps) {
+    out.push({ id: p.replacesId ?? p.target, kind: 'swap', veil: Boolean(p.replacesId) });
+  }
   return out;
+}
+
+/** Puts a cue's box over `a`. */
+function placeBox(d: HTMLDivElement, a: Anchor, { kind, pad, spinner }: Box): void {
+  d.className = `cue3d ${kind}`;
+  d.style.display = '';
+  d.style.left = `${a.x - pad}px`;
+  d.style.top = `${a.y - pad}px`;
+  d.style.width = `${a.w + 2 * pad}px`;
+  d.style.height = `${a.h + 2 * pad}px`;
+  d.innerHTML = spinner ? '<i></i>' : '';
 }
 
 export class Cues3D {
@@ -38,56 +68,58 @@ export class Cues3D {
   private key = '';
 
   constructor(private readonly anchorsOf: (id: string) => Anchor[]) {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined') {
+      return;
+    }
     const st = document.createElement('style');
     st.textContent = CSS;
-    document.head.appendChild(st);
+    document.head.append(st);
   }
 
   /** Place the cues over their parts' screen rectangles (called every frame; the DOM changes only when a rectangle moved). */
   frame(s: Snapshot | null): void {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined') {
+      return;
+    }
     const placed: { c: Cue; a: Anchor }[] = [];
     for (const c of cuesOf(s)) {
-      const a = this.anchorsOf(c.id)[0];
-      if (a && a.visible) placed.push({ c, a });
+      const [a] = this.anchorsOf(c.id);
+      if (a && a.visible) {
+        placed.push({ c, a });
+      }
     }
     const key = placed
       .map(({ c, a }) => `${c.id}${c.veil}${Math.round(a.x)},${Math.round(a.y)},${Math.round(a.w)},${Math.round(a.h)}`)
       .join('|');
-    if (key === this.key) return;
+    if (key === this.key) {
+      return;
+    }
     this.key = key;
     // (a veil and its ring are two boxes: the veil under, the ring over, so the arc turns in the part's middle)
     const want = placed.reduce((n, { c }) => n + (c.veil ? 2 : 1), 0);
     while (this.boxes.length < want) {
       const d = document.createElement('div');
       d.className = 'cue3d';
-      document.body.appendChild(d);
+      document.body.append(d);
       this.boxes.push(d);
     }
     let i = 0;
     for (const { c, a } of placed) {
       const pad = c.kind === 'key' ? 10 : 6;
       if (c.veil) {
-        this.set(this.boxes[i++]!, 'veil', a, 0, false);
+        placeBox(must(this.boxes[i++], 'cue box'), a, { kind: 'veil', pad: 0, spinner: false });
       }
-      this.set(this.boxes[i++]!, c.kind, a, pad, c.kind === 'swap');
+      placeBox(must(this.boxes[i++], 'cue box'), a, { kind: c.kind, pad, spinner: c.kind === 'swap' });
     }
-    for (; i < this.boxes.length; i++) this.boxes[i]!.style.display = 'none';
-  }
-
-  private set(d: HTMLDivElement, kind: string, a: Anchor, pad: number, spinner: boolean): void {
-    d.className = `cue3d ${kind}`;
-    d.style.display = '';
-    d.style.left = `${a.x - pad}px`;
-    d.style.top = `${a.y - pad}px`;
-    d.style.width = `${a.w + 2 * pad}px`;
-    d.style.height = `${a.h + 2 * pad}px`;
-    d.innerHTML = spinner ? '<i></i>' : '';
+    for (const box of this.boxes.slice(i)) {
+      box.style.display = 'none';
+    }
   }
 
   dispose(): void {
-    for (const d of this.boxes) d.remove();
+    for (const d of this.boxes) {
+      d.remove();
+    }
     this.boxes.length = 0;
   }
 }

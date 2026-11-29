@@ -62,7 +62,7 @@ export const MACHINE_LIGHTS: readonly LightId[] = ['case', 'spill'];
 
 /** The window's lights: their shadows follow the `shadows` option alone. */
 export const WINDOW_LIGHTS: readonly LightId[] = ['key', 'sun'];
-/** The lamps that can cast a shadow (a point or a spot with a map: `SHADOW_LEVELS` in room3d.ts). */
+/** The lamps that can cast a shadow (a point or a spot with a map: `SHADOW_LEVELS` in room3d/consts.ts). */
 export const LAMP_CASTERS: readonly LightId[] = ['desk', 'bedside', 'floor', 'arc'];
 /**
  * The lamps that cast also with the lamps' shadows off, while they are live, at the smallest map (`LightChoice.small`).
@@ -99,11 +99,14 @@ export function chooseLights(cap: number, lampShadows: boolean, count: (id: Ligh
   let n = 0;
   for (const id of LIGHT_ORDER) {
     const c = count(id);
-    if (cap > 0 && n + c > cap) break;
+    if (cap > 0 && n + c > cap) {
+      break;
+    }
     n += c;
     live.add(id);
-    if (WINDOW_LIGHTS.includes(id) || (lampShadows && LAMP_CASTERS.includes(id))) shadows.add(id);
-    else if (ALWAYS_CASTS.includes(id)) {
+    if (WINDOW_LIGHTS.includes(id) || (lampShadows && LAMP_CASTERS.includes(id))) {
+      shadows.add(id);
+    } else if (ALWAYS_CASTS.includes(id)) {
       shadows.add(id);
       small.add(id);
     }

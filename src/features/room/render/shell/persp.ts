@@ -19,10 +19,10 @@ export const roomPersp = (B: { ceil: number; floor: number; x0: number; x1: numb
   vx: (B.x0 + B.x1) / 2,
   yH: B.floor - EYE * (B.floor - B.ceil),
 });
-export const spreadX = (P: Persp, x: number, s: number) => P.vx + (x - P.vx) * s;
-export const spreadY = (P: Persp, y: number, s: number) => P.yH + (y - P.yH) * s;
+export const spreadX = (P: Persp, x: number, s: number): number => P.vx + (x - P.vx) * s;
+export const spreadY = (P: Persp, y: number, s: number): number => P.yH + (y - P.yH) * s;
 /** The scale of the floor plane at world y (1 at the wall's foot, growing toward the viewer). */
-export const floorScale = (P: Persp, floor: number, y: number) => (y - P.yH) / (floor - P.yH);
+export const floorScale = (P: Persp, floor: number, y: number): number => (y - P.yH) / (floor - P.yH);
 
 export interface DeskGeo {
   P: Persp;
@@ -38,9 +38,9 @@ export interface DeskGeo {
   /** Where the legs meet the floor, at the front. */
   floorFront: number;
   /** The x of a coordinate given at the depth the things stand at, brought to the scale `s` (1: the wall, `S_FRONT`: the front). */
-  xAt(x: number, s: number): number;
+  xAt: (x: number, s: number) => number;
   /** The x of a point of the front plane, taken back to the wall. */
-  toWall(x: number): number;
+  toWall: (x: number) => number;
 }
 
 /** The thickness of the slab at the front, world units. */

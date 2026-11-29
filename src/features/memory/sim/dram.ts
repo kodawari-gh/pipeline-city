@@ -7,6 +7,8 @@
 // (no conflicts, never a hit), `adaptive` closes a bank's row after an access that was a conflict (random access) and keeps it otherwise.
 // Times are CPU cycles; everything is deterministic and off unless an engine is given a `dram` setting (the game derives it, apply.ts).
 
+import { must } from '../../cpu/sim/must';
+
 type PagePolicy = 'open' | 'closed' | 'adaptive';
 
 export interface DramSettings {
@@ -47,7 +49,16 @@ export interface DramAccess {
 }
 
 /** A change of a bank's open row, for the log: a refresh or the closed policy closes the row (row -1). */
-export type DramLog = (cycle: number, bank: number, row: number, prev: number, outcome: RowOutcomeKind) => void;
+export interface DramRowChange {
+  cycle: number;
+  bank: number;
+  row: number;
+  /** The row that was open in the bank before (-1: none). */
+  prev: number;
+  outcome: RowOutcomeKind;
+}
+
+export type DramLog = (change: DramRowChange) => void;
 
 const pow2 = (n: number) => Number.isInteger(n) && n > 0 && (n & (n - 1)) === 0;
 
@@ -68,11 +79,17 @@ export class Dram {
   private refreshAt = 0;
 
   constructor(readonly s: DramSettings) {
-    if (!pow2(s.channels) || !pow2(s.banks) || !pow2(s.rowBytes) || !pow2(s.bankGroups))
+    if (!pow2(s.channels) || !pow2(s.banks) || !pow2(s.rowBytes) || !pow2(s.bankGroups)) {
       throw new RangeError('dram: channels, banks, bankGroups and rowBytes must be powers of two');
-    if (s.bankGroups > s.banks) throw new RangeError('dram: more bank groups than banks');
-    for (const k of ['tCL', 'tRCD', 'tRP', 'burst', 'ccdS', 'ccdL', 'refreshEvery', 'tRFC'] as const)
-      if (!Number.isInteger(s[k]) || s[k] < 0) throw new RangeError(`dram: ${k} must be an integer >= 0`);
+    }
+    if (s.bankGroups > s.banks) {
+      throw new RangeError('dram: more bank groups than banks');
+    }
+    for (const k of ['tCL', 'tRCD', 'tRP', 'burst', 'ccdS', 'ccdL', 'refreshEvery', 'tRFC'] as const) {
+      if (!Number.isInteger(s[k]) || s[k] < 0) {
+        throw new RangeError(`dram: ${k} must be an integer >= 0`);
+      }
+    }
     this.channels = s.channels;
     this.banks = s.banks;
     this.rowBytes = s.rowBytes;
@@ -115,21 +132,23 @@ export class Dram {
 
   /** The open row of every bank over all channels (-1: closed). */
   openRows(): number[] {
-    return Array.from(this.open);
+    return [...this.open];
   }
 
   private refresh(now: number, log: DramLog | null): void {
     const every = this.s.refreshEvery;
-    if (every <= 0) return;
+    if (every <= 0) {
+      return;
+    }
     const total = this.open.length;
     while (now >= this.nextRefresh) {
       const b = this.refreshAt;
-      const prev = this.open[b]!;
+      const prev = must(this.open[b], 'open row');
       if (prev >= 0) {
         this.open[b] = -1;
-        log?.(this.nextRefresh, b, -1, prev, RowOutcome.Refresh);
+        log?.({ cycle: this.nextRefresh, bank: b, row: -1, prev, outcome: RowOutcome.Refresh });
       }
-      this.bankBusy[b] = Math.max(this.bankBusy[b]!, this.nextRefresh + this.s.tRFC);
+      this.bankBusy[b] = Math.max(must(this.bankBusy[b], 'bank time'), this.nextRefresh + this.s.tRFC);
       this.refreshAt = (b + 1) % total;
       this.nextRefresh += every;
     }
@@ -138,10 +157,10 @@ export class Dram {
   /** An access at cycle `now`: what it costs until the line arrives, and the bank, the channel's bus and the row buffer change. */
   access(addr: number, now: number, log: DramLog | null = null): DramAccess {
     this.refresh(now, log);
-    const s = this.s;
+    const { s } = this;
     const { channel, bank, row } = this.locate(addr);
     const group = (bank % this.banks) % s.bankGroups;
-    const prev = this.open[bank]!;
+    const prev = must(this.open[bank], 'open row');
     let outcome: RowOutcomeKind, work: number;
     if (prev === row) {
       outcome = RowOutcome.Hit;
@@ -155,15 +174,15 @@ export class Dram {
     }
     // the bank must be free (a refresh keeps it busy), then the row work; the burst needs the channel's bus after the previous burst and its gap
     const gap = this.lastGroup[channel] === group ? s.ccdL : s.ccdS;
-    const start = Math.max(now, this.bankBusy[bank]!);
-    const dataAt = Math.max(start + work, this.busBusy[channel]! + gap);
+    const start = Math.max(now, must(this.bankBusy[bank], 'bank time'));
+    const dataAt = Math.max(start + work, must(this.busBusy[channel], 'bus time') + gap);
     const done = dataAt + s.burst;
     this.busBusy[channel] = done;
     this.lastGroup[channel] = group;
     this.bankBusy[bank] = start + work;
     const closeNow = s.policy === 'closed' || (s.policy === 'adaptive' && outcome === RowOutcome.Conflict);
     this.open[bank] = closeNow ? -1 : row;
-    log?.(now, bank, closeNow ? -1 : row, prev, outcome);
+    log?.({ cycle: now, bank, row: closeNow ? -1 : row, prev, outcome });
     return { cycles: Math.ceil(done - now), channel, bank, row, prev, outcome };
   }
 }

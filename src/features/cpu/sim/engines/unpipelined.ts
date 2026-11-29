@@ -2,14 +2,19 @@
 // No prediction: branches resolve in EX with no penalty. Work happens as the instruction enters each stage:
 // IF reads the word through the bus, ID decodes, EX reads registers and computes, MEM does the data access, WB writes back.
 
-import { EngineBase, F, OPF, OP_ECALL, POOL_MASK, type EngineSettings } from './common';
-import { Cause, Counter, Fate, SlotKind, Stage, StageCode } from './view';
+import { EngineBase } from './base';
+import type { EngineSettings } from './contract';
+import { F, OPF, OP_ECALL } from './ops';
+import { POOL_MASK } from './pool';
+import { Counter, Fate, Stage, StageCode } from './view';
 
 export class UnpipelinedEngine extends EngineBase {
   private active = false;
   private stage = 0;
   private curId = 0;
   private memDone = true;
+  /** No prediction: branches resolve in EX, so `flipPredictor` does nothing. */
+  protected override readonly predicts = false;
 
   constructor(settings: EngineSettings = {}) {
     super(settings);
@@ -27,13 +32,17 @@ export class UnpipelinedEngine extends EngineBase {
   }
 
   step(): void {
-    if (this.isHalted) return;
-    const v = this.v;
+    if (this.isHalted) {
+      return;
+    }
+    const { v } = this;
     this.cycleNo++;
-    v.counters[Counter.Cycles]!++;
+    this.bump(Counter.Cycles);
     v.beginCycle(this.cycleNo);
     v.stageStalled.fill(0);
-    if (this.active && this.stage === Stage.WB) this.active = false; // retired on entry to WB
+    if (this.active && this.stage === Stage.WB) {
+      this.active = false; // retired on entry to WB
+    }
     if (!this.active) {
       this.fetch();
     } else if (this.stage === Stage.MEM && !this.memDone) {
@@ -42,10 +51,14 @@ export class UnpipelinedEngine extends EngineBase {
       this.stage++;
       this.enter(this.stage);
     }
-    for (let s = 0; s < 5; s++) v.clearStage(s);
+    for (let s = 0; s < 5; s++) {
+      v.clearStage(s);
+    }
     const s = this.stage;
-    v.setStage(s, SlotKind.Instr, this.curId, this.pool.pc[this.curId & POOL_MASK]!, Cause.None);
-    if (s === Stage.MEM && !this.memDone) v.stageStalled[s] = 1;
+    v.setInstr(s, this.curId, this.pool.pc[this.curId & POOL_MASK] ?? 0);
+    if (s === Stage.MEM && !this.memDone) {
+      v.stageStalled[s] = 1;
+    }
     v.mark(this.curId, s + 1);
   }
 
@@ -54,8 +67,8 @@ export class UnpipelinedEngine extends EngineBase {
     this.takeFault(s);
     this.v.mark(this.curId, StageCode.Flushed);
     this.v.setFate(this.curId, Fate.Flushed);
-    this.v.counters[Counter.FlushedInstrs]!++;
-    this.v.counters[Counter.Flushes]!++;
+    this.bump(Counter.FlushedInstrs);
+    this.bump(Counter.Flushes);
     this.active = false;
   }
 
@@ -67,41 +80,58 @@ export class UnpipelinedEngine extends EngineBase {
     this.stage = Stage.IF;
     this.memDone = true;
     this.fetchInto(slot, this.fetchPc);
-    this.v.startRow(id, this.fetchPc, this.pool.word[slot]!);
+    this.v.startRow(id, this.fetchPc, this.pool.word[slot] ?? 0);
+  }
+
+  /** EX: read the registers and compute. A fault from fetch or from the access drops the instruction. */
+  private ex(s: number): void {
+    const p = this.pool;
+    const f = OPF[p.op[s] ?? 0] ?? 0;
+    if ((p.fault[s] ?? 0) !== 0) {
+      this.fault(s);
+      return;
+    }
+    p.a[s] = (f & F.Rs1) === 0 ? 0 : (this.regs[p.rs1[s] ?? 0] ?? 0);
+    p.b[s] = (f & F.Rs2) === 0 ? 0 : (this.regs[p.rs2[s] ?? 0] ?? 0);
+    const next = this.execute(s);
+    if ((p.fault[s] ?? 0) !== 0) {
+      this.fault(s);
+      return;
+    }
+    if ((f & F.Branch) !== 0) {
+      this.bump(Counter.Branches);
+    }
+    this.fetchPc = next;
   }
 
   private enter(stage: number): void {
     const p = this.pool;
     const s = this.curId & POOL_MASK;
     switch (stage) {
-      case Stage.ID:
+      case Stage.ID: {
         p.decodeSlot(s);
         break;
+      }
       case Stage.EX: {
-        const f = OPF[p.op[s]!]!;
-        if (p.fault[s]) {
-          this.fault(s);
-          break;
-        }
-        p.a[s] = f & F.Rs1 ? this.regs[p.rs1[s]!]! : 0;
-        p.b[s] = f & F.Rs2 ? this.regs[p.rs2[s]!]! : 0;
-        const next = this.execute(s);
-        if (p.fault[s]) {
-          this.fault(s);
-          break;
-        }
-        if (f & F.Branch) this.v.counters[Counter.Branches]!++;
-        this.fetchPc = next;
+        this.ex(s);
         break;
       }
-      case Stage.MEM:
+      case Stage.MEM: {
         this.memDone = this.memStep(s);
         break;
+      }
       case Stage.WB: {
-        const op = p.op[s]!;
-        if (OPF[op]! & F.Writes && p.rd[s] !== 0) this.writeReg(p.rd[s]!, p.res[s]!);
+        const op = p.op[s] ?? 0;
+        if (((OPF[op] ?? 0) & F.Writes) !== 0 && p.rd[s] !== 0) {
+          this.writeReg(p.rd[s] ?? 0, p.res[s] ?? 0);
+        }
         this.retire(this.curId, op);
-        if (op === OP_ECALL) this.isHalted = true;
+        if (op === OP_ECALL) {
+          this.isHalted = true;
+        }
+        break;
+      }
+      default: {
         break;
       }
     }

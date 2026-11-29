@@ -5,11 +5,11 @@ import { DOOR_SECONDS, DOOR_SEES, SWING, doorPose, doorWait, stepDoor } from './
 describe('the side panel opening', () => {
   it('starts shut and ends swung out past square, for every kind', () => {
     for (const k of CASE_KIND) {
-      expect(doorPose(k, 0), k).toEqual({ slide: 0, out: 0, swing: 0, screws: 0 });
+      expect(doorPose(k, 0)).toStrictEqual({ slide: 0, out: 0, swing: 0, screws: 0 });
       const p = doorPose(k, 1);
-      expect(p.swing, k).toBeCloseTo(SWING, 5);
-      expect(p.swing, k).toBeGreaterThan(Math.PI / 2);
-      expect(DOOR_SECONDS[k], k).toBeGreaterThan(0.5);
+      expect(p.swing).toBeCloseTo(SWING, 5);
+      expect(p.swing).toBeGreaterThan(Math.PI / 2);
+      expect(DOOR_SECONDS[k]).toBeGreaterThan(0.5);
     }
   });
 
@@ -35,9 +35,9 @@ describe('how long a step waits for the panel', () => {
   it('waits until the panel has swung clear, for every kind', () => {
     for (const k of CASE_KIND) {
       const w = doorWait(k);
-      expect(w, k).toBeGreaterThanOrEqual(0.4);
-      expect(w, k).toBeLessThan(1);
-      expect(doorPose(k, w).swing, k).toBeGreaterThanOrEqual(0.75 * SWING - 1e-9);
+      expect(w).toBeGreaterThanOrEqual(0.4);
+      expect(w).toBeLessThan(1);
+      expect(doorPose(k, w).swing).toBeGreaterThanOrEqual(0.75 * SWING - 1e-9);
     }
   });
   it("keeps the share the Full tower's glass door always had, and gives the steel panels longer", () => {
@@ -49,7 +49,7 @@ describe('how long a step waits for the panel', () => {
     expect(doorWait('oem') * DOOR_SECONDS.oem).toBeLessThan(1.2);
   });
   it('says which panels hide the inside when they are shut', () => {
-    expect(DOOR_SEES).toEqual({ oem: false, matte: false, gamer: true, show: true });
+    expect(DOOR_SEES).toStrictEqual({ oem: false, matte: false, gamer: true, show: true });
   });
 });
 
@@ -58,7 +58,7 @@ describe('stepDoor', () => {
     for (const want of [0, 1] as const) {
       for (const t of [0, 0.5, 1]) {
         for (const dt of [-5, -1e-3, Number.NaN, 1e9, Infinity]) {
-          const r = stepDoor(t, want, dt, 1);
+          const r = stepDoor(t, want, { dt, seconds: 1 });
           expect(r, `${want} ${t} ${dt}`).toBeGreaterThanOrEqual(0);
           expect(r, `${want} ${t} ${dt}`).toBeLessThanOrEqual(1);
         }
@@ -66,19 +66,19 @@ describe('stepDoor', () => {
     }
   });
   it('a negative or NaN dt is no step', () => {
-    expect(stepDoor(0.4, 1, -1, 1)).toBe(0.4);
-    expect(stepDoor(0.4, 0, Number.NaN, 1)).toBe(0.4);
+    expect(stepDoor(0.4, 1, { dt: -1, seconds: 1 })).toBe(0.4);
+    expect(stepDoor(0.4, 0, { dt: Number.NaN, seconds: 1 })).toBe(0.4);
   });
   it('clamps a t already out of range back into [0, 1]', () => {
-    expect(stepDoor(2.16, 1, 0, 1)).toBe(1);
-    expect(stepDoor(2.16, 0, -0.5, 1)).toBe(1);
-    expect(stepDoor(-3, 0, 0, 1)).toBe(0);
-    expect(stepDoor(-3, 1, -0.5, 1)).toBe(0);
+    expect(stepDoor(2.16, 1, { dt: 0, seconds: 1 })).toBe(1);
+    expect(stepDoor(2.16, 0, { dt: -0.5, seconds: 1 })).toBe(1);
+    expect(stepDoor(-3, 0, { dt: 0, seconds: 1 })).toBe(0);
+    expect(stepDoor(-3, 1, { dt: -0.5, seconds: 1 })).toBe(0);
   });
   it('steps toward the target at the given pace and reaches it', () => {
-    expect(stepDoor(0, 1, 0.25, 1)).toBeCloseTo(0.25, 9);
-    expect(stepDoor(0.5, 0, 0.25, 1)).toBeCloseTo(0.25, 9);
-    expect(stepDoor(0, 1, 10, 1)).toBe(1);
-    expect(stepDoor(1, 0, 10, 1)).toBe(0);
+    expect(stepDoor(0, 1, { dt: 0.25, seconds: 1 })).toBeCloseTo(0.25, 9);
+    expect(stepDoor(0.5, 0, { dt: 0.25, seconds: 1 })).toBeCloseTo(0.25, 9);
+    expect(stepDoor(0, 1, { dt: 10, seconds: 1 })).toBe(1);
+    expect(stepDoor(1, 0, { dt: 10, seconds: 1 })).toBe(0);
   });
 });

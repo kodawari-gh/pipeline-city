@@ -1,14 +1,15 @@
 // Ticket #51: the audio engine (engine.ts). No DOM and no real sound: a fake AudioContext, fetch and event target
 // stand in for the browser. The tests read what the engine asked them to do: which files it fetched, which buffers
 // its sources played, what it logged.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// oxlint-disable-next-line max-classes-per-file -- the fake Web Audio graph needs one class per node type
+import { assert, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MIX } from './mixTokens';
 import { pickFile } from './keys';
 import { BAR_S, BEAT_S, MENU_ID } from './music';
 
 /** Engine paths are relative to `audio/` (the basePath), e.g. `sfx/payout__F.ogg`. */
-const rel = (p: string): string => p.replace(/^\/?audio\//, '');
-const filesOf = (id: string): string[] => (MIX.cues.find((c) => c.id === id)?.files ?? []).map(rel);
+const rel = (p: string): string => p.replace(/^\/?audio\//u, '');
+const filesOf = (id: string): string[] => (MIX.cues.find((c) => c.id === id)?.files ?? []).map((file) => rel(file));
 const ALL_FILES = [...new Set(MIX.cues.flatMap((c) => c.files.map(rel)))];
 
 class Param {
@@ -38,10 +39,14 @@ class Param {
   }
 }
 class Node {
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the node
   connect<T>(n: T): T {
     return n;
   }
-  disconnect(): void {}
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the node
+  disconnect(): void {
+    /* no-op */
+  }
 }
 class Gain extends Node {
   gain = new Param();
@@ -86,6 +91,7 @@ class FakeCtx {
     this.gains.push(g);
     return g;
   }
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the context
   createDelay() {
     return Object.assign(new Gain(), { delayTime: new Param() });
   }
@@ -94,22 +100,25 @@ class FakeCtx {
     this.sources.push(s);
     return s;
   }
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the context
   createBiquadFilter(): Filter {
     return new Filter();
   }
-  resume(): Promise<void> {
+  async resume(): Promise<void> {
     this.state = 'running';
-    return Promise.resolve();
+    await Promise.resolve();
   }
-  suspend(): Promise<void> {
+  async suspend(): Promise<void> {
     this.state = 'suspended';
-    return Promise.resolve();
+    await Promise.resolve();
   }
 }
 /** A stand-in OfflineAudioContext: engine.ts decodes each fetched file with it. The decoded "buffer" keeps the path. */
 class FakeOffline {
-  decodeAudioData(data: { path: string; length: number }): Promise<{ path: string; length: number }> {
-    return Promise.resolve(data);
+  // oxlint-disable-next-line class-methods-use-this -- the fake keeps the Web Audio shape: the engine calls it on the context
+  async decodeAudioData(data: { path: string; length: number }): Promise<{ path: string; length: number }> {
+    await Promise.resolve();
+    return data;
   }
 }
 
@@ -124,6 +133,13 @@ const manifestSamples = new Map<string, number>(
 );
 let inFlight = 0;
 let maxInFlight = 0;
+/** The `arrayBuffer` method of a response that holds `data`. */
+const bytesOf =
+  <T>(data: T) =>
+  async (): Promise<T> => {
+    await Promise.resolve();
+    return data;
+  };
 async function fakeFetch(url: string) {
   const path = url.slice(url.indexOf('audio/') + 'audio/'.length);
   fetched.push(path);
@@ -131,17 +147,23 @@ async function fakeFetch(url: string) {
   maxInFlight = Math.max(maxInFlight, inFlight);
   await (gates.get(path) ?? Promise.resolve());
   inFlight--;
-  if (failing.has(path)) return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) };
+  if (failing.has(path)) {
+    return { ok: false, status: 404, arrayBuffer: bytesOf(new ArrayBuffer(0)) };
+  }
   const length = decodedLength.get(path) ?? manifestSamples.get(path) ?? 0;
-  return { ok: true, status: 200, arrayBuffer: async () => ({ path, length }) };
+  return { ok: true, status: 200, arrayBuffer: bytesOf({ path, length }) };
 }
 
 let target: EventTarget;
 function stubBrowser(): void {
   target = new EventTarget();
   vi.stubGlobal('window', target);
-  vi.stubGlobal('addEventListener', (t: string, f: any, o?: any) => target.addEventListener(t, f, o));
-  vi.stubGlobal('removeEventListener', (t: string, f: any, o?: any) => target.removeEventListener(t, f, o));
+  vi.stubGlobal('addEventListener', (...args: Parameters<EventTarget['addEventListener']>) => {
+    target.addEventListener(...args);
+  });
+  vi.stubGlobal('removeEventListener', (...args: Parameters<EventTarget['removeEventListener']>) => {
+    target.removeEventListener(...args);
+  });
   vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
   vi.stubGlobal('AudioContext', FakeCtx);
   vi.stubGlobal('OfflineAudioContext', FakeOffline);
@@ -149,9 +171,17 @@ function stubBrowser(): void {
 }
 const gesture = (type: string): boolean => target.dispatchEvent(new Event(type));
 const flush = async (): Promise<void> => {
-  for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 30; i++) {
+    // oxlint-disable-next-line no-await-in-loop -- each turn is one task, in sequence
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+  }
 };
-const ctx = (): FakeCtx => FakeCtx.last!;
+const ctx = (): FakeCtx => {
+  assert.exists(FakeCtx.last);
+  return FakeCtx.last;
+};
 /** Every source the context made so far. None exist before the first gesture (no context yet). */
 const sourcesOf = (): Source[] => FakeCtx.last?.sources ?? [];
 /** Files of the sources that were started, in order. */
@@ -160,9 +190,44 @@ const playedFiles = (): (string | undefined)[] =>
     .filter((s) => s.started)
     .map((s) => s.buffer?.path);
 const aliveCount = (): number => sourcesOf().filter((s) => s.started && !s.stopped).length;
+/** The first started source that played `path`. */
+const startedSource = (path: string): Source | undefined =>
+  sourcesOf().find((s) => s.started && s.buffer?.path === path);
+/** The start time of the first started source that played `path`. */
+const startedAt = (path: string): number | undefined => startedSource(path)?.when;
+/** The writes to the gain of a duck node. */
+const duckWrites = (duck: unknown): number[] => {
+  assert.instanceOf(duck, Gain);
+  return duck.gain.log;
+};
+/** The fade node: openGraph makes it first. */
+const fadeNode = (): Gain => {
+  const [firstGain] = ctx().gains;
+  assert.exists(firstGain);
+  return firstGain;
+};
+const lastTarget = (g: Gain): number | undefined => g.gain.log.at(-1);
+/** A beat clock that answers `secs` for every time, and keeps the times it was asked about. */
+const clockAt = (secs: number) => {
+  const asked: number[] = [];
+  return {
+    asked,
+    clock: {
+      secondsToNextBeat(nowS: number) {
+        asked.push(nowS);
+        return secs;
+      },
+    },
+  };
+};
 
-let warn: any;
-let error: any;
+/** Spies on a console method and keeps its output out of the test log. */
+const silence = (method: 'warn' | 'error') =>
+  vi.spyOn(console, method).mockImplementation(() => {
+    /* no-op */
+  });
+let warn: ReturnType<typeof silence>;
+let error: ReturnType<typeof silence>;
 
 beforeEach(() => {
   stubBrowser();
@@ -174,8 +239,8 @@ beforeEach(() => {
   inFlight = 0;
   maxInFlight = 0;
   vi.resetModules();
-  warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  warn = silence('warn');
+  error = silence('error');
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -190,7 +255,7 @@ describe('before the first gesture', () => {
     eng.playCue('payout');
     await flush();
     expect(FakeCtx.last).toBeNull(); // no AudioContext exists before the gesture
-    expect(playedFiles()).toEqual([]);
+    expect(playedFiles()).toStrictEqual([]);
     expect(error).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
   });
@@ -202,7 +267,7 @@ describe('before the first gesture', () => {
     gesture(type);
     expect(ctx().state).toBe('running');
     eng.playCue('payout');
-    expect(playedFiles()).toEqual(['sfx/payout__F.ogg']);
+    expect(playedFiles()).toStrictEqual(['sfx/payout__F.ogg']);
     expect(error).not.toHaveBeenCalled();
   });
 });
@@ -212,19 +277,20 @@ describe('loading', () => {
     const eng = await import('./engine');
     const files = ['sfx/payout__F.ogg', 'sfx/payout__Gs.ogg', 'sfx/payout__B.ogg'];
     let release!: () => void;
+    assert.exists(files[0]);
     gates.set(
-      files[0]!,
-      new Promise<void>((r) => {
-        release = r;
+      files[0],
+      new Promise<void>((resolve) => {
+        release = resolve;
       }),
     );
     const done = eng.preload(files);
     await flush();
-    expect(fetched).toEqual([files[0]]);
+    expect(fetched).toStrictEqual([files[0]]);
     expect(maxInFlight).toBe(1);
     release();
     await done;
-    expect(fetched).toEqual(files);
+    expect(fetched).toStrictEqual(files);
     expect(maxInFlight).toBe(1);
   });
 
@@ -235,20 +301,20 @@ describe('loading', () => {
     let release!: () => void;
     gates.set(
       'sfx/payout__F.ogg',
-      new Promise<void>((r) => {
-        release = r;
+      new Promise<void>((resolve) => {
+        release = resolve;
       }),
     );
     const pending = eng.preload(['sfx/payout__F.ogg']);
     await flush();
     eng.playCue('payout');
-    expect(playedFiles()).toEqual([]);
+    expect(playedFiles()).toStrictEqual([]);
     release();
     await pending;
     await flush();
-    expect(playedFiles()).toEqual([]); // not delayed until the file arrives
+    expect(playedFiles()).toStrictEqual([]); // not delayed until the file arrives
     eng.playCue('payout');
-    expect(playedFiles()).toEqual(['sfx/payout__F.ogg']);
+    expect(playedFiles()).toStrictEqual(['sfx/payout__F.ogg']);
   });
 
   it('logs one warning when a file fails to load, and playCue stays quiet', async () => {
@@ -256,12 +322,14 @@ describe('loading', () => {
     eng.unlockOnGesture();
     gesture('pointerdown');
     failing.add('sfx/payout__F.ogg');
-    expect(await eng.load('sfx/payout__F.ogg')).toBeNull();
-    expect(await eng.load('sfx/payout__F.ogg')).toBeNull();
-    expect(warn).toHaveBeenCalledTimes(1);
+    await expect(eng.load('sfx/payout__F.ogg')).resolves.toBeNull();
+    await expect(eng.load('sfx/payout__F.ogg')).resolves.toBeNull();
+    expect(warn).toHaveBeenCalledOnce();
     expect(String(warn.mock.calls[0]?.join(' '))).toContain('payout__F');
-    expect(() => eng.playCue('payout')).not.toThrow();
-    expect(playedFiles()).toEqual([]);
+    expect(() => {
+      eng.playCue('payout');
+    }).not.toThrow();
+    expect(playedFiles()).toStrictEqual([]);
     expect(error).not.toHaveBeenCalled();
   });
 });
@@ -285,7 +353,9 @@ describe('voices, rate limits and ducking', () => {
     await eng.preload(ALL_FILES);
     let t = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => (t += 1000));
-    for (const c of MIX.cues.filter((c) => c.bus === 'sfx')) eng.playCue(c.id);
+    for (const c of MIX.cues.filter((cue) => cue.bus === 'sfx')) {
+      eng.playCue(c.id);
+    }
     expect(aliveCount()).toBe(MIX.voices.sfx);
   });
 
@@ -296,7 +366,9 @@ describe('voices, rate limits and ducking', () => {
     await eng.preload(ALL_FILES);
     let t = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => (t += 1000));
-    for (const c of MIX.cues.filter((c) => c.bus === 'ui')) eng.playCue(c.id);
+    for (const c of MIX.cues.filter((cue) => cue.bus === 'ui')) {
+      eng.playCue(c.id);
+    }
     expect(aliveCount()).toBe(MIX.voices.ui);
   });
 
@@ -309,13 +381,16 @@ describe('voices, rate limits and ducking', () => {
     vi.spyOn(performance, 'now').mockImplementation(() => (t += 1000));
     const key = MIX.cues.find((c) => c.duckClass === 'key');
     const standard = MIX.cues.find((c) => c.duckClass === 'standard');
-    expect(key && standard).toBeTruthy();
-    eng.playCue(key!.id);
-    eng.playCue(standard!.id);
+    assert.exists(key);
+    assert.exists(standard);
+    eng.playCue(key.id);
+    eng.playCue(standard.id);
     const deep = 10 ** (MIX.ducking.cueDuckDb.key / 20);
-    const writes = (eng.musicDuck as unknown as Gain).gain.log;
+    const writes = duckWrites(eng.musicDuck);
     expect(Math.min(...writes)).toBeCloseTo(deep, 3);
-    expect(writes[writes.length - 1]!).toBeCloseTo(1, 6); // the release returns music to unity gain
+    const write = writes.at(-1);
+    assert.exists(write);
+    expect(write).toBeCloseTo(1, 6); // the release returns music to unity gain
   });
 });
 
@@ -347,8 +422,8 @@ describe('level-up stinger: engine', () => {
     let release!: () => void;
     gates.set(
       LEVEL_UP_C,
-      new Promise<void>((r) => {
-        release = r;
+      new Promise<void>((resolve) => {
+        release = resolve;
       }),
     );
     eng.setKeyPc(0);
@@ -370,9 +445,9 @@ describe('level-up stinger: engine', () => {
     await eng.preload([LEVEL_UP_C]);
     vi.spyOn(performance, 'now').mockReturnValue(5000);
     eng.playCue('level_up');
-    const src = sourcesOf().find((s) => s.started && s.buffer?.path === LEVEL_UP_C);
-    expect(src).toBeTruthy();
-    expect(src!.playbackRate.value).toBe(1);
+    const src = startedSource(LEVEL_UP_C);
+    assert.exists(src);
+    expect(src.playbackRate.value).toBe(1);
   });
 
   it('the stinger ducks music by the milestone depth', async () => {
@@ -384,7 +459,7 @@ describe('level-up stinger: engine', () => {
     vi.spyOn(performance, 'now').mockReturnValue(5000);
     eng.playCue('level_up');
     const deep = 10 ** (MIX.ducking.cueDuckDb.milestone / 20);
-    const writes = (eng.musicDuck as unknown as Gain).gain.log;
+    const writes = duckWrites(eng.musicDuck);
     expect(Math.min(...writes)).toBeCloseTo(deep, 3);
   });
 
@@ -411,19 +486,20 @@ describe('level-up stinger: engine', () => {
     const pitched = MIX.cues.filter((c) => c.transpose === 'nearestRootRate');
     const newKeyFiles = pitched.map((c) => rel(pickFile(c, 0, new Map()).path)); // key C (pitch class 0)
     expect(newKeyFiles.length).toBeGreaterThan(0);
-    for (const f of newKeyFiles) expect(fetched).not.toContain(f);
+    for (const f of newKeyFiles) {
+      expect(fetched).not.toContain(f);
+    }
     eng.setKeyPc(0);
     await flush();
-    for (const f of newKeyFiles) expect(fetched).toContain(f);
+    for (const f of newKeyFiles) {
+      expect(fetched).toContain(f);
+    }
   });
 });
 
 // Ticket #59: the hidden tab. The master fades out (the fade node, the first gain the context makes), queued cues are dropped,
 // the context suspends after `hiddenTab.suspendAfterMs`, and a visible tab resumes it and fades back in.
 describe('hidden tab', () => {
-  const FADE = (): Gain => ctx().gains[0]!; // openGraph makes the fade node first
-  const lastTarget = (g: Gain): number | undefined => g.gain.log.at(-1);
-
   it('a cue asked for while hidden is refused', async () => {
     const eng = await import('./engine');
     eng.unlockOnGesture();
@@ -431,7 +507,7 @@ describe('hidden tab', () => {
     await eng.preload(filesOf('payout'));
     eng.setHidden(true);
     eng.playCue('payout');
-    expect(playedFiles()).toEqual([]);
+    expect(playedFiles()).toStrictEqual([]);
   });
 
   it('a queued cue (not yet started) is dropped when the tab hides, and a playing one is not cut', async () => {
@@ -445,8 +521,10 @@ describe('hidden tab', () => {
     eng.playCue('payout', { delayS: 5 }); // queued
     const [now, queued] = sourcesOf();
     eng.setHidden(true);
-    expect(queued!.stopped).toBe(true);
-    expect(now!.stopped).toBe(false);
+    assert.exists(queued);
+    expect(queued.stopped).toBe(true);
+    assert.exists(now);
+    expect(now.stopped).toBe(false);
   });
 
   it('hiding fades the master out over fadeOutMs and visible fades it back in over fadeInMs', async () => {
@@ -456,9 +534,9 @@ describe('hidden tab', () => {
     await eng.preload(filesOf('payout'));
     eng.playCue('payout');
     eng.setHidden(true);
-    expect(lastTarget(FADE())).toBe(0);
+    expect(lastTarget(fadeNode())).toBe(0);
     eng.setHidden(false);
-    expect(lastTarget(FADE())).toBe(1);
+    expect(lastTarget(fadeNode())).toBe(1);
   });
 
   it('the context suspends suspendAfterMs after hiding, and a visible tab resumes it', async () => {
@@ -504,7 +582,7 @@ describe('hidden tab', () => {
     eng.setHidden(true);
     eng.setHidden(false);
     eng.playCue('payout');
-    expect(playedFiles()).toEqual(['sfx/payout__F.ogg']);
+    expect(playedFiles()).toStrictEqual(['sfx/payout__F.ogg']);
   });
 });
 
@@ -512,23 +590,6 @@ describe('hidden tab', () => {
 // starts on the clock's next beat; with no clock (no music running) it starts at once. A cue without the option ignores the clock.
 describe('level-up stinger: the music beat', () => {
   const LEVEL_UP_F = 'sfx/level_up__F.ogg';
-
-  /** A clock that answers `secs` for every time, and keeps the times it was asked about. */
-  const clockAt = (secs: number) => {
-    const asked: number[] = [];
-    return {
-      asked,
-      clock: {
-        secondsToNextBeat(nowS: number) {
-          asked.push(nowS);
-          return secs;
-        },
-      },
-    };
-  };
-  /** The start time of the first started source that played `path`. */
-  const startedAt = (path: string): number | undefined =>
-    sourcesOf().find((s) => s.started && s.buffer?.path === path)?.when;
 
   it('with no music running the stinger starts at once', async () => {
     const eng = await import('./engine');
@@ -565,7 +626,7 @@ describe('level-up stinger: the music beat', () => {
     const { asked, clock } = clockAt(0.75);
     eng.setBeatClock(clock);
     eng.playCue('level_up', { quantise: 'beat' });
-    expect(asked).toEqual([12]); // the clock is asked from the context's own time
+    expect(asked).toStrictEqual([12]); // the clock is asked from the context's own time
     expect(startedAt(LEVEL_UP_F)).toBeCloseTo(12.75, 9);
   });
 
@@ -591,7 +652,7 @@ describe('level-up stinger: the music beat', () => {
     const { asked, clock } = clockAt(0.75);
     eng.setBeatClock(clock);
     eng.playCue('level_up');
-    expect(asked).toEqual([]);
+    expect(asked).toStrictEqual([]);
     expect(startedAt(LEVEL_UP_F)).toBe(12);
   });
 
@@ -635,16 +696,16 @@ describe('ticket #61: music look-ahead', () => {
     eng.engineSink.startMusic(MENU_ID, 2000, 'now'); // sets the grid: t0 = 10
     const bar = 10 + BAR_S;
     eng.engineSink.startMusic('music_bed_F', 2000, 'bar');
-    const bedStarted = () => sourcesOf().find((s) => s.started && s.buffer?.path === 'music/stems/music_bed_F.ogg');
-    expect(bedStarted()).toBeUndefined();
+    const BED = 'music/stems/music_bed_F.ogg';
+    expect(startedSource(BED)).toBeUndefined();
 
     ctx().currentTime = bar - 0.2; // 200 ms ahead: outside the 100 ms window
     vi.advanceTimersByTime(25);
-    expect(bedStarted()).toBeUndefined();
+    expect(startedSource(BED)).toBeUndefined();
 
     ctx().currentTime = bar - 0.05; // inside the window: the next tick starts it on its bar line
     vi.advanceTimersByTime(25);
-    expect(bedStarted()?.when).toBeCloseTo(bar, 9);
+    expect(startedAt(BED)).toBeCloseTo(bar, 9);
   });
 
   it('a music call still queued when the tab hides is dropped: it never starts, and the hide reports it', async () => {
@@ -659,7 +720,7 @@ describe('ticket #61: music look-ahead', () => {
     expect(eng.setHidden(true)).toBe(true);
     ctx().currentTime = 10 + BAR_S + 0.05; // past the bar line, while hidden
     vi.advanceTimersByTime(100);
-    expect(sourcesOf().some((s) => s.started && s.buffer?.path === 'music/stems/music_bed_F.ogg')).toBe(false);
+    expect(startedSource('music/stems/music_bed_F.ogg')).toBeUndefined();
   });
 
   it('a hide with no music call queued reports nothing dropped', async () => {
@@ -695,21 +756,29 @@ describe('ticket #62: event notes per beat', () => {
 
   it('at most perBeat notes start in one beat; the rest merge', async () => {
     const eng = await onGrid();
-    for (let i = 0; i < 6; i++) eng.playCue('level_up', { perBeat: 4 });
+    for (let i = 0; i < 6; i++) {
+      eng.playCue('level_up', { perBeat: 4 });
+    }
     expect(notesPlayed()).toBe(4);
   });
 
   it('the next beat has its own allowance', async () => {
     const eng = await onGrid();
-    for (let i = 0; i < 6; i++) eng.playCue('level_up', { perBeat: 4 });
+    for (let i = 0; i < 6; i++) {
+      eng.playCue('level_up', { perBeat: 4 });
+    }
     ctx().currentTime = 10 + BEAT_S + 0.01; // beat 1
-    for (let i = 0; i < 6; i++) eng.playCue('level_up', { perBeat: 4 });
+    for (let i = 0; i < 6; i++) {
+      eng.playCue('level_up', { perBeat: 4 });
+    }
     expect(notesPlayed()).toBe(8);
   });
 
   it('a cue with no perBeat is not capped', async () => {
     const eng = await onGrid();
-    for (let i = 0; i < 6; i++) eng.playCue('level_up');
+    for (let i = 0; i < 6; i++) {
+      eng.playCue('level_up');
+    }
     expect(notesPlayed()).toBe(6);
   });
 });
@@ -729,9 +798,10 @@ describe('ticket #58: loop end and the decoder trim', () => {
     await flush();
     const [src] = roomSources();
     expect(src).toBeDefined();
-    expect(src!.loop).toBe(true);
-    expect(src!.loopStart).toBe(0);
-    expect(src!.loopEnd).toBeCloseTo(ROOM_SAMPLES / MIX.sampleRate, 9);
+    assert.exists(src);
+    expect(src.loop).toBe(true);
+    expect(src.loopStart).toBe(0);
+    expect(src.loopEnd).toBeCloseTo(ROOM_SAMPLES / MIX.sampleRate, 9);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -744,9 +814,9 @@ describe('ticket #58: loop end and the decoder trim', () => {
     eng.startLoop(ROOM_ID, 0);
     await flush();
     const [src] = roomSources();
-    expect(src!.loopEnd).toBeCloseTo(ROOM_SAMPLES / MIX.sampleRate, 9);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(
+    assert.exists(src);
+    expect(src.loopEnd).toBeCloseTo(ROOM_SAMPLES / MIX.sampleRate, 9);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
       'ambience loop length differs from the manifest',
       expect.stringContaining(ROOM_FILE),
       trimmed,
@@ -766,7 +836,7 @@ describe('ticket #58: loop end and the decoder trim', () => {
     eng.startLoop(ROOM_ID, 0);
     await flush();
     expect(roomSources()).toHaveLength(2);
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledOnce();
   });
 });
 
@@ -782,10 +852,10 @@ describe('ticket #65: the first hit of a music note plays', () => {
     eng.startLoading();
     await flush();
     expect(NOTE_CUES.length).toBeGreaterThan(0);
-    NOTE_CUES.forEach((c, i) =>
-      eng.engineSink.playNote(c.id, { token: i + 1, delayS: 0, gainDb: 0, duckClass: 'standard' }),
-    );
-    expect(playedFiles()).toEqual(NOTE_CUES.map((c) => rel(c.files[0]!)));
+    for (const [i, c] of NOTE_CUES.entries()) {
+      eng.engineSink.playNote(c.id, { token: i + 1, delayS: 0, gainDb: 0, duckClass: 'standard' });
+    }
+    expect(playedFiles()).toStrictEqual(NOTE_CUES.map((c) => rel(c.files[0])));
     expect(warn).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,10 @@
 import type { GpuStep } from '../../sim/isa/ref';
 import type { GpuSnap } from '@/worker/game/types';
 import { CYCLES_PER_SEC } from '@/features/cpu/render/die/diemotion';
+import { must } from '../../sim/must';
+import { timeline } from './gputimeline';
+
+export { bankState, conflicted, laneActive, stepText } from './ticks';
 
 // The slow-motion replay of a graphics card's last instructions (the die's `Player` for the card; docs/render/live.md). A snapshot carries the
 // last instructions of the launch; the card runs far faster than the eye, so the replay walks that window at the die's pace (CYCLES_PER_SEC),
@@ -13,6 +17,8 @@ import { CYCLES_PER_SEC } from '@/features/cpu/render/die/diemotion';
 const HOLD_S = 0.5;
 /** Windows kept to seek back into. */
 const HISTORY = 120;
+
+type Timed = ReturnType<typeof timeline>['items'][number];
 
 /** What one SM shows: the newest instruction it issued by now, and how far through its cycles it is. */
 interface SmTick {
@@ -63,32 +69,10 @@ const IDLE: GpuTick = {
 };
 
 const sigOf = (g: GpuSnap): string => {
-  const a = g.trace[0],
-    z = g.trace[g.trace.length - 1];
+  const [a] = g.trace,
+    z = g.trace.at(-1);
   return `${g.launches}|${g.trace.length}|${a?.pc ?? -1}|${z?.pc ?? -1}|${z?.mask ?? 0}|${g.stats.cycles}`;
 };
-
-interface Timed {
-  step: GpuStep;
-  t0: number;
-  dur: number;
-}
-
-/** A window on the card's clock: starts from `startCycle` when every instruction has one, else one after the other. */
-function timeline(steps: GpuStep[]): { items: Timed[]; total: number } {
-  const timed = steps.length > 0 && steps.every((s) => s.startCycle !== undefined);
-  const base = timed ? steps[0]!.startCycle! : 0;
-  let at = 0,
-    total = 0;
-  const items = steps.map((step): Timed => {
-    const dur = Math.max(1, step.cost),
-      t0 = timed ? Math.max(0, step.startCycle! - base) : at;
-    at += dur;
-    total = Math.max(total, t0 + dur);
-    return { step, t0, dur };
-  });
-  return { items, total };
-}
 
 export class GpuPlayer {
   private win: Timed[] = [];
@@ -115,7 +99,9 @@ export class GpuPlayer {
       return;
     }
     const sig = sigOf(g);
-    if (sig === this.sig) return;
+    if (sig === this.sig) {
+      return;
+    }
     this.sig = sig;
     if (g.trace.length === 0) {
       this.show([]);
@@ -126,8 +112,11 @@ export class GpuPlayer {
     if (g.launches !== this.launches || this.win.length === 0) {
       this.launches = g.launches;
       this.pending = null;
-      if (!this.frozen) this.show(g.trace);
-      else this.keep(g.trace);
+      if (this.frozen) {
+        this.keep(g.trace);
+      } else {
+        this.show(g.trace);
+      }
       return;
     }
     this.pending = g.trace;
@@ -135,7 +124,9 @@ export class GpuPlayer {
 
   private keep(steps: GpuStep[]): void {
     this.past.push(steps);
-    if (this.past.length > HISTORY) this.past.shift();
+    if (this.past.length > HISTORY) {
+      this.past.shift();
+    }
   }
 
   private show(steps: GpuStep[]): void {
@@ -145,7 +136,9 @@ export class GpuPlayer {
     this.t = 0;
     this.hold = 0;
     this.fresh = true;
-    if (steps.length) this.keep(steps);
+    if (steps.length > 0) {
+      this.keep(steps);
+    }
   }
 
   /** Windows that can be sought back into (the one on show last). */
@@ -154,7 +147,7 @@ export class GpuPlayer {
   }
   /** Cycles in the newest window (what `seek(0, c)` can reach: 0..span). */
   get span(): number {
-    const last = this.pending ?? this.past[this.past.length - 1];
+    const last = this.pending ?? this.past.at(-1);
     return last ? timeline(last).total : 0;
   }
   /** The cycle the replay is at now. */
@@ -173,7 +166,9 @@ export class GpuPlayer {
       this.pending = null;
     } // the newest window is the one to look into
     const steps = this.past[this.past.length - 1 - Math.max(0, Math.min(back, this.past.length - 1))];
-    if (!steps) return IDLE;
+    if (!steps) {
+      return IDLE;
+    }
     const tl = timeline(steps);
     this.win = tl.items;
     this.total = tl.total;
@@ -186,9 +181,11 @@ export class GpuPlayer {
 
   /** Let the replay run again (the newest window replaces the sought one). */
   resume(): void {
-    if (!this.frozen) return;
+    if (!this.frozen) {
+      return;
+    }
     this.frozen = false;
-    const last = this.past[this.past.length - 1];
+    const last = this.past.at(-1);
     if (last) {
       const tl = timeline(last);
       this.win = tl.items;
@@ -215,10 +212,13 @@ export class GpuPlayer {
       }
     }
     this.fresh = false;
-    if (this.win.length === 0) return IDLE;
+    if (this.win.length === 0) {
+      return IDLE;
+    }
     if (!this.frozen) {
-      if (this.t < this.total) this.t = Math.min(this.total, this.t + dt * CYCLES_PER_SEC);
-      else {
+      if (this.t < this.total) {
+        this.t = Math.min(this.total, this.t + dt * CYCLES_PER_SEC);
+      } else {
         this.hold += dt;
         if (this.pending && this.hold >= HOLD_S) {
           const next = this.pending;
@@ -232,36 +232,39 @@ export class GpuPlayer {
   }
 
   private tick(): GpuTick {
-    const win = this.win,
-      t = this.t;
+    const { win, t } = this;
     // the newest instruction to have started by now, over the whole card and per SM and warp
     let at = 0;
     const smAt = new Map<number, number>(),
       warpAt = new Map<string, number>();
     for (let k = 0; k < win.length; k++) {
-      const it = win[k]!;
-      if (it.t0 > t && k > 0) continue;
+      const it = must(win[k], 'timed step');
+      if (it.t0 > t && k > 0) {
+        continue;
+      }
       at = k;
       smAt.set(it.step.sm ?? 0, k);
       warpAt.set(`${it.step.sm ?? 0}.${it.step.warp ?? 0}`, k);
     }
     const view = (k: number) => {
-      const it = win[k]!,
+      const it = must(win[k], 'timed step'),
         progress = Math.min(1, Math.max(0, (t - it.t0) / it.dur));
       return { it, progress, round: Math.min(it.dur - 1, Math.floor(progress * it.dur)) };
     };
     const main = view(at);
     const sms: SmTick[] = [...smAt]
-      .sort((a, b) => a[0] - b[0])
+      .toSorted((a, b) => a[0] - b[0])
       .map(([sm, k]) => {
         const v = view(k);
         return { sm, step: v.it.step, index: k, progress: v.progress, round: v.round };
       });
     const warps: WarpTick[] = [...warpAt]
-      .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
+      .toSorted((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
       .map(([key, k]) => {
-        const it = win[k]!,
-          [sm, warp] = key.split('.').map(Number) as [number, number];
+        const it = must(win[k], 'timed step'),
+          [smText, warpText] = key.split('.'),
+          sm = Number(smText),
+          warp = Number(warpText);
         return { sm, warp, mask: it.step.maskAfter ?? it.step.mask, index: k, busy: t < it.t0 + it.dur };
       });
     return {
@@ -276,24 +279,4 @@ export class GpuPlayer {
       warps,
     };
   }
-}
-
-/** Is lane `k` active in the instruction on show? (No instruction: every lane is, the card's idle look.) */
-export const laneActive = (t: GpuTick, k: number): boolean => (t.step ? ((t.step.mask >>> k) & 1) === 1 : true);
-
-/** A bank's state during the instruction on show: the addresses queued on it and how many its rounds have served so far. */
-export function bankState(t: GpuTick, b: number): { queued: number; served: number } {
-  const queued = t.step?.banks?.[b] ?? 0;
-  return { queued, served: Math.min(queued, t.round + 1) };
-}
-
-/** Did this instruction lose cycles to a bank conflict? */
-export const conflicted = (t: GpuTick): boolean => !!t.step && t.step.cost > 1;
-
-/** The mnemonic on show, with the active lane count: `vld  6/8`. */
-export function stepText(t: GpuTick, lanes: number): string {
-  if (!t.step) return '';
-  let n = 0;
-  for (let k = 0; k < lanes; k++) if (laneActive(t, k)) n++;
-  return `${t.step.name.padEnd(6)} ${n}/${lanes}`;
 }

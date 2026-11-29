@@ -3,39 +3,24 @@
 // slide round the parts, take heat from the hot ones by the sim's coefficients and leave where air leaves (and go on outside as a jet). The coolant is a liquid of
 // its own, run along the hoses and the radiator's lanes (water.ts). The parts glow by their temperature on the thermal scale (`Machine3D.thermal`), the room goes cold and dark under a veil, and a bar tells the scale.
 // The words (`airflowModel`) are pinned to 3D points as light DOM pills.
-import { Group, type PerspectiveCamera, type Scene } from 'three';
+/* oxlint-disable import/max-dependencies -- the lens's view wires every part of the airflow picture */
+import * as THREE from 'three';
 import type { Snapshot } from '@/worker/protocol';
 import { effective } from '@/app/graphics';
 import { viewInset } from '@/app/hover';
 import { FAN_FULL_LEVEL, FanMotor, fanBank, machineLive } from '@/core/render/fanmotor';
+import { must } from '@/core/render/must';
 import { AMBIENT_C } from '../../../sim/specs';
-import { AIR_SOURCES } from '@/features/room/render/desk/airsources';
-import { airflowModel } from '@/features/room/render/desk/airflow';
-import { fanMounts, radiatorSpan } from '@/features/room/render/desk/props/case';
-import { CASE_FRONT } from '@/features/room/render/three/roomplan';
-import { CASE_GLASS, REAR_FAN, REAR_FAN_FITTED } from '../../layout/layout';
-import { COOLER_AIR } from '../cooler3d';
-import { slotRects } from '../slots3d';
 import type { Machine3D } from '../machine3d';
-import { AirTags3D, type AirTag } from './airtags';
+import * as airtags from './airtags';
 import { AirSim } from './build';
-import { planLines } from './debug';
+import { AirDebug } from './viewDebug';
 import { AirParticles } from './particles';
-import {
-  airParts,
-  airPlan,
-  airReference,
-  planKey,
-  PSU_BANK,
-  psuBay,
-  surfaceTemps,
-  type AirPart,
-  type AirPlan,
-} from './plan';
+import * as planMod from './plan';
 import { makeVeil, Ribbons } from './ribbons';
-import { Water } from './water';
-import { waterNet } from './waternet';
-import type { LineSegments } from 'three';
+import { ThermalScale } from './viewScale';
+import { AirWater } from './viewWater';
+import { AirWords } from './viewWords';
 
 /** The share of the air particles by the graphics setting (Off, Low, High): the lens always shows some. */
 const DENSITY = [0.4, 0.7, 1];
@@ -43,63 +28,71 @@ const DENSITY = [0.4, 0.7, 1];
 const COUNT = 260;
 /** Milliseconds a frame may spend on solving the flow of a new machine. */
 const SOLVE_MS = 4;
-/** The thermal scale runs from the room's temperature to the hottest part's, over at least this many kelvins (so a cool machine does not look hot) and at most that many. */
-const SPAN_MIN = 30,
-  SPAN_MAX = 70;
-/** Seconds the scale's top takes to follow the hottest part (so the colours do not jump). */
-const SCALE_TAU = 1.5;
 
 /** How hard a fan blows by its speed (0 to 1): a fan that turns moves air, a faster one more. */
 const blow = (l: number): number => (l > 0.02 ? 0.3 + 0.7 * Math.min(1.3, l) : 0);
 /** The same by the fans' bank id (`fanBank`: the 3D machine publishes the speed its fans turn at). */
 const levelOf = (bank: string): number => blow(fanBank.level(bank));
 
+/** What a frame of the lens shows; `dt`: game seconds. */
+export interface AirFrame {
+  snap: Snapshot | null;
+  machine: Machine3D | null;
+  dt: number;
+}
+
+/** The air of the machine the lens shows. */
+interface Air {
+  plan: planMod.AirPlan;
+  sim: AirSim;
+  particles: AirParticles;
+  ribbons: Ribbons;
+}
+
 export class AirView3D {
-  private readonly group = new Group();
+  private readonly group = new THREE.Group();
   private readonly veil = makeVeil();
-  private readonly tags: AirTags3D;
-  /** The words as the model made them, and the whole degrees the scale tag shows (it is made again when they change). */
-  private words3: AirTag[] = [];
-  private shownHi = Number.NaN;
-  private plan: AirPlan | null = null;
+  private readonly tags: airtags.AirTags3D;
+  private readonly words: AirWords;
+  private readonly water = new AirWater(this.group);
+  /** The thermal scale (its foot is the room's temperature). */
+  private readonly scale = new ThermalScale();
+  private plan: planMod.AirPlan | null = null;
   private sim: AirSim | null = null;
   private particles: AirParticles | null = null;
   private ribbons: Ribbons | null = null;
-  /** The coolant as a liquid, made when the machine has a loop; `waterTried`: it has been looked for since the last rebuild. */
-  private water: Water | null = null;
-  private waterTried = false;
-  private parts: AirPart[] = [];
+  private parts: planMod.AirPart[] = [];
   private temps: ReadonlyMap<string, number> = new Map();
   private seen: Snapshot | null = null;
   private machine: Machine3D | null = null;
   private filled = false;
-  private debugLines: LineSegments[] = [];
-  private wantDebug = false;
+  private readonly lines = new AirDebug(this.group);
   private t = 0;
-  /** The thermal scale's top, C (its foot is the room's), and whether it was set at all; whether the parts glow now. */
-  private hi = AMBIENT_C + SPAN_MIN;
-  private scaled = false;
+  /** Whether the parts glow now. */
   private glowing = false;
   /** The power supply's fan: it has no fan in the 3D machine, so it turns here by the rule of the 2D board (1 + 8 x the load, only while it runs). */
   private readonly psuFan = new FanMotor();
   private psuLevel = 0;
-  private readonly levelFor = (bank: string): number => (bank === PSU_BANK ? this.psuLevel : levelOf(bank));
+  private readonly levelFor = (bank: string): number => (bank === planMod.PSU_BANK ? this.psuLevel : levelOf(bank));
   /** Milliseconds a frame of the lens takes on the main thread, smoothed (the solve of a new machine included). */
   cost = 0;
 
   constructor(
-    scene: Scene,
+    scene: THREE.Scene,
     private readonly dom: HTMLElement | null = null,
   ) {
     this.group.add(this.veil);
     this.group.visible = false;
     scene.add(this.group);
-    this.tags = new AirTags3D();
-    if (import.meta.env.DEV && typeof window !== 'undefined') (window as unknown as { __air?: AirView3D }).__air = this;
+    this.tags = new airtags.AirTags3D();
+    this.words = new AirWords(this.tags);
+    if (import.meta.env.DEV && typeof window !== 'undefined') {
+      Object.assign(globalThis, { __air: this });
+    }
   }
 
   // (for the developer: `window.__air`)
-  get planNow(): AirPlan | null {
+  get planNow(): planMod.AirPlan | null {
     return this.plan;
   }
   get simNow(): AirSim | null {
@@ -108,31 +101,19 @@ export class AirView3D {
   get particlesNow(): AirParticles | null {
     return this.particles;
   }
-  get partsNow(): readonly AirPart[] {
+  get partsNow(): readonly planMod.AirPart[] {
     return this.parts;
   }
   /** The thermal scale now: its foot and its top, C. */
   get scaleNow(): [number, number] {
-    return [AMBIENT_C, this.hi];
+    return [AMBIENT_C, this.scale.hi];
   }
   set debug(on: boolean) {
-    this.wantDebug = on;
-    this.syncDebug();
+    this.lines.wanted = on;
+    this.lines.sync(this.plan, this.sim);
   }
   get debug(): boolean {
-    return this.wantDebug;
-  }
-
-  private syncDebug(): void {
-    for (const l of this.debugLines) {
-      l.removeFromParent();
-      l.geometry.dispose();
-      (l.material as { dispose(): void }).dispose();
-    }
-    this.debugLines = [];
-    if (!this.wantDebug || !this.plan) return;
-    this.debugLines = planLines(this.plan, this.sim ?? undefined);
-    for (const l of this.debugLines) this.group.add(l);
+    return this.lines.wanted;
   }
 
   /** Is the lens drawing? */
@@ -153,7 +134,7 @@ export class AirView3D {
   /** Make the air of a new machine: the plan, the grid, the particles. */
   private rebuild(snap: Snapshot, bodies: ReturnType<Machine3D['airBodies']>): void {
     this.release();
-    const plan = airPlan(snap, bodies),
+    const plan = planMod.airPlan(snap, bodies),
       sim = new AirSim(plan),
       dens = DENSITY[effective.peek().particles] ?? 1,
       particles = new AirParticles(sim, Math.round(COUNT * dens), 7);
@@ -162,7 +143,7 @@ export class AirView3D {
     this.particles = particles;
     this.ribbons = new Ribbons(particles);
     // the supply's unit hides what it holds: the air in it is drawn over the casing, a little past it
-    const bay = psuBay(snap);
+    const bay = planMod.psuBay(snap);
     if (bay) {
       const m = 150;
       this.ribbons.xray(
@@ -172,15 +153,13 @@ export class AirView3D {
     }
     this.group.add(this.ribbons.mesh);
     this.filled = false;
-    this.scaled = false;
+    this.scale.reset();
     this.seen = null;
-    this.syncDebug();
+    this.lines.sync(this.plan, this.sim);
   }
 
   private release(): void {
-    this.water?.dispose();
-    this.water = null;
-    this.waterTried = false;
+    this.water.release();
     this.ribbons?.dispose();
     this.ribbons = null;
     this.particles = null;
@@ -188,126 +167,113 @@ export class AirView3D {
     this.plan = null;
   }
 
-  /** The words: the 2D model's tags, pinned to the case's glass. */
-  private words(snap: Snapshot): void {
-    const dev = snap.devices.find((d) => d.kind === 'radiator'),
-      span = dev ? radiatorSpan(dev.slot === 'rad-front' ? 'front' : 'top') : null;
-    const model = airflowModel({
-      s: snap,
-      mounts: fanMounts(),
-      radiator: span ? { side: span.side as 'front' | 'top', ids: span.ids, rect: span.rect } : null,
-      rearFitted: REAR_FAN_FITTED,
-      rear: REAR_FAN,
-      glass: CASE_GLASS,
-      slots: slotRects(snap),
-      sources: AIR_SOURCES,
-    });
-    const z = CASE_FRONT - 150;
-    this.words3 = model.tags.map((t): AirTag => ({
-      id: t.id,
-      at: [t.at[0], -t.at[1], z],
-      text: t.text,
-      tone: t.tone,
-      anchor: t.anchor,
-      ...(t.tempC !== undefined ? { tempC: t.tempC } : {}),
-    }));
-    this.shownHi = Number.NaN;
-    this.pushTags();
-  }
-
-  /** The words and, under the room's, the thermal scale (its top is the hottest part's temperature, in whole degrees). */
-  private pushTags(): void {
-    const room = this.words3.find((t) => t.id === 'g.room') ?? this.words3[0],
-      hi = Math.round(this.hi);
-    this.shownHi = hi;
-    this.tags.set(
-      room
-        ? [
-            ...this.words3,
-            {
-              id: 'g.scale',
-              at: room.at,
-              text: '',
-              tone: 'dim',
-              anchor: room.anchor,
-              scale: [AMBIENT_C, hi],
-              under: room.id,
-            },
-          ]
-        : this.words3,
-      this.t,
-    );
-  }
-
   /** Per frame, after the camera. `dt`: game seconds (0 holds the air); `pxH`: the view's height in pixels. */
-  frame(cam: PerspectiveCamera, pxH: number, snap: Snapshot | null, machine: Machine3D | null, dt: number): void {
+  frame(cam: THREE.PerspectiveCamera, pxH: number, now: AirFrame): void {
+    const { snap, machine, dt } = now;
     if (!snap || !machine) {
       this.hide();
       return;
     }
     const t0 = performance.now();
     this.t += dt;
-    const bodies = machine.airBodies();
-    if (!this.plan || machine !== this.machine || planKey(snap, bodies) !== this.plan.key) {
-      if (machine !== this.machine && this.glowing) {
-        this.machine?.thermal(null);
-        this.glowing = false;
-      }
-      this.machine = machine;
-      this.rebuild(snap, bodies);
-    }
-    const plan = this.plan!,
-      sim = this.sim!,
-      particles = this.particles!;
-    // the supply's fan turns here: the 3D machine has none (it blows by what it draws)
-    const running = machineLive(snap),
-      load = snap.power.budgetW > 0 ? Math.min(1, Math.max(0, snap.power.totalW / snap.power.budgetW)) : 0;
-    this.psuLevel = blow(Math.min(1, this.psuFan.step(dt, running ? 1 + 8 * load : 0) / FAN_FULL_LEVEL));
-    // the flow of each fan, a slice a frame; the case fills the moment it is all solved
-    if (!sim.field.ready) sim.run(SOLVE_MS);
-    if (sim.field.ready) {
-      if (sim.levels(this.levelFor) && !this.filled && sim.inflow > 0) {
-        particles.fill(AMBIENT_C);
-        this.filled = true;
-      }
-    }
-    if (snap !== this.seen) {
-      this.seen = snap;
-      this.parts = airParts(snap, plan);
-      this.temps = surfaceTemps(snap, this.parts);
-      particles.setParts(this.parts);
-      this.words(snap);
-    }
+    this.adopt(snap, machine);
+    const running = machineLive(snap);
+    this.turnPsuFan(snap, dt, running);
+    // (`adopt` made them all)
+    const air: Air = {
+      plan: must(this.plan, 'air plan'),
+      sim: must(this.sim, 'air solver'),
+      particles: must(this.particles, 'air particles'),
+      ribbons: must(this.ribbons, 'air ribbons'),
+    };
+    this.solve(air);
+    this.read(snap, air);
     // the thermal scale: from the room's temperature to a little over the hottest part, eased
-    let top = AMBIENT_C;
-    for (const v of this.temps.values()) if (v > top) top = v;
-    const goal = Math.min(AMBIENT_C + SPAN_MAX, Math.max(AMBIENT_C + SPAN_MIN, top));
-    this.hi = this.scaled ? this.hi + (goal - this.hi) * (1 - Math.exp(-Math.min(dt, 0.2) / SCALE_TAU)) : goal;
-    this.scaled = true;
-    machine.thermal(this.temps, AMBIENT_C, this.hi);
+    this.scale.step(this.temps, dt);
+    machine.thermal(this.temps, AMBIENT_C, this.scale.hi);
     this.glowing = true;
+    this.stream(cam, pxH, { snap, dt, air });
     const loop = snap.board?.loop;
-    if (sim.field.ready) particles.step({ dt, ambientC: AMBIENT_C, mixC: airReference(snap) });
-    this.ribbons!.frame(cam, pxH, AMBIENT_C, this.hi);
-    if (this.ribbons!.mesh.parent !== this.group) this.group.add(this.ribbons!.mesh);
-    // the water: made once the machine has a loop (its hoses are built by then), still when the pump is off
-    if (loop && !this.water && !this.waterTried) {
-      this.waterTried = true;
-      const net = waterNet(machine.loopPaths(), machine.loopRadiator(), COOLER_AIR.pump);
-      if (net) {
-        this.water = new Water(net);
-        this.group.add(this.water.mesh);
-      }
+    this.water.frame(
+      { cam, pxH },
+      machine,
+      loop
+        ? {
+            lo: AMBIENT_C,
+            hi: this.scale.hi,
+            hotC: loop.hotC,
+            coldC: loop.coldC,
+            flow: running ? loop.flow : 0,
+            dt,
+          }
+        : null,
+    );
+    this.label(cam);
+    this.cost += (performance.now() - t0 - this.cost) * 0.05;
+  }
+
+  /** Make the air again if the machine or its plan changed; the old machine's parts take their own look back. */
+  private adopt(snap: Snapshot, machine: Machine3D): void {
+    const bodies = machine.airBodies();
+    if (this.plan && machine === this.machine && planMod.planKey(snap, bodies) === this.plan.key) {
+      return;
     }
-    if (this.water) {
-      this.water.mesh.visible = !!loop;
-      if (loop) this.water.frame(cam, pxH, AMBIENT_C, this.hi, loop.hotC, loop.coldC, running ? loop.flow : 0, dt);
+    if (machine !== this.machine && this.glowing) {
+      this.machine?.thermal(null);
+      this.glowing = false;
     }
+    this.machine = machine;
+    this.rebuild(snap, bodies);
+  }
+
+  /** The supply's fan turns here: the 3D machine has none (it blows by what it draws). */
+  private turnPsuFan(snap: Snapshot, dt: number, running: boolean): void {
+    const load = snap.power.budgetW > 0 ? Math.min(1, Math.max(0, snap.power.totalW / snap.power.budgetW)) : 0;
+    this.psuLevel = blow(Math.min(1, this.psuFan.step(dt, running ? 1 + 8 * load : 0) / FAN_FULL_LEVEL));
+  }
+
+  /** The flow of each fan, a slice a frame; the case fills the moment it is all solved. */
+  private solve({ sim, particles }: Air): void {
+    if (!sim.field.ready) {
+      sim.run(SOLVE_MS);
+    }
+    if (sim.field.ready && sim.levels(this.levelFor) && !this.filled && sim.inflow > 0) {
+      particles.fill(AMBIENT_C);
+      this.filled = true;
+    }
+  }
+
+  /** The parts, their temperatures and the words of a new snapshot. */
+  private read(snap: Snapshot, { plan, particles }: Air): void {
+    if (snap === this.seen) {
+      return;
+    }
+    this.seen = snap;
+    this.parts = planMod.airParts(snap, plan);
+    this.temps = planMod.surfaceTemps(snap, this.parts);
+    particles.setParts(this.parts);
+    this.words.read(snap, this.scale.hi, this.t);
+  }
+
+  /** Move the air and draw it. */
+  private stream(cam: THREE.PerspectiveCamera, pxH: number, now: { snap: Snapshot; dt: number; air: Air }): void {
+    const { sim, particles, ribbons } = now.air;
+    if (sim.field.ready) {
+      particles.step({ dt: now.dt, ambientC: AMBIENT_C, mixC: planMod.airReference(now.snap) });
+    }
+    ribbons.frame(cam, pxH, { lo: AMBIENT_C, hi: this.scale.hi });
+    if (ribbons.mesh.parent !== this.group) {
+      this.group.add(ribbons.mesh);
+    }
+  }
+
+  /** Show the lens and put its words on the picture. */
+  private label(cam: THREE.PerspectiveCamera): void {
     this.group.visible = true;
     this.tags.show(true);
-    if (Math.round(this.hi) !== this.shownHi) this.pushTags();
+    this.words.follow(this.scale.hi, this.t);
     const r = this.dom?.getBoundingClientRect();
-    if (r)
+    if (r) {
       this.tags.frame(cam, {
         left: r.left,
         top: r.top,
@@ -315,18 +281,17 @@ export class AirView3D {
         height: r.height,
         minTop: viewInset.peek().top,
       }); // (a label under the HUD bar cannot be read)
-    this.cost += (performance.now() - t0 - this.cost) * 0.05;
+    }
   }
 
   dispose(): void {
     this.hide();
     this.release();
-    for (const l of this.debugLines) {
-      l.geometry.dispose();
-      (l.material as { dispose(): void }).dispose();
-    }
+    this.lines.clear();
     this.group.removeFromParent();
-    (this.veil.material as { dispose(): void }).dispose();
+    for (const material of [this.veil.material].flat()) {
+      material.dispose();
+    }
     this.veil.geometry.dispose();
     this.tags.dispose();
   }

@@ -7,9 +7,9 @@
 // that will lean on it (docs/MULTICORE.md "hpc", longer scans) come later.
 
 import { assemble } from './asm';
-import { createEngine, type EngineConfig, type PipelineEngine } from './engines';
-import { Machine } from '@/core/sim';
-import { getSpec, type CpuSpec } from '../../board/sim/specs';
+import * as engines from './engines';
+import * as sim from '@/core/sim';
+import * as specs from '../../board/sim/specs';
 
 export interface CpuProfile {
   /** Arithmetic with long dependent chains and few branches. */
@@ -69,36 +69,46 @@ const BENCH: Record<keyof CpuProfile, string> = {
     bne  s0, s1, outer
     ecall`,
 };
-const PROGRAMS = Object.fromEntries(Object.entries(BENCH).map(([k, v]) => [k, assemble(v).program])) as Record<
-  keyof CpuProfile,
-  Uint32Array
->;
+const PROGRAMS: Record<keyof CpuProfile, Uint32Array> = {
+  compute: assemble(BENCH.compute).program,
+  memory: assemble(BENCH.memory).program,
+  branchy: assemble(BENCH.branchy).program,
+};
 
 const MISS_PENALTY = 6;
 const MAX_CYCLES = 3_000_000;
 
 const memo = new Map<string, CpuProfile>();
 
+/** A timed engine: the reference interpreter has no view to read counters from. */
+const isPipeline = (e: sim.Engine): e is engines.PipelineEngine => 'view' in e;
+
 /** Instructions per cycle of one engine config on one benchmark. */
-function ipcOf(cfg: EngineConfig, kind: keyof CpuProfile): number {
-  const engine = createEngine(cfg.kind === 'ref' ? cfg : { ...cfg, missPenalty: MISS_PENALTY }) as PipelineEngine;
-  const m = new Machine();
+function ipcOf(cfg: engines.EngineConfig, kind: keyof CpuProfile): number {
+  const engine = engines.createEngine(cfg.kind === 'ref' ? cfg : { ...cfg, missPenalty: MISS_PENALTY });
+  if (!isPipeline(engine)) {
+    throw new Error(`cpu: no pipeline engine for ${cfg.kind}`);
+  }
+  const m = new sim.Machine();
   m.attach(engine, PROGRAMS[kind]);
-  while (!engine.halted && engine.cycle < MAX_CYCLES) engine.step();
-  return engine.cycle > 0 ? engine.view.counters[1]! / engine.cycle : 0;
+  while (!engine.halted && engine.cycle < MAX_CYCLES) {
+    engine.step();
+  }
+  return engine.cycle > 0 ? (engine.view.counters[1] ?? 0) / engine.cycle : 0;
 }
 
 /** Measured speed of a CPU spec on the three kinds of work, in instructions per base tick (clock times IPC), to two decimals. Memoised. */
 export function cpuProfile(specId: string): CpuProfile | null {
-  const spec = getSpec(specId);
-  if (!spec || spec.kind !== 'cpu') return null;
-  const hit = memo.get(specId);
-  if (hit) return hit;
-  const cpu = spec as CpuSpec;
-  const out = {} as CpuProfile;
-  for (const k of Object.keys(BENCH) as (keyof CpuProfile)[]) {
-    out[k] = Math.round(cpu.clock.base * ipcOf(cpu.engine, k) * 100) / 100;
+  const spec = specs.getSpec(specId);
+  if (!spec || spec.kind !== 'cpu') {
+    return null;
   }
+  const hit = memo.get(specId);
+  if (hit) {
+    return hit;
+  }
+  const speed = (k: keyof CpuProfile): number => Math.round(spec.clock.base * ipcOf(spec.engine, k) * 100) / 100;
+  const out: CpuProfile = { compute: speed('compute'), memory: speed('memory'), branchy: speed('branchy') };
   memo.set(specId, out);
   return out;
 }

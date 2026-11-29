@@ -48,12 +48,12 @@ The open items were tasks LPC1–LPC11 ("Look per cost") in the old work list (`
 | ------------------------ | ---------------------------------------------------------- | ------------------------------------ |
 | Mini tower               | Cream; a named anti-reference. On hold by the owner.       | `case3d.ts` `LOOKS.oem`              |
 | Case tray, drive cages   | Brass and tan read as cardboard through the new glass.     | `casetray3d.ts`, `drivecage3d.ts`    |
-| City signs               | Saturated `#ff3f9e`, `#ff5a3c`.                            | `outside/towers.ts` `SIGNS`          |
+| City signs               | Saturated `#ff3f9e`, `#ff5a3c`.                            | `outside/towers/signs.ts` `SIGNS`    |
 | City fields, cars        | Olive greens; yellow and red cars.                         | `outside/city.ts`, `outside/plan.ts` |
 | Gold and copper          | Four golds, two coppers; the palette has one each.         | `ram3d`, `nic3d`, `psu3d`, `gpu3d`   |
 | Fan accents              | Violet `0x7a5cc8`, `0x8b5cff`, not `#a68bff`.              | `fans3d.ts`                          |
-| Desk props               | Green monitor LED `0x4cff8a`; terracotta keycaps.          | `props3d.ts`                         |
-| East wall panel          | Emissive on a part that is not a light source.             | `furniture3d.ts`                     |
+| Desk props               | Green monitor LED `0x4cff8a`; terracotta keycaps.          | `prop*.ts`                           |
+| East wall panel          | Emissive on a part that is not a light source.             | `furniture/eastwall.ts`              |
 | Slat wall, desk, shelves | Warm wood. On hold (ASR8).                                 | `palette.ts`                         |
 | Board colours            | About 490 hard-coded hex values, no palette module (ASR9). | `src/features/board/render/three`    |
 
@@ -78,7 +78,7 @@ The Low shimmer window differs from the earlier 0.17 % by about 0.2 points, so a
 
 ## Flicker, strict shimmer (2026-11-16, GFX-01)
 
-Correction: `turns()` in `tools/flicker.mjs` gave a pixel that turned 4 times a range of 32 (n x 8), which is over the 24 threshold, so the "turns 8 times or more" share counted 4 or more. It is fixed: only `--turns` (8) or more count, and the map shows 12 grey a turn (white from 8). New: `--control x,y,w,h`, a rect of plain wall (default 1520,0,80,410: no lamp, no shelf, no thin geometry), reported with its still, pan and shimmer numbers as the floor of the method.
+Correction: `turns()` in `tools/flicker.mjs` (now in `tools/flicker-pictures.mjs`) gave a pixel that turned 4 times a range of 32 (n x 8), which is over the 24 threshold, so the "turns 8 times or more" share counted 4 or more. It is fixed: only `--turns` (8) or more count, and the map shows 12 grey a turn (white from 8). New: `--control x,y,w,h`, a rect of plain wall (default 1520,0,80,410: no lamp, no shelf, no thin geometry), reported with its still, pan and shimmer numbers as the floor of the method.
 
 `npm run flicker`, night, 30 frames, 2 px/frame pan, RTX 5080 (ANGLE D3D11), after the 15 s settle:
 

@@ -4,21 +4,29 @@
 // `--prod` builds and serves the optimized game (`vite preview`). Env: PORT (5199), CHROME_PATH. Like build-tabs-check.mjs, it draws on the real GPU.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium, firefox } from 'playwright-core';
 
 const args = process.argv.slice(2);
-const outDir = resolve(args.find((a) => !a.startsWith('--')) ?? 'build-navy');
+const outDir = path.resolve(args.find((a) => !a.startsWith('--')) ?? 'build-navy');
 const PROD = args.includes('--prod');
 const FIREFOX = args.includes('--firefox'); // Firefox (WebGL forced on, as shot.mjs) instead of Chrome
-const PORT = Number(process.env.PORT || 5199);
+const envPort = process.env.PORT;
+const PORT = Number(envPort === undefined || envPort === '' ? 5199 : envPort);
+const chromePath = process.env.CHROME_PATH ?? '';
 const url = `http://localhost:${PORT}/`;
 const MAX_NAVY = 0.06;
 mkdirSync(outDir, { recursive: true });
 
 if (PROD) {
   const b = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], { stdio: 'inherit' });
-  if (await new Promise((r) => b.on('exit', r))) {
+  /** @type {Promise<number | null>} */
+  const exited = new Promise((resolve) => {
+    b.on('exit', resolve);
+  });
+  const exit = await exited;
+  if (exit !== null && exit !== 0) {
     console.log('the build failed');
     process.exit(1);
   }
@@ -26,7 +34,8 @@ if (PROD) {
 let server = null;
 const up = async () => {
   try {
-    return (await fetch(url)).ok;
+    const res = await fetch(url);
+    return res.ok;
   } catch {
     return false;
   }
@@ -37,7 +46,9 @@ if (!(await up())) {
     ['node_modules/vite/bin/vite.js', ...(PROD ? ['preview'] : []), '--port', String(PORT), '--strictPort'],
     { stdio: 'ignore' },
   );
-  for (let i = 0; i < 100 && !(await up()); i++) await new Promise((r) => setTimeout(r, 300));
+  for (let i = 0; i < 100 && !(await up()); i++) {
+    await sleep(300);
+  }
 }
 const stop = () => {
   try {
@@ -52,7 +63,7 @@ const browser = FIREFOX
   ? await firefox.launch({ headless: true, firefoxUserPrefs: { 'webgl.force-enabled': true } })
   : await chromium.launch({
       headless: true,
-      ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
+      ...(chromePath === '' ? { channel: 'chrome' } : { executablePath: chromePath }),
       args: ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'],
     });
 let code = 0;
@@ -67,20 +78,24 @@ try {
     return ext ? String(g.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown';
   });
   console.log(`GL renderer: ${gl}`);
-  if (/swiftshader|software/i.test(gl)) {
+  if (/swiftshader|software/iu.test(gl)) {
     console.log('software GL: nothing checked');
     code = 2;
   } else {
     // open Build my PC through its own control, then wait for the stage to draw
     await page
-      .getByRole('button', { name: /build/i })
+      .getByRole('button', { name: /build/iu })
       .first()
-      .click({ timeout: 15000 })
-      .catch(() => {});
-    await page.waitForSelector('.build.mode .bld-host canvas', { timeout: 60000 }).catch(() => {});
+      .click({ timeout: 15_000 })
+      .catch(() => {
+        // the screenshot and its check still run
+      });
+    await page.waitForSelector('.build.mode .bld-host canvas', { timeout: 60_000 }).catch(() => {
+      // the screenshot and its check still run
+    });
     await page.waitForTimeout(3000);
     const png = await page.screenshot({ type: 'png' });
-    const out = resolve(outDir, 'build-navy.png');
+    const out = path.resolve(outDir, 'build-navy.png');
     writeFileSync(out, png);
     // share of navy pixels, decoded in the page (the screenshot's own pixels, no test-side decoder)
     const share = await page.evaluate(async (b64) => {
@@ -98,7 +113,9 @@ try {
         const r = d[i],
           gg = d[i + 1],
           b = d[i + 2];
-        if (b < 110 && b - r > 12 && b - gg > 6 && b > 20) navy++;
+        if (b < 110 && b - r > 12 && b - gg > 6 && b > 20) {
+          navy++;
+        }
       }
       return navy / (d.length / 4);
     }, png.toString('base64'));

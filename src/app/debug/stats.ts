@@ -1,35 +1,8 @@
 /** Frame times for the debug overlay: a rolling window of the last frame intervals, and the text the Copy button puts on the clipboard. */
 
-const WINDOW = 120;
+import { FrameWindow } from './frameWindow';
 
-/** The last `WINDOW` frame intervals (ms). */
-export class FrameWindow {
-  private ms: number[] = [];
-
-  push(ms: number): void {
-    this.ms.push(ms);
-    if (this.ms.length > WINDOW) this.ms.shift();
-  }
-
-  avg(): number {
-    const n = this.ms.length;
-    if (!n) return 0;
-    return this.ms.reduce((a, b) => a + b, 0) / n;
-  }
-
-  /** Nearest rank: the value at sorted[ceil(0.95 n) - 1]. 0 when empty. */
-  p95(): number {
-    const n = this.ms.length;
-    if (!n) return 0;
-    const sorted = [...this.ms].sort((a, b) => a - b);
-    return sorted[Math.ceil(0.95 * n) - 1]!;
-  }
-
-  fps(): number {
-    const a = this.avg();
-    return a > 0 ? 1000 / a : 0;
-  }
-}
+export { FrameWindow } from './frameWindow';
 
 /** A gap longer than this (ms) with no drawn frame means the game was still: it is not a frame interval, and the readout reads 0. */
 const STILL_MS = 1000;
@@ -39,7 +12,7 @@ const STILL_MS = 1000;
  * `tick` runs on every rAF with the draw calls since the last reset. A drawn frame pushes its gap to the last drawn frame, unless that gap is still.
  */
 export class DrawnFrames {
-  private win = new FrameWindow();
+  private readonly win = new FrameWindow();
   /** The last drawn frame (ms); -Infinity until one is drawn. */
   private anchor = -Infinity;
   /** The last rAF (ms). */
@@ -47,9 +20,13 @@ export class DrawnFrames {
 
   tick(now: number, calls: number): void {
     this.at = now;
-    if (calls <= 0) return;
+    if (calls <= 0) {
+      return;
+    }
     const gap = now - this.anchor;
-    if (gap > 0 && gap <= STILL_MS) this.win.push(gap);
+    if (gap > 0 && gap <= STILL_MS) {
+      this.win.push(gap);
+    }
     this.anchor = now;
   }
 

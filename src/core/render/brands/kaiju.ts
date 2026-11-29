@@ -1,8 +1,9 @@
 // KAIJU, memory (docs/brands/kaiju.md).
-import { fill, type Brand, type Ctx } from './kit';
+import { fill } from './kit';
+import type * as kitTypes from './kit';
 
 /** A claw slash: a curved blade from its point (x0, y0) to its tail (x1, y1), `w` wide at its belly, bowed by `bow`. */
-function slash(c: Ctx, x0: number, y0: number, x1: number, y1: number, w: number, bow: number) {
+function slash(c: kitTypes.Ctx, [x0, y0, x1, y1]: [number, number, number, number], [w, bow]: [number, number]) {
   const mx = (x0 + x1) / 2,
     my = (y0 + y1) / 2,
     dx = x1 - x0,
@@ -18,7 +19,7 @@ function slash(c: Ctx, x0: number, y0: number, x1: number, y1: number, w: number
   c.closePath();
 }
 
-export const kaiju: Brand = {
+export const kaiju: kitTypes.Brand = {
   id: 'kaiju',
   word: 'KAIJU',
   makes: 'memory',
@@ -28,10 +29,10 @@ export const kaiju: Brand = {
   aspect: 1,
   lockup: { cap: 0.52, gap: 0.26 },
   mark: (c, ink, acc) => {
-    slash(c, 0.4, 0.06, 0.04, 0.9, 0.17, -0.05);
-    slash(c, 0.97, 0.12, 0.6, 0.98, 0.17, -0.05);
+    slash(c, [0.4, 0.06, 0.04, 0.9], [0.17, -0.05]);
+    slash(c, [0.97, 0.12, 0.6, 0.98], [0.17, -0.05]);
     fill(c, ink);
-    slash(c, 0.71, 0, 0.31, 1, 0.2, -0.06);
+    slash(c, [0.71, 0, 0.31, 1], [0.2, -0.06]);
     fill(c, acc);
   },
 };

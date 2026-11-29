@@ -44,9 +44,9 @@ export function fitFactor(pts: readonly Pt[], win: Win, fill = SHOT_FILL): numbe
 }
 
 /** The window moved to the middle of the points and kept inside the canvas. */
-export function centred(pts: readonly Pt[], win: Win, cw: number, ch: number): Win {
+export function centred(pts: readonly Pt[], win: Win, canvas: Pick<Win, 'w' | 'h'>): Win {
   const s = spanOf(pts);
   const x = s.x + s.w / 2 - win.w / 2,
     y = s.y + s.h / 2 - win.h / 2;
-  return { ...win, x: Math.max(0, Math.min(cw - win.w, x)), y: Math.max(0, Math.min(ch - win.h, y)) };
+  return { ...win, x: Math.max(0, Math.min(canvas.w - win.w, x)), y: Math.max(0, Math.min(canvas.h - win.h, y)) };
 }

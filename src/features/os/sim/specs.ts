@@ -1,4 +1,4 @@
-import { JT_SLOTS, jobTableFor } from './kernel';
+import { jobTableFor } from './kernel';
 // The OS ladder, as data. An OS is a purchasable item that is INSTALLED onto a storage device (not into a board slot):
 // it occupies capacity there and needs a minimum amount of RAM. Only 'single-task resident' (os1) is implemented; the
 // later tiers are listed so the shop can show them locked, and so the kernel's seam (`programSlots`, always 1 for v1)
@@ -100,7 +100,9 @@ export function getOsSpec(id: string): OsSpec | undefined {
  * the paged OS one per hardware core up to two, the preemptive and the multicore OS up to two per logical core (at most 8, and never fewer than their own slots).
  */
 export function programSlotsOn(os: OsSpec, cores: number, logical: number): number {
-  if (os.tier >= 3) return Math.max(os.programSlots, Math.min(8, 2 * logical));
+  if (os.tier >= 3) {
+    return Math.max(os.programSlots, Math.min(8, 2 * logical));
+  }
   return os.tier === 2 ? Math.min(2, cores) : os.programSlots;
 }
 
@@ -114,7 +116,7 @@ export const threadsOn = (os: OsSpec, logical: number): boolean => os.tier >= 4 
 /** Blocks reserved for each queued job's program on disk (4 KiB; generated programs are far smaller). */
 export const SPOOL_BLOCKS_PER_JOB = 16;
 /** The most slots any kernel's job table has (the boot header's spool map holds that many). */
-export const MAX_QUEUE_SLOTS = JT_SLOTS;
+export { JT_SLOTS as MAX_QUEUE_SLOTS } from './kernel';
 /** The slots the job table of OS `os` has (16, or more with a frame map: 64 bytes of RAM each): no queue is longer. */
 export const tableSlots = (os: OsSpec): number => jobTableFor(os.tier).slots;
 

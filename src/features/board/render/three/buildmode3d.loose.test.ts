@@ -2,138 +2,213 @@
 // old part back). It plays a job from the Build session's script and makes no game edit of its own. The rules are the session's (sim/buildsession*.test.ts).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Group, PerspectiveCamera, Scene } from 'three';
+import type { BuildStage } from './buildmode3d';
+import { inside, newStage } from './buildmode3d.testkit';
+import { setLayoutTier } from '../layout/layout';
+import { Game } from '@/worker/game/game';
+import { deviceSpec } from '@/features/board/sim/board';
+import { BuildSession } from '@/features/board/sim/buildsession';
+import { BUILD_PRESETS } from '@/features/board/sim/buildspecs';
+import { devNode } from '@/features/board/sim/removal';
 
-vi.mock('@/core/render/three/init', async (orig) => {
-  const actual = await orig<typeof import('@/core/render/three/init')>();
+function createPost() {
+  return {
+    render: () => {
+      /* no-op */
+    },
+    refine: () => false,
+    meter: () => null,
+    metered: () => null,
+    setEye: () => {
+      /* no-op */
+    },
+    setReach: () => {
+      /* no-op */
+    },
+    setDark: () => {
+      /* no-op */
+    },
+    setOutlined: () => {
+      /* no-op */
+    },
+    apply: () => {
+      /* no-op */
+    },
+    setSize: () => {
+      /* no-op */
+    },
+    startPrograms: () => [],
+  };
+}
+
+function createLens3D() {
+  return {
+    frame: () => {
+      /* no-op */
+    },
+  };
+}
+
+const { Post, Lens3D } = vi.hoisted(() => ({ Post: createPost, Lens3D: createLens3D }));
+
+function ResizeObserverStub() {
+  return {
+    observe: (): void => {
+      /* no-op */
+    },
+    disconnect: (): void => {
+      /* no-op */
+    },
+  };
+}
+
+/** Returns `value`, or fails the test with a clear message when it is missing. */
+function must<T>(value: T): NonNullable<T> {
+  if (value === undefined || value === null) {
+    throw new Error('expected a value, got nothing');
+  }
+  return value;
+}
+
+vi.mock<Record<string, unknown>>(import('@/core/render/three/init'), async (orig) => {
+  const actual = await orig();
   return {
     ...actual,
     createRenderContext: () => ({
       scene: new Scene(),
       camera: new PerspectiveCamera(30, 1, 10, 1e6),
       renderer: {
-        domElement: { width: 400, height: 400, addEventListener() {}, removeEventListener() {} },
-        setOpaqueSort() {},
+        domElement: {
+          width: 400,
+          height: 400,
+          addEventListener: () => {
+            /* no-op */
+          },
+          removeEventListener: () => {
+            /* no-op */
+          },
+        },
+        setOpaqueSort: () => {
+          /* no-op */
+        },
         getPixelRatio: () => 1,
-        setSize() {},
+        setSize: () => {
+          /* no-op */
+        },
         properties: { get: () => ({}) },
         compile: () => new Set(),
         getRenderTarget: () => null,
-        setRenderTarget() {},
+        setRenderTarget: () => {
+          /* no-op */
+        },
       },
     }),
   };
 });
-vi.mock('@/core/render/three/post', () => ({
-  Post: class {
-    render() {}
-    refine = () => false;
-    meter = () => null;
-    metered = () => null;
-    setEye() {}
-    setReach() {}
-    setDark() {}
-    setOutlined() {}
-    apply() {}
-    setSize() {}
-    startPrograms = () => [];
-  },
+vi.mock<Record<string, unknown>>(import('@/core/render/three/post'), () => ({
+  Post,
 }));
-vi.mock('./lens3d', () => ({
-  Lens3D: class {
-    frame() {}
-  },
+vi.mock<Record<string, unknown>>(import('./lens3d'), () => ({
+  Lens3D,
 }));
 
-import { BuildStage } from './buildmode3d';
-import { setLayoutTier } from '../layout/layout';
-import { Game } from '@/worker/game/game';
-import { deviceSpec } from '@/features/board/sim/board';
-import { BUILD_PRESETS } from '@/features/board/sim/buildspecs';
-import { devNode } from '@/features/board/sim/removal';
+/** The stage's rebuild without 3D: the real build sets the layout's tiers, which say what kind of case the stage shows. */
+function rebuild(this: { snaps: { drop: () => void }; board: { tier: number; caseTier: number } }): void {
+  this.snaps.drop();
+  setLayoutTier(this.board.tier, Math.max(this.board.tier, this.board.caseTier));
+}
 
 /** A stage with the full rig and no 3D, as the stage opens its game (`looseFit`): the machine's drawing is stubbed, the game and the history are the real ones. */
 function stage(): BuildStage {
-  const s = new (BuildStage as unknown as new (h: unknown) => Record<string, unknown>)({
+  const s = newStage({
     clientWidth: 400,
     clientHeight: 800,
   });
-  s['_machine'] = {
+  const machine = {
     moving: false,
     doorOpen: false,
-    frame() {},
-    setOpen() {},
-    closeDoor() {},
-    holdDetail() {},
-    lod() {},
+    frame: () => {
+      /* no-op */
+    },
+    setOpen: () => {
+      /* no-op */
+    },
+    closeDoor: () => {
+      /* no-op */
+    },
+    holdDetail: () => {
+      /* no-op */
+    },
+    lod: () => {
+      /* no-op */
+    },
     root: new Group(),
     boardRoots: () => [],
     caseRoots: [],
     rig: () => null,
-    holdBack() {},
-    letRun() {},
+    holdBack: () => {
+      /* no-op */
+    },
+    letRun: () => {
+      /* no-op */
+    },
     isHeldBack: () => false,
     panelIds: () => [],
-    syncPanel() {},
+    syncPanel: () => {
+      /* no-op */
+    },
   };
-  s['_game'] = new Game({
-    seed: 1,
-    sandbox: true,
-    preassembled: true,
-    maxed: true,
-    looseFit: true,
+  Object.assign(s, {
+    _machine: machine,
+    _game: new Game({ seed: 1, sandbox: true, preassembled: true, maxed: true, looseFit: true }),
+    rebuild,
+    rebuildAll: rebuild,
+    playAll: async () => {
+      /* no-op */
+    },
+    door: async () => {
+      /* no-op */
+    },
   });
-  s['rebuild'] = s['rebuildAll'] = function (this: {
-    snaps: { drop(): void };
-    board: { tier: number; caseTier: number };
-  }) {
-    this.snaps.drop();
-    setLayoutTier(this.board.tier, Math.max(this.board.tier, this.board.caseTier));
-  };
-  s['playAll'] = () => Promise.resolve();
-  s['door'] = () => Promise.resolve();
-  return s as unknown as BuildStage;
+  return s;
 }
 
 const of = (s: BuildStage, kind: string) => s.board.devices.filter((d) => deviceSpec(d).kind === kind);
 const ids = (s: BuildStage): string[] => s.alerts.map((a) => a.id);
 
 beforeEach(() => {
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    },
-  );
+  vi.stubGlobal('ResizeObserver', ResizeObserverStub);
   vi.stubGlobal('requestAnimationFrame', () => 1);
-  vi.stubGlobal('cancelAnimationFrame', () => {});
+  vi.stubGlobal('cancelAnimationFrame', () => {
+    /* no-op */
+  });
 });
 
 describe('the stage takes a part that fits, and says what the machine will do', () => {
   it('a sound machine has nothing to say', () => {
-    expect(ids(stage())).toEqual([]);
+    expect(ids(stage())).toStrictEqual([]);
   });
 
   it('a supply too small goes in: the list and the amber line say it trips, and Undo puts the old one back', async () => {
     const s = stage(),
-      was = of(s, 'psu')[0]!.spec;
+      was = must(of(s, 'psu')[0]).spec;
     await s.fit('psu0');
-    expect(of(s, 'psu')[0]!.spec).toBe('psu0');
+    expect(must(of(s, 'psu')[0]).spec).toBe('psu0');
     expect(s.alerts[0]).toMatchObject({ id: 'psu-trip', level: 'bad', title: 'Supply trips' });
     expect(s.refusal.peek()?.text).toMatch(
-      /^Supply trips: The parts draw \d+ W at full load\. The power supply gives 40 W\./,
+      /^Supply trips: The parts draw \d+ W at full load\. The power supply gives 40 W\./u,
     );
     await s.undo(); // (a swap is two steps: the new supply out, then the old one back)
     await s.undo();
-    expect(of(s, 'psu')[0]!.spec).toBe(was);
-    expect(ids(s)).toEqual([]);
+    expect(must(of(s, 'psu')[0]).spec).toBe(was);
+    expect(ids(s)).toStrictEqual([]);
   });
 });
 
 type Snapshot = BuildStage['snapshot'];
 
 /** What a snapshot shows of the machine: each part as `spec@slot` and each plugged cable. */
-const view = (snap: Snapshot) => ({
+const view = (snap: Snapshot): { parts: string[]; cables: string[] } => ({
   parts: snap.devices.map((d) => `${d.spec}@${d.slot}`).toSorted(),
   cables: snap.cables
     .filter((c) => c.connected)
@@ -141,23 +216,13 @@ const view = (snap: Snapshot) => ({
     .toSorted(),
 });
 
-/** The Build session (ticket #109), loaded by its path: its game and its removal script. */
-interface Session {
-  snapshot: () => Snapshot;
-  remove: (node: string) => unknown;
-}
-async function sessionOn(g: Game): Promise<Session> {
-  const url = new URL('../../sim/buildsession.ts', import.meta.url).href;
-  // oxlint-disable-next-line typescript/no-unsafe-assignment -- a dynamic import is untyped: this is the ticket's interface
-  const mod: { BuildSession: new (game: Game) => Session } = await import(/* @vite-ignore */ url);
-  return new mod.BuildSession(g);
-}
-
+/** What the hand reads of its host: the snapshot its start check sees, and where it reports each plug. */
 interface HandHost {
   snapshot: () => Snapshot | null;
   connect?: (id: string, port?: string) => void;
   disconnect?: (id: string) => void;
 }
+/** The stage's hand: the host it reports each plug to, and the two job moves the test stands in for. */
 interface Hand {
   host: HandHost;
   pullOut: (kind: string, speed?: number) => Promise<boolean>;
@@ -168,26 +233,25 @@ interface Seen {
   id: string;
   plugged: boolean | undefined;
 }
+type Calls<R> = Record<string, ((...a: unknown[]) => R) | undefined>;
 
 /** Log every game edit (`edit`) and every move of the job (`move`): the door, an animation, the hand. */
 function logEdits(s: BuildStage, log: string[]): void {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the game's methods, wrapped to log each call
-  const g = s.game as unknown as Record<string, (...a: unknown[]) => unknown>;
+  const g = inside<Calls<unknown>>(s.game);
   for (const m of ['install', 'uninstall', 'connectCable', 'disconnectCable', 'purchase', 'connectLan']) {
     const real = g[m];
-    if (real) {
-      g[m] = (...a: unknown[]) => {
+    if (real !== undefined) {
+      g[m] = (...a: unknown[]): unknown => {
         log.push(`edit ${m}`);
         return real.apply(s.game, a);
       };
     }
   }
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the stage's stubbed moves (`stage`), wrapped to log each one
-  const st = s as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+  const st = inside<Calls<Promise<unknown>>>(s);
   for (const m of ['door', 'playAll']) {
     const real = st[m];
-    if (real) {
-      st[m] = async (...a: unknown[]) => {
+    if (real !== undefined) {
+      st[m] = async (...a: unknown[]): Promise<unknown> => {
         log.push(`move ${m}`);
         return real.apply(s, a);
       };
@@ -199,9 +263,8 @@ function logEdits(s: BuildStage, log: string[]): void {
  * The hand finishes each plug as a real one does: it calls its host's connect or disconnect. What its start check sees before it moves is kept.
  */
 function fakeHand(s: BuildStage, log: string[], seen: Seen[]): void {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the stage's private hand, whose two job moves the test stands in for
-  const { hand } = s as unknown as { hand: Hand };
-  const plugged = (id: string) => hand.host.snapshot()?.cables.find((c) => c.id === id)?.connected;
+  const { hand } = inside<{ hand: Hand }>(s);
+  const plugged = (id: string): boolean | undefined => hand.host.snapshot()?.cables.find((c) => c.id === id)?.connected;
   hand.pullOut = async (id) => {
     const was = plugged(id);
     log.push(`move pullOut ${id}`);
@@ -239,8 +302,8 @@ describe('the stage plays a removal from the Build session script (ticket #109)'
     const s = stage(),
       node = coolerNode(s);
     await s.remove(node);
-    const ref = await sessionOn(new Game({ seed: 1, sandbox: true, preassembled: true, maxed: true, looseFit: true }));
-    await ref.remove(node);
+    const ref = new BuildSession(new Game({ seed: 1, sandbox: true, preassembled: true, maxed: true, looseFit: true }));
+    ref.remove(node);
     expect(view(s.snapshot)).toStrictEqual(view(ref.snapshot()));
     expect(s.status.peek().busy).toBe(false);
   });
@@ -274,7 +337,7 @@ describe('the stage plays a removal from the Build session script (ticket #109)'
     async (kind, field) => {
       const s = stage(),
         log: string[] = [];
-      await s.buildPreset(BUILD_PRESETS[0]!);
+      await s.buildPreset(must(BUILD_PRESETS[0]));
       const tier = s.board[field] + 1;
       logEdits(s, log);
       fakeHand(s, log, []);
@@ -303,9 +366,8 @@ describe('the stage plays a removal from the Build session script (ticket #109)'
 function holdAtDoor(s: BuildStage): { reached: Promise<void>; release: () => void } {
   const arrived = Promise.withResolvers<boolean>(),
     gate = Promise.withResolvers<boolean>();
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the stage's stubbed move (`stage`), held by the test
-  const st = s as unknown as { door: () => Promise<void> };
-  st.door = async () => {
+  const st = inside<{ door: () => Promise<void> }>(s);
+  st.door = async (): Promise<void> => {
     arrived.resolve(true);
     await gate.promise;
   };

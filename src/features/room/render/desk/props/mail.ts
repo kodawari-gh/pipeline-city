@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
 import { Container, Graphics } from 'pixi.js';
 import { box, mix } from '@/core/render/ink';
 import { TRAY } from '@/features/board/render/layout/layout';
@@ -35,7 +36,7 @@ const sm = (a: number, b: number, u: number) => {
 const outCubic = (t: number) => 1 - (1 - clamp01(t)) ** 3;
 
 /** Where the letter comes to rest: on the open wall above the monitor, west of the rack. */
-export const mailStage = () => ({ x: TRAY.x - 1100, y: TRAY.y + 1250 });
+export const mailStage = (): { x: number; y: number } => ({ x: TRAY.x - 1100, y: TRAY.y + 1250 });
 
 export interface LetterPose {
   x: number;
@@ -51,7 +52,9 @@ export function letterPose(u: number, stage: { x: number; y: number }): LetterPo
   let x = stage.x - 1700 * (1 - fly),
     y = stage.y - 1500 * (1 - fly);
   let rot = -0.5 * (1 - fly) + 0.07 * Math.sin(fly * 11) * (1 - fly);
-  if (u >= FLY_END) y += 14 * Math.sin((u - FLY_END) * 40) * Math.max(0, 1 - (u - FLY_END) / 0.1); // a small bob as it settles
+  if (u >= FLY_END) {
+    y += 14 * Math.sin((u - FLY_END) * 40) * Math.max(0, 1 - (u - FLY_END) / 0.1); // a small bob as it settles
+  }
   const l = sm(LEAVE0, LEAVE1, u);
   x -= 300 * l;
   y += 800 * l * l;
@@ -69,7 +72,9 @@ export interface KeyPose {
 
 /** The key's centre: inside the envelope, rising out of it, carried by the lanyard's end to the hook, hanging there. `rest` is its resting centre. */
 export function keyPose(u: number, stage: { x: number; y: number }, rest: { x: number; y: number }): KeyPose {
-  if (u < RISE0) return { phase: 'wait', x: stage.x, y: stage.y + RISE_FROM, cordK: 0 };
+  if (u < RISE0) {
+    return { phase: 'wait', x: stage.x, y: stage.y + RISE_FROM, cordK: 0 };
+  }
   if (u < CARRY0) {
     const r = (u - RISE0) / (CARRY0 - RISE0);
     return { phase: 'rise', x: stage.x, y: stage.y + RISE_FROM - RISE * sm(0, 1, r), cordK: sm(0.25, 1, r) };
@@ -120,10 +125,10 @@ export interface SwayState {
   w: number;
   ph: number;
 }
-export const SWAY = { w0: 2.1, zeta: 0.1, breath: 0.03, ax: 1 / 14000, max: 0.55 };
+export const SWAY = { w0: 2.1, zeta: 0.1, breath: 0.03, ax: 1 / 14_000, max: 0.55 };
 
 /** Step the pendulum: a spring back to straight, a little damping, and the push of the support's acceleration `ax`. */
-export function swayStep(st: SwayState, dt: number, ax = 0) {
+export function swayStep(st: SwayState, dt: number, ax = 0): void {
   const n = Math.max(1, Math.ceil(Math.min(dt, 0.1) / 0.008)),
     h = Math.min(dt, 0.1) / n;
   for (let i = 0; i < n; i++) {
@@ -140,7 +145,7 @@ export function swayStep(st: SwayState, dt: number, ax = 0) {
 }
 
 /** What the stick is drawn at: the pendulum plus a slow, always-there breath (two periods, so it never looks like a metronome). */
-export const swayAngle = (st: SwayState, gtMs: number) =>
+export const swayAngle = (st: SwayState, gtMs: number): number =>
   st.a +
   SWAY.breath * (0.7 * Math.sin((gtMs / 1000) * 1.19 + st.ph) + 0.3 * Math.sin((gtMs / 1000) * 1.9 + 2.3 * st.ph));
 
@@ -154,6 +159,60 @@ export interface Letter {
   flapUnder: Graphics;
 }
 
+/** The envelope's colours: its paper, the shade on it, its inside and its edges. */
+const PAPER = '#e8dcc0',
+  SHADE = '#cbbb96',
+  INNER = '#7d6f52',
+  EDGE = '#5f5238';
+
+/** The envelope's pocket: its front, folds, address lines and stamp. */
+function pocket(x0: number, y0: number): Graphics {
+  const W = ENV_W,
+    H = ENV_H,
+    top = y0 + H * 0.28;
+  const gf = new Graphics();
+  box(gf, x0, top, W, y0 + H - top, 22, { fill: PAPER, stroke: EDGE, lw: 8, sa: 0.9 });
+  gf.moveTo(x0 + 14, y0 + H - 14)
+    .lineTo(0, y0 + H * 0.62)
+    .lineTo(x0 + W - 14, y0 + H - 14)
+    .stroke({ width: 6, color: EDGE, alpha: 0.4 });
+  for (const [i, w] of [
+    [0, 560],
+    [1, 640],
+    [2, 420],
+  ] as const) {
+    gf.roundRect(-440, y0 + H * 0.64 + i * 62, w, 16, 8).fill({ color: EDGE, alpha: 0.5 });
+  }
+  gf.roundRect(x0 + W - 330, top + 40, 210, 160, 10)
+    .fill({ color: mix('#c43a3a', PAPER, 0.2), alpha: 0.9 })
+    .stroke({ width: 6, color: EDGE, alpha: 0.7 });
+  gf.circle(x0 + W - 225, top + 120, 38).stroke({ width: 8, color: PAPER, alpha: 0.9 });
+  return gf;
+}
+
+/** The flap's two faces: its outside with the seal, and its inside. */
+function flapFaces(x0: number, y0: number): Pick<Letter, 'flapTop' | 'flapUnder'> {
+  const W = ENV_W,
+    tip = y0 + ENV_H * 0.56;
+  const flapTop = new Graphics(),
+    flapUnder = new Graphics();
+  flapTop
+    .poly([x0 + 6, y0 + 4, x0 + W - 6, y0 + 4, 0, tip])
+    .fill({ color: PAPER })
+    .stroke({ width: 8, color: EDGE, alpha: 0.9, join: 'round' });
+  flapTop.poly([x0 + 70, y0 + 24, x0 + W - 70, y0 + 24, 0, tip - 90]).fill({ color: SHADE, alpha: 0.55 });
+  flapTop
+    .circle(0, tip - 66, 62)
+    .fill({ color: '#c43a3a' })
+    .stroke({ width: 7, color: mix('#c43a3a', '#000000', 0.35) });
+  flapTop.circle(0, tip - 66, 34).stroke({ width: 5, color: mix('#c43a3a', '#ffffff', 0.3), alpha: 0.7 });
+  flapUnder
+    .poly([x0 + 6, y0 + 4, x0 + W - 6, y0 + 4, 0, tip])
+    .fill({ color: SHADE })
+    .stroke({ width: 8, color: EDGE, alpha: 0.9, join: 'round' });
+  return { flapTop, flapUnder };
+}
+
 /**
  * An envelope centred on (0,0), in two layers so the key can come out between them: `back` (its inside) and `front` (the pocket and
  * the flap). The flap hinges on the top edge; open, it moves to the back so the key passes in front of it.
@@ -163,52 +222,15 @@ export function buildLetter(_T: Theme): Letter {
     H = ENV_H,
     x0 = -W / 2,
     y0 = -H / 2;
-  const paper = '#e8dcc0',
-    shade = '#cbbb96',
-    inner = '#7d6f52',
-    edge = '#5f5238';
   const back = new Container(),
     front = new Container(),
     flap = new Container();
   const gb = new Graphics();
   box(gb, x0 + 26, y0 + 36, W, H, 22, { fill: '#000000', fa: 0.32 });
-  box(gb, x0, y0, W, H, 22, { fill: inner, stroke: edge, lw: 8, sa: 0.9 });
+  box(gb, x0, y0, W, H, 22, { fill: INNER, stroke: EDGE, lw: 8, sa: 0.9 });
   back.addChild(gb);
-  const top = y0 + H * 0.28;
-  const gf = new Graphics();
-  box(gf, x0, top, W, y0 + H - top, 22, { fill: paper, stroke: edge, lw: 8, sa: 0.9 });
-  gf.moveTo(x0 + 14, y0 + H - 14)
-    .lineTo(0, y0 + H * 0.62)
-    .lineTo(x0 + W - 14, y0 + H - 14)
-    .stroke({ width: 6, color: edge, alpha: 0.4 });
-  for (const [i, w] of [
-    [0, 560],
-    [1, 640],
-    [2, 420],
-  ] as const)
-    gf.roundRect(-440, y0 + H * 0.64 + i * 62, w, 16, 8).fill({ color: edge, alpha: 0.5 });
-  gf.roundRect(x0 + W - 330, top + 40, 210, 160, 10)
-    .fill({ color: mix('#c43a3a', paper, 0.2), alpha: 0.9 })
-    .stroke({ width: 6, color: edge, alpha: 0.7 });
-  gf.circle(x0 + W - 225, top + 120, 38).stroke({ width: 8, color: paper, alpha: 0.9 });
-  front.addChild(gf);
-  const tip = y0 + H * 0.56;
-  const flapTop = new Graphics(),
-    flapUnder = new Graphics();
-  flapTop
-    .poly([x0 + 6, y0 + 4, x0 + W - 6, y0 + 4, 0, tip])
-    .fill({ color: paper })
-    .stroke({ width: 8, color: edge, alpha: 0.9, join: 'round' });
-  flapTop.poly([x0 + 70, y0 + 24, x0 + W - 70, y0 + 24, 0, tip - 90]).fill({ color: shade, alpha: 0.55 });
-  flapTop
-    .circle(0, tip - 66, 62)
-    .fill({ color: '#c43a3a' })
-    .stroke({ width: 7, color: mix('#c43a3a', '#000000', 0.35) });
-  flapTop.circle(0, tip - 66, 34).stroke({ width: 5, color: mix('#c43a3a', '#ffffff', 0.3), alpha: 0.7 });
-  flapUnder
-    .poly([x0 + 6, y0 + 4, x0 + W - 6, y0 + 4, 0, tip])
-    .fill({ color: shade })
-    .stroke({ width: 8, color: edge, alpha: 0.9, join: 'round' });
+  front.addChild(pocket(x0, y0));
+  const { flapTop, flapUnder } = flapFaces(x0, y0);
   flap.pivot.set(0, y0);
   flap.position.set(0, y0);
   flap.addChild(flapUnder, flapTop);
@@ -217,7 +239,7 @@ export function buildLetter(_T: Theme): Letter {
 }
 
 /** Put the letter at a pose: both layers move together; the flap shows its outside while closed, its inside once it has turned over, and sits behind the key then. */
-export function setLetter(L: Letter, p: LetterPose) {
+export function setLetter(L: Letter, p: LetterPose): void {
   for (const c of [L.back, L.front]) {
     c.position.set(p.x, p.y);
     c.rotation = p.rot;
@@ -228,5 +250,7 @@ export function setLetter(L: Letter, p: LetterPose) {
   L.flapTop.visible = p.flap > 0;
   L.flapUnder.visible = p.flap <= 0;
   const want = p.flap > 0 ? L.front : L.back;
-  if (L.flap.parent !== want) want.addChild(L.flap);
+  if (L.flap.parent !== want) {
+    want.addChild(L.flap);
+  }
 }

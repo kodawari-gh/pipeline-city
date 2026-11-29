@@ -14,9 +14,15 @@ export function overlaps(a: Box, c: Box, eps = 0.5): boolean {
   return a.x < c.r - eps && c.x < a.r - eps && a.y < c.b - eps && c.y < a.b - eps;
 }
 
+/** A width and a height in CSS pixels: a viewport or a page. */
+export interface Size {
+  readonly w: number;
+  readonly h: number;
+}
+
 /** A box reaches past the viewport (a 1 px slack for rounding). */
-export function outsideViewport(box: Box, vw: number, vh: number, eps = 1): boolean {
-  return box.x < -eps || box.y < -eps || box.r > vw + eps || box.b > vh + eps;
+export function outsideViewport(box: Box, view: Size, eps = 1): boolean {
+  return box.x < -eps || box.y < -eps || box.r > view.w + eps || box.b > view.h + eps;
 }
 
 /** A box reaches past a clipping box, such as an ancestor with `overflow: hidden`. */
@@ -25,8 +31,8 @@ export function outsideClip(box: Box, clip: Box, eps = 1): boolean {
 }
 
 /** A page is wider or taller than its window (it scrolls where the layout should fit). */
-export function pageOverflows(scrollW: number, scrollH: number, vw: number, vh: number, eps = 1): boolean {
-  return scrollW > vw + eps || scrollH > vh + eps;
+export function pageOverflows(scroll: Size, view: Size, eps = 1): boolean {
+  return scroll.w > view.w + eps || scroll.h > view.h + eps;
 }
 
 /** One control as the page reports it: its box, the ids of its controls ancestors, and the boxes that clip it. */
@@ -45,7 +51,9 @@ function shown(c: Control): Box | null {
   let b: Box = c.box;
   for (const k of c.clips) {
     b = { x: Math.max(b.x, k.box.x), y: Math.max(b.y, k.box.y), r: Math.min(b.r, k.box.r), b: Math.min(b.b, k.box.b) };
-    if (b.r <= b.x || b.b <= b.y) return null;
+    if (b.r <= b.x || b.b <= b.y) {
+      return null;
+    }
   }
   return b;
 }
@@ -53,15 +61,15 @@ function shown(c: Control): Box | null {
 /** Pairs of controls that overlap, without the pairs where one contains the other. Only the part each one shows counts. */
 export function overlappingControls(controls: readonly Control[]): [string, string][] {
   const out: [string, string][] = [];
-  const seen = controls.map(shown);
-  for (let i = 0; i < controls.length; i++) {
-    for (let j = i + 1; j < controls.length; j++) {
-      const a = controls[i]!,
-        c = controls[j]!;
-      if (a.ancestors.includes(c.id) || c.ancestors.includes(a.id)) continue;
-      const sa = seen[i],
-        sc = seen[j];
-      if (sa && sc && overlaps(sa, sc)) out.push([a.label, c.label]);
+  const seen = controls.map((c) => ({ control: c, box: shown(c) }));
+  for (const [i, { control: a, box: sa }] of seen.entries()) {
+    for (const { control: c, box: sc } of seen.slice(i + 1)) {
+      if (a.ancestors.includes(c.id) || c.ancestors.includes(a.id)) {
+        continue;
+      }
+      if (sa && sc && overlaps(sa, sc)) {
+        out.push([a.label, c.label]);
+      }
     }
   }
   return out;
@@ -74,8 +82,12 @@ export function overlappingControls(controls: readonly Control[]): [string, stri
 export function controlProblems(c: Control, vw: number, vh: number): string[] {
   const problems: string[] = [];
   const scrolls = c.clips.some((k) => k.scrolls);
-  if (!scrolls && outsideViewport(c.box, vw, vh)) problems.push(`${c.label} is outside the viewport`);
-  if (c.clips.some((k) => !k.scrolls && outsideClip(c.box, k.box))) problems.push(`${c.label} is clipped`);
+  if (!scrolls && outsideViewport(c.box, { w: vw, h: vh })) {
+    problems.push(`${c.label} is outside the viewport`);
+  }
+  if (c.clips.some((k) => !k.scrolls && outsideClip(c.box, k.box))) {
+    problems.push(`${c.label} is clipped`);
+  }
   return problems;
 }
 
@@ -84,12 +96,14 @@ export function freeWidth(vw: number, boxes: readonly Box[]): number {
   const spans = boxes
     .map((b) => [Math.max(0, b.x), Math.min(vw, b.r)] as const)
     .filter(([a, z]) => z > a)
-    .sort((p, q) => p[0] - q[0]);
+    .toSorted((p, q) => p[0] - q[0]);
   let covered = 0;
   let end = 0;
   for (const [a, z] of spans) {
     const from = Math.max(a, end);
-    if (z > from) covered += z - from;
+    if (z > from) {
+      covered += z - from;
+    }
     end = Math.max(end, z);
   }
   return vw - covered;

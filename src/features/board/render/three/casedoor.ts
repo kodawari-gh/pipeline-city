@@ -34,7 +34,7 @@ const clamp = (v: number) => Math.max(0, Math.min(1, v));
  * The door's progress after `dt` seconds toward `want` (1 open, 0 shut), over `seconds` for a full opening. Always in [0, 1]: a `t` out of
  * range is clamped first, and a negative or NaN `dt` is no step.
  */
-export function stepDoor(t: number, want: 0 | 1, dt: number, seconds: number): number {
+export function stepDoor(t: number, want: 0 | 1, { dt, seconds }: { dt: number; seconds: number }): number {
   const u = Number.isNaN(t) ? 0 : clamp(t);
   const step = dt > 0 ? dt / seconds : 0;
   return want ? clamp(Math.min(1, u + step)) : clamp(Math.max(0, u - step));
@@ -51,21 +51,23 @@ const outBack = (u: number) => {
 
 export function doorPose(kind: CaseKind, t: number): DoorPose {
   const u = clamp(t);
-  switch (kind) {
-    case 'oem':
-      return {
-        screws: inOut(span(u, 0, 0.16)),
-        slide: 240 * inOut(span(u, 0.14, 0.34)),
-        out: 70 * inOut(span(u, 0.32, 0.4)),
-        swing: SWING * inOut(span(u, 0.38, 1)),
-      };
-    case 'matte':
-      return { screws: 0, slide: 0, out: 45 * outCubic(span(u, 0, 0.18)), swing: SWING * inOut(span(u, 0.12, 1)) };
-    case 'gamer':
-      return { screws: 0, slide: 0, out: 0, swing: SWING * outBack(u) };
-    case 'show':
-      return { screws: 0, slide: 0, out: 0, swing: SWING * outCubic(u) };
-  }
+  const poses: Record<CaseKind, () => DoorPose> = {
+    oem: () => ({
+      screws: inOut(span(u, 0, 0.16)),
+      slide: 240 * inOut(span(u, 0.14, 0.34)),
+      out: 70 * inOut(span(u, 0.32, 0.4)),
+      swing: SWING * inOut(span(u, 0.38, 1)),
+    }),
+    matte: () => ({
+      screws: 0,
+      slide: 0,
+      out: 45 * outCubic(span(u, 0, 0.18)),
+      swing: SWING * inOut(span(u, 0.12, 1)),
+    }),
+    gamer: () => ({ screws: 0, slide: 0, out: 0, swing: SWING * outBack(u) }),
+    show: () => ({ screws: 0, slide: 0, out: 0, swing: SWING * outCubic(u) }),
+  };
+  return poses[kind]();
 }
 
 /**
@@ -73,6 +75,10 @@ export function doorPose(kind: CaseKind, t: number): DoorPose {
  * of its screws and slides off, so it takes the longest; a glass door that swings at once keeps the share it always had (`WAIT_MIN`).
  */
 export function doorWait(kind: CaseKind): number {
-  for (let i = 0; i <= 200; i++) if (doorPose(kind, i / 200).swing >= CLEAR * SWING) return Math.max(WAIT_MIN, i / 200);
+  for (let i = 0; i <= 200; i++) {
+    if (doorPose(kind, i / 200).swing >= CLEAR * SWING) {
+      return Math.max(WAIT_MIN, i / 200);
+    }
+  }
   return 1;
 }

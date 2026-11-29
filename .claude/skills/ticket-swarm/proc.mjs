@@ -1,0 +1,93 @@
+// Child processes and git calls.
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { run } from '../update-gh-board/board.mjs';
+import { StopError } from './errors.mjs';
+import { PROBE_ARGS, parseUsageText, usageText } from './usage.mjs';
+
+/** Wait for every worker before a stop, so none is cut off mid-commit. */
+export async function settleWorkers(jobs, blockers) {
+  const settled = await Promise.allSettled(jobs);
+  const err = settled.find((r) => r.status === 'rejected');
+  if (err) {
+    throw err.reason;
+  }
+  if (blockers.length > 0) {
+    throw new StopError(blockers.join(' | '), 'blocked');
+  }
+}
+
+/** Live child processes. The runner kills them on exit, so no agent outlives it in a worktree. */
+const live = new Set();
+function killTree(p) {
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true });
+  } else {
+    p.kill('SIGKILL');
+  }
+}
+process.on('exit', () => {
+  for (const p of live) {
+    killTree(p);
+  }
+});
+
+/** Run a command to its end. Never rejects: the result holds the exit code and the output. */
+export function sh(cmd, args, { cwd, input, timeoutMs, shell = false } = {}) {
+  const { promise, resolve } = Promise.withResolvers();
+  const p = spawn(cmd, args, { cwd, shell, windowsHide: true });
+  live.add(p);
+  let out = '';
+  let err = '';
+  let timedOut = false;
+  p.stdout.on('data', (d) => {
+    out += d;
+  });
+  p.stderr.on('data', (d) => {
+    err += d;
+  });
+  const t = timeoutMs
+    ? setTimeout(() => {
+        timedOut = true;
+        killTree(p);
+      }, timeoutMs)
+    : null;
+  p.on('error', (error) => {
+    err += String(error);
+  });
+  p.on('close', (code) => {
+    live.delete(p);
+    if (t) {
+      clearTimeout(t);
+    }
+    resolve({ code: timedOut ? -1 : code, out, err, timedOut });
+  });
+  p.stdin.end(input ?? undefined);
+  return promise;
+}
+
+/** The plan usage from `claude -p /usage` (no model call, no cost), or null when it gives none. */
+export async function probeUsage(claude) {
+  const r = await sh(claude, PROBE_ARGS, { cwd: tmpdir(), timeoutMs: 120e3 });
+  return parseUsageText(usageText(r.out));
+}
+
+export const git = (cwd, ...args) => run('git', args, { cwd });
+export const gitOk = (cwd, ...args) => {
+  try {
+    git(cwd, ...args);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Abort a merge in progress and drop every uncommitted change of worktree `p`. */
+export function cleanWorktree(p) {
+  if (existsSync(path.join(p, '.git')) && gitOk(p, 'rev-parse', '-q', '--verify', 'MERGE_HEAD')) {
+    gitOk(p, 'merge', '--abort');
+  }
+  git(p, 'reset', '--hard', 'HEAD');
+}

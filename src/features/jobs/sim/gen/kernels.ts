@@ -23,7 +23,12 @@ export interface Kernel {
   asm: string;
 }
 
-export function k(name: string, ns: string, mix: Mix[], footprintBytes: number, body: string[]): Kernel {
+/** What a kernel is besides its code. `footprintBytes` defaults to 0. */
+type KernelHead = Pick<Kernel, 'name' | 'ns' | 'mix'> & { footprintBytes?: number };
+
+/** A kernel from its head and its `body`: the lines under the entry label, without indentation. */
+export function k(head: KernelHead, body: string[]): Kernel {
+  const { name, ns, mix, footprintBytes = 0 } = head;
   return { name, ns, mix, footprintBytes, asm: [`${ns}:`, ...body.map((l) => `  ${l}`)].join('\n') };
 }
 
@@ -32,7 +37,9 @@ export function k(name: string, ns: string, mix: Mix[], footprintBytes: number, 
  * Needs 0 <= a1 < 10^width and a1 <= 1028 at every division step (divide by 10 is `(n*205)>>11`).
  */
 export function printDec(ns: string, width: number): Kernel {
-  if (!Number.isInteger(width) || width < 2 || width > 4) throw new RangeError(`printDec width ${width}`);
+  if (!Number.isInteger(width) || width < 2 || width > 4) {
+    throw new RangeError(`printDec width ${width}`);
+  }
   const body = ['li t0, 205', 'li t4, 10'];
   let cur = 'a1'; // register holding the remaining quotient
   for (let i = width - 1; i >= 1; i--) {
@@ -48,12 +55,12 @@ export function printDec(ns: string, width: number): Kernel {
     cur = q;
   }
   body.push(`addi ${cur}, ${cur}, 48`, `sb ${cur}, 0(a0)`, `addi a0, a0, ${width}`, 'ret');
-  return k('print_dec', ns, ['mul', 'alu', 'mem', 'io'], width, body);
+  return k({ name: 'print_dec', ns, mix: ['mul', 'alu', 'mem', 'io'], footprintBytes: width }, body);
 }
 
 /** Copy the NUL-terminated string at a1 to a0 (stores go to the display when a0 is a display address). Returns a0 = end. */
 export function printStr(ns: string): Kernel {
-  return k('print_str', ns, ['mem', 'branch', 'io'], 0, [
+  return k({ name: 'print_str', ns, mix: ['mem', 'branch', 'io'] }, [
     `${ns}_loop:`,
     'lbu t0, 0(a1)',
     `beq t0, zero, ${ns}_done`,
@@ -68,7 +75,7 @@ export function printStr(ns: string): Kernel {
 
 /** memcpy(dst=a0, src=a1, n=a2 bytes, n >= 1). Returns a0 = dst + n. */
 export function memcpy(ns: string): Kernel {
-  return k('memcpy', ns, ['mem', 'alu', 'branch'], 0, [
+  return k({ name: 'memcpy', ns, mix: ['mem', 'alu', 'branch'] }, [
     `${ns}_loop:`,
     'lbu t0, 0(a1)',
     'sb t0, 0(a0)',
@@ -82,7 +89,7 @@ export function memcpy(ns: string): Kernel {
 
 /** Word hash over a2 words at a1 (a2 >= 1): h = h*33 ^ w, from 5381. Result in a0. alu + mem, no multiplier. */
 export function checksum(ns: string): Kernel {
-  return k('checksum', ns, ['mem', 'alu', 'branch'], 0, [
+  return k({ name: 'checksum', ns, mix: ['mem', 'alu', 'branch'] }, [
     'li a0, 5381',
     `${ns}_loop:`,
     'lw t1, 0(a1)',
@@ -102,7 +109,7 @@ export function checksum(ns: string): Kernel {
  */
 export function arraySum(ns: string, strideBytes: number): Kernel {
   checkStride(strideBytes);
-  return k('array_sum', ns, ['mem', 'alu', 'branch'], 0, [
+  return k({ name: 'array_sum', ns, mix: ['mem', 'alu', 'branch'] }, [
     'li t0, 0',
     `${ns}_loop:`,
     'lw t1, 0(a0)',
@@ -118,7 +125,7 @@ export function arraySum(ns: string, strideBytes: number): Kernel {
 /** Store a1 words `strideBytes` apart from a0: values a2, a2+3, a2+6, ... (the producer for arraySum). */
 export function fillStride(ns: string, strideBytes: number): Kernel {
   checkStride(strideBytes);
-  return k('fill_stride', ns, ['mem', 'alu', 'branch'], 0, [
+  return k({ name: 'fill_stride', ns, mix: ['mem', 'alu', 'branch'] }, [
     `${ns}_loop:`,
     'sw a2, 0(a0)',
     'addi a2, a2, 3',
@@ -134,7 +141,7 @@ export function fillStride(ns: string, strideBytes: number): Kernel {
  * Touching one word per row touches every page, so the job claims its whole table.
  */
 export function indexFill(ns: string): Kernel {
-  return k('index_fill', ns, ['mem', 'alu', 'branch'], 0, [
+  return k({ name: 'index_fill', ns, mix: ['mem', 'alu', 'branch'] }, [
     'li t0, 3',
     `${ns}_loop:`,
     'sw t0, 0(a0)',
@@ -151,7 +158,7 @@ export function indexFill(ns: string): Kernel {
  * hit every page, row and bank). Returns the sum of what it read in a0.
  */
 export function indexProbe(ns: string): Kernel {
-  return k('index_probe', ns, ['mem', 'mul', 'alu', 'branch'], 0, [
+  return k({ name: 'index_probe', ns, mix: ['mem', 'mul', 'alu', 'branch'] }, [
     'addi t3, a1, -1', // the mask
     'li t0, 0', // the sum
     'li t1, 0', // j
@@ -171,7 +178,7 @@ export function indexProbe(ns: string): Kernel {
 
 /** a1 rounds (>= 1) of x = x*mul + add starting from x = a0 (wraps at 32 bits). Result in a0. */
 export function mulLoop(ns: string, mul: number, add: number): Kernel {
-  return k('mul_loop', ns, ['mul', 'alu', 'branch'], 0, [
+  return k({ name: 'mul_loop', ns, mix: ['mul', 'alu', 'branch'] }, [
     `li t0, ${mul}`,
     `${ns}_loop:`,
     'mul a0, a0, t0',
@@ -187,7 +194,7 @@ export function mulLoop(ns: string, mul: number, add: number): Kernel {
  * Status is plain storage today, so it reads 0 and falls through after one poll; a real device can hold it busy.
  */
 export function pollIdle(ns: string, offset = 0, mask = 1): Kernel {
-  return k('poll_idle', ns, ['io', 'branch', 'alu'], 4, [
+  return k({ name: 'poll_idle', ns, mix: ['io', 'branch', 'alu'], footprintBytes: 4 }, [
     `li t0, ${STATUS_BASE}`,
     `${ns}_loop:`,
     `lw t1, ${offset}(t0)`,
@@ -198,5 +205,7 @@ export function pollIdle(ns: string, offset = 0, mask = 1): Kernel {
 }
 
 function checkStride(s: number): void {
-  if (!Number.isInteger(s) || s < 4 || s % 4 !== 0 || s > 4096) throw new RangeError(`stride ${s}`);
+  if (!Number.isInteger(s) || s < 4 || s % 4 !== 0 || s > 4096) {
+    throw new RangeError(`stride ${s}`);
+  }
 }

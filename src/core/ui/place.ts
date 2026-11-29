@@ -27,7 +27,7 @@ const intersect = (a: Rect, b: Rect): Rect | null => {
     h = Math.min(bottom(a), bottom(b)) - y;
   return w > 0 && h > 0 ? { x, y, w, h } : null;
 };
-export const overlaps = (a: Rect, b: Rect) => intersect(a, b) !== null;
+export const overlaps = (a: Rect, b: Rect): boolean => intersect(a, b) !== null;
 
 /**
  * Place a popup of `size` beside `anchor` inside the `free` rectangle. `order` is the preference (default: right, left,
@@ -38,10 +38,9 @@ export const overlaps = (a: Rect, b: Rect) => intersect(a, b) !== null;
 export function placePopup(
   anchor: Rect,
   size: { w: number; h: number },
-  free: Rect,
-  gap: number,
-  order: Side[] = ['right', 'left', 'below', 'above'],
+  opts: { free: Rect; gap: number; order?: Side[] | undefined },
 ): Placement {
+  const { free, gap, order = ['right', 'left', 'below', 'above'] } = opts;
   const a = intersect(anchor, free) ?? anchor;
   const { w, h } = size;
   const cx = a.x + a.w / 2,
@@ -84,10 +83,15 @@ export function dockPlacement(size: { w: number; h: number }, free: Rect): Place
  * lift the card until its bottom edge is `gap` above the target; if that would push it above `minTop`, park it at
  * `minTop` instead when that clears the target, else leave it.
  */
-export function liftAbove(card: Rect, target: Rect | null, gap: number, minTop: number): number {
-  if (!target || !overlaps(card, target)) return 0;
+export function liftAbove(card: Rect, target: Rect | null, limits: { gap: number; minTop: number }): number {
+  const { gap, minTop } = limits;
+  if (!target || !overlaps(card, target)) {
+    return 0;
+  }
   const lift = bottom(card) - (target.y - gap);
-  if (card.y - lift >= minTop) return -lift;
+  if (card.y - lift >= minTop) {
+    return -lift;
+  }
   const parked: Rect = { ...card, y: minTop };
   return overlaps(parked, target) ? 0 : minTop - card.y;
 }

@@ -1,23 +1,23 @@
 // Memory map. Byte-addressed, little-endian, 32-bit address space.
 // RAM starts at 0 and programs are loaded there; PC resets to RAM_BASE.
 
-export const RAM_BASE = 0x0000_0000;
+export const RAM_BASE = 0x00_00_00_00;
 export const RAM_DEFAULT_SIZE = 64 * 1024;
 
 /** Memory-mapped text display: DISPLAY_COLS x DISPLAY_ROWS bytes of ASCII, row-major. */
-export const DISPLAY_BASE = 0x4000_0000;
+export const DISPLAY_BASE = 0x40_00_00_00;
 export const DISPLAY_COLS = 64;
 export const DISPLAY_ROWS = 16;
-export const DISPLAY_SIZE = 0x1000; // reserved window (cols*rows fits inside)
+export const DISPLAY_SIZE = 0x10_00; // reserved window (cols*rows fits inside)
 
 /** Device status/command registers (word-sized, polled by programs). */
-export const STATUS_BASE = 0x4001_0000;
-export const STATUS_SIZE = 0x1000;
+export const STATUS_BASE = 0x40_01_00_00;
+export const STATUS_SIZE = 0x10_00;
 
 // ---- Interrupt controller (docs/CPU.md "Interrupts"). Word registers, offsets from INTC_BASE.
 
-export const INTC_BASE = 0x4004_0000;
-export const INTC_SIZE = 0x100;
+export const INTC_BASE = 0x40_04_00_00;
+export const INTC_SIZE = 0x1_00;
 export const INTC_REG = {
   /** ro: lines raised and not yet acknowledged (bit n = line n). */
   PENDING: 0x00,
@@ -62,12 +62,12 @@ export const IRQ = { TIMER: 0, NIC: 1, DISK: 2, USB: 3, IPI: 4 } as const;
 /** Fixed ROM entry a finished job jumps to (hosted programs end with `li t0, ROM_DONE_VECTOR; jalr zero, t0, 0`). */
 export const ROM_DONE_VECTOR = 0x10;
 /** The loader copies the key's program here and jumps to it. Everything below is ROM. */
-export const USER_BASE = 0x1000;
+export const USER_BASE = 0x10_00;
 /** Display row where a hosted job writes its output (POST text uses the rows above it). */
 export const JOB_ROW = 8;
 
-export const PCH_BASE = 0x4002_0000;
-export const PCH_SIZE = 0x5000;
+export const PCH_BASE = 0x40_02_00_00;
+export const PCH_SIZE = 0x50_00;
 /** Registers (word-sized): offsets from PCH_BASE. */
 export const PCH_REG = {
   /**
@@ -99,10 +99,10 @@ export const PCH_REG = {
   KEY_ID: 0x2c,
 } as const;
 /** Read-only window onto the plugged key's program (word reads). */
-export const PCH_KEY_WINDOW = 0x1000;
-export const PCH_KEY_WINDOW_SIZE = 0x3000;
+export const PCH_KEY_WINDOW = 0x10_00;
+export const PCH_KEY_WINDOW_SIZE = 0x30_00;
 /** Write window for the result words the ROM copies back to the key. */
-export const PCH_RESULT_WINDOW = 0x4000;
+export const PCH_RESULT_WINDOW = 0x40_00;
 export const PCH_RESULT_WORDS = 8;
 
 /** Values of PCH_REG.PHASE. */
@@ -125,121 +125,12 @@ export const PchPhase = {
   NoMedia: 13,
 } as const;
 
-// ---- Storage ports (block devices) and the OS. See docs/BOARD.md (storage) and docs/OS.md.
-
-/** Storage port k (slot ids in STORAGE_PORTS order) sits at STORAGE_BASE + k * STORAGE_STRIDE. */
-export const STORAGE_BASE = 0x4003_0000;
-export const STORAGE_STRIDE = 0x1000;
-/** Slot ids that carry a block device, in port order (the board slot id doubles as the port / clock domain name). The first three keep
- * their addresses from when a board had two SATA ports and one M.2; the bigger boards' extra ports are appended. */
-export const STORAGE_PORTS: readonly string[] = [
-  'sata0',
-  'sata1',
-  'm20',
-  'sata2',
-  'sata3',
-  'sata4',
-  'sata5',
-  'm21',
-  'm22',
-  'sata6',
-  'sata7',
-];
-/** A block is 64 words. */
-export const BLOCK_BYTES = 256;
-
-/** Port registers (word access, offsets from the port base). */
-export const STORAGE_REG = {
-  /** ro: bit0 busy, bit1 error (bad lba, no media, command while busy), bit2 media present. */
-  STATUS: 0x00,
-  /** rw: block address for the next command. */
-  LBA: 0x04,
-  /** wo: 1 = read block LBA into the buffer, 2 = write the buffer to block LBA. Starts when written. */
-  CMD: 0x08,
-  /** ro: capacity in blocks. */
-  BLOCKS: 0x0c,
-} as const;
-/** The one-block data buffer window. */
-export const STORAGE_BUF = 0x100;
-export const StorageStatus = { Busy: 1, Error: 2, Present: 4 } as const;
-
-/** Boot disk layout: block 0 is the header, the kernel image follows; both are copied to RAM at OS_HEADER_BASE. */
-export const OS_HEADER_BASE = 0xc000;
-export const KERNEL_BASE = 0xc100;
-/** Kernel entry points: KERNEL_BASE + 0 boots, + 4 is where a finished job lands (the ROM epilogue jumps there in OS mode). */
-export const KERNEL_DONE = KERNEL_BASE + 4;
-/** + 8 is where the CPU is sent when a job writes to protected memory (the MPU tripped): the kernel ends the job with a fault result. */
-export const KERNEL_FAULT = KERNEL_BASE + 8;
-/** + 12 is where the MMU sends the CPU on a page fault (OS 2 and up: the kernel maps a page for the program, or kills it). */
-export const KERNEL_PAGEFAULT = KERNEL_BASE + 12;
-/** + 16 is the timer interrupt (OS 3: the scheduler). */
-export const KERNEL_TIMER = KERNEL_BASE + 16;
-/** + 20 is where a parked second core starts when the first IPI wakes it (the multicore OS 2, docs/MULTICORE.md); + 24 is its page-fault handler. */
-export const KERNEL_SECONDARY = KERNEL_BASE + 20;
-export const KERNEL_PAGEFAULT1 = KERNEL_BASE + 24;
-/** The multicore OS 3 (docs/OS.md): logical core c takes its timer interrupt at the word KERNEL_TVEC + 4c and its page fault at KERNEL_PVEC + 4c (up to `KERNEL_VEC_CORES` cores). */
-export const KERNEL_TVEC = KERNEL_BASE + 28;
-export const KERNEL_PVEC = KERNEL_BASE + 60;
-export const KERNEL_VEC_CORES = 8;
-/** Memory map of a program under the paged OS: the program lives at physical virtual + PAGED_SHIFT, the OS keeps its page tables at PAGED_TABLES and hands out frames to the program from PAGED_HEAP up to the tables. */
-export const PAGED_SHIFT = 0x1000;
-export const PAGED_HEAP = 0x6000;
-export const PAGED_TABLES = 0xb000;
-export const PAGED_TABLES_BYTES = 0x400;
-/** Header words: magic, total blocks (header + kernel), queue slots, program slots, spool start block, spool blocks per job, OS tier. */
-export const OS_MAGIC = 0x3153_564f;
-export const OS_HEADER = {
-  MAGIC: 0,
-  TOTAL_BLOCKS: 1,
-  QUEUE_SLOTS: 2,
-  PROGRAM_SLOTS: 3,
-  SPOOL_LBA: 4,
-  SPOOL_BLOCKS: 5,
-  TIER: 6,
-} as const;
-/**
- * The spool map in the header: one word per queue slot (from word `OS_SPOOL_MAP`), the slot's first spool block. The top byte names the drive:
- * 0 is the OS drive, k > 0 is storage port k - 1 (`STORAGE_PORTS` order). The drive ignores that byte in its LBA register (`SPOOL_PORT_SHIFT`).
- */
-export const OS_SPOOL_MAP = 8;
-export const SPOOL_PORT_SHIFT = 24;
-/** Kernel job table in RAM: KDATA_SLOTS slots of KSLOT_BYTES; see docs/OS.md. */
-export const KDATA_BASE = 0xe000;
-export const KDATA_SLOTS = 16;
-export const KSLOT_BYTES = 64;
-/** Slot word offsets (bytes). */
-export const KSLOT = {
-  STATE: 0,
-  KEY: 4,
-  LEN: 8,
-  LBA: 12,
-  RESULT: 16,
-  SEQ: 48,
-  THREADS: 52,
-  LIVE: 56,
-  DEAD: 60,
-} as const;
-/**
- * Threaded jobs (OS 4, docs/MULTICORE.md section 7, docs/OS.md): a program that wants T > 1 threads starts with the nop `addi zero, zero, T`, which every engine runs
- * as any other nop. The kernel makes T contexts that share the address space; thread k starts at the program's entry with `a0 = k`, `a1 = T` and its stack top at `threadStackTop(k)`.
- * `KSLOT.THREADS` is T, `LIVE` the contexts of the job not yet ended, `DEAD` is set when a thread fault killed the job.
- */
-export const MAX_THREADS_PER_JOB = 8;
-export const threadStackTop = (k: number): number => (k === 0 ? 0x10000 : 0x80000 + k * 0x1000);
-/** What each extra live thread of a core adds to the load the chip draws (the first thread counts 1): two threads on a core draw 1.15x. `Machine.busyCores` and the compatibility checks use it. */
-export const SMT_LOAD_SHARE = 0.15;
-
-/**
- * Job slot states. `Receiving`: the NIC has delivered some of the job's segments and the kernel has written them to the spool (the job is not whole yet). `Sending`: the kernel put the result
- * in the NIC's transmit ring and the NIC has not taken it yet. A job that came over the network has the top bit of its `KSLOT.KEY` set (`NET_KEY`): its result goes out by the NIC, not onto a USB key.
- */
-export const JobState = { Free: 0, Receiving: 1, Queued: 2, Running: 3, Result: 4, Sending: 5 } as const;
-export const NET_KEY = 0x8000_0000;
+export * from './memmapOs';
 
 // ---- Memory protection unit (docs/OS.md "Memory protection"). Word registers, offsets from MPU_BASE.
 
-export const MPU_BASE = 0x4010_0000;
-export const MPU_SIZE = 0x100;
+export const MPU_BASE = 0x40_10_00_00;
+export const MPU_SIZE = 0x1_00;
 export const MPU_REG = {
   /** rw: 1 = stores into the protected ranges are refused and fault. The kernel sets it just before it jumps to a job. Reset: 0. */
   ENABLE: 0x00,
@@ -256,8 +147,8 @@ export const MPU_REG = {
 
 // ---- Interval timer (docs/OS.md "Preemption"). Word registers, offsets from TIMER_BASE.
 
-export const TIMER_BASE = 0x4012_0000;
-export const TIMER_SIZE = 0x100;
+export const TIMER_BASE = 0x40_12_00_00;
+export const TIMER_SIZE = 0x1_00;
 export const TIMER_REG = {
   /** rw: CPU cycles between TIMER interrupts; 0 turns the timer off (reset). Writing restarts the count. */
   INTERVAL: 0x00,
@@ -269,10 +160,10 @@ export const TIMER_REG = {
 
 // ---- Memory management unit (docs/VM.md). Word registers, offsets from MMU_BASE.
 
-export const MMU_BASE = 0x4011_0000;
-export const MMU_SIZE = 0x100;
+export const MMU_BASE = 0x40_11_00_00;
+export const MMU_SIZE = 0x1_00;
 /** Addresses from here up are devices: never translated. */
-export const DEVICE_BASE = 0x4000_0000;
+export const DEVICE_BASE = 0x40_00_00_00;
 export const MMU_REG = {
   /** ro: bit 0 this CPU has an MMU, bit 1 translation is on. */
   STATUS: 0x00,
@@ -296,129 +187,15 @@ export const VmFault = { None: 0, NotPresent: 1, Write: 2, Exec: 3, Range: 4 } a
 /** The interrupt-controller cause a page fault shows. */
 export const FAULT_CAUSE_LINE = 30;
 
-// ---- GPU cards (PCIe slots). See docs/ACCEL.md "GPU".
-
-/** The card in PCIe slot k (ids in GPU_PORTS order) sits at GPU_BASE + k * GPU_STRIDE. */
-export const GPU_BASE = 0x4005_0000;
-export const GPU_STRIDE = 0x2_0000; // room for a 64K card behind the register page
-/** Slot ids a GPU can sit in (a board has at most four PCIe slots); the slot id doubles as the port and clock domain name. */
-export const GPU_PORTS: readonly string[] = ['pcie0', 'pcie1', 'pcie2', 'pcie3'];
-/** Card registers (word access, offsets from the port base). */
-export const GPU_REG = {
-  /** ro: GpuStatus bits. */
-  STATUS: 0x00,
-  /** wo: 1 = launch the kernel at KERNEL on LANES lanes. Starts when written. */
-  CMD: 0x04,
-  /** rw: byte address of the kernel in card memory. */
-  KERNEL: 0x08,
-  /** rw: lanes to run, 0 = all of the card's lanes. */
-  LANES: 0x0c,
-  /** ro: lanes the card has. */
-  LANES_MAX: 0x10,
-  /** ro: card memory in bytes. */
-  MEM_BYTES: 0x14,
-  /** ro: memory banks. */
-  BANKS: 0x18,
-  /** ro: cycles the last kernel took on the card (bank conflicts included, the PCIe hops not). */
-  CYCLES: 0x1c,
-  /** ro: why the last launch failed (GpuFault), 0 = fine. */
-  FAULT: 0x20,
-} as const;
-/** The card memory window: word k of card memory is at GPU_MEM + 4k. Kernel code and data share it. */
-export const GPU_MEM = 0x1000;
-/** The part of card memory a display on the card's port shows as its frame: where the kernels write their output (gpukernels.ts `KERNEL_LAYOUT.out`, `maxLen`, and `maxPicture` for the picture kernels, 64 wide), as a byte offset and a word count. */
-/** The kernel's code in card memory: from address 0 to where its two parameter words begin (`KERNEL_LAYOUT.param`); what the card's view reads back as `code`. */
-export const GPU_CODE = { at: 0, words: 0x1c0 } as const;
-export const GPU_FRAME = { at: 0x800, words: 2560 } as const;
-/** Bits of GPU_REG.STATUS. Done stays set from the end of a launch until the next one. */
-export const GpuStatus = { Busy: 1, Error: 2, Present: 4, Done: 8 } as const;
-/** Values of GPU_REG.FAULT. */
-export const GpuFaultCode = { None: 0, BadLaunch: 1, Kernel: 2 } as const;
-/** Ticks the PCIe hop costs each way, in the card's own clock (docs/ACCEL.md "Bus and MMIO"). */
-export const GPU_HOP_TICKS = 8;
-
-// ---- TPM (the header slot). See docs/ACCEL.md "TPM".
-
-export const TPM_BASE = 0x400e_0000;
-export const TPM_SIZE = 0x1000;
-/** Module registers (word access, offsets from TPM_BASE). */
-export const TPM_REG = {
-  /** ro: TpmStatus bits. */
-  STATUS: 0x00,
-  /** wo: a TpmCmd. Starts when written. */
-  CMD: 0x04,
-  /** rw: first argument (address, nonce or key handle). */
-  ARG0: 0x08,
-  /** rw: second argument (word count, or the value to seal). */
-  ARG1: 0x0c,
-  /** ro: what the last command returned (hash, quote or unsealed value). */
-  RESULT: 0x10,
-  /** ro: why the last command or the job failed (TpmFault), 0 = fine. */
-  FAULT: 0x14,
-} as const;
-export const TpmStatus = { Busy: 1, Error: 2, Present: 4, Done: 8, Protected: 16 } as const;
-/** Commands. `Protect` starts protected mode over the byte range [ARG0, ARG0 + 4 * ARG1) of RAM; `Unprotect` ends it. */
-export const TpmCmd = { Measure: 1, Attest: 2, Seal: 3, Unseal: 4, Protect: 5, Unprotect: 6 } as const;
-export const TpmFault = { None: 0, BadCommand: 1, BadRange: 2, NoSuchKey: 3, Violation: 4 } as const;
-/** Ticks the header costs each way, in the module's own clock: slow on purpose (docs/ACCEL.md). */
-export const TPM_HOP_TICKS = 20;
-/** Ticks a seal or unseal takes inside the module. */
-export const TPM_SEAL_TICKS = 10;
-
-// ---- NPU cards (PCIe slots). See docs/ACCEL.md "NPU".
-
-/** The NPU in PCIe slot k sits at NPU_BASE + k * NPU_STRIDE; its port and clock domain are named "npu" + k. */
-export const NPU_BASE = 0x4013_0000;
-export const NPU_STRIDE = 0x1_0000;
-export const NPU_PORTS: readonly string[] = ['npu0', 'npu1', 'npu2', 'npu3'];
-/** Registers (word access, offsets from the port base). Status bits are GpuStatus, fault codes GpuFaultCode. */
-export const NPU_REG = {
-  STATUS: 0x00,
-  /** wo: 1 = run COUNT descriptors from DESC. Starts when written. */
-  CMD: 0x04,
-  /** rw: byte address of the descriptor list in card memory. */
-  DESC: 0x08,
-  /** rw: number of descriptors. */
-  COUNT: 0x0c,
-  /** ro: the grid size K (K x K multiply-accumulate cells). */
-  GRID: 0x10,
-  /** ro: card memory in bytes. */
-  MEM_BYTES: 0x14,
-  /** ro: cycles the last run took on the card (the PCIe hops not included). */
-  CYCLES: 0x1c,
-  /** ro: GpuFaultCode of the last launch. */
-  FAULT: 0x20,
-} as const;
-/** The card memory window (word k of card memory at NPU_MEM + 4k): descriptors, weights, activations. */
-export const NPU_MEM = 0x1000;
-/** A descriptor is four words: op, a, b, c. */
-export const NPU_DESC_WORDS = 4;
-/** Tile registers the NPU holds (a K x K tile each), besides the accumulator. */
-export const NPU_TILES = 4;
-/**
- * Descriptor ops. Tiles and the accumulator are K x K int32 matrices stored row-major, K words per row.
- *   Load     tile[a] = card memory at byte address b
- *   Matmul   acc = tile[a] x tile[b]
- *   Macc     acc += tile[a] x tile[b]
- *   Bias     acc[i][j] += the word at b + 4 * i (one bias per row)
- *   Relu     acc = max(acc, 0)
- *   Store    card memory at byte address b = acc
- * And one command for a whole dense layer, so a network is a few descriptors, not hundreds (the command processor walks the tiles):
- *   Layer    the block of NPU_LAYER_WORDS words at byte address a: [W, X, OUT, bias, n, relu] -> OUT = relu(W X + bias) for n x n
- *            row-major int32 matrices (n a multiple of K, at most 16), one bias per output row (bias = NPU_NO_BIAS for none), relu if 1
- */
-export const NpuOp = { Load: 1, Matmul: 2, Macc: 3, Bias: 4, Relu: 5, Store: 6, Layer: 7 } as const;
-export const NPU_LAYER_WORDS = 6;
-/** `Layer`'s "no bias" address. */
-export const NPU_NO_BIAS = 0xffff_ffff;
+export * from './memmapAccel';
 
 // ---- The network interface (docs/NETSTACK.md section 3.1). Word registers, offsets from NIC_BASE. One device, bound to the uplink port the cable is in.
 //
 // The NIC moves data by DMA, in its own clock domain. The kernel gives it two rings in RAM (the area at `NICA`): the receive ring the NIC writes a segment into and the transmit ring the kernel
 // drops a result into. Indexes are free-running counters (a ring slot is `index % slots`; the ring is full when `head - tail` is the slot count). The NIC raises line `IRQ.NIC`.
 
-export const NIC_BASE = 0x4017_0000;
-export const NIC_SIZE = 0x100;
+export const NIC_BASE = 0x40_17_00_00;
+export const NIC_SIZE = 0x1_00;
 export const NIC_REG = {
   /** ro: NicStatus bits. */
   STATUS: 0x00,
@@ -473,13 +250,13 @@ export const NIC_FLAG_ABORT = 2;
  */
 export const NIC_STAMP_SHIFT = 8;
 
-export const NIC_STAMP_MASK = 0xffffff;
+export const NIC_STAMP_MASK = 0xff_ff_ff;
 export const NIC_ACK_NEXT_MASK = 0xff;
 /**
  * The RAM the kernel keeps for the NIC, above the kernel image of every tier and below the job table: its own words, the receive ring and the transmit ring. It lies inside the range
  * the OS protects from the jobs (the OS header to the end of its data), so a job cannot touch it.
  */
-export const NICA = 0xda00;
+export const NICA = 0xda_00;
 export const NIC_RX_AT = NICA + 0x40;
 export const NIC_TX_AT = NIC_RX_AT + NIC_RX_SLOTS * NIC_RX_SLOT_BYTES;
 export const NIC_AREA_END = NIC_TX_AT + NIC_TX_SLOTS * NIC_TX_SLOT_BYTES;

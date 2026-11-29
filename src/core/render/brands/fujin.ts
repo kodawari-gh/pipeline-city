@@ -1,29 +1,37 @@
 // FUJIN, coolers, fans and radiators (docs/brands/fujin.md).
-import { TAU, at, circle, fill, type Brand, type Ctx } from './kit';
+import { TAU, at, circle, fill } from './kit';
+import type * as kitTypes from './kit';
 
 /**
  * One tomoe's tail (a comma of the mitsudomoe crest): a band that leaves the head (radius `hr`, at radius `rh` and angle `a`) as wide as it,
  * sweeps `sweep` radians round and out toward the rim `R`, and thins to a point.
  */
-function tail(c: Ctx, cx: number, cy: number, a: number, R: number, rh: number, hr: number, sweep: number) {
+function tail(c: kitTypes.Ctx, a: number, { rh, hr, sweep }: { rh: number; hr: number; sweep: number }) {
+  // the crest's middle and rim, in the mark's unit square
+  const cx = 0.5,
+    cy = 0.5,
+    R = 0.5;
   const N = 48,
     mid = (u: number) => rh + (R - 0.02 - rh) * (1 - (1 - u) ** 2),
     half = (u: number) => hr * (1 - u) ** 1.1;
   for (let i = 0; i <= N; i++) {
     const u = i / N,
-      [x, y] = at(cx, cy, mid(u) + half(u), a + sweep * u);
-    if (i) c.lineTo(x, y);
-    else c.moveTo(x, y);
+      [x, y] = at({ cx, cy, r: mid(u) + half(u), a: a + sweep * u });
+    if (i) {
+      c.lineTo(x, y);
+    } else {
+      c.moveTo(x, y);
+    }
   }
   for (let i = N; i >= 0; i--) {
     const u = i / N,
-      [x, y] = at(cx, cy, mid(u) - half(u), a + sweep * u);
+      [x, y] = at({ cx, cy, r: mid(u) - half(u), a: a + sweep * u });
     c.lineTo(x, y);
   }
   c.closePath();
 }
 
-export const fujin: Brand = {
+export const fujin: kitTypes.Brand = {
   id: 'fujin',
   word: 'FUJIN',
   makes: 'coolers, fans and radiators',
@@ -38,13 +46,13 @@ export const fujin: Brand = {
     for (let k = 0; k < 3; k++) {
       // each tomoe: its tail and its head, filled apart (they overlap)
       const a = -Math.PI / 2 + (k * TAU) / 3,
-        [hx, hy] = at(0.5, 0.5, rh, a);
-      tail(c, 0.5, 0.5, a, 0.5, rh, hr, 2.6);
+        [hx, hy] = at({ cx: 0.5, cy: 0.5, r: rh, a });
+      tail(c, a, { rh, hr, sweep: 2.6 });
       fill(c, ink);
-      circle(c, hx, hy, hr);
+      circle(c, { x: hx, y: hy, r: hr });
       fill(c, ink);
     }
-    circle(c, 0.5, 0.5, 0.055);
+    circle(c, { x: 0.5, y: 0.5, r: 0.055 });
     fill(c, acc);
   },
 };

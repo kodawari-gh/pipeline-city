@@ -12,13 +12,13 @@ export interface Job {
 export interface WorkSource<J extends Job = Job> {
   readonly name: string;
   /** A client sends a job. false = refused (the tray is full): the client gives up. */
-  offer(job: J): boolean;
+  offer: (job: J) => boolean;
   /** Jobs waiting to be started, oldest first. */
-  waiting(): readonly J[];
+  waiting: () => readonly J[];
   /** Remove a waiting job so the machine can run it. */
-  take(id: number): J | undefined;
+  take: (id: number) => J | undefined;
   /** Put an unfinished job back (it keeps its place by arrival order). */
-  giveBack(job: J): void;
+  giveBack: (job: J) => void;
 }
 
 /** Keys lying in a tray next to the monitor. */
@@ -28,7 +28,9 @@ export class UsbTray<J extends Job> implements WorkSource<J> {
   constructor(readonly cap: number) {}
 
   offer(job: J): boolean {
-    if (this.keys.length >= this.cap) return false;
+    if (this.keys.length >= this.cap) {
+      return false;
+    }
     this.keys.push(job);
     return true;
   }

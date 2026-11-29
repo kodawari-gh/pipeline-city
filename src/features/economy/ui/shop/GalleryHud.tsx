@@ -1,15 +1,16 @@
-import type { RefObject } from 'preact';
+import type { JSX, RefObject } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { Icon } from '@/core/ui/kit/Icons';
-import { type ModeKey, ModeKeys, VIEW_KEYS } from '@/core/ui/kit/ModeKit';
-import { goodness, statsOf, type PickerKind } from './picker';
-import { kindIcon, kindLabel, pips, priceOf, splitName, type GalleryGroup, type GalleryItem } from './shopdata';
+import { ModeKeys } from '@/core/ui/kit/ModeKit';
+import * as viewKeys from '@/core/ui/kit/viewKeys';
+import * as picker from './picker';
+import * as shopData from './shopdata';
 
 // The Gallery's HUD, the pieces beside the shelf (`PartShelf`): in the words and the shapes of Build my PC's (ui.css: `.bld-read`, `.bld-foot`, the glass panels).
 // The summary over the stage says which part this is, the card on the right gives its numbers, the foot says what to do and steps through the category.
 
-const KEYS: readonly ModeKey[] = [
-  ...VIEW_KEYS,
+const KEYS: readonly viewKeys.ModeKey[] = [
+  ...viewKeys.VIEW_KEYS,
   ['Double-click', 'reset', 'Double-tap'],
   [['←', '→'], 'part', null],
   [['↑', '↓'], 'category', null],
@@ -28,18 +29,18 @@ export function GalleryRead({
   at,
 }: {
   read: RefObject<HTMLElement | null>;
-  group: GalleryGroup;
-  item: GalleryItem;
+  group: shopData.GalleryGroup;
+  item: shopData.GalleryItem;
   at: number;
-}) {
-  const price = priceOf(item.id),
+}): JSX.Element {
+  const price = shopData.priceOf(item.id),
     top = Math.max(...group.items.map((i) => i.tier)),
-    lit = pips(item.tier, top);
+    lit = shopData.pips(item.tier, top);
   return (
     <section class="bld-read gal-read mode-bar" aria-label="Part summary" ref={read}>
       <span class="gal-kind">
-        <Icon name={kindIcon(group.kind)} size={13} />
-        {kindLabel(group.kind)}
+        <Icon name={shopData.kindIcon(group.kind)} size={13} />
+        {shopData.kindLabel(group.kind)}
       </span>
       <i class="mode-sep" aria-hidden="true" />
       <span class="bld-fig">
@@ -47,6 +48,7 @@ export function GalleryRead({
         <em>Price</em>
       </span>
       <span class="bld-fig" title={`Tier ${item.tier} of ${top}`}>
+        {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the span and its styles stay */}
         <span class="bld-pips" role="img" aria-label={`Tier ${item.tier} of ${top}`}>
           {Array.from({ length: 5 }, (_, i) => (
             <i key={i} class={i < lit ? 'on' : ''} />
@@ -74,11 +76,11 @@ export function GalleryPart({
   item,
 }: {
   side: RefObject<HTMLDivElement | null>;
-  group: GalleryGroup;
-  item: GalleryItem;
-}) {
-  const stats = useMemo(() => statsOf(item.id), [item.id]);
-  const { title, detail } = splitName(item.name);
+  group: shopData.GalleryGroup;
+  item: shopData.GalleryItem;
+}): JSX.Element {
+  const stats = useMemo(() => picker.statsOf(item.id), [item.id]);
+  const { title, detail } = shopData.splitName(item.name);
   // (a case says its form; the other notes only repeat the eyebrow)
   const more = detail || (group.kind === 'case' ? item.note : '');
   return (
@@ -86,7 +88,7 @@ export function GalleryPart({
       <section class="gal-part mode-panel" aria-label={item.name}>
         <header class="mode-head">
           <span class="mode-eyebrow">
-            {kindLabel(group.kind)} · tier {item.tier}
+            {shopData.kindLabel(group.kind)} · tier {item.tier}
           </span>
           <b>{title}</b>
           {more && <span class="gal-detail">{more}</span>}
@@ -103,7 +105,7 @@ export function GalleryPart({
                 <span class="bld-bar" aria-hidden="true">
                   <i
                     style={{
-                      width: `${Math.round(goodness(group.kind as PickerKind, s.key, s.value, s.higherIsBetter) * 100)}%`,
+                      width: `${Math.round(picker.goodness(group.kind, s) * 100)}%`,
                     }}
                   />
                 </span>
@@ -118,6 +120,34 @@ export function GalleryPart({
   );
 }
 
+/** One arrow of the stepper; `arrow` is the key that does the same. */
+function StepButton({
+  icon,
+  label,
+  arrow,
+  disabled,
+  onClick,
+}: {
+  icon: 'prev' | 'next';
+  label: string;
+  arrow: string;
+  disabled: boolean;
+  onClick: () => void;
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      class="bld-ico"
+      aria-label={label}
+      title={`${label} (${arrow})`}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <Icon name={icon} size={14} />
+    </button>
+  );
+}
+
 /** The bottom: what to do now, the stepper through the category, and the keys. */
 export function GalleryFoot({
   foot,
@@ -129,7 +159,7 @@ export function GalleryFoot({
   at: number;
   n: number;
   step: (d: number) => void;
-}) {
+}): JSX.Element {
   return (
     <div class="bld-foot gal-foot" ref={foot}>
       <div class="bld-hint">
@@ -138,21 +168,11 @@ export function GalleryFoot({
       </div>
       <div class="bld-dock">
         <div class="mode-bar gal-step" role="toolbar" aria-label="Parts of this kind">
-          <button
-            class="bld-ico"
-            aria-label="Previous part"
-            title="Previous part (←)"
-            disabled={n < 2}
-            onClick={() => step(-1)}
-          >
-            <Icon name="prev" size={14} />
-          </button>
+          <StepButton icon="prev" label="Previous part" arrow="←" disabled={n < 2} onClick={step.bind(null, -1)} />
           <span class="gal-pos">
             <b>{at + 1}</b> of {n}
           </span>
-          <button class="bld-ico" aria-label="Next part" title="Next part (→)" disabled={n < 2} onClick={() => step(1)}>
-            <Icon name="next" size={14} />
-          </button>
+          <StepButton icon="next" label="Next part" arrow="→" disabled={n < 2} onClick={step.bind(null, 1)} />
         </div>
       </div>
       <ModeKeys keys={KEYS} />

@@ -13,7 +13,7 @@ export const CONTRACT_LOG_BASE = 1_000_000;
 
 /** The stream that rolls offers: its own, so the clients' arrivals and the machine's randomness do not change. */
 export function newContractRng(seed: number): Prng {
-  return new Prng((seed ^ 0xc10d_c10d) >>> 0);
+  return new Prng((seed ^ 0xc1_0d_c1_0d) >>> 0);
 }
 
 export interface ContractKind {
@@ -139,9 +139,13 @@ export function rollTerms(rng: Prng, kind: ContractKind, levelPay: number): Cont
   const duration = between(rng, kind.duration);
   const readEvery = between(rng, kind.readEvery);
   const reads = Math.max(1, Math.floor(duration / readEvery));
+  const client = CLIENT_NAMES[rng.nextInt(CLIENT_NAMES.length)];
+  if (client === undefined) {
+    throw new Error('no client name for a contract offer');
+  }
   return {
     kind: kind.id,
-    client: CLIENT_NAMES[rng.nextInt(CLIENT_NAMES.length)]!,
+    client,
     seed: rng.nextU32(),
     blocks: between(rng, kind.blocks),
     duration,
@@ -165,7 +169,9 @@ export function datasetBytes(seed: number, blocks: number): Uint8Array {
   const out = new Uint8Array(blocks * BLOCK_BYTES);
   for (let i = 0; i < out.length; i += 4) {
     const w = rng.nextU32();
-    for (let j = 0; j < 4 && i + j < out.length; j++) out[i + j] = (w >>> (8 * j)) & 0xff;
+    for (let j = 0; j < 4 && i + j < out.length; j++) {
+      out[i + j] = (w >>> (8 * j)) & 0xff;
+    }
   }
   return out;
 }

@@ -1,6 +1,6 @@
 // `npm run stills`: the shop's part pictures as 3D stills. It opens the game's page in a headless Chrome on the real GPU (the dev server),
 // builds each part the gallery shows (and each router and plan from its 2D art) (`galleryGroups`, `buildShowcaseModel`), renders it in the showcase's studio on a clear ground
-// (`renderStill`, core/render/three/viewer.ts) and writes `public/stills/`: `<id>.webp` and `manifest.json` (the size, each id's hash).
+// (`renderStill`, core/render/three/still.ts) and writes `public/stills/`: `<id>.webp` and `manifest.json` (the size, each id's hash).
 // `thumbOf` (board/render/thumbs.ts) serves them; an OS (software) keeps its drawn art. Routers and plans are baked from the board's 2D art.
 // Bake again after a change to a part's model: the tiles do not follow the code on their own (`stills.test.ts` checks the list only).
 //   --only a,b    render only these ids again; the others' files stay
@@ -9,146 +9,227 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { installStill } from './stills-page.mjs';
 
-const args = process.argv.slice(2);
-const flag = (n, d) => {
-  const i = args.indexOf('--' + n);
-  return i < 0 ? d : args[i + 1];
-};
-const ONLY = flag('only', '').split(',').filter(Boolean);
-const [W, H] = flag('size', '480x336').split('x').map(Number);
+/** @typedef {{ w: number, h: number }} Size */
+/** @typedef {{ only: string[], size: Size }} Options */
+/** @typedef {{ w?: number, h?: number, stills?: Record<string, string> }} Manifest */
+/** @typedef {import('playwright-core').Page} Page */
+
 const QUALITY = 0.9;
-const root = fileURLToPath(new URL('..', import.meta.url)),
-  out = join(root, 'public/stills');
-const PORT = Number(process.env.PORT || 5199),
-  url = `http://localhost:${PORT}/`;
-const up = async () => {
+const root = fileURLToPath(new URL('..', import.meta.url));
+const out = path.join(root, 'public/stills');
+
+/** @returns {Options} */
+function options() {
+  const args = process.argv.slice(2);
+  /**
+   * @param {string} name
+   * @param {string} fallback
+   */
+  const flag = (name, fallback) => {
+    const i = args.indexOf(`--${name}`);
+    return i === -1 ? fallback : (args[i + 1] ?? '');
+  };
+  const [w = Number.NaN, h = Number.NaN] = flag('size', '480x336').split('x').map(Number);
+  return { only: flag('only', '').split(',').filter(Boolean), size: { w, h } };
+}
+
+/** @param {string} url */
+async function answers(url) {
   try {
-    return (await fetch(url)).ok;
+    const res = await fetch(url);
+    return res.ok;
   } catch {
     return false;
   }
-};
-let server = null;
-if (!(await up())) {
-  server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort'], {
+}
+
+/**
+ * The dev server when none answers yet; `null` otherwise.
+ * @param {string} url
+ * @param {number} port
+ */
+async function startServer(url, port) {
+  if (await answers(url)) {
+    return null;
+  }
+  const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(port), '--strictPort'], {
     stdio: 'ignore',
     cwd: root,
   });
-  for (let i = 0; i < 100 && !(await up()); i++) await new Promise((r) => setTimeout(r, 300));
-}
-const stop = () => {
-  try {
-    server?.kill();
-  } catch {
-    /* gone */
+  for (let i = 0; i < 100 && !(await answers(url)); i++) {
+    await sleep(300);
   }
-};
-process.on('exit', stop);
+  return server;
+}
 
-const old = existsSync(join(out, 'manifest.json'))
-  ? JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'))
-  : null;
-const keep = ONLY.length && old && old.w === W && old.h === H ? old.stills : {};
-const browser = await chromium.launch({
-  headless: true,
-  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
-  args: process.env.SOFTWARE
-    ? ['--use-gl=swiftshader', '--enable-unsafe-swiftshader']
-    : ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'],
-});
-try {
-  const p = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
-  p.on('pageerror', (e) => console.log('[page]', e.message));
-  // (the menu's page: its fonts are the ones the parts' labels draw with; a fresh server first optimizes its dependencies)
-  await p.goto(url);
-  await p.waitForSelector('text=Sandbox', { timeout: 120000 });
-  const gl = await p.evaluate(() => {
+/**
+ * The manifest of the stills that are there; `null` when there is none.
+ * @returns {Manifest | null}
+ */
+function readManifest() {
+  const file = path.join(out, 'manifest.json');
+  if (!existsSync(file)) {
+    return null;
+  }
+  /** @type {unknown} */
+  const parsed = JSON.parse(readFileSync(file, 'utf8'));
+  return typeof parsed === 'object' && parsed !== null ? parsed : null;
+}
+
+async function launch() {
+  const chromePath = process.env.CHROME_PATH;
+  return chromium.launch({
+    headless: true,
+    ...(chromePath === undefined || chromePath === '' ? { channel: 'chrome' } : { executablePath: chromePath }),
+    args:
+      (process.env.SOFTWARE ?? '') === ''
+        ? ['--enable-gpu', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu-rasterization']
+        : ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+}
+
+/**
+ * Stops on software GL, unless it is allowed.
+ * @param {Page} page
+ */
+async function checkRenderer(page) {
+  const gl = await page.evaluate(() => {
     const g = document.createElement('canvas').getContext('webgl2');
     const e = g?.getExtension('WEBGL_debug_renderer_info');
-    return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown';
+    return g && e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : 'unknown';
   });
   console.log('GL renderer:', gl);
-  if (/swiftshader|llvmpipe|software/i.test(gl) && !process.env.SOFTWARE) {
+  if (/swiftshader|llvmpipe|software/iu.test(gl) && (process.env.SOFTWARE ?? '') === '') {
     console.log('The browser fell back to software GL: stopping (SOFTWARE=1 to allow it).');
     process.exitCode = 2;
     throw new Error('software GL');
   }
-  const ids = await p.evaluate(async () => {
-    const [
-      { stillIds, artStillIds },
-      { buildShowcaseModel },
-      { renderStill },
-      { startBaker, bakeRenderer },
-      { drawThumb },
-      { builtinTheme },
-    ] = await Promise.all([
-      import('/src/features/economy/ui/shop/shopdata.ts'),
-      import('/src/features/board/render/three/showcase.ts'),
-      import('/src/core/render/three/viewer.ts'),
-      import('/src/features/board/render/three/bake.ts'),
-      import('/src/features/board/render/thumbart.ts'),
-      import('/src/core/render/theme.ts'),
-    ]);
-    const art = new Set(artStillIds());
-    await document.fonts.ready;
-    // the parts' 2D art (the labels, the die, the PCB) is drawn by the bake's Pixi renderer
-    startBaker();
-    for (let i = 0; i < 200 && !bakeRenderer(); i++) await new Promise((r) => setTimeout(r, 50));
-    window.__still = async (id, w, h, q) => {
-      if (art.has(id)) {
-        // no 3D model: the board's own art, fitted into the still's shape
-        const src = drawThumb(bakeRenderer(), id, builtinTheme());
-        if (!src) return null;
-        const c = document.createElement('canvas');
-        c.width = w;
-        c.height = h;
-        const k = Math.min(w / src.width, h / src.height),
-          g = c.getContext('2d');
-        g.drawImage(src, (w - src.width * k) / 2, (h - src.height * k) / 2, src.width * k, src.height * k);
-        return c.toDataURL('image/webp', q);
-      }
-      const o = buildShowcaseModel(id);
-      return o ? (await renderStill(o, w, h)).toDataURL('image/webp', q) : null;
-    };
-    return stillIds();
+}
+
+/**
+ * @param {import('playwright-core').Browser} browser
+ * @param {string} url
+ */
+async function openMenu(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => {
+    console.log('[page]', e.message);
   });
-  const todo = ONLY.length ? ids.filter((id) => ONLY.includes(id)) : ids;
-  const unknown = ONLY.filter((id) => !ids.includes(id));
-  if (unknown.length) console.log('not in the still list:', unknown.join(' '));
-  mkdirSync(out, { recursive: true });
-  const stills = { ...keep };
+  // (the menu's page: its fonts are the ones the parts' labels draw with; a fresh server first optimizes its dependencies)
+  await page.goto(url);
+  await page.waitForSelector('text=Sandbox', { timeout: 120_000 });
+  await checkRenderer(page);
+  return page;
+}
+
+/**
+ * Renders each still into `out` and notes its hash. Returns the bytes written.
+ * @param {Page} page
+ * @param {{ todo: string[], size: Size }} job
+ * @param {Map<string, string>} stills
+ */
+async function take(page, { todo, size }, stills) {
   let bytes = 0;
   for (const id of todo) {
-    const t = Date.now(),
-      data = await p.evaluate(([id, w, h, q]) => window.__still(id, w, h, q), [id, W, H, QUALITY]);
-    if (!data?.startsWith('data:image/webp')) {
+    const t = Date.now();
+    const data = await page.evaluate(async (shot) => globalThis.__still(shot), {
+      id,
+      w: size.w,
+      h: size.h,
+      quality: QUALITY,
+    });
+    if (data?.startsWith('data:image/webp') !== true) {
       console.log(`${id}: no still`);
-      delete stills[id];
+      stills.delete(id);
       continue;
     }
     const buf = Buffer.from(data.slice(data.indexOf(',') + 1), 'base64');
-    writeFileSync(join(out, `${id}.webp`), buf);
-    stills[id] = createHash('sha1').update(buf).digest('hex').slice(0, 8);
+    writeFileSync(path.join(out, `${id}.webp`), buf);
+    stills.set(id, createHash('sha1').update(buf).digest('hex').slice(0, 8));
     bytes += buf.length;
     console.log(`${id}: ${(buf.length / 1024).toFixed(0)} KB, ${Date.now() - t} ms`);
   }
-  // the parts the gallery no longer has: their files go
-  for (const id of Object.keys(stills)) if (!ids.includes(id)) delete stills[id];
-  for (const f of readdirSync(out)) if (f.endsWith('.webp') && !stills[f.slice(0, -5)]) rmSync(join(out, f));
-  const sorted = Object.fromEntries(
-    Object.keys(stills)
-      .sort()
-      .map((k) => [k, stills[k]]),
-  );
-  writeFileSync(join(out, 'manifest.json'), JSON.stringify({ w: W, h: H, stills: sorted }, null, 1) + '\n');
-  console.log(
-    `${todo.length} stills, ${(bytes / 1024 / 1024).toFixed(2)} MB written; ${Object.keys(sorted).length} in the manifest`,
-  );
-} finally {
-  await browser.close();
-  stop();
+  return bytes;
 }
+
+/**
+ * Removes the parts the gallery no longer has (their files too) and writes the manifest. Returns the number of stills in it.
+ * @param {readonly string[]} ids
+ * @param {Size} size
+ * @param {Map<string, string>} stills
+ */
+function save(ids, size, stills) {
+  for (const id of stills.keys()) {
+    if (!ids.includes(id)) {
+      stills.delete(id);
+    }
+  }
+  for (const f of readdirSync(out)) {
+    if (f.endsWith('.webp') && !stills.has(f.slice(0, -5))) {
+      rmSync(path.join(out, f));
+    }
+  }
+  const sorted = Object.fromEntries([...stills.keys()].toSorted().map((k) => [k, stills.get(k)]));
+  writeFileSync(
+    path.join(out, 'manifest.json'),
+    `${JSON.stringify({ w: size.w, h: size.h, stills: sorted }, null, 1)}\n`,
+  );
+  return stills.size;
+}
+
+/**
+ * Takes the stills the options ask for.
+ * @param {Page} page
+ * @param {Options} opts
+ * @param {Record<string, string>} kept the hashes of the stills that stay
+ */
+async function bake(page, { only, size }, kept) {
+  const ids = await page.evaluate(installStill);
+  const todo = only.length > 0 ? ids.filter((id) => only.includes(id)) : ids;
+  const unknown = only.filter((id) => !ids.includes(id));
+  if (unknown.length > 0) {
+    console.log('not in the still list:', unknown.join(' '));
+  }
+  mkdirSync(out, { recursive: true });
+  const stills = new Map(Object.entries(kept));
+  const bytes = await take(page, { todo, size }, stills);
+  const listed = save(ids, size, stills);
+  console.log(`${todo.length} stills, ${(bytes / 1024 / 1024).toFixed(2)} MB written; ${listed} in the manifest`);
+}
+
+async function main() {
+  const opts = options();
+  const envPort = process.env.PORT;
+  const port = Number(envPort !== undefined && envPort !== '' ? envPort : 5199);
+  const url = `http://localhost:${port}/`;
+  const server = await startServer(url, port);
+  const stop = () => {
+    try {
+      server?.kill();
+    } catch {
+      /* gone */
+    }
+  };
+  process.on('exit', stop);
+
+  const old = readManifest();
+  // the others stay only when this run takes some ids, at the size they have
+  const same = opts.only.length > 0 && old?.w === opts.size.w && old.h === opts.size.h;
+  const browser = await launch();
+  try {
+    await bake(await openMenu(browser, url), opts, (same ? old.stills : undefined) ?? {});
+  } finally {
+    await browser.close();
+    stop();
+  }
+}
+
+// (last: the constants above must exist when it runs)
+await main();

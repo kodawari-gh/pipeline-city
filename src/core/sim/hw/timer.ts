@@ -19,12 +19,16 @@ export class Timer implements Device {
   constructor(private readonly intc: Intc) {}
 
   reset(): void {
-    this.interval = this.count = this.fired = 0;
+    this.interval = 0;
+    this.count = 0;
+    this.fired = 0;
   }
 
   /** One CPU cycle. */
   step(): void {
-    if (this.interval === 0) return;
+    if (this.interval === 0) {
+      return;
+    }
     if (++this.count >= this.interval) {
       this.count = 0;
       this.fired++;
@@ -32,11 +36,17 @@ export class Timer implements Device {
     }
   }
 
-  private bytes = new Map<number, number>();
+  private readonly bytes = new Map<number, number>();
 
   read(off: number): number {
-    const v = (off & ~3) === TIMER_REG.INTERVAL ? this.interval : (off & ~3) === TIMER_REG.COUNT ? this.fired : 0;
-    return (v >>> (8 * (off & 3))) & 0xff;
+    return (this.register(off & ~3) >>> (8 * (off & 3))) & 0xff;
+  }
+
+  private register(reg: number): number {
+    if (reg === TIMER_REG.INTERVAL) {
+      return this.interval;
+    }
+    return reg === TIMER_REG.COUNT ? this.fired : 0;
   }
 
   write(off: number, val: number): void {
@@ -44,7 +54,9 @@ export class Timer implements Device {
       k = off & 3;
     const next = (((this.bytes.get(reg) ?? 0) & ~(0xff << (8 * k))) | ((val & 0xff) << (8 * k))) >>> 0;
     this.bytes.set(reg, next);
-    if (k !== 3) return;
+    if (k !== 3) {
+      return;
+    }
     this.bytes.delete(reg);
     if (reg === TIMER_REG.INTERVAL) {
       this.interval = next;
@@ -56,5 +68,6 @@ export class Timer implements Device {
     }
   }
 
+  // oxlint-disable-next-line class-methods-use-this, no-empty-function -- the Device interface: this device does nothing on a tick
   tick(): void {}
 }

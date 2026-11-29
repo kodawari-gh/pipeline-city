@@ -1,10 +1,11 @@
 // How each board tier looks beyond its geometry (src/features/board/BOARD.md "Skins"), as the real market segments look. Pure data: the 2D art
-// (boardArt.ts, boardParts.ts) and the 3D parts (three/) read the same skin, so a tier looks the same in both.
+// (board*.ts) and the 3D parts (three/) read the same skin, so a tier looks the same in both.
 //
 //   0 Starter      a green board, white silk, cream slots, tall electrolytic caps in blue sleeves, bare chips, bare rear ports
 //   1 Basic        a blue board, white silk, black slots, flat black sinks, a plain I/O cover
 //   2 Mainstream   matte black, grey silk, steel-armoured x16, gunmetal sinks with a lighter plateau, a teal accent
 //   3 Enthusiast   gloss black, gold silk, graphite sinks with a brushed silver insert, an armoured I/O cover, a violet accent and RGB
+import { must } from '@/core/render/must';
 
 /** A colour for each theme: [dark, light]. */
 type Tone = readonly [string, string];
@@ -91,7 +92,7 @@ export const SKINS: readonly BoardSkin[] = [
   },
 ];
 
-export const skinOf = (tier: number): BoardSkin => SKINS[Math.max(0, Math.min(SKINS.length - 1, tier))]!;
+export const skinOf = (tier: number): BoardSkin => must(SKINS[Math.max(0, Math.min(SKINS.length - 1, tier))], 'skin');
 
 /** Whether PCIe slot `i` of a tier's board wears steel armour: the x16 from Mainstream up, every slot on the Enthusiast. */
 export const slotArmour = (tier: number, i: number): boolean => {

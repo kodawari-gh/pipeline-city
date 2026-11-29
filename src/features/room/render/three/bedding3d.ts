@@ -1,9 +1,9 @@
 // The bed's soft things, laid on it as cloth lies, worked out once as the room is built (`contact.ts`): the duvet over the mattress and the frame,
 // round its foot corners, turned down below the pillows; a throw across it, on the duvet; the pillows set down on the sheet and leant back on what
 // is behind them, each flattened where it touches. Nothing goes into what it lies on. World units (y up, z out of the back wall); no DOM.
-import { BufferGeometry, Float32BufferAttribute, Mesh, type Material } from 'three';
-import { DepthMap, Taut, arc, bake, type V3 } from '@/core/render/three/contact';
-import { place } from '@/core/render/three/geometry';
+import { Taut, arc, bake } from '@/core/render/three/contact';
+import type { BufferGeometry, Mesh } from 'three';
+import type * as contactTypes from '@/core/render/three/contact';
 
 /** The bed as the cloth sees it (world, y up): the mattress, the frame's outside (the foot at `z1`) and its top edge (`rim`) and bottom (`base`). */
 export interface BedForm {
@@ -23,8 +23,8 @@ export interface BedForm {
 
 /** A point of a cloth's surface and the outward normal it takes its thickness along. */
 export interface ClothPt {
-  p: V3;
-  n: V3;
+  p: contactTypes.V3;
+  n: contactTypes.V3;
 }
 
 export const smooth = (a: number, b: number, x: number): number => {
@@ -60,13 +60,13 @@ export class Drape {
     const inset = f.x1 - f.mx1,
       e = -inset - f.r;
     const pts: [number, number][] = [
-      ...arc(e, f.top - f.r, f.r, Math.PI / 2, 0, 12),
+      ...arc({ x: e, y: f.top - f.r, r: f.r }, { from: Math.PI / 2, to: 0 }, 12),
       [0, f.rim],
       [0, f.base],
-      [e - 40000, f.base],
-      [e - 40000, f.top],
+      [e - 40_000, f.base],
+      [e - 40_000, f.top],
     ];
-    this.s = new Taut(pts, [e, f.top], [0, f.base], off);
+    this.s = new Taut(pts, { from: [e, f.top], to: [0, f.base], offset: off });
     this.cx = (f.mx0 + f.mx1) / 2;
     this.a = (f.mx1 - f.mx0) / 2 - f.r;
     this.b = f.mz1 - f.r;
@@ -80,11 +80,14 @@ export class Drape {
   /** The walk from the top's edge down to a world height: the hem there. */
   dropTo(y: number): number {
     let lo = 0,
-      hi = 80000;
+      hi = 80_000;
     for (let i = 0; i < 48; i++) {
       const m = (lo + hi) / 2;
-      if (this.s.at(m).y > y) lo = m;
-      else hi = m;
+      if (this.s.at(m).y > y) {
+        lo = m;
+      } else {
+        hi = m;
+      }
     }
     return (lo + hi) / 2;
   }
@@ -108,7 +111,7 @@ export class Drape {
     const side = u < 0 ? -1 : 1,
       du = Math.abs(u) - this.a,
       dv = v - this.b,
-      cx = this.cx;
+      { cx } = this;
     if (du <= 0 && dv <= 0) {
       // the top: its bumps fade out toward the edges, where the cloth is pulled over them
       return { p: [cx + u, this.top + this.bump(u, v) * (1 - smooth(-2600, -400, Math.max(du, dv))), v], n: [0, 1, 0] };
@@ -169,118 +172,12 @@ export class Drape {
 }
 
 /**
- * A slab of cloth: its underside on `surf` over the flat cover's grid (`us` across, `vs` along: denser where it bends), its top out by `thick`
- * along the normal, its border closed by a rounded edge. The UVs are the flat cover's (`tile` units a repeat), so its weave never stretches.
- */
-export function slab(
-  surf: (u: number, v: number) => ClothPt,
-  us: readonly number[],
-  vs: readonly number[],
-  thick: (u: number, v: number) => number,
-  tile: number,
-  m: Material,
-): Mesh {
-  const nu = us.length,
-    nv = vs.length,
-    pos: number[] = [],
-    uv: number[] = [],
-    idx: number[] = [],
-    under: V3[] = [],
-    over: V3[] = [];
-  for (const v of vs)
-    for (const u of us) {
-      const { p, n } = surf(u, v),
-        t = thick(u, v);
-      under.push(p);
-      over.push([p[0] + n[0] * t, p[1] + n[1] * t, p[2] + n[2] * t]);
-    }
-  const put = (q: V3, a: number, b: number) => {
-    pos.push(q[0], q[1], q[2]);
-    uv.push(a / tile, b / tile);
-  };
-  // the top (facing out) and the underside (facing in)
-  for (const [src, flip] of [
-    [over, false],
-    [under, true],
-  ] as const) {
-    const base = pos.length / 3;
-    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) put(src[j * nu + i]!, us[i]!, vs[j]!);
-    for (let j = 0; j + 1 < nv; j++)
-      for (let i = 0; i + 1 < nu; i++) {
-        const a = base + j * nu + i,
-          b = a + 1,
-          c = a + nu,
-          e = c + 1;
-        if (flip) idx.push(a, b, c, b, e, c);
-        else idx.push(a, c, b, b, c, e);
-      }
-  }
-  // the border, walked round: each point's underside, its top, and between them a point out by half the thickness (a rounded edge)
-  const ring: [number, number][] = [];
-  for (let i = 0; i < nu; i++) ring.push([i, 0]);
-  for (let j = 1; j < nv; j++) ring.push([nu - 1, j]);
-  for (let i = nu - 2; i >= 0; i--) ring.push([i, nv - 1]);
-  for (let j = nv - 2; j > 0; j--) ring.push([0, j]);
-  const rim = pos.length / 3,
-    L = ring.length;
-  ring.forEach(([i, j], k) => {
-    const lo = under[j * nu + i]!,
-      hi = over[j * nu + i]!;
-    const ii = i === 0 ? 1 : i === nu - 1 ? nu - 2 : i,
-      jj = j === 0 ? 1 : j === nv - 1 ? nv - 2 : j,
-      inner = under[jj * nu + ii]!;
-    const o = [lo[0] - inner[0], lo[1] - inner[1], lo[2] - inner[2]],
-      ol = Math.hypot(o[0]!, o[1]!, o[2]!) || 1;
-    const half = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
-    put(lo, us[i]!, vs[j]!);
-    put(
-      [
-        (lo[0] + hi[0]) / 2 + (o[0]! / ol) * half,
-        (lo[1] + hi[1]) / 2 + (o[1]! / ol) * half,
-        (lo[2] + hi[2]) / 2 + (o[2]! / ol) * half,
-      ],
-      us[i]! + half,
-      vs[j]! + half,
-    );
-    put(hi, us[i]! + 2 * half, vs[j]! + 2 * half);
-    const a = rim + k * 3,
-      b = rim + ((k + 1) % L) * 3;
-    idx.push(a, a + 1, b, b, a + 1, b + 1, a + 1, a + 2, b + 1, b + 1, a + 2, b + 2);
-  });
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  g.computeBoundingBox();
-  g.computeBoundingSphere();
-  return place(new Mesh(g, m));
-}
-
-/** Breaks from `a` to `b`, `coarse` apart, `fine` apart inside each of the `zones` (where the cloth bends). */
-export function breaks(
-  a: number,
-  b: number,
-  coarse: number,
-  fine: number,
-  zones: readonly (readonly [number, number])[],
-): number[] {
-  const out = [a];
-  for (let x = a; x < b - 1;) {
-    x = Math.min(b, x + (zones.some(([lo, hi]) => x >= lo - 1 && x < hi) ? fine : coarse));
-    out.push(x);
-  }
-  return out;
-}
-
-/**
  * A pillow put roughly in place: set down on the supports under it and leant back on those behind (in turns, as a move back can take it off
  * what held it), pressed in a little and flattened where it touches.
  */
 export function settlePillow(
   m: Mesh,
-  down: DepthMap,
-  back: DepthMap,
+  { down, back }: { down: contactTypes.DepthMap; back: contactTypes.DepthMap },
   press: { down: number; back: number; soft: number },
 ): BufferGeometry {
   const g = bake(m);

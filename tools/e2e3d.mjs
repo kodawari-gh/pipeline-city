@@ -3,206 +3,274 @@
 // the GL renderer, and with `--baseline dir` compares the room, board and CPU views with the shots saved there (the first run saves them; a mean
 // difference over 2 % fails). Keep the baselines outside the repo. Needs the dev server (`npm run dev`) and, for firefox / webkit,
 // `npx playwright-core install firefox webkit`. Exits 1 when a check fails.
-import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { chromium, firefox, webkit } from 'playwright-core';
+import {
+  aimAtTpm,
+  buyPart,
+  fly,
+  frameRate,
+  gameRenderer,
+  meanDifference,
+  pressPower,
+  readState,
+  screenOf,
+} from './e2e3d-page.mjs';
+
+/** @typedef {import('playwright-core').Page} Page */
+/** @typedef {{ x: number, y: number }} Point */
+/** @typedef {Parameters<typeof fly>[0]} View */
 
 const args = process.argv.slice(2);
+/**
+ * @param {string} n
+ * @param {string} d
+ * @returns {string}
+ */
 const flag = (n, d) => {
-  const i = args.indexOf('--' + n);
-  return i < 0 ? d : args[i + 1];
+  const i = args.indexOf(`--${n}`);
+  if (i === -1) {
+    return d;
+  }
+  return args[i + 1] ?? d;
 };
 const which = ['firefox', 'webkit'].find((b) => args.includes(b)) ?? 'chromium';
-const url = flag('url', 'http://localhost:5173') + (args.includes('--lowpower') ? '/?3d&lowpower' : '/?3d'); // --lowpower: the integrated GPU, where there is one
+const lowPower = args.includes('--lowpower'); // the integrated GPU, where there is one
+const url = flag('url', 'http://localhost:5173') + (lowPower ? '/?3d&lowpower' : '/?3d');
 const baseline = flag('baseline', '');
-const b =
-  which === 'firefox'
-    ? await firefox.launch({ headless: true })
-    : which === 'webkit'
-      ? await webkit.launch({ headless: true })
-      : await chromium.launch({
-          headless: true,
-          channel: 'chrome',
-          args: [
-            '--enable-gpu',
-            '--use-angle=d3d11',
-            '--ignore-gpu-blocklist',
-            ...(args.includes('--lowpower') ? ['--force_low_power_gpu'] : []),
-          ],
-        });
-const p = await (await b.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
-const errs = [],
-  failed = [];
-p.on('pageerror', (e) => errs.push(e.message));
-p.on('console', (m) => {
-  if (m.type() === 'error') errs.push('console: ' + m.text());
-});
-const check = (name, ok) => {
-  console.log(ok ? 'ok  ' : 'FAIL', name);
-  if (!ok) failed.push(name);
-};
-await p.goto(url);
-await p.waitForTimeout(1500);
-await p.click('text=Sandbox');
-await p.click('button:has-text("Start")');
-await p.waitForFunction(() => !!window.__board, null, { timeout: 30000 });
-await p.waitForTimeout(2500);
-const snap = (f) =>
-  p.evaluate(async (f) => {
-    const s = (await import('/src/app/store.ts')).snapshot.value;
-    return eval(f);
-  }, f);
-const at = (id) => p.evaluate((id) => window.__board.screenOf(id), id);
-const view = async (v) => {
-  await p.evaluate((v) => window.__board[v](), v);
-  await p.waitForTimeout(2500);
-};
-// the game's own context (which GPU it got), not a new one
-console.log(
-  which,
-  await p.evaluate(() => {
-    const g = window.__board.renderer.getContext();
-    const e = g.getExtension('WEBGL_debug_renderer_info');
-    return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER);
-  }),
-);
-console.log(
-  'FPS',
-  await p.evaluate(
-    () =>
-      new Promise((done) => {
-        let n = 0;
-        const t0 = performance.now();
-        const f = (t) => {
-          n++;
-          if (t - t0 < 2000) requestAnimationFrame(f);
-          else done(Math.round((n / (t - t0)) * 10000) / 10);
-        };
-        requestAnimationFrame(f);
-      }),
-  ),
-);
-const drag = async (a, z, hold = 0) => {
-  await p.mouse.move(a.x, a.y);
-  await p.mouse.down();
-  await p.waitForTimeout(50);
-  await p.mouse.move((a.x + z.x) / 2, (a.y + z.y) / 2, { steps: 6 });
-  await p.mouse.move(z.x, z.y, { steps: 6 });
-  if (hold) await p.waitForTimeout(hold);
-  await p.mouse.up();
-  await p.waitForTimeout(1200);
-};
+/** @type {View[]} */
+const VIEWS = ['flyToRoom', 'flyToBoard', 'flyToCpu'];
+/** @type {string[]} */
+const failed = [];
 
-// the shots first, from the machine as it starts
-if (baseline) {
-  mkdirSync(baseline, { recursive: true });
-  for (const v of ['flyToRoom', 'flyToBoard', 'flyToCpu']) {
-    await view(v);
-    const png = await p.screenshot(),
-      f = resolve(baseline, `${which}-${v}.png`);
-    if (!existsSync(f)) {
-      writeFileSync(f, png);
-      console.log('saved baseline', f);
-      continue;
-    }
-    const diff = await p.evaluate(
-      async ([a, c]) => {
-        const load = (d) =>
-          new Promise((r) => {
-            const i = new Image();
-            i.onload = () => r(i);
-            i.src = 'data:image/png;base64,' + d;
-          });
-        const [x, y] = await Promise.all([load(a), load(c)]),
-          W = x.width,
-          H = x.height;
-        const px = (i) => {
-          const k = document.createElement('canvas');
-          k.width = W;
-          k.height = H;
-          const g = k.getContext('2d');
-          g.drawImage(i, 0, 0, W, H);
-          return g.getImageData(0, 0, W, H).data;
-        };
-        const A = px(x),
-          B = px(y);
-        let s = 0;
-        for (let i = 0; i < A.length; i += 4)
-          s += Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]);
-        return s / (A.length / 4) / 765;
-      },
-      [readFileSync(f).toString('base64'), png.toString('base64')],
-    );
-    check(`${v} matches its baseline (${(diff * 100).toFixed(2)} % off)`, diff < 0.02);
+/**
+ * @param {string} name
+ * @param {boolean} ok
+ */
+function check(name, ok) {
+  console.log(ok ? 'ok  ' : 'FAIL', name);
+  if (!ok) {
+    failed.push(name);
   }
 }
 
-// 1. install from the inventory, 2. lift it to the shelf
-await p.evaluate(async () => {
-  (await import('/src/app/store.ts')).purchase('tpm1');
-});
-await view('flyToBoard');
-await p.click('.invbtn:has-text("Inventory")').catch(() => {});
-await p.waitForTimeout(600);
-const tile = await p.$('[data-inv][title*="Secure module" i]'),
-  tb = tile && (await tile.boundingBox()),
-  sock = await at('tpm0');
-if (tb && sock) await drag({ x: tb.x + tb.width / 2, y: tb.y + tb.height / 2 }, sock);
-check(
-  'a part dragged from the inventory installs on its socket',
-  await snap("s.devices.some((d) => d.kind === 'tpm')"),
-);
-// the part is lifted from higher up, clear of the shelf
-await p.evaluate(async () => {
-  const L = await import('/src/features/board/render/layout/layout.ts'),
-    A = await import('/src/core/render/accelart.ts'),
-    t = A.tpmRect(L.LAYOUT_TIER);
-  window.__board.camera.set({ x: t.x + t.w / 2, y: t.y + t.h / 2 + 500, z: 0.5 });
-});
-await p.waitForTimeout(1500);
-const dev = await snap("s.devices.find((d) => d.kind === 'tpm')?.id"),
-  from = dev && (await at(dev)),
-  shelf = await (await p.$('.inv'))?.boundingBox();
-if (from && shelf) await drag(from, { x: shelf.x + shelf.width / 2, y: shelf.y + shelf.height / 2 });
-check('an installed part dragged to the shelf is unmounted', !(await snap("s.devices.some((d) => d.kind === 'tpm')")));
-// 3. keys (the shelf is shut first: it covers the key tray)
-await p.click('.invbtn:has-text("Inventory")').catch(() => {});
-await view('flyToRoom');
-const key = await snap('s.tray[0]?.id');
-if (key != null) {
-  const kp = await at('key:' + key),
-    up = await at('usb');
-  if (kp && up) await drag(kp, up);
-  check('a key dragged to the USB port plugs in', (await snap('s.plugged?.id')) === key);
-  const pk = await at('key:' + key);
-  if (pk) await drag(pk, { x: 800, y: 700 });
-  check('the plugged key dragged away ejects', (await snap('s.plugged?.id ?? null')) === null);
+async function launch() {
+  if (which === 'firefox') {
+    return firefox.launch({ headless: true });
+  }
+  if (which === 'webkit') {
+    return webkit.launch({ headless: true });
+  }
+  return chromium.launch({
+    headless: true,
+    channel: 'chrome',
+    args: [
+      '--enable-gpu',
+      '--use-angle=d3d11',
+      '--ignore-gpu-blocklist',
+      ...(lowPower ? ['--force_low_power_gpu'] : []),
+    ],
+  });
 }
-// 4. a cable (the PSU's leads only move while the machine is off: a plugged key starts it)
-if (await snap('s.powered')) {
-  await p.evaluate(async () => (await import('/src/app/store.ts')).powerButton());
+
+/** @param {Page} p */
+async function startSandbox(p) {
+  await p.goto(url);
   await p.waitForTimeout(1500);
+  await p.click('text=Sandbox');
+  await p.click('button:has-text("Start")');
+  await p.waitForFunction(() => Boolean(globalThis.__board), null, { timeout: 30_000 });
+  await p.waitForTimeout(2500);
 }
-await view('flyToBoard');
-const cp = await at('cable.atx'),
-  sk = await at('atx');
-if (cp && sk) {
+
+/**
+ * @param {Page} p
+ * @param {View} name
+ */
+async function view(p, name) {
+  await p.evaluate(fly, name);
+  await p.waitForTimeout(2500);
+}
+
+/** @param {{ x: number, y: number, width: number, height: number }} box */
+const centre = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+
+/**
+ * Drags with the real pointer; `hold` waits over the target before the release.
+ * @param {Page} p
+ * @param {{ from: Point, to: Point, hold?: number }} stroke
+ */
+async function drag(p, { from, to, hold = 0 }) {
+  await p.mouse.move(from.x, from.y);
+  await p.mouse.down();
+  await p.waitForTimeout(50);
+  await p.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 6 });
+  await p.mouse.move(to.x, to.y, { steps: 6 });
+  if (hold > 0) {
+    await p.waitForTimeout(hold);
+  }
+  await p.mouse.up();
+  await p.waitForTimeout(1200);
+}
+
+/**
+ * Compares a view's shot with the one saved in the baseline folder; the first run saves it.
+ * @param {Page} p
+ * @param {View} v
+ */
+async function compareView(p, v) {
+  await view(p, v);
+  const png = await p.screenshot();
+  const f = path.resolve(baseline, `${which}-${v}.png`);
+  if (!existsSync(f)) {
+    writeFileSync(f, png);
+    console.log('saved baseline', f);
+    return;
+  }
+  const diff = await p.evaluate(meanDifference, [readFileSync(f).toString('base64'), png.toString('base64')]);
+  check(`${v} matches its baseline (${(diff * 100).toFixed(2)} % off)`, diff < 0.02);
+}
+
+/** @param {Page} p */
+async function compareShots(p) {
+  mkdirSync(baseline, { recursive: true });
+  for (const v of VIEWS) {
+    await compareView(p, v);
+  }
+}
+
+/** @param {Page} p */
+async function toggleShelf(p) {
+  await p.click('.invbtn:has-text("Inventory")').catch(() => {
+    /* no button: the checks that follow say what fails */
+  });
+}
+
+/** @param {Page} p */
+async function hasModule(p) {
+  const s = await p.evaluate(readState);
+  return s.devices.some((d) => d.kind === 'tpm');
+}
+
+/** @param {Page} p */
+async function installFromInventory(p) {
+  await p.evaluate(buyPart, 'tpm1');
+  await view(p, 'flyToBoard');
+  await toggleShelf(p);
+  await p.waitForTimeout(600);
+  const tile = await p.$('[data-inv][title*="Secure module" i]');
+  const box = await tile?.boundingBox();
+  const sock = await p.evaluate(screenOf, 'tpm0');
+  if (box && sock) {
+    await drag(p, { from: centre(box), to: sock });
+  }
+  check('a part dragged from the inventory installs on its socket', await hasModule(p));
+}
+
+/** @param {Page} p */
+async function liftToShelf(p) {
+  // the part is lifted from higher up, clear of the shelf
+  await p.evaluate(aimAtTpm);
+  await p.waitForTimeout(1500);
+  const s = await p.evaluate(readState);
+  const dev = s.devices.find((d) => d.kind === 'tpm')?.id;
+  const from = dev === undefined ? null : await p.evaluate(screenOf, dev);
+  const inv = await p.$('.inv');
+  const shelf = await inv?.boundingBox();
+  if (from && shelf) {
+    await drag(p, { from, to: centre(shelf) });
+  }
+  check('an installed part dragged to the shelf is unmounted', !(await hasModule(p)));
+}
+
+/** @param {Page} p */
+async function plugAndEject(p) {
+  // (the shelf is shut first: it covers the key tray)
+  await toggleShelf(p);
+  await view(p, 'flyToRoom');
+  const { key } = await p.evaluate(readState);
+  if (key === null) {
+    return;
+  }
+  const kp = await p.evaluate(screenOf, `key:${key}`);
+  const usb = await p.evaluate(screenOf, 'usb');
+  if (kp && usb) {
+    await drag(p, { from: kp, to: usb });
+  }
+  const inPort = await p.evaluate(readState);
+  check('a key dragged to the USB port plugs in', inPort.plugged === key);
+  const pk = await p.evaluate(screenOf, `key:${key}`);
+  if (pk) {
+    await drag(p, { from: pk, to: { x: 800, y: 700 } });
+  }
+  const out = await p.evaluate(readState);
+  check('the plugged key dragged away ejects', out.plugged === null);
+}
+
+/** @param {Page} p */
+async function atxConnected(p) {
+  const s = await p.evaluate(readState);
+  return s.cables.find((c) => c.id === 'atx')?.connected;
+}
+
+/** @param {Page} p */
+async function pullAndPlugCable(p) {
+  // (the PSU's leads only move while the machine is off: a plugged key starts it)
+  const { powered } = await p.evaluate(readState);
+  if (powered) {
+    await p.evaluate(pressPower);
+    await p.waitForTimeout(1500);
+  }
+  await view(p, 'flyToBoard');
+  const plug = await p.evaluate(screenOf, 'cable.atx');
+  const socket = await p.evaluate(screenOf, 'atx');
+  if (!plug || !socket) {
+    return;
+  }
   // pulled past its latch and let go away from its socket: the plug falls on its cable and stays there
-  await drag(cp, { x: 60, y: 450 });
+  await drag(p, { from: plug, to: { x: 60, y: 450 } });
   await p.waitForTimeout(3000);
-  check(
-    'a cable pulled out and dropped off its socket stays out',
-    (await snap("s.cables.find((c) => c.id === 'atx')?.connected")) === false,
-  );
+  check('a cable pulled out and dropped off its socket stays out', (await atxConnected(p)) === false);
   // picked up again and let go on its socket: it slides in
-  const again = await at('cable.atx');
-  if (again) await drag(again, sk, 400);
-  check(
-    'a loose cable dropped on its socket plugs in',
-    (await snap("s.cables.find((c) => c.id === 'atx')?.connected")) === true,
-  );
+  const again = await p.evaluate(screenOf, 'cable.atx');
+  if (again) {
+    await drag(p, { from: again, to: socket, hold: 400 });
+  }
+  check('a loose cable dropped on its socket plugs in', (await atxConnected(p)) === true);
 }
-check('no page errors', errs.length === 0);
-if (errs.length) console.log(errs.slice(0, 4).join('\n'));
-await b.close();
-process.exit(failed.length ? 1 : 0);
+
+async function main() {
+  const browser = await launch();
+  const context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
+  const p = await context.newPage();
+  /** @type {string[]} */
+  const errs = [];
+  p.on('pageerror', (e) => errs.push(e.message));
+  p.on('console', (m) => {
+    if (m.type() === 'error') {
+      errs.push(`console: ${m.text()}`);
+    }
+  });
+  await startSandbox(p);
+  console.log(which, await p.evaluate(gameRenderer));
+  console.log('FPS', await p.evaluate(frameRate));
+  // the shots first, from the machine as it starts
+  if (baseline !== '') {
+    await compareShots(p);
+  }
+  // 1. install from the inventory, 2. lift it to the shelf, 3. keys, 4. a cable
+  await installFromInventory(p);
+  await liftToShelf(p);
+  await plugAndEject(p);
+  await pullAndPlugCable(p);
+  check('no page errors', errs.length === 0);
+  if (errs.length > 0) {
+    console.log(errs.slice(0, 4).join('\n'));
+  }
+  await browser.close();
+  process.exit(failed.length > 0 ? 1 : 0);
+}
+
+// (last: the constants above must exist when it runs)
+await main();

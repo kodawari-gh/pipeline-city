@@ -1,9 +1,12 @@
 // RAIDEN, power supplies (docs/brands/raiden.md).
-import { circle, fill, knock, poly, stroke, type Brand, type Ctx } from './kit';
+import { circle, fill, knock, poly, stroke } from './kit';
+import type * as kitTypes from './kit';
 
-const bolt = (c: Ctx) => poly(c, [0.5, -0.04, 0.84, -0.04, 0.62, 0.4, 0.82, 0.4, 0.3, 1.04, 0.44, 0.56, 0.22, 0.56]);
+const bolt = (c: kitTypes.Ctx) => {
+  poly(c, [0.5, -0.04, 0.84, -0.04, 0.62, 0.4, 0.82, 0.4, 0.3, 1.04, 0.44, 0.56, 0.22, 0.56]);
+};
 
-export const raiden: Brand = {
+export const raiden: kitTypes.Brand = {
   id: 'raiden',
   word: 'RAIDEN',
   makes: 'power supplies',
@@ -13,8 +16,8 @@ export const raiden: Brand = {
   aspect: 1,
   lockup: { cap: 0.5, gap: 0.28 },
   mark: (c, ink, acc) => {
-    circle(c, 0.52, 0.5, 0.42);
-    stroke(c, ink, 0.12);
+    circle(c, { x: 0.52, y: 0.5, r: 0.42 });
+    stroke(c, ink, { w: 0.12 });
     knock(c, () => {
       bolt(c);
       c.fill();

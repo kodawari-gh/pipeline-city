@@ -10,6 +10,16 @@ import { AirView3D } from './air/view';
 import type { Machine3D } from './machine3d';
 import { PowerView3D } from './power/view';
 
+/** One frame of the lenses: `dt` in game seconds, `dpr` the canvas pixels per CSS pixel, `machine` the machine the lens runs in (no machine, no lens). */
+export interface LensFrame {
+  cam: PerspectiveCamera;
+  H: number;
+  s: Snapshot | null;
+  dt: number;
+  dpr: number;
+  machine?: Machine3D | null;
+}
+
 export class Lens3D {
   private readonly air: AirView3D;
   private readonly power: PowerView3D;
@@ -30,24 +40,23 @@ export class Lens3D {
     return this.power.shown;
   }
 
-  /**
-   * Per frame (after the camera): draw the lens that is on, or hide all. `dt` in game seconds, `dpr` the canvas pixels per CSS pixel.
-   * `machine`: the machine the lens runs in (no machine, no lens).
-   */
-  frame(
-    cam: PerspectiveCamera,
-    H: number,
-    s: Snapshot | null,
-    dt: number,
-    dpr: number,
-    machine: Machine3D | null = null,
-  ): void {
-    if (airflowLens.peek() && s && machine) this.air.frame(cam, H * dpr, s, machine, dt);
-    else this.air.hide();
-    if (powerLens.peek() && s && machine) this.power.frame(cam, H * dpr, s, machine, dt);
-    else this.power.hide();
-    if (networkLens.peek() && s && machine) this.net.frame(cam, H * dpr, s, machine, dt);
-    else this.net.hide();
+  /** Per frame (after the camera): draw the lens that is on, or hide all. */
+  frame({ cam, H, s, dt, dpr, machine = null }: LensFrame): void {
+    if (airflowLens.peek() && s && machine) {
+      this.air.frame(cam, H * dpr, { snap: s, machine, dt });
+    } else {
+      this.air.hide();
+    }
+    if (powerLens.peek() && s && machine) {
+      this.power.frame(cam, H * dpr, { snap: s, machine, dt });
+    } else {
+      this.power.hide();
+    }
+    if (networkLens.peek() && s && machine) {
+      this.net.frame({ cam, pxH: H * dpr, snap: s, machine, dt });
+    } else {
+      this.net.hide();
+    }
   }
 
   dispose(): void {

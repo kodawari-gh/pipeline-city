@@ -4,138 +4,95 @@
 // tutorial card. It checks that the reduced-motion tokens are on the page (--d-fast is 0ms), and that no page error and no console error
 // was reported on the way.
 // Waits are all bounded: LOAD_MS (the dev server answers), BOOT_MS (the world builds), STEP_MS (every other action).
-// No @types/node in this tsconfig: the node modules are typed loosely, as errors.browser.test.ts does.
-// @ts-ignore
-import { spawn, spawnSync } from 'node:child_process';
-// @ts-ignore
-import { fileURLToPath } from 'node:url';
-// @ts-ignore
-import { createServer } from 'node:net';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { chromium, type Browser, type Page } from 'playwright-core';
+// The dev server and Chrome come from layout.harness.ts.
+import { afterAll, afterEach, assert, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type * as playwright from 'playwright-core';
+import * as harness from './layout.harness';
 
-declare const process: any;
-const GATE = !!process.env.T44_BROWSER;
-const ROOT: string = fileURLToPath(new URL('../../', import.meta.url));
-const LOAD_MS = 60_000;
-const BOOT_MS = 60_000;
-const STEP_MS = 20_000;
-const TEST_MS = LOAD_MS + BOOT_MS + 3 * STEP_MS;
+declare const process: { stderr: { write: (text: string) => boolean } };
+const TEST_MS = harness.LOAD_MS + harness.BOOT_MS + 3 * harness.STEP_MS;
 
-const freePort = (): Promise<number> =>
-  new Promise((res, rej) => {
-    const s = createServer();
-    s.once('error', rej);
-    s.listen(0, () => {
-      const p = s.address().port;
-      s.close(() => res(p));
-    });
-  });
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const answers = async (url: string): Promise<boolean> => {
-  try {
-    return (await fetch(url)).ok;
-  } catch {
-    return false;
+let dev: harness.Dev | null = null;
+let browser: playwright.Browser | null = null;
+
+function assertAlive(server: harness.Dev): void {
+  const code = server.exited();
+  if (code !== null) {
+    throw new Error(`the dev server is gone (exit ${code})`);
   }
-};
-
-/** Stop a child and its children (on Windows `kill` stops only the child). */
-function killTree(child: any): void {
-  if (!child?.pid || child.exitCode !== null) return;
-  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-  else child.kill();
 }
 
-/** The dev server on a free port (`--strictPort`), waited for until it answers. */
-async function startServer(): Promise<{ child: any; url: string; exited: () => number | null }> {
-  const port = await freePort();
-  const url = `http://localhost:${port}/`;
-  const child = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(port), '--strictPort'], {
-    cwd: ROOT,
-    stdio: 'ignore',
-  });
-  let code: number | null = null;
-  child.on('exit', (c: number | null) => {
-    code = c ?? -1;
-  });
-  for (let i = 0; !(await answers(url)); i++) {
-    if (code !== null) throw new Error(`the dev server exited with ${code}`);
-    if (i > 100) {
-      killTree(child);
-      throw new Error('the dev server did not start');
+/** Collects the page errors, console errors and crashes of a page. */
+function watch(page: playwright.Page, errors: string[]): void {
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message.slice(0, 200)}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error') {
+      errors.push(`console: ${m.text().slice(0, 200)}`);
     }
-    await sleep(300);
-  }
-  return { child, url, exited: () => code };
+  });
+  page.on('crash', () => errors.push('PAGE CRASHED'));
 }
 
-const launchChrome = (): Promise<Browser> =>
-  chromium.launch({
-    headless: true,
-    ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
-    args: [
-      ...(process.env.SOFTWARE
-        ? ['--use-gl=swiftshader', '--enable-unsafe-swiftshader']
-        : ['--enable-gpu', '--use-angle=d3d11', '--enable-gpu-rasterization']),
-      '--ignore-gpu-blocklist',
-    ],
-  });
+/** The error of a failed step, with the last things the page said. */
+function withPageLog(error: unknown, errors: string[]): Error {
+  const said = errors.length > 0 ? errors.slice(-5).join(' | ') : 'nothing';
+  const message = error instanceof Error ? error.message : String(error);
+  return new Error(`${message}\nthe page said: ${said}`, { cause: error });
+}
 
-let dev: { child: any; url: string; exited: () => number | null } | null = null;
-let browser: Browser | null = null;
-
-describe.skipIf(!GATE)('motion with reduced motion on, in the browser (ticket #46)', () => {
+describe.skipIf(!harness.GATE)('motion with reduced motion on, in the browser (ticket #46)', () => {
   beforeAll(async () => {
-    dev = await startServer();
+    dev = await harness.startServer();
   }, 120_000);
-  afterAll(() => {
-    killTree(dev?.child);
-    dev = null;
-  });
   beforeEach(async () => {
     process.stderr.write(`  running: ${expect.getState().currentTestName}\n`);
-    browser = await launchChrome();
+    browser = await harness.launchChrome();
   }, 60_000);
   afterEach(async () => {
-    await browser?.close().catch(() => {});
+    await browser?.close().catch(() => {
+      /* no-op */
+    });
     browser = null;
   }, 60_000);
+  afterAll(() => {
+    harness.killTree(dev?.child);
+    dev = null;
+  });
 
   it(
     'the script runs once with reduced motion on: the menu, New game, Start, the first tutorial card; no page error',
     async () => {
-      if (dev!.exited() !== null) throw new Error(`the dev server is gone (exit ${dev!.exited()})`);
-      const ctx = await browser!.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce' });
-      const page: Page = await ctx.newPage();
-      const errors: string[] = [];
-      page.on('pageerror', (e) => errors.push(`pageerror: ${e.message.slice(0, 200)}`));
-      page.on('console', (m) => {
-        if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 200)}`);
+      assert.exists(dev);
+      assert.exists(browser);
+      assertAlive(dev);
+      const ctx = await browser.newContext({
+        viewport: { width: 1280, height: 720 },
+        reducedMotion: 'reduce',
       });
-      page.on('crash', () => errors.push('PAGE CRASHED'));
-      page.setDefaultTimeout(STEP_MS);
-      const said = () => (errors.length ? errors.slice(-5).join(' | ') : 'nothing');
+      const page = await ctx.newPage();
+      const errors: string[] = [];
+      watch(page, errors);
+      page.setDefaultTimeout(harness.STEP_MS);
       try {
-        await page.goto(dev!.url, { timeout: LOAD_MS });
-        await page.waitForSelector('button.mm-btn:has-text("New game")', { timeout: LOAD_MS });
+        await page.goto(dev.url, { timeout: harness.LOAD_MS });
+        await page.waitForSelector('button.mm-btn:has-text("New game")', { timeout: harness.LOAD_MS });
         // The emulation reaches the page: the media query matches, and the duration tokens are zeroed.
-        expect(
-          await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches),
+        await expect(
+          page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches),
           'the page sees reduced motion',
-        ).toBe(true);
-        expect(
-          await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--d-fast').trim()),
+        ).resolves.toBe(true);
+        await expect(
+          page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--d-fast').trim()),
           'the duration token is zeroed',
-        ).toBe('0ms');
+        ).resolves.toBe('0ms');
         await page.click('button.mm-btn:has-text("New game")');
         await page.waitForSelector('.pl-menu.newgame .pl-row.hero');
         await page.click('.pl-menu.newgame .pl-row.hero');
-        await page.waitForSelector('[data-step="welcome"]', { timeout: BOOT_MS });
-      } catch (e) {
-        throw new Error(`${(e as Error).message}\nthe page said: ${said()}`, { cause: e });
+        await page.waitForSelector('[data-step="welcome"]', { timeout: harness.BOOT_MS });
+      } catch (error) {
+        throw withPageLog(error, errors);
       }
-      expect(errors, 'no page error or console error with reduced motion on').toEqual([]);
+      expect(errors, 'no page error or console error with reduced motion on').toStrictEqual([]);
       await ctx.close();
     },
     TEST_MS,

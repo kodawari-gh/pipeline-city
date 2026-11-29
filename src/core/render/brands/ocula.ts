@@ -1,7 +1,8 @@
 // OCULA, graphics cards (docs/brands/ocula.md).
-import { circle, fill, knock, type Brand } from './kit';
+import { circle, fill, knock } from './kit';
+import type * as kitTypes from './kit';
 
-export const ocula: Brand = {
+export const ocula: kitTypes.Brand = {
   id: 'ocula',
   word: 'OCULA',
   makes: 'graphics cards',
@@ -21,20 +22,20 @@ export const ocula: Brand = {
       y = 0.5;
     // a gap ring, the iris, the pupil's socket, the lit pupil
     knock(c, () => {
-      circle(c, x, y, 0.33);
+      circle(c, { x, y, r: 0.33 });
       c.fill();
     });
-    circle(c, x, y, 0.255);
+    circle(c, { x, y, r: 0.255 });
     fill(c, ink);
     knock(c, () => {
-      circle(c, x, y, 0.135);
+      circle(c, { x, y, r: 0.135 });
       c.fill();
     });
-    circle(c, x, y, 0.085);
+    circle(c, { x, y, r: 0.085 });
     fill(c, acc);
     // a glint cut into the iris, upper left
     knock(c, () => {
-      circle(c, x - 0.15, y - 0.14, 0.045);
+      circle(c, { x: x - 0.15, y: y - 0.14, r: 0.045 });
       c.fill();
     });
   },

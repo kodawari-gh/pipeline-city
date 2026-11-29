@@ -73,11 +73,11 @@ All wordmarks are cuts of one family, drawn as vector skeletons in `type.ts` (Aâ
 
 `src/core/render/brands/index.ts` (canvas 2D) and `pixi.ts` (Pixi sprites):
 
-- `drawLockup(c, id, x, y, h, ink, o)`: the mark `h` tall and the word beside it, centred on y. `o.acc` null prints one tone. `o.align`, `o.cap`, `o.mark`, `o.word`, `o.text` (a model name in the brand's type).
+- `drawLockup(c, id, at)`: the mark `at.h` tall and the word beside it, from `at.x`, centred on `at.y`, in `at.ink`. `at.acc` null prints one tone. `at.align`, `at.cap`, `at.mark`, `at.word`, `at.text` (a model name in the brand's type).
 - `lockupWidth(id, h, o)`: the width it takes. Fit a lockup into a box with `min(h, h * w / lockupWidth(id, h))`.
-- `drawMark(c, id, x, y, h, ink, acc)`: the mark alone, its box's top left at (x, y).
-- `drawWord(c, id, x, y, cap, ink, o)` and `wordWidth(id, cap, text)`: the word alone.
-- `brandSprite(id, x, y, h, ink, o)`: a Pixi sprite of a lockup, for the 2D bakes (case exteriors, board silkscreen, standby screen).
+- `drawMark(c, id, at)`: the mark alone, `at.h` tall in `at.ink`, its box's top left at (`at.x`, `at.y`). `at.acc` null prints one tone.
+- `drawWord(c, id, at)` and `wordWidth(id, cap, text)`: the word alone, `at.cap` tall, from `at.x`, centred on `at.y`.
+- `brandSprite(id, at)`: a Pixi sprite of a lockup (`at` as for `drawLockup`, plus `alpha` and `px`), for the 2D bakes (case exteriors, board silkscreen, standby screen).
 
 ## Add a brand
 

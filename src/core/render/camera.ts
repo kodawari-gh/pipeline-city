@@ -21,7 +21,7 @@ export interface FlyOpts {
 }
 
 /** The text raster resolution. The 2D camera that once moved it is gone, so it stays at 2. */
-export const currentTextResolution = () => 2;
+export const currentTextResolution = (): number => 2;
 
 interface FadeNode {
   alpha: number;
@@ -32,8 +32,8 @@ interface Faded {
 }
 const faded: Faded[] = [];
 let sweepAt = 256;
-/** Put a label on the list that `sweepLabels` trims. `base`, `size` and `min` are kept for the callers' signature. */
-export function registerLabel(t: FadeNode, _base: number, _size: number, _min = 6): void {
+/** Put a label on the list that `sweepLabels` trims. */
+export function registerLabel(t: FadeNode): void {
   faded.push({ t });
   // no frame drops the destroyed labels: drop them each time the list doubles (PERF12)
   if (faded.length >= sweepAt) {
@@ -44,7 +44,11 @@ export function registerLabel(t: FadeNode, _base: number, _size: number, _min = 
 /** Drop the destroyed labels from the list. A 3D screen calls it when its art is gone. Returns how many stay. */
 export function sweepLabels(): number {
   let n = 0;
-  for (const f of faded) if (!f.t.destroyed) faded[n++] = f;
+  for (const f of faded) {
+    if (f.t.destroyed !== true) {
+      faded[n++] = f;
+    }
+  }
   faded.length = n;
   return n;
 }

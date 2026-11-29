@@ -1,13 +1,12 @@
 // Unit tests for the pure part of tools/scene-coverage.mjs (ticket #47): the package figures, the judgement, the grid and the share. No browser.
 import { describe, expect, it } from 'vitest';
-// @ts-ignore
 import { FIGURES, SCREENS, figureFor, gridPoints, judge, shareOf } from './scene-coverage.mjs';
 
 describe('package figures', () => {
   it('are the ones the acceptance checklist and the spec give', () => {
-    expect(SCREENS).toEqual(['hud', 'build', 'gallery']);
-    expect(FIGURES.hud).toEqual({ desktop: 88, phone: 80 });
-    expect(FIGURES.build).toEqual({ desktop: 75, phone: 75 });
+    expect(SCREENS).toStrictEqual(['hud', 'build', 'gallery']);
+    expect(FIGURES.hud).toStrictEqual({ desktop: 88, phone: 80 });
+    expect(FIGURES.build).toStrictEqual({ desktop: 75, phone: 75 });
     expect(FIGURES.gallery.desktop).toBe(85);
   });
 
@@ -17,11 +16,11 @@ describe('package figures', () => {
   });
 
   it('throws for a screen the script does not check', () => {
-    expect(() => figureFor('paused')).toThrow(/unknown screen "paused"/);
+    expect(() => figureFor('paused')).toThrow(/unknown screen "paused"/u);
   });
 
   it('throws for a phone figure the package does not give', () => {
-    expect(() => figureFor('gallery', true)).toThrow(/no phone figure for gallery/);
+    expect(() => figureFor('gallery', true)).toThrow(/no phone figure for gallery/u);
   });
 });
 
@@ -32,7 +31,7 @@ describe('judge', () => {
   });
 
   it('uses the phone figure for a phone layout', () => {
-    expect(judge('hud', 82, true)).toEqual({ gate: 80, ok: true });
+    expect(judge('hud', 82, true)).toStrictEqual({ gate: 80, ok: true });
     expect(judge('hud', 82).ok).toBe(false);
   });
 });
@@ -40,7 +39,7 @@ describe('judge', () => {
 describe('gridPoints', () => {
   it('spreads the points over the viewport, by its aspect ratio', () => {
     const pts = gridPoints(844, 390, 80);
-    expect(pts.length).toBe(80 * Math.round((80 * 390) / 844));
+    expect(pts).toHaveLength(80 * Math.round((80 * 390) / 844));
     for (const [x, y] of pts) {
       expect(x).toBeGreaterThan(0);
       expect(x).toBeLessThan(844);
@@ -61,6 +60,6 @@ describe('shareOf', () => {
   });
 
   it('throws for no points', () => {
-    expect(() => shareOf([])).toThrow(/no points/);
+    expect(() => shareOf([])).toThrow(/no points/u);
   });
 });

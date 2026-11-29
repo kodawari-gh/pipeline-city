@@ -5,10 +5,10 @@ export interface Device {
   readonly name: string;
   readonly base: number;
   readonly size: number;
-  read(addr: number): number;
-  write(addr: number, val: number): void;
+  read: (addr: number) => number;
+  write: (addr: number, val: number) => void;
   /** Called once per tick of the device's own clock domain (named after the device). */
-  tick(): void;
+  tick: () => void;
   /** Clock settings; omit for a passive device. */
   readonly clock?: Rate;
 }
@@ -24,10 +24,11 @@ export class RamDevice implements Device {
     this.bytes = new Uint8Array(size);
   }
   read(addr: number): number {
-    return this.bytes[addr]!;
+    return this.bytes[addr] ?? 0;
   }
   write(addr: number, val: number): void {
     this.bytes[addr] = val & 0xff;
   }
+  // oxlint-disable-next-line class-methods-use-this, no-empty-function -- the Device interface: this device does nothing on a tick
   tick(): void {}
 }

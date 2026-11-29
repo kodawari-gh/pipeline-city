@@ -42,5 +42,5 @@ The word's x-height sets the size. The cap height is 0.58 of the mark's height. 
 
 - The 3D monitor's chin: the lockup in one grey (`monitor3d.ts`).
 - The rating label on the back: the lockup in one dark ink (`monitor3d.ts`, `ratingLabel`).
-- The 2D monitor's chin: the lockup in one tone (`devices.ts`).
+- The 2D monitor's chin: the lockup in one tone (`monitorArt.ts`).
 - Do not light the scan lines. Do not set the word in capitals.

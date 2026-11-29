@@ -18,27 +18,41 @@
 // fan; the basement's cage under the shroud costs nothing.
 
 import { basicFan, CASE_TIERS, caseMounts } from './specs';
-import type { DeviceKind } from './specs';
+import type * as specsTypes from './specs';
 
 export type AirZoneId = 'north' | 'cards' | 'bay';
 export const AIR_ZONES: readonly AirZoneId[] = ['north', 'cards', 'bay'];
 
+/** One value per area, in the order of `AIR_ZONES`. */
+const perZone = <T>(of: (z: AirZoneId) => T): Record<AirZoneId, T> => ({
+  north: of('north'),
+  cards: of('cards'),
+  bay: of('bay'),
+});
+
+const ZONE_OF: Readonly<Record<specsTypes.DeviceKind, AirZoneId | null>> = {
+  cpu: 'north',
+  ram: 'north',
+  gpu: 'cards',
+  npu: 'cards',
+  nic: 'cards',
+  tpm: 'cards',
+  storage: 'bay',
+  cooler: null,
+  display: null,
+  fan: null,
+  psu: null,
+  radiator: null,
+  'ram-sink': null,
+  'vrm-sink': null,
+};
+
+/** Whether a string names a kind of part. */
+export const isDeviceKind = (kind: string): kind is specsTypes.DeviceKind => Object.hasOwn(ZONE_OF, kind);
+
 /** The area a kind of part sits in; null for parts that do not breathe the case air (a cooler, a sink, the PSU, the monitor, a radiator). */
-export function zoneOf(kind: DeviceKind): AirZoneId | null {
-  switch (kind) {
-    case 'cpu':
-    case 'ram':
-      return 'north';
-    case 'gpu':
-    case 'npu':
-    case 'nic':
-    case 'tpm':
-      return 'cards';
-    case 'storage':
-      return 'bay';
-    default:
-      return null;
-  }
+export function zoneOf(kind: specsTypes.DeviceKind): AirZoneId | null {
+  return ZONE_OF[kind];
 }
 
 /** How high up the case each area sits (0 top, 1 bottom): which front fans are level with it. */
@@ -136,12 +150,15 @@ export interface BayDrive {
 /** The share of each front fan (top to bottom) that the drives of the main cage block, 0 to 1. */
 export function cageShade(tier: number, drives: readonly BayDrive[]): number[] {
   const table = BAY_SHADE[tier],
-    out = new Array<number>(CASE_TIERS[tier]?.fans.front ?? 0).fill(0);
+    out = Array.from<number>({ length: CASE_TIERS[tier]?.fans.front ?? 0 }).fill(0);
   for (const d of drives) {
     const row = table && (d.hdd ? table.hdd : table.ssd)[d.bay - BASE_BAYS];
-    row?.forEach((s, i) => {
-      if (i < out.length) out[i]! += s;
-    });
+    for (const [i, s] of (row ?? []).entries()) {
+      const sum = out[i];
+      if (sum !== undefined) {
+        out[i] = sum + s;
+      }
+    }
   }
   return out.map((s) => Math.min(1, s));
 }
@@ -165,27 +182,48 @@ function supplyDraw(
 ): Record<AirZoneId, { supply: number; draw: number }> {
   const mounts = caseMounts(tier),
     nFront = mounts.filter((m) => m.startsWith('front')).length;
-  const out = {} as Record<AirZoneId, { supply: number; draw: number }>;
-  for (const z of AIR_ZONES) {
+  return perZone((z) => {
     let supply = 0,
       draw = PASSIVE * DRAW_REAR[z];
     for (const m of mounts) {
       const w = turning.get(m);
-      if (w === undefined) continue;
+      if (w === undefined) {
+        continue;
+      }
       if (m.startsWith('front')) {
         const i = Number(m.slice(5)),
           kept = z === 'bay' ? 1 : 1 - (shade?.[i] ?? 0);
         supply += w * REACH[z] * gauss((i + 0.5) / nFront, LEVEL[z]) * Math.max(0, kept);
-      } else if (m === 'rear') draw += w * DRAW_REAR[z];
-      else draw += w * DRAW_TOP[z];
+      } else if (m === 'rear') {
+        draw += w * DRAW_REAR[z];
+      } else {
+        draw += w * DRAW_TOP[z];
+      }
     }
-    out[z] = { supply, draw };
-  }
-  return out;
+    return { supply, draw };
+  });
 }
 
 /** The harmonic mean: 0 unless both are there. */
 const through = (s: number, d: number) => (s > 0 && d > 0 ? (2 * s * d) / (s + d) : 0) + (STIR * (s + d)) / 2;
+
+/** Inputs to `zoneAir`. */
+export interface ZoneAirInput {
+  /** The case tier (`CASE_TIERS`). */
+  tier: number;
+  /** The ids of the case fans that turn (their own cable and the hub's); undefined means no layout is known. */
+  turning?: readonly string[] | undefined;
+  /** Fan-count used when no layout is known (a model run on its own with `FanPower.caseFans` only). */
+  caseFans: number;
+  /** What the working cards draw, W. */
+  cardW: number;
+  /** The case heat per watt. */
+  heatPerW: number;
+  /** The airflow of the fan on each turning mount (absent: a basic fan of the case's size). */
+  flowOf?: Readonly<Record<string, number>> | undefined;
+  /** The share of each front fan the main cage's drives block (`cageShade`); the case as designed has an empty cage. */
+  shade?: readonly number[] | undefined;
+}
 
 /**
  * The air of each area. `turning` is the ids of the case fans that turn (their own cable and the hub's); undefined means no layout is known (a model run
@@ -194,19 +232,10 @@ const through = (s: number, d: number) => (s > 0 && d > 0 ? (2 * s * d) / (s + d
  * `flow` is capped at 1 there, while `fans` keeps growing with high-airflow fans. `shade` is the share of each front fan the main cage's drives block (`cageShade`):
  * the case as designed has an empty cage.
  */
-export function zoneAir(
-  tier: number,
-  turning: readonly string[] | undefined,
-  caseFans: number,
-  cardW: number,
-  heatPerW: number,
-  flowOf?: Readonly<Record<string, number>>,
-  shade?: readonly number[],
-): Record<AirZoneId, ZoneAir> {
-  const out = {} as Record<AirZoneId, ZoneAir>;
+export function zoneAir(input: ZoneAirInput): Record<AirZoneId, ZoneAir> {
+  const { tier, turning, caseFans, cardW, heatPerW, flowOf, shade } = input;
   if (!turning) {
-    for (const z of AIR_ZONES) out[z] = { fans: caseFans, flow: 1, riseC: heatPerW * cardW };
-    return out;
+    return perZone(() => ({ fans: caseFans, flow: 1, riseC: heatPerW * cardW }));
   }
   const size = CASE_TIERS[tier]?.fanSize,
     base = size ? basicFan(size).airflow : 1;
@@ -214,14 +243,13 @@ export function zoneAir(
     n = all.length * base;
   const now = supplyDraw(tier, new Map(turning.map((m) => [m, flowOf?.[m] ?? base])), shade),
     best = supplyDraw(tier, new Map(all.map((m) => [m, base])));
-  for (const z of AIR_ZONES) {
+  return perZone((z) => {
     const ratio = through(now[z].supply, now[z].draw) / Math.max(1e-6, through(best[z].supply, best[z].draw)),
       flow = Math.min(1, ratio);
-    out[z] = {
+    return {
       fans: n * ratio * QUALITY[z],
       flow,
       riseC: heatPerW * cardW * COUPLE[z] * Math.min(MAX_TRAPPED, 1 / Math.max(1 / MAX_TRAPPED, flow)),
     };
-  }
-  return out;
+  });
 }

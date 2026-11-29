@@ -5,42 +5,82 @@
 // and leaves it running with --keep, so the next run skips the 5 s start. About 15 s for a whole swap at --speed 2.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
+import { glName } from './aircheck-page.mjs';
+import { aimAt, buildPreset, composeSheet, jobIsDone, stageIsUp, startJob, watchSteps } from './jobsheet-page.mjs';
 
 const args = process.argv.slice(2);
-const flag = (n, d) => {
-  const i = args.indexOf('--' + n);
-  return i < 0 ? d : args[i + 1];
+const flag = (/** @type {string} */ n, /** @type {string} */ d) => {
+  const i = args.indexOf(`--${n}`);
+  return i === -1 ? d : (args[i + 1] ?? '');
 };
 const pos = args.filter((a, i) => !a.startsWith('--') && !(args[i - 1] ?? '').startsWith('--'));
-const out = resolve(pos[0] ?? 'jobsheet.png'),
+const out = path.resolve(pos[0] ?? 'jobsheet.png'),
   JOB = pos[1] ?? 'remove:vrm-sink0.fan0';
-const FOCUS = flag('focus', JOB.startsWith('fit:') ? JOB.split(':')[2] : JOB.split(':')[1]),
+const FOCUS = flag('focus', (JOB.startsWith('fit:') ? JOB.split(':')[2] : JOB.split(':')[1]) ?? ''),
   VIEW = flag('view', '0.35,0.55,6'),
   SPEED = Number(flag('speed', '2'));
 const COLS = Number(flag('cols', '4')),
   MAX = Number(flag('max', '16')),
   CROP = flag('crop', '0,0,1600,900').split(',').map(Number);
-const PORT = Number(process.env.PORT || 5245),
+const envPort = process.env.PORT ?? '';
+const PORT = Number(envPort === '' ? 5245 : envPort),
   url = `http://localhost:${PORT}/`;
-mkdirSync(dirname(out), { recursive: true });
+mkdirSync(path.dirname(out), { recursive: true });
 
-const up = async () => {
+/** @typedef {{ data: string, at: number }} Frame one picture of the screencast, and when it came */
+/** @typedef {{ s: string, at: number }} Step a step's name, and when it started */
+
+/**
+ * The frame nearest to a time; undefined when there is none.
+ * @param {Frame[]} frames
+ * @param {number} at
+ */
+function nearest(frames, at) {
+  let [best] = frames;
+  for (const f of frames) {
+    if (best !== undefined && Math.abs(f.at - at) < Math.abs(best.at - at)) {
+      best = f;
+    }
+  }
+  return best;
+}
+
+/**
+ * At most `max` of the list, spread evenly from its first to its last.
+ * @template T
+ * @param {T[]} list
+ * @param {number} max
+ */
+function thin(list, max) {
+  return list.length > max
+    ? Array.from({ length: max }, (_, i) => list[Math.round((i * (list.length - 1)) / (max - 1))])
+    : list;
+}
+
+async function up() {
   try {
-    return (await fetch(url)).ok;
+    const res = await fetch(url);
+    return res.ok;
   } catch {
     return false;
   }
-};
+}
+/** @type {import('node:child_process').ChildProcess | null} */
 let server = null;
 if (!(await up())) {
   server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort'], {
     stdio: 'ignore',
     detached: args.includes('--keep'),
   });
-  if (args.includes('--keep')) server.unref();
-  for (let i = 0; i < 100 && !(await up()); i++) await new Promise((r) => setTimeout(r, 150));
+  if (args.includes('--keep')) {
+    server.unref();
+  }
+  for (let i = 0; i < 100 && !(await up()); i++) {
+    await sleep(150);
+  }
 }
 const t0 = Date.now();
 const browser = await chromium.launch({
@@ -52,140 +92,70 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 } }),
     p = await ctx.newPage();
   p.on('console', (m) => {
-    if (m.type() === 'error') console.log('console:', m.text());
+    if (m.type() === 'error') {
+      console.log('console:', m.text());
+    }
   });
   await p.goto(url);
   await p.click('text=Build my PC');
-  await p.waitForFunction(() => !!window.__build && !!document.querySelector('.bld-read'), null, { timeout: 30000 });
-  const gl = await p.evaluate(() => {
-    const c = document.createElement('canvas').getContext('webgl2');
-    const e = c?.getExtension('WEBGL_debug_renderer_info');
-    return e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : '?';
-  });
-  if (/swiftshader|llvmpipe/i.test(gl) && !process.env.SOFTWARE) {
+  await p.waitForFunction(stageIsUp, null, { timeout: 30_000 });
+  const gl = await p.evaluate(glName);
+  if (/swiftshader|llvmpipe/iu.test(gl) && (process.env.SOFTWARE ?? '') === '') {
     console.log('software GL:', gl);
     process.exit(1);
   }
   // `--preset level,ram,storage,gpus,npus`: play the job on that ready-made machine (as `buildPreset` makes it: level 0 is a Mini, 0.3 a Micro, 0.65 a Mid, 1 a Full tower) instead of the maxed one
-  if (flag('preset', '')) {
-    const [level, ram, storage, gpus, npus] = flag('preset', '').split(',').map(Number);
-    await p.evaluate(
-      async (pr) => {
-        await window.__build.buildPreset({ name: 'x', ...pr });
-      },
-      { level, ram, storage, gpus, npus },
-    );
+  const preset = flag('preset', '');
+  if (preset !== '') {
+    const [level, ram, storage, gpus, npus] = preset.split(',').map(Number);
+    await p.evaluate(buildPreset, { name: 'x', level, ram, storage, gpus, npus });
     await p.waitForTimeout(2500);
   }
   // (the machine stands once the first frames draw: aim the camera at the focus part)
-  await p.evaluate(
-    async ([FOCUS, VIEW]) => {
-      const B = window.__build;
-      B.openInside(true);
-      await new Promise((r) => setTimeout(r, 1200)); // (the door swings and the camera follows: aim after it)
-      const [yaw, pitch, fill] = VIEW.split(',').map(Number);
-      for (let i = 0; i < 80; i++) {
-        const f = B.board.devices.find((d) => d.slot === FOCUS);
-        if (f && B.focus('dev:' + f.id, yaw, pitch, fill)) break;
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      await new Promise((r) => setTimeout(r, 700));
-    },
-    [FOCUS, VIEW],
-  );
-  const cdp = await ctx.newCDPSession(p),
-    shots = [];
+  await p.evaluate(aimAt, [FOCUS, VIEW]);
+  const cdp = await ctx.newCDPSession(p);
+  /** @type {Frame[]} */
+  const shots = [];
+  const ack = async (/** @type {number} */ sessionId) => {
+    try {
+      await cdp.send('Page.screencastFrameAck', { sessionId });
+    } catch {
+      /* the screencast has stopped */
+    }
+  };
   cdp.on('Page.screencastFrame', (f) => {
-    cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
+    void ack(f.sessionId);
     shots.push({ data: f.data, at: Date.now() });
   });
+  /** @type {Step[]} */
   const steps = [];
-  await p.exposeFunction('__step', (s, at) => steps.push({ s, at }));
-  await p.evaluate((SPEED) => {
-    const B = window.__build;
-    B.speed.value = SPEED;
-    let last = null;
-    const tick = () => {
-      const s = B.status.peek().step;
-      if (s !== last) {
-        last = s;
-        window.__step(s, Date.now());
-      }
-      requestAnimationFrame(tick);
-    };
-    tick();
-  }, SPEED);
+  await p.exposeFunction('__step', (/** @type {string} */ s, /** @type {number} */ at) => {
+    steps.push({ s, at });
+  });
+  await p.evaluate(watchSteps, SPEED);
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 70, everyNthFrame: 1 });
-  await p.evaluate(
-    ([JOB]) => {
-      const B = window.__build,
-        [verb, a, b] = JOB.split(':'),
-        dev = (slot) => 'dev:' + B.board.devices.find((d) => d.slot === slot).id;
-      window.__job = verb === 'remove' ? B.remove(dev(a)) : B.fit(a, b);
-    },
-    [JOB],
-  );
-  await p
-    .waitForFunction(
-      () => {
-        const B = window.__build;
-        return !B.anim && !B.status.peek().busy && B.status.peek().step === '';
-      },
-      null,
-      { timeout: 300000, polling: 100 },
-    )
-    .catch(() => {});
+  await p.evaluate(startJob, JOB);
+  await p.waitForFunction(jobIsDone, null, { timeout: 300_000, polling: 100 }).catch(() => {
+    /* a job that never ends still gets its sheet */
+  });
   await cdp.send('Page.stopScreencast');
   // the middle frame of each step, thinned evenly to --max
   const spans = steps
-    .filter((s) => s.s)
-    .map((s, i, all) => ({ s: s.s, a: s.at, b: (steps[steps.indexOf(s) + 1] ?? { at: Date.now() }).at }));
-  let pick = spans
-    .map((w) => ({
-      s: w.s,
-      f: shots.reduce(
-        (best, f) => (Math.abs(f.at - (w.a + w.b) / 2) < Math.abs(best.at - (w.a + w.b) / 2) ? f : best),
-        shots[0],
-      ),
-    }))
-    .filter((x) => x.f);
-  if (pick.length > MAX)
-    pick = Array.from({ length: MAX }, (_, i) => pick[Math.round((i * (pick.length - 1)) / (MAX - 1))]);
-  const png = await p.evaluate(
-    async ([pick, COLS, CROP]) => {
-      const [cx, cy, cw, ch] = CROP,
-        tw = 480,
-        th = Math.round((tw * ch) / cw),
-        rows = Math.ceil(pick.length / COLS);
-      const c = document.createElement('canvas');
-      c.width = tw * COLS;
-      c.height = th * rows;
-      const g = c.getContext('2d');
-      g.fillStyle = '#000';
-      g.fillRect(0, 0, c.width, c.height);
-      g.font = '12px sans-serif';
-      for (let i = 0; i < pick.length; i++) {
-        const im = new Image();
-        im.src = 'data:image/jpeg;base64,' + pick[i].f.data;
-        await im.decode();
-        const x = (i % COLS) * tw,
-          y = Math.floor(i / COLS) * th,
-          k = im.width / 1600;
-        g.drawImage(im, cx * k, cy * k, cw * k, ch * k, x, y, tw, th);
-        g.fillStyle = '#000';
-        g.fillRect(x, y, tw, 15);
-        g.fillStyle = '#ff0';
-        g.fillText(`${i + 1} ${pick[i].s}`, x + 4, y + 12);
-      }
-      return c.toDataURL('image/png').split(',')[1];
-    },
-    [pick, COLS, CROP],
-  );
+    .filter((step) => step.s !== '')
+    .map((step) => ({ s: step.s, a: step.at, b: (steps[steps.indexOf(step) + 1] ?? { at: Date.now() }).at }));
+  const middles = spans.flatMap((w) => {
+    const f = nearest(shots, (w.a + w.b) / 2);
+    return f === undefined ? [] : [{ s: w.s, data: f.data }];
+  });
+  const pick = thin(middles, MAX);
+  const png = await p.evaluate(composeSheet, { pick, cols: COLS, crop: CROP });
   writeFileSync(out, Buffer.from(png, 'base64'));
   console.log(
     `${out}: ${pick.length} steps of ${spans.length}, ${shots.length} frames, GL ${gl}, ${((Date.now() - t0) / 1000).toFixed(1)} s`,
   );
 } finally {
   await browser.close();
-  if (server && !args.includes('--keep')) server.kill();
+  if (server && !args.includes('--keep')) {
+    server.kill();
+  }
 }

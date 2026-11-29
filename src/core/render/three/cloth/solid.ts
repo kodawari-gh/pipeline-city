@@ -8,17 +8,22 @@ export const union =
   (...parts: Sdf[]): Sdf =>
   (x, y, z) => {
     let d = Infinity;
-    for (const p of parts) d = Math.min(d, p(x, y, z));
+    for (const p of parts) {
+      d = Math.min(d, p(x, y, z));
+    }
     return d;
   };
 
+/** A point (x, y, z). */
+export type Point = readonly [number, number, number];
+
 export const sphere =
-  (cx: number, cy: number, cz: number, r: number): Sdf =>
+  ([cx, cy, cz]: Point, r: number): Sdf =>
   (x, y, z) =>
     Math.hypot(x - cx, y - cy, z - cz) - r;
 
 /** A rod with round ends from `a` to `b`. */
-export function capsule(a: readonly [number, number, number], b: readonly [number, number, number], r: number): Sdf {
+export function capsule(a: Point, b: Point, r: number): Sdf {
   const dx = b[0] - a[0],
     dy = b[1] - a[1],
     dz = b[2] - a[2],
@@ -30,19 +35,17 @@ export function capsule(a: readonly [number, number, number], b: readonly [numbe
 }
 
 /**
- * A slab about its middle: `hx` by `hy` its half size, its corners round by `rc` in that plane, `hz` its half thickness, its rims round by `rz`
- * (a cushion, a backrest's frame). With `rc = rz` a plain rounded box.
+ * A slab's shape: `half` its half size (x by y in its plane, z its half thickness), its corners round by `rc` in that plane, its rims round
+ * by `rz` (a cushion, a backrest's frame). With `rc = rz` (the default) a plain rounded box.
  */
-export function slabAt(
-  x: number,
-  y: number,
-  z: number,
-  hx: number,
-  hy: number,
-  hz: number,
-  rc: number,
-  rz: number,
-): number {
+export interface Slab {
+  half: Point;
+  rc: number;
+  rz?: number;
+}
+
+/** The distance to a slab about its middle, from the point `p` off that middle. */
+export function slabAt([x, y, z]: Point, { half: [hx, hy, hz], rc, rz = rc }: Slab): number {
   const qx = Math.abs(x) - hx + rc,
     qy = Math.abs(y) - hy + rc;
   const d2 = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rc;
@@ -52,9 +55,9 @@ export function slabAt(
 }
 
 export const slab =
-  (cx: number, cy: number, cz: number, hx: number, hy: number, hz: number, rc: number, rz = rc): Sdf =>
+  ([cx, cy, cz]: Point, shape: Slab): Sdf =>
   (x, y, z) =>
-    slabAt(x - cx, y - cy, z - cz, hx, hy, hz, rc, rz);
+    slabAt([x - cx, y - cy, z - cz], shape);
 
 export const floor =
   (y0: number): Sdf =>
@@ -62,15 +65,9 @@ export const floor =
     y - y0;
 
 /** The outward direction at a point: the distance's gradient, by central differences. */
-export function gradient(
-  f: Sdf,
-  x: number,
-  y: number,
-  z: number,
-  out: [number, number, number],
-  e = 0.25,
-): [number, number, number] {
-  const gx = f(x + e, y, z) - f(x - e, y, z),
+export function gradient(f: Sdf, [x, y, z]: Point, out: [number, number, number]): [number, number, number] {
+  const e = 0.25,
+    gx = f(x + e, y, z) - f(x - e, y, z),
     gy = f(x, y + e, z) - f(x, y - e, z),
     gz = f(x, y, z + e) - f(x, y, z - e),
     l = Math.hypot(gx, gy, gz);

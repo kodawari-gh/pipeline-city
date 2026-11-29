@@ -2,50 +2,51 @@
 // node test run checks the browser script's source: a script under tools/ that opens the Gallery (its dialog, `.gallery`), and in which the
 // Gallery check runs over the viewports list. The look itself (no navy in a screenshot, the screenshots of dev and prod) is checked by hand
 // with `npm run shot` and `node tools/menu-matrix.mjs`; the tests here only pin that the tooling covers it.
-import * as fsMod from 'node:fs';
-import * as pathMod from 'node:path';
-import * as urlMod from 'node:url';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// @ts-ignore
-const fs = fsMod as any;
-// @ts-ignore
-const path = pathMod as any;
-const TOOLS: string = urlMod.fileURLToPath(new URL('.', import.meta.url));
+const TOOLS = fileURLToPath(new URL('.', import.meta.url));
 
 /** The browser scripts under tools/ that open the Gallery (its dialog or its root class). */
 const galleryScripts = (): { file: string; src: string }[] =>
-  fs
-    .readdirSync(TOOLS)
-    .filter((f: string) => f.endsWith('.mjs'))
-    .map((f: string) => ({
-      file: path.join(TOOLS, f) as string,
-      src: fs.readFileSync(path.join(TOOLS, f), 'utf8') as string,
+  readdirSync(TOOLS)
+    .filter((f) => f.endsWith('.mjs'))
+    .map((f) => ({
+      file: path.join(TOOLS, f),
+      src: readFileSync(path.join(TOOLS, f), 'utf8'),
     }))
-    .filter((s: { src: string }) => /['"]\.gallery['"]|aria-label=['"]Gallery['"]|\.gal-main/.test(s.src));
+    .filter((s) => /['"]\.gallery['"]|aria-label=['"]Gallery['"]|\.gal-main/u.test(s.src));
 
 /** The viewport entries of a script, as `{ w: 1920, h: 1080, ... }` in either order of the keys. */
 const viewportsOf = (src: string): { w: number; h: number }[] => [
-  ...[...src.matchAll(/\{[^{}]*\bw:\s*(\d+)[^{}]*\bh:\s*(\d+)[^{}]*\}/g)].map((m) => ({
-    w: Number(m[1]),
-    h: Number(m[2]),
+  ...[...src.matchAll(/\{[^{}]*\bw:\s*(?<w>\d+)[^{}]*\bh:\s*(?<h>\d+)[^{}]*\}/gu)].map((m) => ({
+    w: Number(m.groups?.['w']),
+    h: Number(m.groups?.['h']),
   })),
-  ...[...src.matchAll(/\{[^{}]*\bh:\s*(\d+)[^{}]*\bw:\s*(\d+)[^{}]*\}/g)].map((m) => ({
-    w: Number(m[2]),
-    h: Number(m[1]),
+  ...[...src.matchAll(/\{[^{}]*\bh:\s*(?<h>\d+)[^{}]*\bw:\s*(?<w>\d+)[^{}]*\}/gu)].map((m) => ({
+    w: Number(m.groups?.['w']),
+    h: Number(m.groups?.['h']),
   })),
 ];
+
+/** At least four viewports, the desktop and the phone reference among them. */
+const coversViewports = (src: string): boolean => {
+  const vp = viewportsOf(src);
+  return vp.length >= 4 && vp.some((v) => v.w === 1920 && v.h === 1080) && vp.some((v) => v.w === 390 && v.h === 844);
+};
+
+const savesShot = (src: string): boolean => /gallery[^\n]{0,80}\.png|\.png[^\n]{0,80}gallery/iu.test(src);
+
+const servesProd = (src: string): boolean =>
+  /--prod\b|PROD\b/u.test(src) && /vite['"],\s*['"]preview|'preview'/u.test(src);
 
 describe('Gallery acceptance, browser script (#42)', () => {
   it('covers Gallery in the four viewports: the desktop and the phone reference among them', () => {
     const scripts = galleryScripts();
     expect(scripts, 'a tools/ script opens the Gallery').not.toHaveLength(0);
-    const covered = scripts.some(({ src }) => {
-      const vp = viewportsOf(src);
-      return (
-        vp.length >= 4 && vp.some((v) => v.w === 1920 && v.h === 1080) && vp.some((v) => v.w === 390 && v.h === 844)
-      );
-    });
+    const covered = scripts.some(({ src }) => coversViewports(src));
     expect(covered, 'a Gallery script runs over at least four viewports, 1920 x 1080 and 390 x 844 among them').toBe(
       true,
     );
@@ -54,10 +55,8 @@ describe('Gallery acceptance, browser script (#42)', () => {
   it('saves Gallery screenshots for the dev server and for the production build (--prod)', () => {
     const scripts = galleryScripts();
     expect(scripts, 'a tools/ script opens the Gallery').not.toHaveLength(0);
-    const saves = scripts.some(({ src }) => /gallery[^\n]{0,80}\.png|\.png[^\n]{0,80}gallery/i.test(src));
-    const prod = scripts.some(
-      ({ src }) => /--prod\b|PROD\b/.test(src) && /vite['"],\s*['"]preview|'preview'/.test(src),
-    );
+    const saves = scripts.some(({ src }) => savesShot(src));
+    const prod = scripts.some(({ src }) => servesProd(src));
     expect(saves, 'the Gallery check saves a .png').toBe(true);
     expect(prod, 'the script can serve the production build (vite preview) for --prod').toBe(true);
   });

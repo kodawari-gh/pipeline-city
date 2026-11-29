@@ -8,20 +8,22 @@ import { roomGeo } from '@/features/room/render/shell/room';
 import { Machine3D } from './machine3d';
 
 // The 2D art draws on Pixi canvases: in Node a canvas that draws nothing is enough (the art bakes on its queue later, and never here).
-const nothing: unknown = new Proxy(() => {}, {
+const target = () => {
+  // a call that draws nothing
+};
+const nothing: unknown = new Proxy(target, {
   get: (_t, k) => (k === Symbol.toPrimitive ? () => 0 : nothing),
   apply: () => nothing,
 });
+const reads = new Map<string | symbol, unknown>([
+  ['measureText', () => ({ width: 1, actualBoundingBoxAscent: 1, actualBoundingBoxDescent: 1 })],
+  ['getImageData', () => ({ data: new Uint8ClampedArray(4) })],
+]);
 const context = () =>
   new Proxy(
     {},
     {
-      get: (_t, k) =>
-        k === 'measureText'
-          ? () => ({ width: 1, actualBoundingBoxAscent: 1, actualBoundingBoxDescent: 1 })
-          : k === 'getImageData'
-            ? () => ({ data: new Uint8ClampedArray(4) })
-            : nothing,
+      get: (_t, k) => reads.get(k) ?? nothing,
       set: () => true,
     },
   );
@@ -30,7 +32,9 @@ const canvas = () => ({
   height: 1,
   style: {},
   getContext: context,
-  addEventListener() {},
+  addEventListener() {
+    // no events in Node
+  },
   toDataURL: () => '',
 });
 
@@ -38,6 +42,7 @@ const canvas = () => ({
 export function quietCanvas(): void {
   const adapter = DOMAdapter.get();
   beforeAll(() => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the fake canvas has only what Pixi reads; Node has no real one
     DOMAdapter.set({ ...adapter, createCanvas: canvas } as unknown as typeof adapter);
     vi.spyOn(performance, 'now').mockReturnValue(100);
   });
@@ -53,4 +58,4 @@ export const maxedSnapshot = (): Snapshot =>
 
 /** The machine of `s` as the room builds it, merged (`share`) or not, with the distance stand-ins (`lod`, PERF6) or not. */
 export const buildMachine = (s: Snapshot | null, merge: boolean, lod = false): Machine3D =>
-  new Machine3D(s, roomGeo(), new BakeQueue(), null, true, merge, lod);
+  new Machine3D(s, roomGeo(), { q: new BakeQueue(), chips: null, inRoom: true, merge, lod });

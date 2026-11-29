@@ -55,8 +55,8 @@ export interface AirSource {
   id: string;
   /** The device kinds this source answers for (a kind with thermals that no source claims fails the coverage test). */
   kinds: string[];
-  heat?(c: AirCtx): AirHeat[];
-  fans?(c: AirCtx): AirFan[];
+  heat?: (c: AirCtx) => AirHeat[];
+  fans?: (c: AirCtx) => AirFan[];
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -65,27 +65,33 @@ export const clampHeat = clamp01;
 /** How hot a part is, 0 (cool) to 1 (at the point where it throttles). */
 const heatOf = (tempC: number) => clamp01((tempC - 30) / 55);
 
-/** The usual source of heat: the devices of some kinds (in the slots `only` takes), grouped as one zone (all the RAM sticks together), hot at the hottest. */
-export function deviceHeat(
-  kinds: string[],
-  id: string,
-  label: string,
-  c: AirCtx,
-  flat = false,
-  only?: (slot: string) => boolean,
-): AirHeat[] {
+/** A zone of the usual heat: the devices of `kinds` (in the slots `only` takes), grouped as one (all the RAM sticks together). */
+interface HeatZone {
+  kinds: string[];
+  id: string;
+  label: string;
+  flat?: boolean;
+  only?: (slot: string) => boolean;
+}
+
+/** The usual source of heat: one zone of devices, hot at the hottest. */
+export function deviceHeat(c: AirCtx, { kinds, id, label, flat = false, only }: HeatZone): AirHeat[] {
   const rects: Box[] = [],
     ids: string[] = [];
   let tempC = 0;
   for (const d of c.s.devices) {
-    if (!kinds.includes(d.kind) || (only && !only(d.slot))) continue;
+    if (!kinds.includes(d.kind) || (only && !only(d.slot))) {
+      continue;
+    }
     const r = c.slots.get(d.slot);
-    if (!r) continue;
+    if (!r) {
+      continue;
+    }
     rects.push(r);
     ids.push(d.id);
     tempC = Math.max(tempC, d.tempC);
   }
-  return rects.length
+  return rects.length > 0
     ? [{ id, label, rects, ids, tempC, heat: c.live ? heatOf(tempC) : 0, ...(flat ? { flat } : {}) }]
     : [];
 }

@@ -2,7 +2,7 @@
 // Signatures used here (the coder's module is `src/core/ui/panels/settingsnav.ts`, pure TS, plus the opener signal):
 //   SETTINGS_TABS: the five tabs in order, ids quality, display, light, detail, interface; names Quality, Display, Light, Detail, Interface.
 //   SETTINGS_ROWS: the row labels of each tab.
-//   railMove(at, count, key, railFocused): the tab index after a key. ← → move the tab only while the tab list has the focus.
+//   railMove({ at, count }, key, railFocused): the tab index after a key. ← → move the tab only while the tab list has the focus.
 //   rowMove(count, at, key): the row index after a key. ↑ ↓ move the row; ← → keep it.
 //   peekHeld(held, ev): whether Peek is held after an event. Pointer down (mouse or touch) holds it, and its release lets go.
 //     Space or Enter down holds it, and their up lets go.
@@ -21,7 +21,7 @@ import {
 
 describe('the tab model', () => {
   it('has the five tabs in order, Quality first', () => {
-    expect(SETTINGS_TABS.map((t) => t.name)).toEqual(['Quality', 'Display', 'Light', 'Detail', 'Interface']);
+    expect(SETTINGS_TABS.map((t) => t.name)).toStrictEqual(['Quality', 'Display', 'Light', 'Detail', 'Interface']);
   });
 
   it('every setting the two old screens had is on a tab', () => {
@@ -48,20 +48,21 @@ describe('the tab model', () => {
       'Music',
       'Sounds',
       'Ambience',
-    ])
-      expect(labels, name).toContain(name);
+    ]) {
+      expect(labels).toContain(name);
+    }
   });
 });
 
 describe('← → move the tab only while the tab list has the focus', () => {
   it('with the tab list focused, ArrowRight selects the next tab and ArrowLeft the one before', () => {
-    expect(railMove(1, 5, 'ArrowRight', true)).toBe(2);
-    expect(railMove(2, 5, 'ArrowLeft', true)).toBe(1);
+    expect(railMove({ at: 1, count: 5 }, 'ArrowRight', true)).toBe(2);
+    expect(railMove({ at: 2, count: 5 }, 'ArrowLeft', true)).toBe(1);
   });
 
   it('with a row focused, ← → do not move the tab', () => {
-    expect(railMove(1, 5, 'ArrowRight', false)).toBe(1);
-    expect(railMove(2, 5, 'ArrowLeft', false)).toBe(2);
+    expect(railMove({ at: 1, count: 5 }, 'ArrowRight', false)).toBe(1);
+    expect(railMove({ at: 2, count: 5 }, 'ArrowLeft', false)).toBe(2);
   });
 });
 

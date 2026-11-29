@@ -11,7 +11,8 @@ export const loadOffer = signal<SaveV1 | null>(null);
 
 /** SPEC §5.5 facts of a save: "Level 4 · $12,480" (a sandbox says "Sandbox"). */
 export function saveFacts(save: SaveV1): string {
-  const what = save.sandbox ? 'Sandbox' : save.level ? `Level ${save.level}` : null;
+  const level = save.level !== undefined && save.level !== 0 ? `Level ${save.level}` : null;
+  const what = save.sandbox === true ? 'Sandbox' : level;
   return [what, fmtMoney(save.money)].filter(Boolean).join(' · ');
 }
 
@@ -22,5 +23,7 @@ export async function loadFromFile(file: File): Promise<void> {
     loadOffer.value = save;
     return;
   }
-  if (snapshot.peek()) leaveGame();
+  if (snapshot.peek()) {
+    leaveGame();
+  }
 }

@@ -4,150 +4,164 @@
 // functions of a CPU profile over the whole run. Nothing here passes or fails: it reports (docs/render/load.md "Swap cost"). Dev server only (`window.__build`).
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
+import { STEPS, installGap, installSteps, swapStep } from './bench-swap-page.mjs';
+
+/** @typedef {import('playwright-core').Page} Page */
+/** @typedef {import('playwright-core').CDPSession} CDPSession */
+/** @typedef {{ id: number, callFrame: { functionName: string, url: string, lineNumber: number } }} ProfileNode */
+/** @typedef {{ nodes: ProfileNode[], samples?: number[], timeDeltas?: number[] }} Profile the parts of a CDP CPU profile the report reads */
 
 const args = process.argv.slice(2);
-const flag = (n, d) => {
-  const i = args.indexOf('--' + n);
-  return i < 0 ? d : args[i + 1];
-};
+
+/**
+ * The word after `--n`; the fallback when the flag is absent; `undefined` when it is the last word.
+ * @param {string} n
+ * @param {string} d
+ */
+function flag(n, d) {
+  const i = args.indexOf(`--${n}`);
+  return i === -1 ? d : args[i + 1];
+}
+
 const out = args.find((a, i) => !a.startsWith('--') && !(args[i - 1] ?? '').startsWith('--'));
-const [W, H] = flag('size', '1600x900').split('x').map(Number);
-const PORT = Number(process.env.PORT || 5241),
-  url = `http://localhost:${PORT}/`,
-  TOP = Number(flag('top', 14));
-const up = async () => {
+const size = flag('size', '1600x900') ?? '1600x900';
+const [W = Number.NaN, H = Number.NaN] = size.split('x').map(Number);
+const envPort = process.env.PORT;
+const PORT = Number(envPort !== undefined && envPort !== '' ? envPort : 5241);
+const url = `http://localhost:${PORT}/`;
+const TOP = Number(flag('top', '14'));
+
+async function up() {
   try {
-    return (await fetch(url)).ok;
+    const res = await fetch(url);
+    return res.ok;
   } catch {
     return false;
   }
-};
-let server = null;
-if (!(await up())) {
-  server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort'], {
+}
+
+/** The dev server when none answers yet; `null` otherwise. */
+async function startServer() {
+  if (await up()) {
+    return null;
+  }
+  const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort'], {
     stdio: 'ignore',
   });
-  for (let i = 0; i < 100 && !(await up()); i++) await new Promise((r) => setTimeout(r, 300));
-}
-process.on('exit', () => {
-  try {
-    server?.kill();
-  } catch {
-    /* gone */
+  for (let i = 0; i < 100 && !(await up()); i++) {
+    await sleep(300);
   }
-});
+  return server;
+}
 
-const browser = await chromium.launch({
-  headless: true,
-  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
-  args: [
-    '--enable-gpu',
-    '--use-angle=d3d11',
-    '--ignore-gpu-blocklist',
-    '--enable-gpu-rasterization',
-    '--enable-precise-memory-info',
-  ],
-});
-
-const hottest = (profile) => {
-  const self = new Map(),
-    nodes = new Map(profile.nodes.map((n) => [n.id, n]));
-  profile.samples.forEach((id, i) => {
-    const n = nodes.get(id),
-      k = `${n.callFrame.functionName || '(anon)'} ${n.callFrame.url.split('/').slice(-1)[0]}:${n.callFrame.lineNumber + 1}`;
-    self.set(k, (self.get(k) ?? 0) + (profile.timeDeltas[i] ?? 0) / 1000);
+async function launch() {
+  const chromePath = process.env.CHROME_PATH;
+  return chromium.launch({
+    headless: true,
+    ...(chromePath !== undefined && chromePath !== '' ? { executablePath: chromePath } : { channel: 'chrome' }),
+    args: [
+      '--enable-gpu',
+      '--use-angle=d3d11',
+      '--ignore-gpu-blocklist',
+      '--enable-gpu-rasterization',
+      '--enable-precise-memory-info',
+    ],
   });
-  return [...self].sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round(v)]);
-};
+}
 
-try {
-  const p = await (await browser.newContext({ viewport: { width: W, height: H } })).newPage();
-  const errors = [];
-  p.on('pageerror', (e) => errors.push(e.message));
-  await p.goto(url);
-  await p.waitForTimeout(1500);
-  const gl = await p.evaluate(() => {
-    const g = document.createElement('canvas').getContext('webgl2'),
-      e = g?.getExtension('WEBGL_debug_renderer_info');
-    return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown';
+/**
+ * The self time of each function of the profile, in ms, the hottest first.
+ * @param {Profile} profile
+ * @returns {[string, number][]}
+ */
+function hottest({ nodes, samples = [], timeDeltas = [] }) {
+  /** @type {Map<string, number>} */
+  const self = new Map();
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  for (const [i, id] of samples.entries()) {
+    const frame = byId.get(id)?.callFrame;
+    if (frame === undefined) {
+      throw new Error(`the profile has no node ${id}`);
+    }
+    const k = `${frame.functionName || '(anon)'} ${frame.url.split('/').at(-1)}:${frame.lineNumber + 1}`;
+    self.set(k, (self.get(k) ?? 0) + (timeDeltas[i] ?? 0) / 1000);
+  }
+  return [...self].toSorted((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round(v)]);
+}
+
+/**
+ * Stops on software GL. Returns the renderer's name.
+ * @param {Page} page
+ */
+async function checkRenderer(page) {
+  const gl = await page.evaluate(() => {
+    const g = document.createElement('canvas').getContext('webgl2');
+    const e = g?.getExtension('WEBGL_debug_renderer_info');
+    return g && e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : 'unknown';
   });
   console.log('GL renderer:', gl);
-  if (/swiftshader|llvmpipe|software/i.test(gl)) throw new Error('software GL');
-  if (flag('preset', '')) {
-    // (the real graphics panel, as tools/bench3d.mjs does)
-    const name = flag('preset', '');
-    await p
-      .evaluate(async (n) => {
-        const g = await import('/src/app/graphics.ts');
-        g.setPreset?.(n);
-        g.setAuto?.(false);
-      }, name)
-      .catch(() => {});
+  if (/swiftshader|llvmpipe|software/iu.test(gl)) {
+    throw new Error('software GL');
   }
-  await p.click('text=Build my PC');
-  await p.waitForSelector('.bld-read', { timeout: 30000 });
-  await p.waitForFunction(() => !!window.__build, null, { timeout: 30000 });
-  await p.waitForTimeout(4000);
-  // a probe for the longest gap between two frames inside a step
-  await p.evaluate(() => {
-    window.__gap = { max: 0, last: performance.now(), on: false };
-    const tick = (t) => {
-      const g = window.__gap;
-      if (g.on) g.max = Math.max(g.max, t - g.last);
-      g.last = t;
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  });
-  const cdp = await p.context().newCDPSession(p);
-  const profile = !args.includes('--no-profile');
-  if (profile) {
-    await cdp.send('Profiler.enable');
-    await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
-    await cdp.send('Profiler.start');
-  }
+  return gl;
+}
 
-  const steps = [
-    ['ram out', `const r=B.snapshot.devices.find(d=>d.kind==='ram'); window.__ram=r; await B.remove('dev:'+r.id)`],
-    ['ram back', `await B.fit(window.__ram.spec)`],
-    ['nic out', `const r=B.snapshot.devices.find(d=>d.kind==='nic'); await B.remove('dev:'+r.id)`],
-    ['cpu swap', `const r=B.snapshot.devices.find(d=>d.kind==='cpu'); await B.fit(r.spec)`],
-    ['cpu out', `const r=B.snapshot.devices.find(d=>d.kind==='cpu'); await B.remove('dev:'+r.id)`],
-    ['24-pin unplug', `await B.remove('cable:atx')`],
-  ];
+/**
+ * Picks the preset `--preset` names, if any (the real graphics panel, as tools/bench3d.mjs does).
+ * @param {Page} page
+ */
+async function pickPreset(page) {
+  const name = flag('preset', '');
+  if (name === undefined || name === '') {
+    return;
+  }
+  await page
+    .evaluate(async (n) => {
+      /** @type {{ setPreset(id: string): void }} (the name goes through as typed) */
+      const g = await import('/src/app/graphics.ts');
+      g.setPreset(n);
+    }, name)
+    .catch(() => {
+      /* the picture stays as it is */
+    });
+}
+
+/**
+ * Opens Build my PC, with its stage steady and the frame-gap probe on.
+ * @param {Page} page
+ */
+async function openStage(page) {
+  await page.click('text=Build my PC');
+  await page.waitForSelector('.bld-read', { timeout: 30_000 });
+  await page.waitForFunction(() => Boolean(globalThis.__build), null, { timeout: 30_000 });
+  await page.waitForTimeout(4000);
+  await page.evaluate(installGap);
+  await page.evaluate(installSteps);
+}
+
+/**
+ * Starts the CPU profiler, unless `--no-profile`. Returns the session that stops it.
+ * @param {Page} page
+ */
+async function startProfile(page) {
+  const cdp = await page.context().newCDPSession(page);
+  if (args.includes('--no-profile')) {
+    return null;
+  }
+  await cdp.send('Profiler.enable');
+  await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
+  await cdp.send('Profiler.start');
+  return cdp;
+}
+
+/** @param {Page} page */
+async function playSteps(page) {
   const rows = [];
-  for (const [name, code] of steps) {
-    const r = await p.evaluate(
-      async ([code]) => {
-        const B = window.__build,
-          c0 = { ...B.cost },
-          g = window.__gap;
-        const info = () => {
-          const i = B.ctx.renderer.info;
-          return { programs: i.programs?.length ?? 0, geometries: i.memory.geometries, textures: i.memory.textures };
-        };
-        g.max = 0;
-        g.on = true;
-        const t0 = performance.now();
-        await (0, eval)(`(async (B) => { ${code} })`)(B);
-        const ms = performance.now() - t0;
-        await new Promise((r) => setTimeout(r, 600));
-        g.on = false;
-        const c1 = B.cost;
-        return {
-          ms: Math.round(ms),
-          builds: c1.builds - c0.builds,
-          buildMs: Math.round(c1.buildMs - c0.buildMs),
-          skipped: c1.skipped - c0.skipped,
-          gapMs: Math.round(g.max),
-          ...info(),
-          heapMB: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576),
-        };
-      },
-      [code],
-    );
+  for (const name of STEPS) {
+    const r = await page.evaluate(swapStep, name);
     rows.push({ name, ...r });
     console.log(
       name.padEnd(15) +
@@ -156,23 +170,69 @@ try {
           .join('   '),
     );
   }
-  let top = [];
-  if (profile) {
-    top = hottest((await cdp.send('Profiler.stop')).profile)
-      .filter(([k]) => !/^\((idle|program|garbage collector)\)/.test(k))
-      .slice(0, TOP);
-    for (const [k, v] of top) console.log(`   ${String(v).padStart(6)} ms  ${k}`);
+  return rows;
+}
+
+/**
+ * Stops the profiler and prints the hottest functions.
+ * @param {CDPSession | null} cdp
+ */
+async function report(cdp) {
+  if (cdp === null) {
+    return [];
   }
-  if (errors.length) console.log('page errors:', errors.slice(0, 3));
-  if (out) {
-    mkdirSync(dirname(resolve(out)), { recursive: true });
-    writeFileSync(resolve(out), JSON.stringify({ gl, rows, top }, null, 1));
+  const { profile } = await cdp.send('Profiler.stop');
+  const top = hottest(profile)
+    .filter(([k]) => !/^\((?:idle|program|garbage collector)\)/u.test(k))
+    .slice(0, TOP);
+  for (const [k, v] of top) {
+    console.log(`   ${String(v).padStart(6)} ms  ${k}`);
   }
-} finally {
-  await browser.close();
-  try {
-    server?.kill();
-  } catch {
-    /* gone */
+  return top;
+}
+
+/** @param {import('playwright-core').Browser} browser */
+async function bench(browser) {
+  const context = await browser.newContext({ viewport: { width: W, height: H } });
+  const page = await context.newPage();
+  /** @type {string[]} */
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(url);
+  await page.waitForTimeout(1500);
+  const gl = await checkRenderer(page);
+  await pickPreset(page);
+  await openStage(page);
+  const cdp = await startProfile(page);
+  const rows = await playSteps(page);
+  const top = await report(cdp);
+  if (errors.length > 0) {
+    console.log('page errors:', errors.slice(0, 3));
+  }
+  if (out !== undefined && out !== '') {
+    mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
+    writeFileSync(path.resolve(out), JSON.stringify({ gl, rows, top }, null, 1));
   }
 }
+
+async function main() {
+  const server = await startServer();
+  const stop = () => {
+    try {
+      server?.kill();
+    } catch {
+      /* gone */
+    }
+  };
+  process.on('exit', stop);
+  const browser = await launch();
+  try {
+    await bench(browser);
+  } finally {
+    await browser.close();
+    stop();
+  }
+}
+
+// (last: the constants above must exist when it runs)
+await main();

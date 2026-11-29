@@ -1,3 +1,4 @@
+import type { VNode } from 'preact';
 import type { IconName } from '@/features/economy/ui/shop/picker';
 import { rem } from './units';
 
@@ -116,7 +117,15 @@ const PATHS: Record<IconName | 'sun' | 'moon' | 'menu' | 'close' | 'stats' | 'ex
     power: ['M8 1.8v5.4', 'M4.53 4.46A5.4 5.4 0 1 0 11.47 4.46'],
   };
 
-export function Icon({ name, size = 14, class: cls }: { name: keyof typeof PATHS; size?: number; class?: string }) {
+export function Icon({
+  name,
+  size = 14,
+  class: cls,
+}: {
+  name: keyof typeof PATHS;
+  size?: number;
+  class?: string;
+}): VNode {
   const filled = name === 'bolt' || name === 'menu';
   return (
     <svg
@@ -131,6 +140,7 @@ export function Icon({ name, size = 14, class: cls }: { name: keyof typeof PATHS
       stroke-linejoin="round"
     >
       {PATHS[name].map((d, i) => (
+        // oxlint-disable-next-line react/no-array-index-key -- a fixed path list: it never reorders
         <path key={i} d={d} />
       ))}
     </svg>

@@ -2,6 +2,8 @@
 // boot ROM get, and the lines the magnifier reads at an address. Pure data: ramview.ts draws it.
 
 import { disassemble } from '../../cpu/sim/isa';
+import { must, unreachable } from '../../cpu/sim/must';
+import { leWord } from '../sim/leword';
 import type { RamRegion } from '../sim/ramregions';
 import type { Rect } from '../../board/render/layout/layout';
 import type { Theme } from '@/core/render/theme';
@@ -35,7 +37,9 @@ export const CHIPS_PER_STICK = 8;
  */
 export function chipLayout(rects: Rect[], sticks: Stick[], ramBytes: number): ChipSlot[] {
   const n = rects.length;
-  if (n === 0) return [];
+  if (n === 0) {
+    return [];
+  }
   const entries = rects.map((rect, i) => ({
     rect,
     order: sticks[Math.floor(i / CHIPS_PER_STICK)]?.idx ?? 0,
@@ -47,16 +51,16 @@ export function chipLayout(rects: Rect[], sticks: Stick[], ramBytes: number): Ch
   entries.sort((a, b) => a.order - b.order || a.i - b.i);
   const cap = entries.reduce((s, e) => s + e.w, 0) || 1;
   const space = Math.max(cap, ramBytes);
-  const out: ChipSlot[] = new Array(n);
+  const out = Array.from<ChipSlot>({ length: n });
   let at = 0;
-  entries.forEach((e, k) => {
+  for (const [k, e] of entries.entries()) {
     const size =
       k === entries.length - 1 ? Math.max(256, space - at) : Math.max(256, Math.round((space * e.w) / cap / 256) * 256);
     const pages = Math.ceil(size / PAGE),
       tilesX = Math.min(8, pages);
     out[e.i] = { rect: e.rect, lo: at, hi: at + size, tilesX, tilesY: Math.ceil(pages / tilesX) };
     at += size;
-  });
+  }
   return out;
 }
 
@@ -66,18 +70,27 @@ export const chipContent = (r: Rect): Rect => ({ x: r.x + 8, y: r.y + 24, w: r.w
 /** The colour a region gets: the OS one colour, the boot ROM grey, a program by its type (so one kind of program always looks the same). */
 export function regionColor(r: RamRegion, T: Theme): string {
   switch (r.kind) {
-    case 'rom':
+    case 'rom': {
       return T.mute;
-    case 'os':
+    }
+    case 'os': {
       return T.ink;
-    case 'osdata':
+    }
+    case 'osdata': {
       return mix(T.ink, T.mute, 0.45);
-    default: {
+    }
+    case 'app':
+    case 'work': {
       const palette = [T.alu, T.ld, T.st, T.mul, T.br];
       let h = 0;
-      for (const ch of r.type ?? String(r.owner ?? 0)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-      const c = palette[h % palette.length]!;
+      for (const ch of r.type ?? String(r.owner ?? 0)) {
+        h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
+      }
+      const c = must(palette[h % palette.length], 'palette colour');
       return r.kind === 'work' ? mix(c, T.die, 0.4) : c; // a program's working memory is its colour, duller
+    }
+    default: {
+      return unreachable(r.kind, 'region kind');
     }
   }
 }
@@ -85,7 +98,9 @@ export function regionColor(r: RamRegion, T: Theme): string {
 /** Per byte: the index + 1 of the region it belongs to (0: none). A later region wins where two overlap. */
 export function ownerMap(regions: RamRegion[], length: number): Uint8Array {
   const own = new Uint8Array(length);
-  regions.forEach((r, i) => own.fill(i + 1, Math.max(0, r.lo), Math.min(length, r.hi)));
+  for (const [i, r] of regions.entries()) {
+    own.fill(i + 1, Math.max(0, r.lo), Math.min(length, r.hi));
+  }
   return own;
 }
 
@@ -108,16 +123,22 @@ export function pageCells(
       best = 0;
     const votes = new Map<number, number>();
     for (let a = a0; a < a1; a++) {
-      if (image[a]) nz++;
-      const o = own[a]!;
+      if (image[a] !== 0) {
+        nz++;
+      }
+      const o = own[a] ?? 0;
       if (o) {
         owned++;
         const v = (votes.get(o) ?? 0) + 1;
         votes.set(o, v);
-        if (v > (votes.get(best) ?? 0)) best = o;
+        if (v > (votes.get(best) ?? 0)) {
+          best = o;
+        }
       }
     }
-    if (nz || owned) out.push({ page: p, best, strength: 0.14 + 0.5 * (owned / PAGE) + 0.36 * (nz / PAGE) });
+    if (nz || owned) {
+      out.push({ page: p, best, strength: 0.14 + 0.5 * (owned / PAGE) + 0.36 * (nz / PAGE) });
+    }
   }
   return out;
 }
@@ -133,36 +154,7 @@ export function pixelOf(slot: ChipSlot, addr: number): { x: number; y: number } 
   };
 }
 
-/**
- * The outline of the range [lo, hi) laid out `cols` to a row starting at `chipLo` (any unit: pages for the chip's tiles), in units of that
- * grid (x 0..cols): a rectangle for a range inside one row, otherwise the shape of a selected text block. Empty when the range misses the chip.
- */
-export function spanOutline(lo: number, hi: number, chipLo: number, chipHi: number, cols: number): [number, number][] {
-  const a = Math.max(lo, chipLo) - chipLo,
-    b = Math.min(hi, chipHi) - chipLo;
-  if (b <= a) return [];
-  const ra = Math.floor(a / cols),
-    rb = Math.floor((b - 1) / cols),
-    xa = a % cols,
-    xb = ((b - 1) % cols) + 1;
-  if (ra === rb)
-    return [
-      [xa, ra],
-      [xb, ra],
-      [xb, ra + 1],
-      [xa, ra + 1],
-    ];
-  return [
-    [xa, ra],
-    [cols, ra],
-    [cols, rb],
-    [xb, rb],
-    [xb, rb + 1],
-    [0, rb + 1],
-    [0, ra + 1],
-    [xa, ra + 1],
-  ];
-}
+export { spanOutline } from './ramoutline';
 
 /** One line of the magnifier: a word of RAM, as hex and, where it is code, as the instruction. */
 export interface LensRow {
@@ -175,48 +167,64 @@ export interface LensRow {
   region: RamRegion | null;
 }
 
-const word = (img: Uint8Array, a: number): number =>
-  a + 4 <= img.length ? (img[a]! | (img[a + 1]! << 8) | (img[a + 2]! << 16) | (img[a + 3]! << 24)) >>> 0 : 0;
+const word = (img: Uint8Array, a: number): number => (a + 4 <= img.length ? leWord(img, a) : 0);
 const hex8 = (w: number): string => w.toString(16).padStart(8, '0');
 const ascii = (w: number): string =>
   [0, 8, 16, 24]
     .map((s) => {
       const c = (w >>> s) & 255;
-      return c >= 32 && c < 127 ? String.fromCharCode(c) : '.';
+      return c >= 32 && c < 127 ? String.fromCodePoint(c) : '.';
     })
     .join('');
 
 function regionAt(regions: RamRegion[], addr: number): RamRegion | null {
   let hit: RamRegion | null = null;
-  for (const r of regions) if (addr >= r.lo && addr < r.hi) hit = r;
+  for (const r of regions) {
+    if (addr >= r.lo && addr < r.hi) {
+      hit = r;
+    }
+  }
   return hit;
 }
 
 /** Whether the word at `addr` is an instruction: the boot ROM, the kernel's code and a program's code are; tables, data and the unclaimed are not. */
 export function isCodeAt(regions: RamRegion[], addr: number): boolean {
   const r = regionAt(regions, addr);
-  if (!r) return false;
-  if (r.kind === 'rom') return true;
-  if (r.kind === 'os') return r.id === 'os-kernel';
-  if (r.kind === 'app') return addr < (r.codeEnd ?? r.hi);
-  return false;
+  return (
+    r !== null &&
+    (r.kind === 'rom' || (r.kind === 'os' && r.id === 'os-kernel') || (r.kind === 'app' && addr < (r.codeEnd ?? r.hi)))
+  );
+}
+
+/** What a word reads as: the instruction where it is code, else its characters (nothing for a zero word). */
+function wordText(w: number, code: boolean): string {
+  if (code) {
+    return disassemble(w);
+  }
+  return w === 0 ? '' : ascii(w);
 }
 
 /** `count` words around the word at `addr` (the one the CPU touched is `current`), clamped to the memory. */
-export function lensRows(img: Uint8Array, regions: RamRegion[], addr: number, count = 9): LensRow[] {
+export function lensRows(
+  img: Uint8Array,
+  regions: RamRegion[],
+  { addr, count = 9 }: { addr: number; count?: number },
+): LensRow[] {
   const mid = addr & ~3;
   const first = Math.max(0, Math.min(mid - 4 * Math.floor(count / 2), img.length - 4 * count));
   const rows: LensRow[] = [];
   for (let k = 0; k < count; k++) {
     const a = first + 4 * k;
-    if (a + 4 > img.length) break;
+    if (a + 4 > img.length) {
+      break;
+    }
     const w = word(img, a),
       code = isCodeAt(regions, a) && w !== 0;
     rows.push({
       addr: a,
       word: w,
       hex: hex8(w),
-      text: code ? disassemble(w) : w === 0 ? '' : ascii(w),
+      text: wordText(w, code),
       code,
       current: a === mid,
       region: regionAt(regions, a),
@@ -245,7 +253,7 @@ export function memoryTable(regions: RamRegion[], total: number): MemTable {
     if (!p) {
       p = {
         owner: r.owner ?? 0,
-        name: r.name.replace(/ data$/, ''),
+        name: r.name.replace(/ data$/u, ''),
         type: r.type ?? '',
         bytes: 0,
         image: 0,
@@ -254,15 +262,20 @@ export function memoryTable(regions: RamRegion[], total: number): MemTable {
       procs.push(p);
     }
     p.bytes += n;
-    if (r.kind === 'work') p.claimed += n;
-    else p.image += n;
+    if (r.kind === 'work') {
+      p.claimed += n;
+    } else {
+      p.image += n;
+    }
   }
   return { total, sys, procs, free: Math.max(0, total - sys - procs.reduce((a, p) => a + p.bytes, 0)) };
 }
 
 /** Bytes as "4.0K" / "812B". */
 export function sizeText(n: number): string {
-  if (n < 1024) return `${n}B`;
+  if (n < 1024) {
+    return `${n}B`;
+  }
   const k = n / 1024;
   return `${k >= 10 ? Math.round(k) : Math.round(k * 10) / 10}K`;
 }

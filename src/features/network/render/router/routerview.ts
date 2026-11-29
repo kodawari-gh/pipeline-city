@@ -1,27 +1,21 @@
+/* oxlint-disable unicorn/no-array-fill-with-reference-type -- Graphics.fill takes a fill style, it is not Array.fill */
+/* oxlint-disable import/max-dependencies -- the live view joins the plan, the layout, the route, the show, the painter and the die's shared tools */
 import { Container, Graphics } from 'pixi.js';
 import type { Snapshot } from '@/worker/protocol';
-import { box } from '@/core/render/ink';
 import type { Theme } from '@/core/render/theme';
 import { DEVICE_LOD, seenZoom } from '@/core/render/lod/lod';
 import { RectCache } from '@/core/render/lod/lodrect';
 import { cardText } from '@/core/render/lod/lodcard';
-import {
-  CellTexts,
-  drawPackets,
-  drawTrails,
-  packetOn,
-  type Packet,
-  type Trail,
-} from '../../../cpu/render/die/diepulse';
+import * as diepulse from '../../../cpu/render/die/diepulse';
 import type { NicSight } from '../nic/nicview';
 import { FrameMeter } from '../plan/netmeter';
 import type { Rect } from '../plan/netplan';
-import { ROUTER_KIND_COLOR } from './routerart';
-import { routerGlyphArea, routerLive } from './routerglyph';
-import { routerGeo, type RouterGeo } from './routerlayout';
+import { routerGlyphArea } from './routerglyph';
+import * as routerlayout from './routerlayout';
 import type { RouterBlock } from './routerplan';
-import { BLOCKS, routerRoute, type RouterDir } from './routerroute';
+import * as routerroute from './routerroute';
 import { routerShow } from './routershow';
+import { clearDieMotion, paintRouterGlow, paintRouterLive, stepGlow, wantedRouterActs } from './routerviewpaint';
 
 // The router SoC's die, alive (docs/render/net.md "Inside the NIC and the router"). Like the card's view (nic/nicview.ts) it runs only what moves; the still die is the baked floorplan on the
 // chip's top (routerart.ts). Over the plan it lights the blocks the frames go through, runs a packet along the die's own wires for the frames the link carries (routerroute.ts: in from the
@@ -29,8 +23,6 @@ import { routerShow } from './routershow';
 // the symbols give (routerglyph.ts). Everything comes from the snapshot (routershow.ts): a router with no link on one side shows a dark line and no packet; nothing runs by itself.
 
 const TEXT_Z = DEVICE_LOD.router.text;
-/** The largest live text (plan units): the die's numbers are larger than the CPU die's 15, which is drawn bigger. */
-const TEXT_CAP = 22;
 
 /** The router of a new scene: its tier. */
 export interface RouterScene {
@@ -41,19 +33,19 @@ export interface RouterScene {
 export type RouterSight = NicSight;
 
 interface DieLayer {
-  geo: RouterGeo;
+  geo: routerlayout.RouterGeo;
   root: Container;
   glowG: Graphics;
   litG: Graphics;
   texts: Container;
   trailG: Graphics;
   packetG: Graphics;
-  cellTexts: Map<string, CellTexts>;
-  packets: Packet[];
-  trails: Map<string, Trail>;
+  cellTexts: Map<string, diepulse.CellTexts>;
+  packets: diepulse.Packet[];
+  trails: Map<string, diepulse.Trail>;
   glow: Map<string, number>;
   /** When the next packet of each way leaves (ms of the view's clock). */
-  next: Record<RouterDir, number>;
+  next: Record<routerroute.RouterDir, number>;
   areas: { b: RouterBlock; a: Rect }[];
 }
 
@@ -75,19 +67,25 @@ export class RouterView {
   /** The router of a new scene (none: no router stands). */
   setScene(T: Theme, scene: RouterScene | null): void {
     this.T = T;
-    if (this.layer) for (const ct of this.layer.cellTexts.values()) ct.clear();
-    for (const ch of this.root.removeChildren()) ch.destroy({ children: true });
+    if (this.layer) {
+      for (const ct of this.layer.cellTexts.values()) {
+        ct.clear();
+      }
+    }
+    for (const ch of this.root.removeChildren()) {
+      ch.destroy({ children: true });
+    }
     this.layer = scene ? this.build(scene) : null;
     this.sight = undefined;
-    this.root.visible = !!this.layer;
+    this.root.visible = Boolean(this.layer);
   }
 
   private build(s: RouterScene): DieLayer {
-    const geo = routerGeo(s.tier),
+    const geo = routerlayout.routerGeo(s.tier),
       root = new Container(),
       bounds = new Graphics();
     // (the view's place is read from its bounds: an invisible rectangle over the plan gives them before anything is lit)
-    bounds.rect(0, 0, geo.plan.die.w, geo.plan.die.h).fill({ color: 0x000000, alpha: 0 });
+    bounds.rect(0, 0, geo.plan.die.w, geo.plan.die.h).fill({ color: 0x00_00_00, alpha: 0 });
     const glowG = new Graphics(),
       litG = new Graphics(),
       texts = new Container(),
@@ -123,7 +121,9 @@ export class RouterView {
 
   /** The newest snapshot: the frame meter reads its counters. */
   update(s: Snapshot | null | undefined): void {
-    if (s === this.snap) return;
+    if (s === this.snap) {
+      return;
+    }
     this.snap = s;
     this.meter.feed(s);
   }
@@ -131,109 +131,63 @@ export class RouterView {
   /** Per frame. `dt`: game seconds since the last frame (0 while paused: nothing moves). A die the camera does not see (`setSight`) is not drawn. */
   frame(dt: number, inner: boolean, paused = false): void {
     const c = this.layer;
-    this.root.visible = inner && !!c;
-    if (!c || !this.root.visible || !this.T) return;
+    this.root.visible = inner && Boolean(c);
+    if (!c || !this.root.visible || !this.T) {
+      return;
+    }
     this.now += (paused ? 0 : dt) * 1000;
-    const T = this.T,
-      sight = this.sight,
+    const { T, sight } = this,
       pl = this.rects.place(c, c.root, sight?.view ?? undefined),
-      on = pl.onScreen && !!sight?.shown;
+      on = pl.onScreen && Boolean(sight?.shown);
     c.root.visible = on;
-    if (!on) return;
+    if (!on) {
+      return;
+    }
     const z = seenZoom(sight?.zoom ?? 1, pl.focus),
-      { showText, ta } = cardText(z, undefined, 'router', TEXT_Z, DEVICE_LOD.router.detail);
+      { showText, ta } = cardText(z, { textZ: TEXT_Z, detailZ: DEVICE_LOD.router.detail });
     c.texts.visible = showText;
     c.texts.alpha = ta;
     const show = routerShow(this.snap, this.meter, this.now);
     if (!show) {
-      c.packets = [];
-      c.trails.clear();
-      c.litG.clear();
-      c.glowG.clear();
-      c.trailG.clear();
-      c.packetG.clear();
-      for (const ct of c.cellTexts.values()) ct.hideFrom(0);
+      clearDieMotion(c);
       return;
     }
     const flow = show.pc && show.wan;
     this.fly(T, c, flow ? { rx: show.rxAct, tx: show.txAct } : { rx: 0, tx: 0 });
-    // the blocks the frames go through glow while they do
-    const want = new Map<string, number>();
-    if (flow)
-      for (const dir of ['rx', 'tx'] as RouterDir[]) {
-        const act = dir === 'rx' ? show.rxAct : show.txAct;
-        if (act > 0) for (const id of BLOCKS[dir]) want.set(id, Math.max(want.get(id) ?? 0, act));
-      }
-    for (const [id, v] of want) c.glow.set(id, (c.glow.get(id) ?? 0) + (v - (c.glow.get(id) ?? 0)) * 0.25);
-    for (const [id, v] of c.glow)
-      if (!want.has(id)) {
-        const n = v * 0.9;
-        if (n < 0.02) c.glow.delete(id);
-        else c.glow.set(id, n);
-      }
-    const byId = new Map(c.geo.plan.blocks.map((b) => [b.id, b]));
-    c.glowG.clear();
-    for (const [id, v] of c.glow) {
-      const b = byId.get(id);
-      if (b) {
-        const col = T[ROUTER_KIND_COLOR[b.kind] === 'mute' ? 'alu' : ROUTER_KIND_COLOR[b.kind]];
-        box(c.glowG, b.rect.x, b.rect.y, b.rect.w, b.rect.h, 3, {
-          fill: col,
-          fa: 0.012 * v,
-          stroke: col,
-          lw: 2,
-          sa: 0.4 * v,
-        });
-      }
-    }
-    // the symbols' lit parts and numbers
-    c.litG.clear();
-    const used = new Set<string>();
-    for (const { b, a } of c.areas) {
-      const live = routerLive(b, a, show, c.geo.plan.input);
-      for (const l of live.lit) box(c.litG, l.rect.x, l.rect.y, l.rect.w, l.rect.h, 1.5, { fill: T[l.color], fa: l.a });
-      let ct = c.cellTexts.get(b.id);
-      if (!ct) {
-        ct = new CellTexts(c.texts);
-        c.cellTexts.set(b.id, ct);
-      }
-      used.add(b.id);
-      live.texts.forEach((x, n) => ct!.line(n, x.top, x.rect, x.ink ? T.ink : T.on, x.fit, TEXT_CAP));
-      ct.hideFrom(live.texts.length);
-    }
-    for (const [id, ct] of c.cellTexts) if (!used.has(id)) ct.hideFrom(0);
-    drawTrails(c.trailG, c.trails, this.now, 1);
-    c.packets = drawPackets(c.packetG, c.packets, this.now, 1, T.ink);
+    stepGlow(c.glow, wantedRouterActs(show));
+    paintRouterGlow({ die: c, theme: T });
+    paintRouterLive({ die: c, show, theme: T });
+    diepulse.drawTrails(c.trailG, c.trails, { now: this.now, zoom: 1 });
+    c.packets = diepulse.drawPackets(c.packetG, c.packets, { now: this.now, zoom: 1, ink: T.ink });
   }
 
   /**
    * Send a packet along each way that carries frames: the busier the lane (`busy` of the frames a tick, a log scale), the closer the packets follow each other. A way with no frames
    * sends none, so a quiet link shows no motion; the ones sent keep a trail that fades.
    */
-  private fly(T: Theme, c: DieLayer, act: Record<RouterDir, number>): void {
-    for (const dir of ['rx', 'tx'] as RouterDir[]) {
+  private fly(T: Theme, c: DieLayer, act: Record<routerroute.RouterDir, number>): void {
+    for (const dir of ['rx', 'tx'] as routerroute.RouterDir[]) {
       const a = act[dir];
       if (a <= 0) {
         c.next[dir] = this.now;
         continue;
       }
-      if (this.now < c.next[dir] || c.packets.length > 28) continue;
+      if (this.now < c.next[dir] || c.packets.length > 28) {
+        continue;
+      }
       c.next[dir] = this.now + 1800 - 1500 * a;
-      const route = routerRoute(c.geo.plan, dir),
+      const route = routerroute.routerRoute(c.geo.plan, dir),
         total = 1500 - 700 * a,
         sp = (total * 0.9) / route.length,
         dur = Math.max(sp * 1.1, 220);
-      route.forEach((h, i) => {
-        const { packet, trail } = packetOn(
+      for (const [i, h] of route.entries()) {
+        const { packet, trail } = diepulse.packetOn(
           { id: h.link.id, lanes: h.link.lanes, pts: h.link.pts },
-          h.reverse,
-          this.now + i * sp,
-          dur,
-          dir === 'rx' ? T.alu : T.mul,
+          { reverse: h.reverse, t0: this.now + i * sp, dur, color: dir === 'rx' ? T.alu : T.mul },
         );
         c.packets.push(packet);
         c.trails.set(`${h.link.id}:${dir}`, trail);
-      });
+      }
     }
   }
 }

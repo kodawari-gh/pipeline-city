@@ -2,7 +2,8 @@
 // target down by the HUD's inset; a target a little under the desk's top has the desk's slab between it and the eye, and `keepInside` then shrinks the view to a sliver
 // (the first frame was a view 1,600 units high, the underside of the desk and the blind, where the room shows 44,000). This runs the real room's furniture and walls.
 import { describe, expect, it } from 'vitest';
-import { keepInside, keepWhole, panBy, type OrbitView } from '@/core/render/three/camera';
+import * as camera from '@/core/render/three/camera';
+import { keepInside, keepWhole } from '@/core/render/three/sight';
 import { roomGeo } from '@/features/room/render/shell/room';
 import { eyeBlocks, eyeRoom } from '@/features/room/render/three/roomplan';
 
@@ -15,13 +16,14 @@ const room = eyeRoom(),
 const opts = { targetZ0: TARGET_Z0, fovBase: ROOM_ANGLE.fov, restore: true, blocks };
 
 /** The overview's view before the room has its say: the middle of the room's window at the wall, taller than the eye can reach (the free band is a third of the screen). */
-const centred: OrbitView = { ...ROOM_ANGLE, x: -12165, y: 2070, z: LOOK_Z, height: 48000 };
+const centred: camera.OrbitView = { ...ROOM_ANGLE, x: -12_165, y: 2070, z: LOOK_Z, height: 48_000 };
 /** The view with its target moved down by `px` screen pixels of a 1080 px screen: the inset's pan (`inFree`; half of the bottom inset less the top one: 153 px at 1920 x 1080). */
-const moved = (px: number): OrbitView => panBy(centred, 0, (-px * centred.height) / 1080);
+const moved = (px: number): camera.OrbitView => camera.panBy(centred, 0, (-px * centred.height) / 1080);
+
+const whole = (v: camera.OrbitView) => keepInside(v, room, { ...opts, blocks: [] }).height;
 
 describe('the overview under a card at the bottom', () => {
   const sweep = Array.from({ length: 125 }, (_, i) => i * 2); // pans of 0 to 250 px: the tutorial's card gives 153 at 1920 x 1080, 204 at 2560 x 1440
-  const whole = (v: OrbitView) => keepInside(v, room, { ...opts, blocks: [] }).height;
 
   it('has a target the desk shadows: keepInside shrinks the view to a sliver there', () => {
     const slivers = sweep.filter((px) => keepInside(moved(px), room, opts).height < whole(moved(px)) * 0.2);
@@ -43,7 +45,7 @@ describe('the overview under a card at the bottom', () => {
       const v = moved(px),
         k = keepWhole(v, room, opts);
       expect(Math.abs(k.y - v.y), `the target ${px} px down`).toBeLessThan(k.height / 20);
-      expect([k.x, k.yaw, k.pitch]).toEqual([v.x, v.yaw, v.pitch]);
+      expect([k.x, k.yaw, k.pitch]).toStrictEqual([v.x, v.yaw, v.pitch]);
     }
   });
 });

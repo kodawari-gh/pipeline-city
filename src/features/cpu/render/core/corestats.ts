@@ -14,6 +14,7 @@ export interface CoreRate {
 
 const NONE: CoreRate = { ipc: 0, stall: 0, l2Wait: 0 };
 const KEEP = 0.5; // how much of the previous rate stays in the next (a window is one snapshot, which is short and noisy)
+const mix = (old: number, now: number): number => old * KEEP + now * (1 - KEEP);
 
 /** Remembers the last reading of every hardware core and gives the rates between it and the next. */
 export class CoreRateTracker {
@@ -30,10 +31,13 @@ export class CoreRateTracker {
     this.rates = cur.map((c, k) => {
       const p = this.prev[k],
         was = this.rates[k] ?? NONE;
-      if (!p || c.cycles < p.cycles) return NONE;
+      if (!p || c.cycles < p.cycles) {
+        return NONE;
+      }
       const dc = c.cycles - p.cycles;
-      if (dc <= 0) return was;
-      const mix = (old: number, now: number) => old * KEEP + now * (1 - KEEP);
+      if (dc <= 0) {
+        return was;
+      }
       return {
         ipc: mix(was.ipc, Math.max(0, c.retired - p.retired) / dc),
         stall: mix(was.stall, Math.min(1, Math.max(0, c.stalls - p.stalls) / dc)),

@@ -1,36 +1,16 @@
 // Placeholder engine: the reference interpreter at one instruction per CPU tick, going through the Machine bus.
 
-import { RefCpu, RefMemory } from './ref/ref';
+import { BusMemory } from './busMemory';
+import { must } from './must';
+import { RefCpu } from './ref/ref';
 import type { Core } from './core';
 import type { Engine } from '@/core/sim/engine';
 import type { Machine } from '@/core/sim/machine';
 
-/** RefMemory whose accesses are forwarded to the machine bus (its own regions are unused). */
-class BusMemory extends RefMemory {
-  constructor(private readonly m: Machine) {
-    super(0);
-  }
-  override isRamWord(a: number): boolean {
-    return a % 4 === 0 && a + 4 <= this.m.ram.length;
-  }
-  override load8(a: number): number {
-    return this.m.bus.load8(a);
-  }
-  override load32(a: number): number {
-    return this.m.bus.load32(a);
-  }
-  override store8(a: number, v: number): void {
-    this.m.bus.store8(a, v);
-  }
-  override store32(a: number, v: number): void {
-    this.m.bus.store32(a, v);
-  }
-}
-
 export class RefEngine implements Engine {
   private cpu: RefCpu | null = null;
 
-  reset(machine: Machine, program: Uint32Array, core: Core = machine.cores[0]!): void {
+  reset(machine: Machine, program: Uint32Array, core: Core = must(machine.cores[0], 'core 0')): void {
     machine.loadProgram(program, core);
     const cpu = new RefCpu(new BusMemory(machine));
     // Share the core's register file (readonly is TS-only).
@@ -45,12 +25,13 @@ export class RefEngine implements Engine {
   }
 
   /** Between instructions all the time: an interrupt is taken at once. */
-  get drained(): boolean {
-    return true;
-  }
+  readonly drained = true;
+  // oxlint-disable-next-line eslint/class-methods-use-this, eslint/no-empty-function -- an `Engine` that takes interrupts has it; there is no fetch to hold
   holdFetch(_on: boolean): void {}
   redirect(pc: number): void {
-    if (this.cpu) this.cpu.pc = pc >>> 0;
+    if (this.cpu) {
+      this.cpu.pc = pc >>> 0;
+    }
   }
 
   get halted(): boolean {

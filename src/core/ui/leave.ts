@@ -4,8 +4,8 @@ import { highlight } from '../../app/interaction';
 import { selected } from '../../app/hover';
 import { traceOpen } from '../../app/scrub';
 import { leaveSim } from '../../app/store';
-import { almanacOpen } from '../../features/jobs/ui/AlmanacPanel';
-import { logOpen } from './panels/LogPanel';
+import { almanacOpen } from '../../features/jobs/ui/almanacState';
+import { logOpen } from './panels/logState';
 import {
   clearHolds,
   controlsOpen,
@@ -32,8 +32,9 @@ export function leaveGame(): void {
     almanacOpen,
     logOpen,
     traceOpen,
-  ])
+  ]) {
     open.value = false;
+  }
   milestones.value = null;
   selected.value = null;
   highlight.value = [];

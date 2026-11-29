@@ -1,33 +1,51 @@
 // Ticket #56 round 4: keyboard activation of data-cue elements, and data-cue coverage on specific controls.
 // The attribute checks read the .tsx source (a render test needs a DOM; the vitest environment is node).
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as fsMod from 'node:fs';
-// @ts-ignore
+// @ts-expect-error -- no @types/node in this project: the import is untyped (tests only)
 import * as urlMod from 'node:url';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { assert, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+interface NodeFs {
+  readFileSync: (path: string, encoding: 'utf8') => string;
+}
+
+interface NodeUrl {
+  fileURLToPath: (url: URL) => string;
+}
+const isNodeUrl = (mod: unknown): mod is NodeUrl => typeof mod === 'object' && mod !== null && 'fileURLToPath' in mod;
+const isNodeFs = (mod: unknown): mod is NodeFs => typeof mod === 'object' && mod !== null && 'readFileSync' in mod;
+assert(isNodeUrl(urlMod), 'node:url loads');
+assert(isNodeFs(fsMod), 'node:fs loads');
+const fs = fsMod;
+const nodeUrl = urlMod;
 
 const played: string[] = [];
-vi.mock('./engine', () => ({
+vi.mock(import('./engine'), () => ({
   playCue: (id: string) => {
     played.push(id);
   },
 }));
 
-const ROOT: string = urlMod.fileURLToPath(new URL('../../../', import.meta.url));
-const src = (p: string): string => (fsMod as any).readFileSync(`${ROOT}${p}`, 'utf8');
+const ROOT: string = nodeUrl.fileURLToPath(new URL('../../../', import.meta.url));
+const src = (p: string): string => fs.readFileSync(`${ROOT}${p}`, 'utf8');
 
 /** Opening tags `<tag ...>` of a source, scanning past `{...}` so an arrow `=>` in a handler does not end the tag. */
 function openingTags(code: string, tag: string): string[] {
   const out: string[] = [];
-  const re = new RegExp(`<${tag}(?=[\\s>])`, 'g');
+  const re = new RegExp(`<${tag}(?=[\\s>])`, 'gu');
   for (let m = re.exec(code); m; m = re.exec(code)) {
     let depth = 0;
     let i = m.index;
     for (; i < code.length; i++) {
       const c = code[i];
-      if (c === '{') depth++;
-      else if (c === '}') depth--;
-      else if (c === '>' && depth === 0 && code[i - 1] !== '=') break;
+      if (c === '{') {
+        depth++;
+      } else if (c === '}') {
+        depth--;
+      } else if (c === '>' && depth === 0 && code[i - 1] !== '=') {
+        break;
+      }
     }
     out.push(code.slice(m.index, i + 1));
   }
@@ -37,6 +55,40 @@ function openingTags(code: string, tag: string): string[] {
 // ---------------------------------------------------------------------------
 // 1. Enter and Space on a focused data-cue element play the cue; a click plays it once.
 // ---------------------------------------------------------------------------
+
+/** A stand-in for the document or the window: it keeps listeners and calls them. */
+function fakeTarget() {
+  const listeners = new Map<string, ((e: unknown) => void)[]>();
+  return {
+    addEventListener(t: string, f: (e: unknown) => void): void {
+      listeners.set(t, [...(listeners.get(t) ?? []), f]);
+    },
+    removeEventListener(t: string, f: (e: unknown) => void): void {
+      listeners.set(
+        t,
+        (listeners.get(t) ?? []).filter((x) => x !== f),
+      );
+    },
+    dispatch(type: string, ev: Record<string, unknown> = {}): void {
+      const e = {
+        type,
+        target: null,
+        relatedTarget: null,
+        ...ev,
+        preventDefault() {
+          /* no-op */
+        },
+      };
+      // add and remove replace the array, so a listener that changes the list does not change this loop.
+      for (const f of listeners.get(type) ?? []) {
+        f(e);
+      }
+    },
+    querySelector: (): null => null,
+    matchMedia: (): { matches: boolean } => ({ matches: true }),
+  };
+}
+type FakeTarget = ReturnType<typeof fakeTarget>;
 
 class FakeEl {
   parentNode: FakeEl | null = null;
@@ -48,7 +100,7 @@ class FakeEl {
     return this.attrs[n] ?? null;
   }
   closest(): FakeEl | null {
-    return this.getAttribute('data-cue') !== null ? this : null;
+    return this.attrs['data-cue'] === undefined ? null : this;
   }
   contains(o: unknown): boolean {
     return o === this;
@@ -56,29 +108,6 @@ class FakeEl {
   /** A native click: a focused button turns Enter or Space into this itself. */
   click(): void {
     this.doc.dispatch('click', { target: this });
-  }
-}
-
-class FakeTarget {
-  private readonly h = new Map<string, ((e: unknown) => void)[]>();
-  addEventListener(t: string, f: (e: unknown) => void): void {
-    this.h.set(t, [...(this.h.get(t) ?? []), f]);
-  }
-  removeEventListener(t: string, f: (e: unknown) => void): void {
-    this.h.set(
-      t,
-      (this.h.get(t) ?? []).filter((x) => x !== f),
-    );
-  }
-  dispatch(type: string, ev: Record<string, unknown> = {}): void {
-    const e = { type, target: null, relatedTarget: null, ...ev, preventDefault() {} };
-    for (const f of [...(this.h.get(type) ?? [])]) f(e);
-  }
-  querySelector(): null {
-    return null;
-  }
-  matchMedia(): { matches: boolean } {
-    return { matches: true };
   }
 }
 
@@ -92,10 +121,11 @@ describe('the listener: keyboard and mouse activation', () => {
     played.length = 0;
     vi.stubGlobal('Element', FakeEl);
     vi.stubGlobal('Node', FakeEl);
-    vi.stubGlobal('HTMLInputElement', class {});
-    doc = new FakeTarget();
-    win = new FakeTarget();
+    vi.stubGlobal('HTMLInputElement', vi.fn<() => void>());
+    doc = fakeTarget();
+    win = fakeTarget();
     const { installUiCues } = await import('./uiListener');
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the test has no DOM: the fakes stand in for Document and Window, with the members the listener uses
     off = installUiCues(doc as unknown as Document, win as unknown as Window);
     // A NewGame choice: a div with role="radio", so the browser does not turn Enter or Space into a click.
     choice = new FakeEl({ role: 'radio', 'data-cue': 'ui_value_change' }, doc);
@@ -107,7 +137,7 @@ describe('the listener: keyboard and mouse activation', () => {
 
   it('a mouse click on a data-cue element plays its cue once', () => {
     doc.dispatch('click', { target: choice });
-    expect(played).toEqual(['ui_value_change']);
+    expect(played).toStrictEqual(['ui_value_change']);
   });
 
   it.each(['Enter', ' '])('key %j on a focused data-cue element plays the cue once', (key) => {
@@ -172,8 +202,8 @@ describe('every button has a data-cue attribute', () => {
   ])('%s', (file) => {
     const tags = openingTags(src(file), 'button');
     expect(tags.length).toBeGreaterThan(0);
-    const bare = tags.filter((t) => !t.includes('data-cue=')).map((t) => t.replaceAll(/\s+/g, ' ').slice(0, 90));
-    expect(bare).toEqual([]);
+    const bare = tags.filter((t) => !t.includes('data-cue=')).map((t) => t.replaceAll(/\s+/gu, ' ').slice(0, 90));
+    expect(bare).toStrictEqual([]);
   });
 });
 
@@ -195,8 +225,8 @@ describe('every button and input in the menus and the HUD has a data-cue attribu
     const code = src(file);
     const tags = [...openingTags(code, 'button'), ...openingTags(code, 'input')];
     expect(tags.length).toBeGreaterThan(0);
-    const bare = tags.filter((t) => !t.includes('data-cue=')).map((t) => t.replaceAll(/\s+/g, ' ').slice(0, 90));
-    expect(bare).toEqual([]);
+    const bare = tags.filter((t) => !t.includes('data-cue=')).map((t) => t.replaceAll(/\s+/gu, ' ').slice(0, 90));
+    expect(bare).toStrictEqual([]);
   });
 });
 
@@ -223,7 +253,9 @@ describe('Settings and Graphics: open, value and back cues', () => {
       t.includes('role="radio"'),
     );
     expect(tags.length).toBeGreaterThan(0);
-    for (const t of tags) expect(t).toContain('data-cue="ui_value_change"');
+    for (const t of tags) {
+      expect(t).toContain('data-cue="ui_value_change"');
+    }
   });
 });
 
@@ -233,6 +265,6 @@ describe('the OS window close button', () => {
       t.includes('onClick={closeOs}'),
     );
     expect(tag).toBeDefined();
-    expect(tag).toMatch(/data-cue="(ui_panel_close|ui_back)"/);
+    expect(tag).toMatch(/data-cue="(?:ui_panel_close|ui_back)"/u);
   });
 });

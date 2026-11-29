@@ -1,7 +1,6 @@
 // A small threaded program for the tests of the thread support (reference interleavings, bare cores on every engine, the OS 4 kernel): the sum of an array, each thread adding its
 // own slice. The partials meet in a shared word with `amoadd`, the threads arrive at a barrier, and thread 0 prints the total. It is not a job clients send (`tasks.hpc.ts` has those).
 
-import * as K from './kernels';
 import {
   Builder,
   blankRows,
@@ -12,16 +11,16 @@ import {
   rowAddr,
   THREAD_PARTS,
   THREAD_SYNC,
-  type Seg,
-  type TemplateFn,
 } from './build';
+import type * as buildTypes from './build';
+import { printField } from './lines';
 
 /** The shared total, one word after the barrier counter. */
 export const THREAD_TOTAL = THREAD_SYNC + 4;
 
 /** `par.sum`: `scale` x 32 words per thread (so the slices are line aligned), summed by `threads` threads. `p.scale` picks the size; the thread count is the second argument. */
 export const parSum =
-  (threads: number): TemplateFn =>
+  (threads: number): buildTypes.TemplateFn =>
   (rng, p) => {
     const per = 32 * p.scale,
       n = per * threads;
@@ -29,7 +28,7 @@ export const parSum =
     const total = vals.reduce((s, v) => s + v, 0);
     const b = new Builder();
     const data = b.ns('data');
-    const segs: Seg[] = [`#${pad2(p.jobId)} par.sum=`, { dyn: 4 }, ' OK'];
+    const segs: buildTypes.Seg[] = [`#${pad2(p.jobId)} par.sum=`, { dyn: 4 }, ' OK'];
     const line = layoutLine(segs);
     b.emit(
       `li s0, ${rowAddr(p.row)}`,
@@ -60,13 +59,8 @@ export const parSum =
       'bne t2, a1, par_wait', // thread 0 waits for the others
     );
     emitStatic(b, line, 0);
-    b.emit(
-      `li t1, ${THREAD_TOTAL}`,
-      'lw a1, 0(t1)',
-      'andi a1, a1, 1023',
-      `addi a0, s0, ${line.fields[0]!.off}`,
-      `call ${b.add(K.printDec(b.ns('print_dec'), 4))}`,
-    );
+    b.emit(`li t1, ${THREAD_TOTAL}`, 'lw a1, 0(t1)', 'andi a1, a1, 1023');
+    printField(b, line, 4);
     b.addData([`${data}:`, ...vals.map((w) => `  .word ${w}`)]);
     return b.finish('par.sum request', blankRows(p.row) + renderLine(segs, [total & 1023]), threads);
   };

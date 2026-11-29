@@ -41,10 +41,10 @@ vec3 lampLight(vec3 w) {
 
 /** Give a ground material the lamps' pools at night (its own `onBeforeCompile` still runs first). */
 export function withLampLight(m: Material, u: LampUniforms): void {
-  const prev = m.onBeforeCompile,
+  const prev = m.onBeforeCompile.bind(m),
     key = `${m.customProgramCacheKey()}|lamps`;
   m.onBeforeCompile = (sh, r) => {
-    prev.call(m, sh, r);
+    prev(sh, r);
     sh.uniforms['lampNight'] = u.lampNight;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vLampW;')

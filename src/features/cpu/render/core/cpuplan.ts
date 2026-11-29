@@ -7,6 +7,7 @@
 // USB and the display west, power and SVID north); the core fills the middle.
 
 import type { EngineConfig } from '../../sim/engines';
+import { unreachable } from '../../sim/must';
 
 export interface Rect {
   x: number;
@@ -141,23 +142,29 @@ export interface CpuPlan {
   tiles?: Rect[];
 }
 
+/** Engine settings the plan copies when they are set (not 0). */
+const OPTIONAL_KNOBS = ['ways', 'icacheLines', 'l2Lines', 'predEntries', 'predBits'] as const;
+
 /** The plan input of a spec's engine config (+ the feature knobs the sim will gain). */
 export function planInput(e: EngineConfig, extra: Partial<PlanInput> = {}): PlanInput {
   const base: PlanInput = { arch: 'unpipelined' };
   switch (e.kind) {
     case 'ref':
-    case 'unpipelined':
+    case 'unpipelined': {
       base.arch = 'unpipelined';
       break;
-    case 'inorder':
+    }
+    case 'inorder': {
       base.arch = 'inorder';
       base.forwarding = e.forwarding ?? true;
       break;
-    case 'inorder2':
+    }
+    case 'inorder2': {
       base.arch = 'inorder2';
       base.forwarding = e.forwarding ?? true;
       break;
-    case 'ooo':
+    }
+    case 'ooo': {
       base.arch = 'ooo';
       base.width = e.width ?? 2;
       base.robSize = e.robSize ?? 8;
@@ -165,14 +172,19 @@ export function planInput(e: EngineConfig, extra: Partial<PlanInput> = {}): Plan
       base.fetchQueue = e.fetchQueue ?? 4;
       base.commitWidth = e.commitWidth ?? base.width;
       break;
+    }
+    default: {
+      return unreachable(e, 'engine kind');
+    }
   }
   if (e.kind !== 'ref') {
     base.cacheLines = e.cacheLines;
-    if (e.ways) base.ways = e.ways;
-    if (e.icacheLines) base.icacheLines = e.icacheLines;
-    if (e.l2Lines) base.l2Lines = e.l2Lines;
-    if (e.predEntries) base.predEntries = e.predEntries;
-    if (e.predBits) base.predBits = e.predBits;
+    for (const knob of OPTIONAL_KNOBS) {
+      const v = e[knob];
+      if (v !== undefined && v !== 0) {
+        base[knob] = v;
+      }
+    }
   }
   return { ...base, ...extra };
 }
@@ -184,10 +196,14 @@ export function planInput(e: EngineConfig, extra: Partial<PlanInput> = {}): Plan
 export function gridExact(n: number, w: number, h: number): Grid {
   let best = { cols: n, rows: 1, score: Infinity };
   for (let cols = 1; cols <= n; cols++) {
-    if (n % cols !== 0) continue;
+    if (n % cols !== 0) {
+      continue;
+    }
     const rows = n / cols;
     const score = Math.abs(Math.log(w / cols / (h / rows) / 1.5));
-    if (score < best.score - 1e-9) best = { cols, rows, score };
+    if (score < best.score - 1e-9) {
+      best = { cols, rows, score };
+    }
   }
   return { cols: best.cols, rows: best.rows, count: n };
 }

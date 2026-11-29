@@ -24,7 +24,7 @@ export interface Footprint {
 export type Shape = { r: number } | { hw: number; hh: number };
 
 /** Cells in a grid, about: the finer the better the field, the dearer the solve. */
-const GRID_CELLS = 14000;
+const GRID_CELLS = 14_000;
 /** The share of a cell's open area below which the cell counts as a wall. */
 const SOLID = 0.02;
 
@@ -40,11 +40,26 @@ export function gridShape(min: V3, max: V3, cells = GRID_CELLS): { n: V3; h: V3 
   return { n, h: [size[0] / n[0], size[1] / n[1], size[2] / n[2]] };
 }
 
-const AXES: readonly [number, number][] = [
-  [1, 2],
-  [0, 2],
-  [0, 1],
-];
+/** The two in-plane axes of a plane across `axis`. */
+export function planeAxes(axis: 0 | 1 | 2): readonly [number, number] {
+  if (axis === 0) {
+    return [1, 2];
+  }
+  return axis === 1 ? [0, 2] : [0, 1];
+}
+
+/** The axis a wall `0..5` (-x, +x, -y, +y, -z, +z) crosses. */
+export function wallAxis(wall: number): 0 | 1 | 2 {
+  const axis = wall >> 1;
+  if (axis === 0 || axis === 1) {
+    return axis;
+  }
+  return 2;
+}
+
+function scaleAt(values: Float32Array | Float64Array, i: number, by: number): void {
+  values[i] = (values[i] ?? 0) * by;
+}
 
 /** Series share of a slab of share `f` (of the cell along the flow) and openness `k`: 1 free, 0 a wall. */
 const series = (k: number, f: number): number => (f <= 0 ? 1 : k / (k * (1 - f) + f));
@@ -66,12 +81,14 @@ export class AirGrid {
   readonly boxStart: Int32Array;
   readonly boxList: Int32Array;
 
+  readonly boxes: readonly AirBox[];
+
   constructor(
     min: V3,
     max: V3,
-    readonly boxes: readonly AirBox[],
-    cells = GRID_CELLS,
+    { boxes, cells = GRID_CELLS }: { boxes: readonly AirBox[]; cells?: number | undefined },
   ) {
+    this.boxes = boxes;
     this.min = min;
     this.max = max;
     const shape = gridShape(min, max, cells);
@@ -96,14 +113,15 @@ export class AirGrid {
     const i = Math.floor((x - this.min[0]) / this.h[0]),
       j = Math.floor((y - this.min[1]) / this.h[1]),
       k = Math.floor((z - this.min[2]) / this.h[2]);
-    if (i < 0 || j < 0 || k < 0 || i >= this.n[0] || j >= this.n[1] || k >= this.n[2]) return -1;
+    if (i < 0 || j < 0 || k < 0 || i >= this.n[0] || j >= this.n[1] || k >= this.n[2]) {
+      return -1;
+    }
     return this.index(i, j, k);
   }
 
   /** The centre of a cell. */
   centre(c: number, out: V3 = [0, 0, 0]): V3 {
-    const nx = this.n[0],
-      ny = this.n[1],
+    const [nx, ny] = this.n,
       i = c % nx,
       j = Math.floor(c / nx) % ny,
       k = Math.floor(c / (nx * ny));
@@ -115,129 +133,163 @@ export class AirGrid {
 
   /** Is a cell all wall (no air passes it in any direction)? */
   solid(c: number): boolean {
-    return this.open[0][c]! < SOLID && this.open[1][c]! < SOLID && this.open[2][c]! < SOLID;
+    const { open } = this;
+    return (open[0][c] ?? 0) < SOLID && (open[1][c] ?? 0) < SOLID && (open[2][c] ?? 0) < SOLID;
   }
 
   /** The cell range a box touches along an axis, as [first, last] (empty when first > last). */
   private span(a: number, lo: number, hi: number): [number, number] {
-    const m = this.min[a]!,
-      h = this.h[a]!;
-    return [Math.max(0, Math.floor((lo - m) / h)), Math.min(this.n[a]! - 1, Math.ceil((hi - m) / h) - 1)];
+    const m = this.min[a] ?? 0,
+      h = this.h[a] ?? 0;
+    return [Math.max(0, Math.floor((lo - m) / h)), Math.min((this.n[a] ?? 0) - 1, Math.ceil((hi - m) / h) - 1)];
+  }
+
+  /** The length of a box inside the `i`th row of cells along an axis (not above 0: it does not reach it). */
+  private overlap(a: 0 | 1 | 2, i: number, b: AirBox): number {
+    const from = this.min[a],
+      h = this.h[a];
+    return Math.min(b.max[a], from + (i + 1) * h) - Math.max(b.min[a], from + i * h);
+  }
+
+  /** Close the cells one box covers, and give them. */
+  private cut(b: AirBox): number[] {
+    const [nx, ny] = this.n,
+      [i0, i1] = this.span(0, b.min[0], b.max[0]),
+      [j0, j1] = this.span(1, b.min[1], b.max[1]),
+      [k0, k1] = this.span(2, b.min[2], b.max[2]),
+      cells: number[] = [];
+    for (let k = k0; k <= k1; k++) {
+      const fz = this.overlap(2, k, b);
+      for (let j = j0; j <= j1; j++) {
+        const fy = this.overlap(1, j, b);
+        for (let i = i0; i <= i1; i++) {
+          const fx = this.overlap(0, i, b);
+          if (fx > 0 && fy > 0 && fz > 0) {
+            const c = i + nx * (j + ny * k);
+            this.shut(c, b, [fx / this.h[0], fy / this.h[1], fz / this.h[2]]);
+            cells.push(c);
+          }
+        }
+      }
+    }
+    return cells;
+  }
+
+  /** Take from a cell's open shares what a box covers of it (`s`: the share of the cell it fills along each axis). */
+  private shut(c: number, b: AirBox, [sx, sy, sz]: V3): void {
+    // along an axis the covered columns are in parallel with the free ones, and a slab in a column is in series with the rest of it
+    scaleAt(this.open[0], c, 1 - sy * sz * (1 - series(b.k[0], sx)));
+    scaleAt(this.open[1], c, 1 - sx * sz * (1 - series(b.k[1], sy)));
+    scaleAt(this.open[2], c, 1 - sx * sy * (1 - series(b.k[2], sz)));
   }
 
   /** Cut the boxes into the cells: the open share of each, and each cell's list of boxes. */
   private fill(): Int32Array {
-    const [nx, ny] = this.n,
-      [hx, hy, hz] = this.h,
-      N = this.cells,
+    const N = this.cells,
       counts = new Int32Array(N + 1);
     const lists: [number, number][] = [];
-    this.boxes.forEach((b, bi) => {
-      const [i0, i1] = this.span(0, b.min[0], b.max[0]),
-        [j0, j1] = this.span(1, b.min[1], b.max[1]),
-        [k0, k1] = this.span(2, b.min[2], b.max[2]);
-      for (let k = k0; k <= k1; k++) {
-        const fz = Math.min(b.max[2], this.min[2] + (k + 1) * hz) - Math.max(b.min[2], this.min[2] + k * hz);
-        if (fz <= 0) continue;
-        for (let j = j0; j <= j1; j++) {
-          const fy = Math.min(b.max[1], this.min[1] + (j + 1) * hy) - Math.max(b.min[1], this.min[1] + j * hy);
-          if (fy <= 0) continue;
-          for (let i = i0; i <= i1; i++) {
-            const fx = Math.min(b.max[0], this.min[0] + (i + 1) * hx) - Math.max(b.min[0], this.min[0] + i * hx);
-            if (fx <= 0) continue;
-            const c = i + nx * (j + ny * k),
-              sx = fx / hx,
-              sy = fy / hy,
-              sz = fz / hz;
-            // along an axis the covered columns are in parallel with the free ones, and a slab in a column is in series with the rest of it
-            this.open[0][c]! *= 1 - sy * sz * (1 - series(b.k[0], sx));
-            this.open[1][c]! *= 1 - sx * sz * (1 - series(b.k[1], sy));
-            this.open[2][c]! *= 1 - sx * sy * (1 - series(b.k[2], sz));
-            lists.push([c, bi]);
-            counts[c + 1]!++;
-          }
-        }
+    for (const [bi, b] of this.boxes.entries()) {
+      for (const c of this.cut(b)) {
+        lists.push([c, bi]);
+        counts[c + 1] = (counts[c + 1] ?? 0) + 1;
       }
-    });
-    for (let c = 0; c < N; c++) this.boxStart[c + 1] = this.boxStart[c]! + counts[c + 1]!;
+    }
+    for (let c = 0; c < N; c++) {
+      this.boxStart[c + 1] = (this.boxStart[c] ?? 0) + (counts[c + 1] ?? 0);
+    }
     const out = new Int32Array(lists.length),
       at = this.boxStart.slice(0, N);
-    for (const [c, bi] of lists) out[at[c]!++] = bi;
+    for (const [c, bi] of lists) {
+      const slot = at[c] ?? 0;
+      out[slot] = bi;
+      at[c] = slot + 1;
+    }
     return out;
   }
 
   /** The face conductances from the open shares: between two cells the harmonic mean, scaled by the face's area over the cells' distance. */
   private link(): void {
-    const [nx, ny, nz] = this.n,
-      [hx, hy, hz] = this.h,
-      scale = [(hy * hz) / hx, (hx * hz) / hy, (hx * hy) / hz],
-      step = [1, nx, nx * ny];
-    for (let k = 0; k < nz; k++)
-      for (let j = 0; j < ny; j++)
-        for (let i = 0; i < nx; i++) {
-          const c = i + nx * (j + ny * k),
-            at = [i, j, k];
-          for (let a = 0; a < 3; a++) {
-            if (at[a]! >= this.n[a]! - 1) continue;
-            const p = this.open[a]![c]!,
-              q = this.open[a]![c + step[a]!]!;
-            this.face[a]![c] = p + q > 1e-6 ? (scale[a]! * (2 * p * q)) / (p + q) : 0;
-          }
-        }
+    const [nx, ny] = this.n,
+      [hx, hy, hz] = this.h;
+    this.linkAxis(0, (hy * hz) / hx, 1);
+    this.linkAxis(1, (hx * hz) / hy, nx);
+    this.linkAxis(2, (hx * hy) / hz, nx * ny);
+  }
+
+  /** The faces toward +`a`: `step` is the index distance to the neighbour, `scale` the face's area over the cells' distance. */
+  private linkAxis(a: 0 | 1 | 2, scale: number, step: number): void {
+    const open = this.open[a],
+      face = this.face[a],
+      n = this.n[a];
+    for (let c = 0; c < this.cells; c++) {
+      if (Math.floor(c / step) % n >= n - 1) {
+        continue;
+      }
+      const p = open[c] ?? 0,
+        q = open[c + step] ?? 0;
+      face[c] = p + q > 1e-6 ? (scale * (2 * p * q)) / (p + q) : 0;
+    }
   }
 
   /**
-   * The cells a shape covers on the plane across `axis` through `at`, moved `shift` along the axis (to take the layer of cells next to a wall or a fan).
+   * The cells a shape covers on the plane across `axis` through `at`, moved `shape.shift` along the axis (to take the layer of cells next to a wall or a fan).
    * Each cell has the area of the shape inside it (sampled), so a fan's flow spreads over its cells by their share.
    */
-  footprint(at: V3, axis: 0 | 1 | 2, shape: Shape, shift = 0): Footprint {
-    const [u, v] = AXES[axis]!,
+  footprint(at: V3, axis: 0 | 1 | 2, shape: Shape & { shift?: number }): Footprint {
+    const [u, v] = planeAxes(axis),
       hu = 'r' in shape ? shape.r : shape.hw,
       hv = 'r' in shape ? shape.r : shape.hh;
-    const s = Math.min(this.h[u]!, this.h[v]!) / 3,
+    const s = Math.min(this.h[u] ?? 0, this.h[v] ?? 0) / 3,
       nu = Math.max(1, Math.round((2 * hu) / s)),
       nv = Math.max(1, Math.round((2 * hv) / s)),
       du = (2 * hu) / nu,
       dv = (2 * hv) / nv;
     const acc = new Map<number, number>(),
       p: V3 = [0, 0, 0];
-    p[axis] = at[axis] + shift;
-    for (let a = 0; a < nu; a++)
+    p[axis] = at[axis] + (shape.shift ?? 0);
+    for (let a = 0; a < nu; a++) {
       for (let b = 0; b < nv; b++) {
         const x = -hu + (a + 0.5) * du,
           y = -hv + (b + 0.5) * dv;
-        if ('r' in shape && x * x + y * y > shape.r * shape.r) continue;
-        p[u] = at[u]! + x;
-        p[v] = at[v]! + y;
+        if ('r' in shape && x * x + y * y > shape.r * shape.r) {
+          continue;
+        }
+        p[u] = (at[u] ?? 0) + x;
+        p[v] = (at[v] ?? 0) + y;
         const c = this.cellAt(
           Math.min(this.max[0] - 1e-6, Math.max(this.min[0] + 1e-6, p[0])),
           Math.min(this.max[1] - 1e-6, Math.max(this.min[1] + 1e-6, p[1])),
           Math.min(this.max[2] - 1e-6, Math.max(this.min[2] + 1e-6, p[2])),
         );
-        if (c >= 0) acc.set(c, (acc.get(c) ?? 0) + du * dv);
+        if (c >= 0) {
+          acc.set(c, (acc.get(c) ?? 0) + du * dv);
+        }
       }
-    if (!acc.size) {
-      p[u] = at[u]!;
-      p[v] = at[v]!;
+    }
+    if (acc.size === 0) {
+      p[u] = at[u] ?? 0;
+      p[v] = at[v] ?? 0;
       const c = this.cellAt(p[0], p[1], p[2]);
-      if (c >= 0) acc.set(c, 4 * hu * hv);
+      if (c >= 0) {
+        acc.set(c, 4 * hu * hv);
+      }
     }
     return { cells: [...acc.keys()], area: [...acc.values()] };
   }
 
   /**
    * An opening in the case's wall (a grille, a slot): air goes through to the room. `wall` 0..5 is -x, +x, -y, +y, -z, +z; `centre` is where on that wall
-   * (the other two axes count); `open` is the share of the area that passes air. The cells next to the wall get their conductance by their area on it.
+   * (the other two axes count); `hole.open` is the share of the area that passes air. The cells next to the wall get their conductance by their area on it.
    */
-  vent(wall: number, centre: V3, shape: Shape, open: number): void {
-    const axis = (wall >> 1) as 0 | 1 | 2,
+  vent(wall: number, centre: V3, hole: Shape & { open: number }): void {
+    const axis = wallAxis(wall),
       hi = (wall & 1) === 1,
-      half = this.h[axis]! / 2,
+      half = this.h[axis] / 2,
       at: V3 = [centre[0], centre[1], centre[2]];
     at[axis] = hi ? this.max[axis] : this.min[axis];
-    const f = this.footprint(at, axis, shape, hi ? -half : half);
-    f.cells.forEach((c, n) => {
-      this.ground[c]! += (open * f.area[n]!) / half;
-    });
+    const f = this.footprint(at, axis, { ...hole, shift: hi ? -half : half });
+    for (const [n, c] of f.cells.entries()) {
+      this.ground[c] = (this.ground[c] ?? 0) + (hole.open * (f.area[n] ?? 0)) / half;
+    }
   }
 }

@@ -1,18 +1,18 @@
 // Load file (ticket #37; SPEC §5.5). A readable file opens the Load confirm screen and starts nothing until the player answers it. An
 // unreadable file gives no question and a toast. Written before the coder's changes: the first rule fails until they land.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Game } from '@/worker/game/game';
-import type { Snapshot } from '@/worker/protocol';
+import type * as storeApi from '@/app/store';
+import type * as loadgameApi from '@/core/ui/panels/loadgame';
 
-vi.mock('@/app/store', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/app/store')>()),
-  startSim: vi.fn(),
+vi.mock(import('@/app/store'), async (importOriginal) => ({
+  ...(await importOriginal<typeof storeApi>()),
+  startSim: vi.fn<typeof storeApi.startSim>(),
 }));
-vi.mock('./Confirm', () => ({ askConfirm: vi.fn() }));
-vi.mock('../leave', () => ({ leaveGame: vi.fn() }));
+vi.mock(import('../leave'), () => ({ leaveGame: vi.fn<() => void>() }));
 
-let loadFromFile: typeof import('@/core/ui/panels/loadgame').loadFromFile;
-let store: typeof import('@/app/store');
+let loadFromFile: typeof loadgameApi.loadFromFile;
+let store: typeof storeApi;
 
 beforeEach(async () => {
   vi.resetModules();
@@ -29,13 +29,15 @@ beforeEach(async () => {
 });
 
 const goodFile = () =>
-  new File([JSON.stringify(new Game({ seed: 7 }).toSave())], 'save.json', { type: 'application/json' });
+  new File([JSON.stringify(new Game({ seed: 7 }).toSave())], 'save.json', {
+    type: 'application/json',
+  });
 
 describe('Load file', () => {
   it('an unreadable file starts nothing and says why in the toast', async () => {
     await loadFromFile(new File(['not json'], 'bad.json', { type: 'application/json' }));
     expect(vi.mocked(store.startSim)).not.toHaveBeenCalled();
-    expect(store.lastError.value).toMatch(/not a Pipeline City save/);
+    expect(store.lastError.value).toMatch(/not a Pipeline City save/u);
   });
 
   it('a readable file starts nothing until the Load confirm screen is answered (no autosave)', async () => {
@@ -44,7 +46,10 @@ describe('Load file', () => {
   });
 
   it('a readable file starts nothing until the Load confirm screen is answered (with an autosave)', async () => {
-    store.autosaveOffer.value = JSON.parse(JSON.stringify(new Game({ seed: 3 }).toSave()));
+    // oxlint-disable-next-line unicorn/prefer-structured-clone, typescript/no-unsafe-type-assertion -- the store reads an autosave as JSON gives it back, in the shape it was given
+    store.autosaveOffer.value = JSON.parse(JSON.stringify(new Game({ seed: 3 }).toSave())) as ReturnType<
+      Game['toSave']
+    >;
     await loadFromFile(goodFile());
     expect(vi.mocked(store.startSim)).not.toHaveBeenCalled();
   });
@@ -57,33 +62,33 @@ describe('a corrupt or incompatible save file', () => {
     'not JSON': 'not json',
     'JSON of the wrong shape': '{"version": 99}',
   };
-  for (const [name, body] of Object.entries(badFiles)) {
-    it(`(${name}) opens no Load confirm screen and starts nothing`, async () => {
-      const { loadOffer } = await import('@/core/ui/panels/loadgame');
-      await loadFromFile(new File([body], 'bad.json', { type: 'application/json' }));
-      expect(loadOffer.value).toBeNull();
-      expect(vi.mocked(store.startSim)).not.toHaveBeenCalled();
-    });
+  const cases = Object.entries(badFiles).map(([name, body]) => ({ name, body }));
+  it.each(cases)('($name) opens no Load confirm screen and starts nothing', async ({ body }) => {
+    const { loadOffer } = await import('@/core/ui/panels/loadgame');
+    await loadFromFile(new File([body], 'bad.json', { type: 'application/json' }));
+    expect(loadOffer.value).toBeNull();
+    expect(vi.mocked(store.startSim)).not.toHaveBeenCalled();
+  });
 
-    it(`(${name}) shows a plain message with a way forward, not the raw error`, async () => {
-      const { friendlyError } = await import('@/core/ui/logic');
-      await loadFromFile(new File([body], 'bad.json', { type: 'application/json' }));
-      const shown = friendlyError(store.lastError.value ?? '');
-      expect(shown).not.toMatch(/^Not now:/);
-      expect(shown).toMatch(/pick|choose|another|menu|try/i);
-    });
-  }
+  it.each(cases)('($name) shows a plain message with a way forward, not the raw error', async ({ body }) => {
+    const { friendlyError } = await import('@/core/ui/logic');
+    await loadFromFile(new File([body], 'bad.json', { type: 'application/json' }));
+    assert.exists(store.lastError.value);
+    const shown = friendlyError(store.lastError.value);
+    expect(shown).not.toMatch(/^Not now:/u);
+    expect(shown).toMatch(/pick|choose|another|menu|try/iu);
+  });
 });
 
 // A bad file while a game is on screen ends the game, so the player is back at the main menu (ticket #45). With no game running, nothing ends.
+/** A save file the game cannot read. */
+const bad = () => new File(['not json'], 'bad.json', { type: 'application/json' });
 describe('a bad save file and the main menu', () => {
-  const bad = () => new File(['not json'], 'bad.json', { type: 'application/json' });
-
   it('returns the player to the menu when a game is running', async () => {
     const { leaveGame } = await import('../leave');
-    store.snapshot.value = new Game({ seed: 7 }).snapshot() as Snapshot;
+    store.snapshot.value = new Game({ seed: 7 }).snapshot();
     await loadFromFile(bad());
-    expect(vi.mocked(leaveGame)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(leaveGame)).toHaveBeenCalledOnce();
   });
 
   it('does not end anything when no game is running', async () => {

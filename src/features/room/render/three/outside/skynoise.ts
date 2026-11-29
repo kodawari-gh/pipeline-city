@@ -20,9 +20,10 @@ const OCTAVES = 5;
 
 /** A hash of a lattice point to [0, 1). */
 function hash(x: number, y: number): number {
-  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  // oxlint-disable-next-line unicorn/prefer-math-trunc -- `| 0` wraps the sum to int32; Math.trunc does not
+  let h = (Math.imul(x, 374_761_393) + Math.imul(y, 668_265_263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1_274_126_177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4_294_967_296;
 }
 
 /** Periodic value noise at (u, v), in lattice cells, the lattice `cells` across. Smooth-stepped, as the live `noise`. */
@@ -64,7 +65,7 @@ export function bakeFbm(size = NOISE_SIZE, period = NOISE_PERIOD): Uint8Array {
       }
       const q = Math.round(s * 255),
         k = (j * size + i) * 4;
-      out[k] = out[k + 1] = out[k + 2] = out[k + 3] = q;
+      out.fill(q, k, k + 4);
     }
   }
   return out;
@@ -77,7 +78,8 @@ export function skyNoise(): DataTexture {
   if (!baked) {
     const t = new DataTexture(bakeFbm(), NOISE_SIZE, NOISE_SIZE, RGBAFormat, UnsignedByteType);
     t.colorSpace = NoColorSpace;
-    t.wrapS = t.wrapT = RepeatWrapping;
+    t.wrapS = RepeatWrapping;
+    t.wrapT = RepeatWrapping;
     t.generateMipmaps = true;
     t.minFilter = LinearMipmapLinearFilter;
     t.magFilter = LinearFilter;

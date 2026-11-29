@@ -1,7 +1,5 @@
-/// <reference types="vitest/config" />
-import { defineConfig } from 'vite';
-import { configDefaults } from 'vitest/config';
-import preact from '@preact/preset-vite';
+import { configDefaults, defineConfig } from 'vitest/config';
+import preactPreset from '@preact/preset-vite';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { HEAVY_TESTS } from './tools/heavy-tests.ts';
@@ -27,7 +25,7 @@ export default defineConfig(({ command }) => ({
   base: './',
   // Per checkout, not in node_modules: swarm worktrees share one node_modules through a link (docs/agents/board.json shareDeps).
   cacheDir: '.cache/vite',
-  plugins: [preact()],
+  plugins: [preactPreset()],
   resolve: { alias: { '@': fileURLToPath(new URL('src', import.meta.url)) } },
   worker: { format: 'es' },
   define: { __BUILD__: JSON.stringify(command === 'serve' ? 'dev' : buildHash()) },
@@ -40,7 +38,13 @@ export default defineConfig(({ command }) => ({
     projects: [
       {
         extends: true,
-        test: { name: 'fast', sequence: { groupOrder: 1 }, exclude: [...EXCLUDE, ...HEAVY_TESTS, BROWSER_TESTS] },
+        test: {
+          name: 'fast',
+          sequence: { groupOrder: 1 },
+          exclude: [...EXCLUDE, ...HEAVY_TESTS, BROWSER_TESTS],
+          // A test that takes 2 s alone can pass the 5 s default when all workers are busy.
+          testTimeout: 15_000,
+        },
       },
       {
         extends: true,

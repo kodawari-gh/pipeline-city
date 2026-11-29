@@ -7,79 +7,89 @@
 // Columns: fps, p50, p95, max (ms) and % over 16.7 ms, over the drawn frames (the frames that draw into a canvas on the page, as in bench-modes),
 // and n (drawn frames counted). Writes JSON to out.json (default /tmp/bench-costs.json). It reports; nothing here passes or fails.
 // `game-max` (default): a sandbox with the assembled machine, so the machine hide has something to hide. `game`: a new campaign.
-// The throttle default (4) follows the phone runs of bench-modes: read the frame times as CPU cost. Only the probe below is added to the page.
+// The throttle default (4) follows the phone runs of bench-modes: read the frame times as CPU cost. Only the probe of `bench-costs-page.mjs`
+// is added to the page.
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
+import {
+  allLights,
+  lowTier,
+  machineLightsOff,
+  mediumShadows,
+  probeDraws,
+  probeFrames,
+  rendererName,
+  showPanel,
+  startPokes,
+  startRecord,
+  stopPokes,
+  stopRecord,
+} from './bench-costs-page.mjs';
+import { firstLine, log, step } from './bench-step.mjs';
+
+/** @typedef {import('playwright-core').Page} Page */
+/** @typedef {import('playwright-core').BrowserContext} Context */
 
 const args = process.argv.slice(2);
-const flag = (n, d) => {
-  const i = args.indexOf('--' + n);
-  return i < 0 ? d : args[i + 1];
+const flag = (/** @type {string} */ n, /** @type {string} */ d) => {
+  const i = args.indexOf(`--${n}`);
+  return i === -1 ? d : args[i + 1];
 };
 const out =
   args.find((a, i) => a.endsWith('.json') && !(args[i - 1] ?? '').startsWith('--')) ?? '/tmp/bench-costs.json';
 // the device: razr-fold-folded from bench-modes.mjs (485x997 CSS px, the cover screen; DPR 2.225 is an ASSUMPTION: `pixelRatio` caps dpr at 2, so 2 or more gives the same canvas)
-const [W, H, DPR] = [485, 997, 2.225];
+const W = 485,
+  H = 997,
+  DPR = 2.225;
 const DEVICE = 'razr-fold-folded';
-const THROTTLE = Number(flag('throttle', 4));
-const MS = Number(flag('ms', 3000));
+const THROTTLE = Number(flag('throttle', '4'));
+const MS = Number(flag('ms', '3000'));
 const MODE = flag('mode', 'game-max');
-if (!['game', 'game-max'].includes(MODE)) throw new Error('--mode: game or game-max');
+if (MODE !== 'game' && MODE !== 'game-max') {
+  throw new Error('--mode: game or game-max');
+}
 const ALL = ['base', 'shadows', 'lights-all', 'hide-city', 'hide-machine', 'hide-both', 'hide-machine-lights'];
-const CASES = flag('cases', ALL.join(',')).split(',');
-for (const c of CASES) if (!ALL.includes(c)) throw new Error(`--cases: one of ${ALL.join(', ')}`);
+const CASES = (flag('cases', ALL.join(',')) ?? '').split(',');
+if (CASES.some((c) => !ALL.includes(c))) {
+  throw new Error(`--cases: one of ${ALL.join(', ')}`);
+}
 const BUDGET = 1000 / 60;
-const PORT = Number(process.env.PORT || 5196),
+const envPort = process.env.PORT ?? '';
+const PORT = Number(envPort === '' ? 5196 : envPort),
   url = `http://localhost:${PORT}/?debug=1&tier=low`;
 
-// every step logs its start and its end, and fails with its name after its own limit, so a stall shows as an error, not as silence
-const T0 = Date.now();
-const log = (m) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1)}s] ${m}`);
-const step = (name, ms, fn) => {
-  const s = Date.now();
-  log(`${name} ...`);
-  let timer;
-  const limit = new Promise((_, rej) => {
-    timer = setTimeout(() => rej(new Error(`"${name}" did not finish in ${ms / 1000} s`)), ms);
-  });
-  return Promise.race([fn(), limit])
-    .then(
-      (r) => {
-        log(`${name} ok (${((Date.now() - s) / 1000).toFixed(1)} s)`);
-        return r;
-      },
-      (e) => {
-        log(`${name} FAILED: ${e.message.split('\n')[0]}`);
-        throw e;
-      },
-    )
-    .finally(() => clearTimeout(timer));
-};
 // the limits (ms): the first page load (cold Vite and SwiftShader may be slow), the menu clicks, the HUD
-const BOOT = 90000,
-  CLICK = 30000,
-  HUD = 60000;
+const BOOT = 90_000,
+  CLICK = 30_000,
+  HUD = 60_000;
 
-const up = async () => {
+async function up() {
   try {
-    return (await fetch(url)).ok;
+    const res = await fetch(url);
+    return res.ok;
   } catch {
     return false;
   }
-};
+}
+/** @type {import('node:child_process').ChildProcess | null} */
 let server = null;
 if (!(await up())) {
   log(`starting vite on ${PORT}`);
   server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--port', String(PORT), '--strictPort'], {
     stdio: 'ignore',
   });
-  for (let i = 0; i < 100 && !(await up()); i++) await new Promise((r) => setTimeout(r, 300));
-  if (!(await up())) throw new Error(`vite did not answer on ${url} in 30 s`);
+  for (let i = 0; i < 100 && !(await up()); i++) {
+    await sleep(300);
+  }
+  if (!(await up())) {
+    throw new Error(`vite did not answer on ${url} in 30 s`);
+  }
 }
 // the ANGLE flag is Windows-only (the owner's PC). On Linux, forcing d3d11 makes the GPU process fall back to swiftshader-webgl, so it is left out.
 const ANGLE = process.platform === 'win32' ? ['--use-angle=d3d11'] : [];
-const browser = await step('launch chrome', 30000, () =>
+const browser = await step('launch chrome', 30_000, async () =>
   chromium.launch({
     headless: true,
     channel: 'chrome',
@@ -93,212 +103,173 @@ const browser = await step('launch chrome', 30000, () =>
     ],
   }),
 );
-log(`chrome flags: ${ANGLE.join(' ') || '(no ANGLE flag)'} on ${process.platform}`);
-const stop = async () => {
-  await browser.close().catch(() => {});
+log(`chrome flags: ${ANGLE.length > 0 ? ANGLE.join(' ') : '(no ANGLE flag)'} on ${process.platform}`);
+
+async function stop() {
   try {
+    await browser.close();
     server?.kill();
   } catch {
     /* gone */
   }
-};
+}
 
-// in the page, before the game: the frame intervals, and the drawn ones (a frame that draws with the default framebuffer bound)
-const probe = () => {
-  const c = { rec: false, last: 0, all: [], drawn: [], dlast: 0, hit: false };
-  const off = new WeakMap();
-  for (const G of [WebGL2RenderingContext, WebGLRenderingContext]) {
-    const P = G.prototype;
-    for (const name of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
-      const o = P[name];
-      if (o)
-        P[name] = function (...a) {
-          if (!off.get(this) && this.canvas.isConnected) c.hit = true;
-          return o.apply(this, a);
-        };
+/** A fresh context and page with the probe, which logs the page's errors. */
+async function openPage() {
+  const ctx = await step('new browser context', CLICK, async () =>
+    browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DPR, hasTouch: true, isMobile: true }),
+  );
+  const p = await step('new page', CLICK, async () => ctx.newPage());
+  await p.addInitScript(probeDraws);
+  await p.addInitScript(probeFrames);
+  p.on('pageerror', (e) => {
+    log(`page error: ${e.message.slice(0, 200)}`);
+  });
+  p.on('console', (m) => {
+    if (m.type() === 'error') {
+      log(`page console error: ${m.text().slice(0, 200)}`);
     }
-    const bind = P.bindFramebuffer;
-    P.bindFramebuffer = function (t, fb) {
-      if (t === 0x8d40 || t === 0x8ca9) off.set(this, !!fb);
-      return bind.call(this, t, fb);
-    };
+  });
+  p.on('crash', () => {
+    log('page CRASHED (the renderer died; the page cannot finish)');
+  });
+  return { ctx, p };
+}
+
+/** Loads the menu, slows the CPU, sets Low and keeps the game awake. @param {Context} ctx @param {Page} p */
+async function load(ctx, p) {
+  await step('goto', BOOT, async () => p.goto(url, { waitUntil: 'domcontentloaded', timeout: BOOT }));
+  await step('menu visible ("Build my PC")', BOOT, async () =>
+    p.waitForSelector('text=Build my PC', { timeout: BOOT }),
+  );
+  const gl = await step('WebGL renderer', CLICK, async () => p.evaluate(rendererName));
+  log(`GL renderer: ${gl}`);
+  const cdp = await ctx.newCDPSession(p);
+  if (THROTTLE > 1) {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
   }
-  const tick = (t) => {
-    if (c.rec && c.last) c.all.push(t - c.last);
-    if (c.hit && c.rec && c.last) {
-      if (c.dlast) c.drawn.push(c.last - c.dlast);
-      c.dlast = c.last;
-    }
-    c.hit = false;
-    c.last = t;
-    requestAnimationFrame(tick);
+  // Low, as the tier is: the frame limit off, so the frame time shows the headroom (as bench-modes does)
+  await step('set tier low', CLICK, async () => p.evaluate(lowTier));
+  await step('pointer pokes', CLICK, async () => p.evaluate(startPokes));
+}
+
+/** From the menu into the game. @param {Page} p */
+async function startGame(p) {
+  // the panel covers the menu's New game button: hidden for the menu clicks, shown again before the case
+  await step('hide debug panel (menu)', CLICK, async () => p.evaluate(showPanel, false));
+  await step('New game', CLICK, async () => p.click('text=New game', { timeout: CLICK }));
+  await step('new-game screen (#ng-title)', CLICK, async () => p.waitForSelector('#ng-title', { timeout: CLICK }));
+  if (MODE === 'game-max') {
+    await step('Sandbox', CLICK, async () => p.click('.ng-back >> text=Sandbox', { timeout: CLICK }));
+    await step('Assembled machine', CLICK, async () => p.click('text=Assembled machine', { timeout: CLICK }));
+  } else {
+    await step('No, I know the game', CLICK, async () => p.click('text=No, I know the game', { timeout: CLICK }));
+  }
+  // (bench-modes clicks Start with a plain click; here the click does not wait for a navigation that never comes, the HUD wait below does)
+  await step('Start', CLICK, async () =>
+    // oxlint-disable-next-line typescript/no-deprecated -- the option still ends the click's wait for a navigation, and no other option does
+    p.click('.ng-back button.primary', { noWaitAfter: true, timeout: CLICK }),
+  );
+  await step('hud (header.hud)', HUD, async () => p.waitForSelector('header.hud', { timeout: HUD }));
+  await step('flight in from the room', 10_000, async () => p.waitForTimeout(4000)); // (the flight in from the room)
+  await step('show debug panel (case)', CLICK, async () => p.evaluate(showPanel, true));
+}
+
+/** The case's change, made in the page before the measure (`base` changes nothing). @param {Page} p @param {string} name */
+async function apply(p, name) {
+  const press = async (/** @type {string} */ button) => {
+    await p.getByRole('button', { name: button, exact: true }).click({ timeout: CLICK });
   };
-  requestAnimationFrame(tick);
-  window.__cost = {
-    start: () => {
-      c.all = [];
-      c.drawn = [];
-      c.dlast = 0;
-      c.last = 0;
-      c.hit = false;
-      c.rec = true;
-    },
-    stop: () => {
-      c.rec = false;
-      return { all: c.all, drawn: c.drawn };
-    },
+  if (name === 'shadows') {
+    await p.evaluate(mediumShadows);
+  }
+  if (name === 'lights-all') {
+    await p.evaluate(allLights);
+  }
+  if (name === 'hide-city' || name === 'hide-both') {
+    await press('Hide city');
+  }
+  if (name === 'hide-machine' || name === 'hide-both') {
+    await press('Hide machine');
+  }
+  if (name === 'hide-machine-lights') {
+    await p.evaluate(machineLightsOff);
+  }
+}
+
+/** One case on its own page: the frame intervals of the drawn frames, in ms. @param {string} name */
+async function runCase(name) {
+  const { ctx, p } = await openPage();
+  await load(ctx, p);
+  await startGame(p);
+  await step(`case change: ${name}`, CLICK, async () => apply(p, name));
+  await step('settle', 10_000, async () => p.waitForTimeout(2500)); // settle after the change
+  const s = await step('measure', MS + CLICK, async () => {
+    await p.evaluate(startRecord);
+    await p.waitForTimeout(MS);
+    return p.evaluate(stopRecord);
+  });
+  await step('close page', CLICK, async () => p.evaluate(stopPokes));
+  await ctx.close();
+  return s.drawn;
+}
+
+const pct = (/** @type {number[]} */ a, /** @type {number} */ k) =>
+  a[Math.min(a.length - 1, Math.floor(a.length * k))] ?? 0;
+const r1 = (/** @type {number} */ v) => Math.round(v * 10) / 10;
+
+/** @param {string} name @param {number[]} drawn */
+function rowOf(name, drawn) {
+  const d = drawn.toSorted((a, b) => a - b);
+  let sum = 0;
+  for (const x of d) {
+    sum += x;
+  }
+  const mean = sum / Math.max(1, d.length);
+  return {
+    case: name,
+    n: d.length,
+    fps: r1(d.length > 0 ? 1000 / mean : 0),
+    p50: r1(pct(d, 0.5)),
+    p95: r1(pct(d, 0.95)),
+    max: r1(d.at(-1) ?? 0),
+    over16: r1((100 * d.filter((x) => x > BUDGET).length) / Math.max(1, d.length)),
   };
-};
+}
 
-// the ?debug panel sits over the menu's New game button, so it is hidden while the menu is used and shown again before the case (display only;
-// the panel's own rule is not changed). Found by its Hide city button: that button's parent is the panel.
-const setPanel = (p, shown) =>
-  p.evaluate((on) => {
-    const b = [...document.querySelectorAll('button')].find((x) => x.textContent === 'Hide city');
-    if (b) b.parentElement.parentElement.style.display = on ? '' : 'none';
-    return !!b;
-  }, shown);
+/** One line of the table. @param {(string | number)[]} cells the case, fps, p50, p95, max, over the budget and n */
+function line(cells) {
+  const widths = [0, 7, 8, 8, 8, 10, 7];
+  return cells.map((v, i) => (i === 0 ? String(v).padEnd(13) : String(v).padStart(widths[i] ?? 0))).join('');
+}
 
-// the case's change, made in the page before the measure (`base` changes nothing)
-const apply = async (p, name) => {
-  if (name === 'shadows')
-    await p.evaluate(async () => {
-      const G = await import('/src/app/graphics.ts');
-      G.setGraphic('shadows', 2);
-    });
-  if (name === 'lights-all')
-    await p.evaluate(async () => {
-      const G = await import('/src/app/graphics.ts');
-      G.setGraphic('lights', 0);
-    });
-  if (name === 'hide-city' || name === 'hide-both')
-    await p.getByRole('button', { name: 'Hide city', exact: true }).click({ timeout: CLICK });
-  if (name === 'hide-machine' || name === 'hide-both')
-    await p.getByRole('button', { name: 'Hide machine', exact: true }).click({ timeout: CLICK });
-  // dev only: the machine's two PointLights (its RGB and the spill through the glass), off, through the board's parts
-  if (name === 'hide-machine-lights')
-    await p.evaluate(() => {
-      const m = window.__board.parts().machine;
-      m.rgb.visible = false;
-      m.spill.visible = false;
-    });
-};
-
-const pct = (a, k) => (a.length ? a[Math.min(a.length - 1, Math.floor(a.length * k))] : 0);
-const r1 = (v) => Math.round(v * 10) / 10;
+/** @type {ReturnType<typeof rowOf>[]} */
 const rows = [];
 try {
   console.log(`${DEVICE} ${W}x${H} @${DPR}x, Low, CPU /${THROTTLE}, ${MODE}, ${MS} ms per case (drawn frames)`);
-  console.log(
-    'case'.padEnd(13) +
-      'fps'.padStart(7) +
-      'p50'.padStart(8) +
-      'p95'.padStart(8) +
-      'max'.padStart(8) +
-      `>${BUDGET.toFixed(1)}ms`.padStart(10) +
-      'n'.padStart(7),
-  );
+  console.log(line(['case', 'fps', 'p50', 'p95', 'max', `>${BUDGET.toFixed(1)}ms`, 'n']));
   // one game for all cases would carry state between them, so each case gets its own page
   for (const name of CASES) {
     log(`case ${name}`);
-    const ctx = await step('new browser context', CLICK, () =>
-      browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DPR, hasTouch: true, isMobile: true }),
-    );
-    const p = await step('new page', CLICK, () => ctx.newPage());
-    await p.addInitScript(probe);
-    p.on('pageerror', (e) => log(`page error: ${e.message.slice(0, 200)}`));
-    p.on('console', (m) => {
-      if (m.type() === 'error') log(`page console error: ${m.text().slice(0, 200)}`);
-    });
-    p.on('crash', () => log('page CRASHED (the renderer died; the page cannot finish)'));
-    await step('goto', BOOT, () => p.goto(url, { waitUntil: 'domcontentloaded', timeout: BOOT }));
-    await step('menu visible ("Build my PC")', BOOT, () => p.waitForSelector('text=Build my PC', { timeout: BOOT }));
-    const gl = await step('WebGL renderer', CLICK, () =>
-      p.evaluate(() => {
-        const g = document.createElement('canvas').getContext('webgl2');
-        const d = g && g.getExtension('WEBGL_debug_renderer_info');
-        return g ? (d ? g.getParameter(d.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)) : 'no WebGL2';
-      }),
-    );
-    log(`GL renderer: ${gl}`);
-    const cdp = await ctx.newCDPSession(p);
-    if (THROTTLE > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
-    // Low, as the tier is: the frame limit off, so the frame time shows the headroom (as bench-modes does)
-    await step('set tier low', CLICK, () =>
-      p.evaluate(async () => {
-        const G = await import('/src/app/graphics.ts');
-        G.setTier('low');
-        G.setGraphic('fps', 0);
-      }),
-    );
-    await step('pointer pokes', CLICK, () =>
-      p.evaluate(() => {
-        window.__bmPoke = setInterval(() => window.dispatchEvent(new Event('pointermove')), 2000);
-      }),
-    );
-    // the panel covers the menu's New game button: hidden for the menu clicks, shown again before the case
-    await step('hide debug panel (menu)', CLICK, () => setPanel(p, false));
-    await step('New game', CLICK, () => p.click('text=New game', { timeout: CLICK }));
-    await step('new-game screen (#ng-title)', CLICK, () => p.waitForSelector('#ng-title', { timeout: CLICK }));
-    if (MODE === 'game-max') {
-      await step('Sandbox', CLICK, () => p.click('.ng-back >> text=Sandbox', { timeout: CLICK }));
-      await step('Assembled machine', CLICK, () => p.click('text=Assembled machine', { timeout: CLICK }));
-    } else await step('No, I know the game', CLICK, () => p.click('text=No, I know the game', { timeout: CLICK }));
-    // (bench-modes clicks Start with a plain click; here the click does not wait for a navigation that never comes, the HUD wait below does)
-    await step('Start', CLICK, () => p.click('.ng-back button.primary', { noWaitAfter: true, timeout: CLICK }));
-    await step('hud (header.hud)', HUD, () => p.waitForSelector('header.hud', { timeout: HUD }));
-    await step('flight in from the room', 10000, () => p.waitForTimeout(4000)); // (the flight in from the room)
-    await step('show debug panel (case)', CLICK, () => setPanel(p, true));
-    await step(`case change: ${name}`, CLICK, () => apply(p, name));
-    await step('settle', 10000, () => p.waitForTimeout(2500)); // settle after the change
-    let s;
-    await step('measure', MS + CLICK, async () => {
-      await p.evaluate(() => window.__cost.start());
-      await p.waitForTimeout(MS);
-      return p.evaluate(() => window.__cost.stop());
-    }).then((r) => {
-      s = r;
-    });
-    await step('close page', CLICK, () => p.evaluate(() => clearInterval(window.__bmPoke)));
-    await ctx.close();
-
-    const d = [...s.drawn].sort((a, b) => a - b);
-    const mean = d.reduce((a, b) => a + b, 0) / Math.max(1, d.length);
-    const row = {
-      case: name,
-      n: d.length,
-      fps: r1(d.length ? 1000 / mean : 0),
-      p50: r1(pct(d, 0.5)),
-      p95: r1(pct(d, 0.95)),
-      max: r1(d[d.length - 1] ?? 0),
-      over16: r1((100 * d.filter((x) => x > BUDGET).length) / Math.max(1, d.length)),
-    };
+    const row = rowOf(name, await runCase(name));
     rows.push(row);
-    console.log(
-      `${name.padEnd(13)}${String(row.fps).padStart(7)}${String(row.p50).padStart(8)}${String(row.p95).padStart(8)}${String(row.max).padStart(8)}${(row.over16 + '%').padStart(10)}${String(row.n).padStart(7)}`,
-    );
+    console.log(line([name, row.fps, row.p50, row.p95, row.max, `${row.over16}%`, row.n]));
   }
-  writeFileSync(
-    out,
-    JSON.stringify(
-      {
-        when: new Date().toISOString(),
-        device: DEVICE,
-        size: `${W}x${H}@${DPR}`,
-        tier: 'low',
-        mode: MODE,
-        throttle: THROTTLE,
-        ms: MS,
-        budgetMs: r1(BUDGET),
-        rows,
-      },
-      null,
-      1,
-    ),
-  );
+  const report = {
+    when: new Date().toISOString(),
+    device: DEVICE,
+    size: `${W}x${H}@${DPR}`,
+    tier: 'low',
+    mode: MODE,
+    throttle: THROTTLE,
+    ms: MS,
+    budgetMs: r1(BUDGET),
+    rows,
+  };
+  writeFileSync(out, JSON.stringify(report, null, 1));
   console.log(`wrote ${out}`);
-} catch (e) {
-  console.error(`bench-costs stopped: ${e.message.split('\n')[0]}`);
+} catch (error) {
+  console.error(`bench-costs stopped: ${firstLine(error)}`);
   process.exitCode = 1;
 } finally {
   await stop();

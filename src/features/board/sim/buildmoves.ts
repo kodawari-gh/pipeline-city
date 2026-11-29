@@ -1,7 +1,8 @@
 // The two moves of the Build session on a part: take it out, or fit one. Each asks the game why it refuses before anything moves, then runs the whole job
 // (`buildscript.ts`, `buildfit.ts`). No history here: that is the session's (`buildsession.ts`).
 import type { Game } from '@/worker/game/game';
-import { boardSlots, freeSlots, slotAccepts, slotFits, uninstall } from './board';
+import { boardSlots, freeSlots, slotAccepts, slotFits } from './board';
+import { uninstall } from './boardEdit';
 import { FitJob } from './buildfit';
 import { RemovalJob, assemble, stateOf } from './buildscript';
 import type { Shown } from './buildspecs';
@@ -63,7 +64,7 @@ function fitRefusal(g: Game, item: string, slot: string): string | null {
   if (occupant !== undefined) {
     uninstall(board, occupant.id);
   }
-  const r = g.placeInto(board, item, slot);
+  const r = g.placeInto({ board, specId: item, slotId: slot });
   return r.ok ? null : `${name} does not fit: ${r.reason}`;
 }
 
@@ -104,7 +105,7 @@ export function putIn(g: Game, ask: { item: string; drop?: string | undefined },
       ? removalPlan(graph, devNode(occupant.id))
       : removalPlanAll(
           graph,
-          accessBlockers(g.board, slot, spec.kind, item).filter((n) => graph.has(n)),
+          accessBlockers({ board: g.board, slotId: slot, kind: spec.kind, specId: item }).filter((n) => graph.has(n)),
         ),
     steps = assemble(g.board, plan);
   if (steps.length === 0) {

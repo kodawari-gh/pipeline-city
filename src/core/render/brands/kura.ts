@@ -1,7 +1,8 @@
 // kura, drives (docs/brands/kura.md).
-import { fill, poly, type Brand } from './kit';
+import { fill, poly } from './kit';
+import type * as kitTypes from './kit';
 
-export const kura: Brand = {
+export const kura: kitTypes.Brand = {
   id: 'kura',
   word: 'kura',
   makes: 'drives',
@@ -11,7 +12,9 @@ export const kura: Brand = {
   aspect: 1,
   lockup: { cap: 0.6, gap: 0.26 },
   mark: (c, ink, acc) => {
-    const box = (y0: number, y1: number) => poly(c, [0.1, y0, 0.9, y0, 0.9, y1, 0.1, y1]);
+    const box = (y0: number, y1: number) => {
+      poly(c, [0.1, y0, 0.9, y0, 0.9, y1, 0.1, y1]);
+    };
     // the ridge over a heavy hip roof, its eaves running past the walls
     poly(c, [0.27, 0, 0.73, 0, 0.73, 0.06, 0.27, 0.06]);
     poly(c, [0.34, 0.06, 0.66, 0.06, 1, 0.27, 1, 0.33, 0, 0.33, 0, 0.27]);

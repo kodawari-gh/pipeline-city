@@ -1,21 +1,12 @@
-import { useState } from 'preact/hooks';
+import type { JSX } from 'preact';
 import { Icon } from '@/core/ui/kit/Icons';
-import { Meter } from '@/core/ui/kit/Meter';
 import type { Snapshot } from '@/worker/game/game';
-import type { CoreLive } from '../../cpu/sim/pipesnap';
-import type { IconName } from '../../economy/ui/shop/picker';
-import { allocModel, bottleneck, fmtBytes, resourceRows, type AllocDrive, type ResRow } from './osui';
+import { Monitor, Procs } from './OsMonitor';
+import type { OsHistory, OsTab } from './ostabs';
+import * as osui from './osui';
 
 // The OS window's pages, as views of one snapshot (docs/OS.md "OS menu"): the game's window (`OsPanel.tsx`, the worker's snapshot and the store's actions) and Build my PC's
 // OS sheet (`BuildOs.tsx`, the stage's machine) draw the same four pages. Nothing here reads the store.
-
-export type OsTab = 'monitor' | 'procs' | 'disks' | 'apps';
-export const OS_TABS: { id: OsTab; label: string; icon: IconName }[] = [
-  { id: 'monitor', label: 'Performance', icon: 'cpu' },
-  { id: 'procs', label: 'Processes', icon: 'slot' },
-  { id: 'disks', label: 'Disk allocation', icon: 'disk' },
-  { id: 'apps', label: 'Apps', icon: 'bolt' },
-];
 
 /** What the disk page changes: the machine's own actions (the game sends them to the worker; Build my PC's stage runs them on its game). */
 export interface OsActions {
@@ -24,212 +15,19 @@ export interface OsActions {
   setDataReserve: (deviceId: string, blocks: number | null) => void;
 }
 
-const HISTORY = 60;
-/** Rolling load history per resource, sampled while the window is open (the graphs of a task manager). */
-export type OsHistory = Map<string, number[]>;
-export function sampleHistory(history: OsHistory, rows: ResRow[], times = 1): void {
-  for (const r of rows) {
-    const h = history.get(r.id) ?? new Array<number>(HISTORY).fill(0);
-    // (`times`: seconds that went by since the last sample, when the screen drew less often than the machine ticked)
-    for (let i = 0; i < Math.min(times, HISTORY); i++) h.push(r.load ?? 0);
-    while (h.length > HISTORY) h.shift();
-    history.set(r.id, h);
-  }
-}
-
-/** A filled line graph of the last samples; `big` draws grid lines. */
-function Graph({ h, level, big }: { h: number[]; level: string; big?: boolean }) {
-  const pts = h.map(
-    (v, i) => `${((i + (HISTORY - h.length)) / (HISTORY - 1)) * 100},${(1 - Math.min(1, Math.max(0, v))) * 100}`,
-  );
-  const line = pts.join(' ');
-  return (
-    <svg class={`os-graph ${level}`} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-      {big &&
-        [25, 50, 75].map((y) => (
-          <line key={y} x1="0" x2="100" y1={y} y2={y} class="grid" vector-effect="non-scaling-stroke" />
-        ))}
-      {pts.length > 1 && <polygon points={`${pts[0]!.split(',')[0]},100 ${line} 100,100`} class="area" />}
-      {pts.length > 1 && <polyline points={line} class="ln" vector-effect="non-scaling-stroke" />}
-    </svg>
-  );
-}
-
-function Tile({ r, h, on, onPick }: { r: ResRow; h: number[]; on: boolean; onPick: () => void }) {
-  return (
-    <button class={`os-tile ${r.level}${on ? ' sel' : ''}`} onClick={onPick} aria-current={on}>
-      <Graph h={h} level={r.level} />
-      <span class="os-tile-txt">
-        <b>
-          <Icon name={r.icon} size={11} /> {r.label}
-        </b>
-        <span>{r.text}</span>
-      </span>
-    </button>
-  );
-}
-
-/**
- * The processor's logical cores, the ones that share a hardware core side by side: lit while a job runs on one, dim while the OS has it parked, outlined while it waits for work. A
- * job on several lit cores at once is a threaded job; several jobs on several cores are a machine that runs programs side by side.
- */
-function CoreStrip({ s }: { s: Snapshot }) {
-  const live = s.cores?.live;
-  if (!s.powered || !live || live.length < 2) return null;
-  const hw = new Map<number, CoreLive[]>();
-  for (const c of live) hw.set(c.hw, [...(hw.get(c.hw) ?? []), c]);
-  const busy = live.filter((c) => !c.parked && c.job !== 0).length;
-  return (
-    <div class="os-cores">
-      <span class="os-cores-head">
-        Cores <b>{busy}</b> of {live.length} working
-      </span>
-      <div class="os-cores-row" role="img" aria-label={`${busy} of ${live.length} logical cores working`}>
-        {[...hw.entries()].map(([k, cs]) => (
-          <span key={k} class="os-core" title={cs.length > 1 ? `Core ${k}: ${cs.length} logical cores` : `Core ${k}`}>
-            {cs.map((c) => (
-              <i
-                key={c.core}
-                class={c.parked ? 'parked' : c.job !== 0 ? 'busy' : 'idle'}
-                title={`Logical core ${c.core}: ${c.parked ? 'parked by the OS' : c.job !== 0 ? 'running a job' : 'waiting for work'}`}
-              />
-            ))}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Detail({ r, h, s }: { r: ResRow; h: number[]; s: Snapshot }) {
-  return (
-    <div class={`os-detail ${r.level}`}>
-      <div class="os-detail-head">
-        <span class="os-detail-name">
-          <Icon name={r.icon} size={18} /> {r.label}
-        </span>
-        <b class="os-big">{r.load !== null ? `${Math.round(r.load * 100)}%` : r.text}</b>
-      </div>
-      <div class="os-chart">
-        <Graph h={h} level={r.level} big />
-      </div>
-      <div class="os-axis">
-        <span>60 s ago</span>
-        <span>now</span>
-      </div>
-      {r.load !== null && <Meter value={r.load} level={r.level} label={r.label} text={r.text} />}
-      <div class="os-stats">
-        <b>{r.text}</b>
-        <span>{r.detail}</span>
-      </div>
-      {r.id === 'cpu' && <CoreStrip s={s} />}
-      {r.advice && <div class={`os-advice ${r.level}`}>{r.advice}</div>}
-    </div>
-  );
-}
-
-/** The performance tab: graph tiles on the left, the chosen part in full on the right. */
-function Monitor({ s, history }: { s: Snapshot; history: OsHistory }) {
-  const [pick, setPick] = useState<string>('cpu');
-  const rows = resourceRows(s);
-  const b = bottleneck(rows);
-  const cur = rows.find((r) => r.id === pick) ?? rows[0];
-  const of = (r: ResRow): number[] => history.get(r.id) ?? [];
-  return (
-    <div class="os-perf">
-      <div class="os-tiles">
-        {rows.map((r) => (
-          <Tile key={r.id} r={r} h={of(r)} on={r === cur} onPick={() => setPick(r.id)} />
-        ))}
-      </div>
-      <div class="os-main">
-        <div class={`os-banner ${!s.powered ? 'off' : b ? b.level : 'ok'}`}>
-          <span class="os-pulse" />
-          <b>{!s.powered ? 'The machine is off' : b ? `Bottleneck: ${b.label}` : 'Nothing holds the machine back'}</b>
-          {s.powered && b ? (
-            <span>{b.text}</span>
-          ) : (
-            !s.powered && <span>Switch it on to see live numbers. The graphs fill in as it works.</span>
-          )}
-        </div>
-        {cur && <Detail r={cur} h={of(cur)} s={s} />}
-      </div>
-    </div>
-  );
-}
-
-const STATE_LABEL = { running: 'Running', queued: 'Waiting', result: 'Done' } as const;
-
-/** The job queue as a process table. */
-function Procs({ s }: { s: Snapshot }) {
-  const os = s.os;
-  if (!os) return null;
-  const { used, slots } = os.spool;
-  return (
-    <div class="os-procs">
-      <CoreStrip s={s} />
-      <div class="os-table">
-        <div
-          class="os-slots"
-          title={`${used} of ${slots} queue slots hold a job. ${os.programSlots} program slots run them.`}
-        >
-          <span>Queue slots</span>
-          <span class="os-slotbar" role="img" aria-label={`${used} of ${slots} queue slots in use`}>
-            <i style={{ width: `${slots > 0 ? (used / slots) * 100 : 0}%` }} />
-          </span>
-          <b>
-            {used}/{slots}
-          </b>
-        </div>
-        <div class="os-tr os-th">
-          <span>Job</span>
-          <span>State</span>
-          <span>Slot</span>
-          <span>Ahead</span>
-        </div>
-        {os.queue.length === 0 && (
-          <div class="os-empty">
-            <Icon name="slot" size={16} /> Nothing queued. A job waits here until a program slot is free.
-          </div>
-        )}
-        {os.queue.map((q) => (
-          <div key={`${q.slot}:${q.keyId}`} class={`os-tr ${q.state}`}>
-            <span class="os-job">{q.label}</span>
-            <span>
-              <i class={`os-dot ${q.state}`} /> {STATE_LABEL[q.state]}
-            </span>
-            <span class="mono">{q.slot}</span>
-            <span class="mono">{q.ahead >= 0 ? q.ahead : '-'}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 /** The reserve slider's step in blocks: 16 blocks (4 KiB), the size of one spool slot. */
 const RESERVE_STEP = 16;
 
-function DriveCard({ d, slotBytes, room, act }: { d: AllocDrive; slotBytes: number; room: number; act: OsActions }) {
+/** The drive's space as a bar, and the legend that names its parts. */
+function DriveSpace({ d }: { d: osui.AllocDrive }) {
   const share = (v: number) => `${d.capacity > 0 ? (v / d.capacity) * 100 : 0}%`;
-  // The slider tops out at what fits on the drive and what the kernel table still has room for.
-  const top = Math.max(d.slots, Math.min(d.max, d.slots + room));
-  // The reserve slider moves in steps of one spool slot's size, up to what the drive has free besides the reserve itself.
-  const stepBytes = RESERVE_STEP * 256;
-  const reserveSteps = Math.round((d.reserveBytes ?? 0) / stepBytes);
-  const reserveTop = Math.max(reserveSteps, Math.floor((d.freeBytes + d.reserveFree + d.dataBytes) / stepBytes));
   return (
-    <div class={`os-alloc${d.why ? ' off' : ''}`} title={d.why ?? undefined}>
-      <div class="kv">
-        <span>
-          <Icon name="disk" size={12} /> {d.label}
-        </span>
-        <b>{fmtBytes(d.capacity)}</b>
-      </div>
+    <>
       <div
         class="os-diskbar"
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an img element cannot hold the bar segments
         role="img"
-        aria-label={`${d.label}: system ${fmtBytes(d.osBytes)}, files ${fmtBytes(d.usedBytes)}, spool ${fmtBytes(d.spoolBytes)}, datasets ${fmtBytes(d.dataBytes)}, free ${fmtBytes(d.freeBytes)}`}
+        aria-label={`${d.label}: system ${osui.fmtBytes(d.osBytes)}, files ${osui.fmtBytes(d.usedBytes)}, spool ${osui.fmtBytes(d.spoolBytes)}, datasets ${osui.fmtBytes(d.dataBytes)}, free ${osui.fmtBytes(d.freeBytes)}`}
       >
         <i class="sys" style={{ width: share(d.osBytes) }} />
         <i class="files" style={{ width: share(d.usedBytes) }} />
@@ -237,120 +35,199 @@ function DriveCard({ d, slotBytes, room, act }: { d: AllocDrive; slotBytes: numb
         <i class="data" style={{ width: share(d.dataBytes) }} />
         <i class="rsv" style={{ width: share(d.reserveFree) }} />
       </div>
-      <div class="os-legend">
-        {d.osBytes > 0 && (
-          <span>
-            <i class="sys" />
-            system {fmtBytes(d.osBytes)}
-          </span>
-        )}
+      <DriveLegend d={d} />
+    </>
+  );
+}
+
+function DriveLegend({ d }: { d: osui.AllocDrive }) {
+  return (
+    <div class="os-legend">
+      {d.osBytes > 0 && (
         <span>
-          <i class="files" />
-          files {fmtBytes(d.usedBytes)}
+          <i class="sys" />
+          system {osui.fmtBytes(d.osBytes)}
         </span>
+      )}
+      <span>
+        <i class="files" />
+        files {osui.fmtBytes(d.usedBytes)}
+      </span>
+      <span>
+        <i class="spool" />
+        spool {osui.fmtBytes(d.spoolBytes)}
+      </span>
+      <span>
+        <i class="data" />
+        datasets {osui.fmtBytes(d.dataBytes)}
+      </span>
+      {d.reserveBytes !== null && (
         <span>
-          <i class="spool" />
-          spool {fmtBytes(d.spoolBytes)}
+          <i class="rsv" />
+          reserved {osui.fmtBytes(d.reserveFree)}
         </span>
-        <span>
-          <i class="data" />
-          datasets {fmtBytes(d.dataBytes)}
-        </span>
-        {d.reserveBytes !== null && (
-          <span>
-            <i class="rsv" />
-            reserved {fmtBytes(d.reserveFree)}
-          </span>
-        )}
-        <span>
-          <i class="free" />
-          free {fmtBytes(d.freeBytes)}
-        </span>
+      )}
+      <span>
+        <i class="free" />
+        free {osui.fmtBytes(d.freeBytes)}
+      </span>
+    </div>
+  );
+}
+
+/** Why the OS cannot use this drive, with the format button when formatting would fix it. */
+function DriveBlocked({ d, why, act }: { d: osui.AllocDrive; why: string; act: OsActions }) {
+  return (
+    <>
+      <div class="mute sub">
+        {d.needsFormat
+          ? 'This drive is not formatted yet, so the OS cannot put a spool or datasets on it. Formatting wipes it.'
+          : why}
       </div>
-      {d.why ? (
-        <>
-          <div class="mute sub">
-            {d.needsFormat
-              ? 'This drive is not formatted yet, so the OS cannot put a spool or datasets on it. Formatting wipes it.'
-              : d.why}
-          </div>
-          {d.needsFormat && (
-            <div class="os-actions">
-              <button
-                class="chip ok"
-                disabled={!!d.formatWhy}
-                title={d.formatWhy ?? 'Format this drive for the OS'}
-                onClick={() => act.formatDrive(d.deviceId)}
-              >
-                Format drive
-              </button>
-              {d.formatWhy && <span class="mute sub">{d.formatWhy}</span>}
-            </div>
-          )}
-        </>
+      {d.needsFormat && (
+        <div class="os-actions">
+          <button
+            type="button"
+            class="chip ok"
+            disabled={d.formatWhy !== null}
+            title={d.formatWhy ?? 'Format this drive for the OS'}
+            onClick={() => {
+              act.formatDrive(d.deviceId);
+            }}
+          >
+            Format drive
+          </button>
+          {d.formatWhy !== null && <span class="mute sub">{d.formatWhy}</span>}
+        </div>
+      )}
+    </>
+  );
+}
+
+interface DriveProps {
+  d: osui.AllocDrive;
+  slotBytes: number;
+  room: number;
+  act: OsActions;
+}
+
+function SpoolSlider({ d, slotBytes, room, act }: DriveProps) {
+  // The slider tops out at what fits on the drive and what the kernel table still has room for.
+  const top = Math.max(d.slots, Math.min(d.max, d.slots + room));
+  return (
+    <label class="scale-row" title={`Each slot keeps one waiting job and takes ${osui.fmtBytes(slotBytes)}.`}>
+      <span>spool slots</span>
+      <input
+        type="range"
+        data-cue="ui_slider_tick"
+        min={0}
+        max={top}
+        step={1}
+        value={Math.min(d.alloc ?? d.slots, top)}
+        disabled={top === 0}
+        aria-label={`Spool slots on ${d.label}`}
+        onInput={(e) => {
+          act.setSpoolAlloc(d.deviceId, Number(e.currentTarget.value));
+        }}
+      />
+      <b class="value">{d.alloc ?? `auto (${d.slots})`}</b>
+    </label>
+  );
+}
+
+function ReserveSlider({ d, act }: { d: osui.AllocDrive; act: OsActions }) {
+  // The reserve slider moves in steps of one spool slot's size, up to what the drive has free besides the reserve itself.
+  const stepBytes = RESERVE_STEP * 256;
+  const reserveSteps = Math.round((d.reserveBytes ?? 0) / stepBytes);
+  const reserveTop = Math.max(reserveSteps, Math.floor((d.freeBytes + d.reserveFree + d.dataBytes) / stepBytes));
+  return (
+    <label
+      class="scale-row"
+      title="Room kept for the datasets of cloud contracts. The spool cannot use it. With no reserve, datasets and spool share the free room."
+    >
+      <span>dataset reserve</span>
+      <input
+        type="range"
+        data-cue="ui_slider_tick"
+        min={0}
+        max={reserveTop}
+        step={1}
+        value={Math.min(reserveSteps, reserveTop)}
+        aria-label={`Dataset reserve on ${d.label}`}
+        onInput={(e) => {
+          act.setDataReserve(d.deviceId, Number(e.currentTarget.value) * RESERVE_STEP);
+        }}
+      />
+      <b class="value">{d.reserveBytes === null ? 'none' : osui.fmtBytes(d.reserveBytes)}</b>
+    </label>
+  );
+}
+
+/** A button that takes one of the drive's settings back to its default. */
+function ResetAction({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <div class="os-actions">
+      <button type="button" class="chip idle" onClick={onClick}>
+        {label}
+      </button>
+    </div>
+  );
+}
+
+function DriveControls({ d, act }: { d: osui.AllocDrive; act: OsActions }) {
+  return (
+    <>
+      <ReserveSlider d={d} act={act} />
+      {d.reserveBytes !== null && (
+        <ResetAction
+          label="No reserve"
+          onClick={() => {
+            act.setDataReserve(d.deviceId, null);
+          }}
+        />
+      )}
+      {d.alloc !== null && (
+        <ResetAction
+          label="Automatic"
+          onClick={() => {
+            act.setSpoolAlloc(d.deviceId, null);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function DriveCard({ d, slotBytes, room, act }: DriveProps) {
+  return (
+    <div class={`os-alloc${d.why === null ? '' : ' off'}`} title={d.why ?? undefined}>
+      <div class="kv">
+        <span>
+          <Icon name="disk" size={12} /> {d.label}
+        </span>
+        <b>{osui.fmtBytes(d.capacity)}</b>
+      </div>
+      <DriveSpace d={d} />
+      {d.why === null ? (
+        <SpoolSlider d={d} slotBytes={slotBytes} room={room} act={act} />
       ) : (
-        <label class="scale-row" title={`Each slot keeps one waiting job and takes ${fmtBytes(slotBytes)}.`}>
-          <span>spool slots</span>
-          <input
-            type="range"
-            data-cue="ui_slider_tick"
-            min={0}
-            max={top}
-            step={1}
-            value={Math.min(d.alloc ?? d.slots, top)}
-            disabled={top === 0}
-            aria-label={`Spool slots on ${d.label}`}
-            onInput={(e) => act.setSpoolAlloc(d.deviceId, Number(e.currentTarget.value))}
-          />
-          <b class="value">{d.alloc === null ? `auto (${d.slots})` : d.alloc}</b>
-        </label>
+        <DriveBlocked d={d} why={d.why} act={act} />
       )}
-      {!d.why && (
-        <label
-          class="scale-row"
-          title="Room kept for the datasets of cloud contracts. The spool cannot use it. With no reserve, datasets and spool share the free room."
-        >
-          <span>dataset reserve</span>
-          <input
-            type="range"
-            data-cue="ui_slider_tick"
-            min={0}
-            max={reserveTop}
-            step={1}
-            value={Math.min(reserveSteps, reserveTop)}
-            aria-label={`Dataset reserve on ${d.label}`}
-            onInput={(e) => act.setDataReserve(d.deviceId, Number(e.currentTarget.value) * RESERVE_STEP)}
-          />
-          <b class="value">{d.reserveBytes === null ? 'none' : fmtBytes(d.reserveBytes)}</b>
-        </label>
-      )}
-      {!d.why && d.reserveBytes !== null && (
-        <div class="os-actions">
-          <button class="chip idle" onClick={() => act.setDataReserve(d.deviceId, null)}>
-            No reserve
-          </button>
-        </div>
-      )}
-      {!d.why && d.alloc !== null && (
-        <div class="os-actions">
-          <button class="chip idle" onClick={() => act.setSpoolAlloc(d.deviceId, null)}>
-            Automatic
-          </button>
-        </div>
-      )}
+      {d.why === null && <DriveControls d={d} act={act} />}
     </div>
   );
 }
 
 /** Disk allocation: how each drive's space splits between the system, your files and spool slots for waiting jobs. */
 function Disks({ s, act }: { s: Snapshot; act: OsActions }) {
-  const m = allocModel(s);
-  if (!m)
+  const m = osui.allocModel(s);
+  if (!m) {
     return (
       <section>
         <div class="mute sub">Install an OS to allocate disk space.</div>
       </section>
     );
+  }
   const room = Math.max(0, m.cap - m.total);
   return (
     <>
@@ -362,8 +239,8 @@ function Disks({ s, act }: { s: Snapshot; act: OsActions }) {
           </b>
         </div>
         <div class="mute sub">
-          A slot keeps one waiting job: {fmtBytes(m.slotBytes)} of disk and 64 B of RAM. This OS holds {m.cap} at most.{' '}
-          {m.pending ? 'The machine is on: changes apply at the next power-on.' : 'Changes apply now.'}
+          A slot keeps one waiting job: {osui.fmtBytes(m.slotBytes)} of disk and 64 B of RAM. This OS holds {m.cap} at
+          most. {m.pending ? 'The machine is on: changes apply at the next power-on.' : 'Changes apply now.'}
         </div>
       </section>
       {m.drives.map((d) => (
@@ -388,7 +265,17 @@ function Apps() {
 }
 
 /** The page of one tab, for a machine with an OS (the caller says what a machine without one shows). */
-export function OsBody({ tab, s, act, history }: { tab: OsTab; s: Snapshot; act: OsActions; history: OsHistory }) {
+export function OsBody({
+  tab,
+  s,
+  act,
+  history,
+}: {
+  tab: OsTab;
+  s: Snapshot;
+  act: OsActions;
+  history: OsHistory;
+}): JSX.Element {
   return (
     <>
       {tab === 'monitor' && <Monitor s={s} history={history} />}

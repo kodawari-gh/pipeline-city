@@ -1,7 +1,7 @@
 /** How much of the city is built: 'high' is the full city, 'low' the cut one for the Low tier (docs: low-city-draws design). */
 export type CityDetail = 'high' | 'low';
 
-/** At Low, the rings (`RINGS` in towers.ts) from the window that stay real buildings; the rest are one mesh of plain blocks. */
+/** At Low, the rings (`RINGS` in `towers/rings.ts`) from the window that stay real buildings; the rest are one mesh of plain blocks. */
 export const LOW_NEAR_RINGS = 2;
 /** At Low, `sweptMerge` cuts the streets by cells of the ground this size (m). */
 export const LOW_CELL = 96;
@@ -29,8 +29,22 @@ export const CITY_CUTS = [
 type CityCut = (typeof CITY_CUTS)[number];
 export type CityCuts = Readonly<Record<CityCut, boolean>>;
 
-const cuts = (on: boolean | ReadonlySet<string>): CityCuts =>
-  Object.fromEntries(CITY_CUTS.map((c) => [c, on === true || (on !== false && on.has(c))])) as CityCuts;
+const cuts = (on: boolean | ReadonlySet<string>): CityCuts => {
+  const has = (c: CityCut): boolean => on === true || (on !== false && on.has(c));
+  return {
+    cadence: has('cadence'),
+    far: has('far'),
+    streets: has('streets'),
+    furniture: has('furniture'),
+    trees: has('trees'),
+    steam: has('steam'),
+    fleet: has('fleet'),
+    palette: has('palette'),
+    facade: has('facade'),
+    sky: has('sky'),
+    clock: has('clock'),
+  };
+};
 
 /**
  * Which cuts apply. High: none, whatever the query says. Low with no `citycuts`: all, on every browser (Firefox had none until CITY-05:
@@ -38,9 +52,13 @@ const cuts = (on: boolean | ReadonlySet<string>): CityCuts =>
  * only those named (`none`, an empty list or unknown names: no cut).
  */
 export function parseCityCuts(search: string, detail: CityDetail): CityCuts {
-  if (detail !== 'low') return cuts(false);
+  if (detail !== 'low') {
+    return cuts(false);
+  }
   const q = new URLSearchParams(search).get('citycuts');
-  if (q === null) return cuts(true);
+  if (q === null) {
+    return cuts(true);
+  }
   return cuts(new Set(q.split(',').map((s) => s.trim().toLowerCase())));
 }
 

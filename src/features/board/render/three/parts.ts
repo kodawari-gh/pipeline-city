@@ -34,14 +34,15 @@ import { radiatorGrade } from '../cooler';
 import type { ArtSet } from './artset3d';
 import type { Lying } from './routerboard3d';
 import type { JackLamps } from './rj45jack3d';
-import type { Chips3D } from './chips3d';
+import type { ChipKind, FaceAt, TracesAt } from './chips3d';
 import type { PhyChip } from './phychip3d';
 import { CPU_Z, cpuModel } from './cpu3d';
 import { coolerFoot, coolerModel, radiatorModel } from './cooler3d';
 import type { Model, RadiatorAt } from './cooler3d';
 import { caseFan, fanDepth, fanPart } from './fans3d';
 import type { FanFit, Spin } from './fans3d';
-import { HINGE_Z, cardModel, standIn } from './card3d';
+import { HINGE_Z, standIn } from './card3d';
+import { cardModel } from './cardmodel3d';
 import type { Card3D } from './card3d';
 import { rearFanScrews } from './casedetail3d';
 import { sinkBody } from './sink3d';
@@ -55,6 +56,7 @@ import type { basementPlan } from './basement3d';
 import { modelOf } from './models3d';
 import { nvmeLook, nvmeStick } from './nvme3d';
 import { tpmDieFace, tpmDieFade, tpmModel, TPM_Z } from './tpm3d';
+import type * as tpm3dTypes from './tpm3d';
 import { dieShown, ramStick, stickFade } from './ram3d';
 import type { RamMap3D } from './rammap3d';
 
@@ -69,7 +71,9 @@ export interface Reveal {
 /** One stick of the memory bank, as the live memory map paints it. */
 type RamStickEntry = ConstructorParameters<typeof RamMap3D>[0][number];
 /** A live chip face or a card's live copper, for `Machine3D` to give to `Chips3D` (`face`, `traces`). */
-type ChipEntry = { face: Parameters<Chips3D['face']> } | { traces: Parameters<Chips3D['traces']> };
+type ChipEntry =
+  | { face: [parent: Object3D, kind: ChipKind, rect: FaceAt['rect'], z: number, slot?: string] }
+  | { traces: [parent: Object3D, slot: string, lanes: TracesAt['lanes'], z: number, band?: TracesAt['band']] };
 
 /** The machine's shared lists, as one part (or the machine's own pieces) fills them. */
 export interface Lists {
@@ -155,14 +159,24 @@ export const emptyLists = (): Lists => ({
 
 /** The slot's number (`dimm3` is 3). */
 export const idx = (slot: string): number => Number(/\d+$/u.exec(slot)?.[0] ?? 0);
-export const grow = (r: RectLike, e: number): RectLike => ({ x: r.x - e, y: r.y - e, w: r.w + 2 * e, h: r.h + 2 * e });
+export const grow = (r: RectLike, e: number): RectLike => ({
+  x: r.x - e,
+  y: r.y - e,
+  w: r.w + 2 * e,
+  h: r.h + 2 * e,
+});
 export const union = (a: RectLike, b: RectLike): RectLike => {
   const x = Math.min(a.x, b.x),
     y = Math.min(a.y, b.y);
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
 };
 /** A stick's rect on the board. */
-export const dimmRect = (i: number): RectLike => ({ x: DIMM_X(i), y: DIMM_Y(i), w: DIMM_W, h: DIMM_H });
+export const dimmRect = (i: number): RectLike => ({
+  x: DIMM_X(i),
+  y: DIMM_Y(i),
+  w: DIMM_W,
+  h: DIMM_H,
+});
 
 /**
  * Run `apply` every frame with the zoom seen at the centre of `r` (depth `z`). For the camera zoom there, wherever the view centre is,
@@ -281,7 +295,7 @@ function coolerPart(k: Kit, spec: SpecOf<'cooler'>): Built {
   }
   if (lowDetail()) {
     const f = coolerFoot(k.visual);
-    fade.add(onBoard(footShade(f.r, COOLER_SHADE.reach, COOLER_SHADE.peak, f.round)));
+    fade.add(onBoard(footShade(f.r, { ...COOLER_SHADE, round: f.round })));
   }
   b.fades.push(fade);
   const pump = spec.loop !== undefined;
@@ -307,7 +321,8 @@ function ramPart(k: Kit, spec: SpecOf<'ram'>): Built {
   const { b, d } = k,
     i = idx(d.slot),
     r = dimmRect(i);
-  const st = ramStick(spec.visual, Boolean(spec.ecc), r, spec.name, { art: k.ctx.art, T: k.ctx.T, spec });
+  const dies = { art: k.ctx.art, T: k.ctx.T, spec };
+  const st = ramStick(spec.visual, r, { ecc: Boolean(spec.ecc), label: spec.name, dies });
   k.g.add(st.root);
   b.spins.push(...st.spins);
   b.fades.push(st.spreader);
@@ -331,7 +346,7 @@ function cardPart(k: Kit, spec: SpecOf<'gpu' | 'npu' | 'nic'>): Built {
   const { b, d, visual } = k,
     i = idx(d.slot),
     { kind } = spec;
-  const c = cardModel(k.ctx.art, k.ctx.T, kind, visual, i, d.slot);
+  const c = cardModel(k.ctx, { kind, visual, slot: i, id: d.slot });
   model(k, c);
   c.pose(0);
   b.obstacles.push(c.root);
@@ -359,12 +374,11 @@ function cardPart(k: Kit, spec: SpecOf<'gpu' | 'npu' | 'nic'>): Built {
  */
 function tpmPart(k: Kit): Built {
   const { b, d, ctx } = k;
-  // oxlint-disable-next-line eslint/max-params -- the face callback's signature is `tpmModel`'s
-  const face = (top: Group, r: RectLike, z: number, part: 'die' | 'lens'): void => {
+  const face = (top: Group, { part, ...r }: tpm3dTypes.TpmFace, z: number): void => {
     if (ctx.live) {
       b.chips.push({ face: [top, 'tpm', r, z + 2, d.slot] });
     } else if (part === 'die') {
-      const root = tpmDieFace(ctx.art, ctx.T, k.visual, top, r, z + 2);
+      const root = tpmDieFace({ art: ctx.art, T: ctx.T, visual: k.visual }, top, { r, z: z + 2 });
       b.reveals.push(
         revealOver(r, z + 2, (zoom) => {
           tpmDieFade(root, zoom, r.w);
@@ -382,7 +396,7 @@ function tpmPart(k: Kit): Built {
 
 /** At the basement's back corner, by its mains inlet (`psuUnit`); the shroud's panel over it answers the click. */
 function psuPart(k: Kit, spec: SpecOf<'psu'>): Built {
-  const u = psuUnit(k.ctx.plan, k.visual, spec.fan, spec.watts);
+  const u = psuUnit(k.ctx.plan, { visual: k.visual, fan: spec.fan, watts: spec.watts });
   k.g.add(u.root);
   tag(k.g, 'psu');
   skin(k, soft([u.body]));
@@ -403,7 +417,7 @@ function storagePart(k: Kit, spec: SpecOf<'storage'>): Built {
     b.reveals.push(revealAt(r, z, apply));
   };
   const body = driveBody(kind, d.slot),
-    mat = nvmeStick(k.g, body, nvmeLook(spec), { art: ctx.art, T: ctx.T, reveal });
+    mat = nvmeStick(k.g, body, { ...nvmeLook(spec), dies: { art: ctx.art, T: ctx.T, reveal } });
   skin(k, soft([mat]));
   const rail = railOf(d.id, k.g, DRIVE_DIE_ZOOM);
   if (rail) {
@@ -451,12 +465,12 @@ function sinkPart(k: Kit, spec: SpecOf<'vrm-sink' | 'ram-sink'>): Built {
   const { b, g } = k;
   g.userData['sink'] = true;
   b.obstacles.push(g);
-  const { spot, foot, skin: mats } = sinkBody(g, k.ctx.T, spec.kind, k.visual);
+  const { spot, foot, skin: mats } = sinkBody(g, k.ctx.T, { kind: spec.kind, visual: k.visual });
   skin(k, thermal(mats));
   const [fit] = fanFits(k);
   if (fit && spot) {
     const depth = fanDepth(fit.spec.size),
-      fan = fanPart(fit.spec, spot.w, depth);
+      fan = fanPart(fit.spec, spot.w, { depth });
     fan.root.position.set(spot.x + spot.w / 2, -(spot.y + spot.h / 2), foot + depth / 2);
     g.add(tag(fan.root, fit.id));
     b.powerRoots.push([fit.id, g]);
@@ -486,7 +500,7 @@ function fanPartOf(k: Kit, spec: SpecOf<'fan'>): Built {
     return false;
   }
   const rear = m.side === 'rear',
-    f = caseFan({ slot: d.slot, spec }, m.side, m.rect, rear ? REAR_ZC : FAN_ZC, FAN_MAX);
+    f = caseFan({ slot: d.slot, spec }, m.side, { rect: m.rect, zc: rear ? REAR_ZC : FAN_ZC, maxD: FAN_MAX });
   g.add(f.root);
   if (rear) {
     g.add(rearFanScrews());
@@ -577,7 +591,14 @@ export function buildPart(d: DeviceSnap, ctx: PartContext): PartBuild {
   if (gltf && fit) {
     b.keep.push(g); // (the model hides the children it replaces: they stay as they are)
     // oxlint-disable-next-line react-hooks/rules-of-hooks -- `useModel` loads a glTF model; it is not a React hook
-    useModel(g, gltf.url, fit, BOARD_Z + 180, BOARD_Z + 580, [...g.children], () => !tornDown(g), gltf.stretch);
+    useModel(g, gltf.url, {
+      r: fit,
+      z0: BOARD_Z + 180,
+      z1: BOARD_Z + 580,
+      stretch: gltf.stretch,
+      replace: [...g.children],
+      alive: () => !tornDown(g),
+    });
   }
   b.roots.push(g);
   return b;

@@ -6,7 +6,8 @@
 //   caches     optional tag-only L1 (one per SM) and one shared L2, on the CPU's `DataCache` (write-through, a store never fills a line);
 //              a line that hits in L1 returns after `l1Hit`, else asks the L2 (one request per cycle for the whole card), else card memory
 
-import { DataCache } from '@/features/cpu/sim/engines/common';
+import { DataCache } from '@/features/cpu/sim/engines/cache';
+import { must } from '../must';
 
 export interface GpuMemConfig {
   /** Memory banks a memory unit has. */
@@ -44,14 +45,18 @@ export interface MemAccess {
 /** Distinct line numbers for byte addresses, ascending. */
 export function coalesce(addrs: readonly number[], lineWords: number): number[] {
   const seen = new Set<number>();
-  for (const a of addrs) seen.add(Math.floor(a / 4 / lineWords));
-  return [...seen].sort((a, b) => a - b);
+  for (const a of addrs) {
+    seen.add(Math.floor(a / 4 / lineWords));
+  }
+  return [...seen].toSorted((a, b) => a - b);
 }
 
 /** Lines per bank (line % banks). */
 export function arbitrate(lines: readonly number[], banks: number): number[] {
-  const per = new Array<number>(banks).fill(0);
-  for (const l of lines) per[l % banks]!++;
+  const per = Array.from({ length: banks }, () => 0);
+  for (const l of lines) {
+    per[l % banks] = must(per[l % banks], 'memory bank') + 1;
+  }
   return per;
 }
 
@@ -68,19 +73,25 @@ export class GpuMemSystem {
   l2Misses = 0;
 
   constructor(readonly cfg: GpuMemConfig) {
-    if (cfg.banks < 1) throw new RangeError('a memory unit needs at least one bank');
-    if (cfg.lineWords < 1 || (cfg.lineWords & (cfg.lineWords - 1)) !== 0)
+    if (cfg.banks < 1) {
+      throw new RangeError('a memory unit needs at least one bank');
+    }
+    if (cfg.lineWords < 1 || (cfg.lineWords & (cfg.lineWords - 1)) !== 0) {
       throw new RangeError('lineWords must be a power of two');
+    }
     const lineBytes = Math.max(4, cfg.lineWords * 4);
+    const { l1Lines = 0, l2Lines = 0 } = cfg;
     this.l1 = Array.from({ length: cfg.sms ?? 1 }, () =>
-      (cfg.l1Lines ?? 0) > 0 ? new DataCache(cfg.l1Lines!, lineBytes, 0) : null,
+      l1Lines > 0 ? new DataCache({ lines: l1Lines, lineBytes, missPenalty: 0 }) : null,
     );
-    this.l2 = (cfg.l2Lines ?? 0) > 0 ? new DataCache(cfg.l2Lines!, lineBytes, 0) : null;
+    this.l2 = l2Lines > 0 ? new DataCache({ lines: l2Lines, lineBytes, missPenalty: 0 }) : null;
   }
 
   /** Cold caches and a free L2 port, as at power-on. The counters keep counting. */
   invalidate(): void {
-    for (const c of this.l1) c?.invalidate();
+    for (const c of this.l1) {
+      c?.invalidate();
+    }
     this.l2?.invalidate();
     this.l2Free = 0;
   }
@@ -93,20 +104,23 @@ export class GpuMemSystem {
     const perBank = arbitrate(lines, banks);
     const rounds = Math.max(1, ...perBank);
     const l1 = this.l1[sm] ?? null;
-    const served = new Array<number>(banks).fill(0); // lines of each bank served so far: the j-th one leaves in round j
+    const served = Array.from({ length: banks }, () => 0); // lines of each bank served so far: the j-th one leaves in round j
     let latency = 0,
       l1Hits = 0,
       l2Hits = 0,
       misses = 0;
     for (const line of lines) {
-      const round = served[line % banks]!++,
+      const round = must(served[line % banks], 'memory bank'),
         addr = line * lineWords * 4;
+      served[line % banks] = round + 1;
       let ready = round; // cycles after the issue at which this line's data is back
-      if (l1?.hit(addr)) {
+      if (l1?.hit(addr) === true) {
         ready += this.cfg.l1Hit ?? 1;
         l1Hits++;
       } else {
-        if (l1) this.l1Misses++;
+        if (l1) {
+          this.l1Misses++;
+        }
         if (this.l2) {
           const start = Math.max(now + round, this.l2Free);
           this.l2Free = start + 1;
@@ -130,7 +144,7 @@ export class GpuMemSystem {
     this.l1Hits += l1Hits;
     this.l2Hits += l2Hits;
     this.l2Misses += misses;
-    return { lines, perBank, rounds, latency: lines.length ? latency + 1 : 0, l1Hits, l2Hits, misses };
+    return { lines, perBank, rounds, latency: lines.length > 0 ? latency + 1 : 0, l1Hits, l2Hits, misses };
   }
 
   /** A store: write-through, no fill. It occupies the memory unit for its rounds and leaves nothing to wait for. */

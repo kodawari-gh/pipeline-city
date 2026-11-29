@@ -20,7 +20,6 @@
     "public/**",
     "res/**",
     "package-lock.json",
-    ".baseline/**",
     "e2e/shots/**",
     ".claude/worktrees/**",
     ".claude/swarm/**",

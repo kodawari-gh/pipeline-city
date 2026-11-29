@@ -2,13 +2,19 @@
 import { advance, handleMessage, newHost, recordCrash, takeCrash } from './host';
 import type { FromSim, ToSim } from './protocol';
 
-const post = (m: FromSim) => postMessage(m);
+const post = (m: FromSim) => {
+  postMessage(m);
+};
 const host = newHost();
 let last = performance.now();
 
 onmessage = (e: MessageEvent<ToSim>) => {
-  if (e.data.type === 'init') last = performance.now();
-  for (const m of handleMessage(host, e.data)) post(m);
+  if (e.data.type === 'init') {
+    last = performance.now();
+  }
+  for (const m of handleMessage(host, e.data)) {
+    post(m);
+  }
 };
 
 // At most ~10 snapshots per second, and only when something advanced.
@@ -18,10 +24,14 @@ setInterval(() => {
   try {
     const n = advance(host, now - last);
     last = now;
-    if (n > 0 && host.game) post({ type: 'snapshot', snapshot: host.game.snapshot() });
-  } catch (e) {
+    if (n > 0 && host.game) {
+      post({ type: 'snapshot', snapshot: host.game.snapshot() });
+    }
+  } catch (error) {
     last = now;
-    recordCrash(host, e);
+    recordCrash(host, error);
   }
-  for (const m of takeCrash(host)) post(m);
+  for (const m of takeCrash(host)) {
+    post(m);
+  }
 }, 100);

@@ -10,7 +10,7 @@ type Tone = 'compute' | 'queue' | 'lost' | 'none';
 export const fmtSize = (bytes: number): string => `${Math.round((bytes / 1024) * 10) / 10}K`;
 
 /** Dollars per tick, as small amounts read: `$0.3/s` (a tick is a game second). */
-export const fmtRate = (r: number): string => `$${r >= 10 ? r.toFixed(0) : r.toFixed(2).replace(/0$/, '')}/s`;
+export const fmtRate = (r: number): string => `$${r >= 10 ? r.toFixed(0) : r.toFixed(2).replace(/0$/u, '')}/s`;
 
 interface Fact {
   icon: 'disk' | 'clock' | 'dollar' | 'warn' | 'lock';
@@ -46,8 +46,9 @@ export function offerView(o: ContractOfferSnap): OfferView {
       title: `A read about every ${fmtTicks(o.readEvery)} that is not served in time costs this. Lost data costs ${fmtMoney(o.penalty)} and reputation.`,
     },
   ];
-  if (o.minDriveTier > 0)
+  if (o.minDriveTier > 0) {
     facts.push({ icon: 'lock', text: 'SSD or better', title: 'Reads come fast: a hard disk is too slow for it' });
+  }
   const choices = o.drives.filter((d) => d.why === null).map((d) => ({ deviceId: d.deviceId, name: d.name }));
   return {
     title: o.name,
@@ -76,21 +77,22 @@ export interface ActiveView {
   mirrored: boolean;
 }
 
+const ACTIVE_HEALTH: Record<ContractSnap['health'], ActiveView['health']> = {
+  ok: { tone: 'compute', label: 'Serving', hint: 'Reads are served: the OS is up and the drive is mounted.' },
+  unservable: {
+    tone: 'queue',
+    label: 'Cannot serve',
+    hint: 'The OS is down, the drive is not mounted or its queue is full: reads are missed and cost a fee.',
+  },
+  lost: {
+    tone: 'lost',
+    label: 'Data lost',
+    hint: 'The data is gone. The contract ends with a penalty at the next tick.',
+  },
+};
+
 export function activeView(c: ContractSnap): ActiveView {
-  const health: ActiveView['health'] =
-    c.health === 'ok'
-      ? { tone: 'compute', label: 'Serving', hint: 'Reads are served: the OS is up and the drive is mounted.' }
-      : c.health === 'unservable'
-        ? {
-            tone: 'queue',
-            label: 'Cannot serve',
-            hint: 'The OS is down, the drive is not mounted or its queue is full: reads are missed and cost a fee.',
-          }
-        : {
-            tone: 'lost',
-            label: 'Data lost',
-            hint: 'The data is gone. The contract ends with a penalty at the next tick.',
-          };
+  const health = ACTIVE_HEALTH[c.health];
   return {
     title: c.name,
     client: c.client,
@@ -113,7 +115,7 @@ const isContract = (e: JobLogEntry): boolean => e.contract !== undefined;
 export function splitLog(log: readonly JobLogEntry[]): { jobs: JobLogEntry[]; contracts: JobLogEntry[] } {
   return {
     jobs: log.filter((e) => !isContract(e)),
-    contracts: log.filter(isContract).sort((a, b) => b.end - a.end || b.id - a.id),
+    contracts: log.filter((e) => isContract(e)).toSorted((a, b) => b.end - a.end || b.id - a.id),
   };
 }
 
@@ -126,8 +128,12 @@ export interface FinishedView {
 }
 
 export function finishedView(e: JobLogEntry): FinishedView {
-  const c = e.contract!;
-  const label = e.outcome === 'completed' ? 'Held' : e.outcome === 'lost' ? 'Data lost' : 'Breached';
+  const c = e.contract;
+  if (!c) {
+    throw new Error(`log entry ${e.id} is not a contract`);
+  }
+  const labels: Record<string, string> = { completed: 'Held', lost: 'Data lost', breached: 'Breached' };
+  const label = labels[e.outcome] ?? 'Breached';
   const tone: Tone = e.outcome === 'completed' ? 'compute' : 'lost';
   const net = `${e.payout < 0 ? '-' : ''}${fmtMoney(Math.abs(e.payout))}`;
   return {
