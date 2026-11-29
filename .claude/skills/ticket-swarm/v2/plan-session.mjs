@@ -6,7 +6,7 @@ import { orb } from './marks.mjs';
 export const asking = (session) => session.decisions.filter((d) => d.status === 'asking' && !d.lookup);
 
 /** `Q1`, `Q2`, …: the questions in the order of the session. */
-const label = (session, d) => `Q${session.decisions.filter((x) => !x.lookup).indexOf(d) + 1}`;
+export const label = (session, d) => `Q${session.decisions.filter((x) => !x.lookup).indexOf(d) + 1}`;
 
 export const titleOf = ({ idea, issue }) => (idea ? idea.split('\n', 1)[0] : `Issue #${issue}`);
 

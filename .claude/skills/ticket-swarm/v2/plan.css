@@ -1,7 +1,7 @@
-/* The Plan view: the session on the left, the spec outline beside it. */
+/* The Plan view: the session on the left, the design tree in the middle, the spec outline on the right. */
 .plan.session {
   display: grid;
-  grid-template-columns: minmax(20rem, 1fr) 19rem;
+  grid-template-columns: minmax(20rem, 24rem) minmax(0, 1fr) 19rem;
   height: 100%;
 }
 
@@ -272,6 +272,173 @@
   background: var(--panel);
 }
 
+.plan-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  border-left: 1px solid var(--line);
+  background: radial-gradient(var(--line) 1px, transparent 1px) 0 0 / 1.5rem 1.5rem var(--canvas);
+}
+
+.plan-tree header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.plan .tree-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.tree-legend span {
+  display: flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.tree-scroll {
+  flex: none;
+  padding: 0.25rem;
+  overflow-x: auto;
+}
+
+.tree-graph {
+  position: relative;
+  margin-inline: auto;
+}
+
+.tree-graph > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.tree-graph > svg path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--green) 60%, transparent);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.tree-graph > svg path[data-to='locked'] {
+  stroke: var(--faint);
+  stroke-dasharray: 2 4;
+}
+
+.plan .tree-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  gap: 0;
+  padding: 0 0.625rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 0.75rem;
+  text-align: left;
+}
+
+.tree-node b,
+.tree-node small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tree-node b {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+}
+
+.tree-node b span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-node b > * {
+  min-width: 0;
+}
+
+.tree-node b > svg,
+.tree-node b > canvas {
+  flex: none;
+}
+
+.tree-node small {
+  color: var(--muted);
+  font-size: 0.6875rem;
+}
+
+.plan .tree-node[data-status='settled'] {
+  border-color: color-mix(in srgb, var(--green) 60%, var(--line));
+  background: color-mix(in srgb, var(--green) 8%, var(--panel));
+}
+
+.plan button.tree-node:disabled {
+  opacity: 1;
+}
+
+.plan button.tree-node:enabled {
+  cursor: pointer;
+}
+
+.plan button.tree-node:enabled:hover {
+  border-color: var(--green);
+}
+
+.plan .tree-node[data-status='asking'] {
+  border-color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 12%, var(--panel));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 35%, transparent);
+}
+
+.plan .tree-node[data-status='locked'] {
+  border-style: dashed;
+  background: var(--canvas);
+  color: var(--muted);
+}
+
+.tree-node[data-status='settled'] svg,
+.tree-legend [data-status='settled'] svg {
+  color: var(--green);
+}
+
+.tree-node[data-status='asking'] svg,
+.tree-legend [data-status='asking'] svg {
+  color: var(--blue);
+}
+
+.plan .plan-tree > .plan-note {
+  max-width: 30rem;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.tree-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.tree-choices button {
+  height: auto;
+  min-height: 1.75rem;
+  white-space: normal;
+}
+
+.plan .plan-tree h2,
 .plan .plan-outline h2,
 .plan .plan-saved h2 {
   color: var(--muted);
@@ -351,8 +518,13 @@
     height: auto;
   }
 
+  .plan-tree,
   .plan-outline {
     border-top: 1px solid var(--line);
     border-left: 0;
+  }
+
+  .plan.session > .plan-tree {
+    padding: 1rem;
   }
 }

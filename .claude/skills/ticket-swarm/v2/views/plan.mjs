@@ -1,8 +1,9 @@
-// The Plan view of HUD v2 (SPEC 5.5): the saved sessions, the rounds of one session as question cards, and the
-// spec outline beside them. `#plan` starts a feature; `#plan/<id>` is one session.
+// The Plan view of HUD v2 (SPEC 5.5): the saved sessions, the rounds of one session as question cards, the design
+// tree and the spec outline beside them. `#plan` starts a feature; `#plan/<id>` is one session.
 import { h } from '../dom.mjs';
 import { index } from '../plan-index.mjs';
 import { conversation, outline, thinking } from '../plan-session.mjs';
+import { designTree } from '../plan-tree.mjs';
 
 /** How old the data may be before a draw reads it again, and the wait between two reads of a running turn. */
 const FRESH_MS = 1000;
@@ -159,7 +160,7 @@ function parts() {
   if (data.error && !data.decisions) {
     return [h('p', { class: 'plan-note' }, data.error, ' ', h('a', { href: '#plan' }, 'All sessions'))];
   }
-  return key ? [conversation(ui, data), outline(data)] : [index(ui, data.sessions ?? [])];
+  return key ? [conversation(ui, data), designTree(ui, data), outline(data)] : [index(ui, data.sessions ?? [])];
 }
 
 export function render(el, _model, nav) {
