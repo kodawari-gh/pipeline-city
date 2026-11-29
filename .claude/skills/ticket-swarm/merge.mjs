@@ -18,8 +18,12 @@ export class SwarmMerge extends SwarmGates {
     }
     const files = git(p, 'diff', '--name-only', '--diff-filter=U').split(/\r?\n/u).filter(Boolean);
     let why = `stopped on conflicts in: ${files.join(', ')}`;
-    // Role branches: coder wins source files, tester wins test files.
-    if (side !== 'base' && files.every((f) => this.takeSide(p, f, side))) {
+    // Role branches: coder wins source files, tester wins test files. Not over a change that came from the base.
+    if (
+      side !== 'base' &&
+      !SwarmMerge.baseChanged(p, [this.baseOf(n), ref], files) &&
+      files.every((f) => this.takeSide(p, f, side))
+    ) {
       try {
         git(p, 'commit', '--no-edit');
         return;
@@ -41,6 +45,12 @@ Finish it: keep the ticket's intent and the other side's changes, make the repo'
     }
     cleanWorktree(p);
     throw critical(`merge of ${ref} ${why.split('\n')[0]}: ${out.summary}`);
+  }
+
+  /** True when the base changed one of `files` after `ref` left it: taking `ref`'s side would drop that change. */
+  static baseChanged(p, [base, ref], files) {
+    const fork = git(p, 'merge-base', ref, base).trim();
+    return git(p, 'diff', '--name-only', fork, base, '--', ...files).trim() !== '';
   }
 
   /** Settle one conflicted file by the role rule. False when git cannot. */
