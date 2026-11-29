@@ -242,6 +242,10 @@ export class SwarmBase {
   intRole(n) {
     return this.t(n).noTests ? 'coder' : 'merge';
   }
+  /** The branch ticket `n` starts from and lands on: of a sub-ticket, the integration branch of its source. */
+  baseOf(n) {
+    return this.t(n).base ?? this.base;
+  }
   coAuthor(model) {
     const name = this.sw.coAuthor[model] ?? `Claude ${model[0].toUpperCase()}${model.slice(1)}`;
     return `Co-Authored-By: ${name} <noreply@anthropic.com>`;

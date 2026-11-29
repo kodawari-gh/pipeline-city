@@ -46,7 +46,7 @@ export class SwarmWorktrees extends SwarmInstall {
       git(this.root, 'worktree', 'add', p, b);
       this.restoreWip(n, role, p);
     } else {
-      git(this.root, 'worktree', 'add', p, '-b', b, this.base);
+      git(this.root, 'worktree', 'add', p, '-b', b, this.baseOf(n));
     }
     return true;
   }
@@ -120,6 +120,22 @@ export class SwarmWorktrees extends SwarmInstall {
     if (ref) {
       this.emit(`#${n} cut by the pause; a copy of its uncommitted work is at ${ref}`);
     }
+  }
+
+  /** Commit the uncommitted work of a timed-out agent on its ticket branch. No hooks run: it can be half done. */
+  commitWip(n, cwd) {
+    if (!git(cwd, 'status', '--porcelain')) {
+      return;
+    }
+    const role = path.basename(cwd).replace(/^t\d+-/u, '');
+    const ref = this.saveRoleWip(n, role, cwd);
+    if (!ref) {
+      throw critical(`uncommitted work in ${cwd} could not be committed`);
+    }
+    git(cwd, 'update-ref', 'HEAD', ref);
+    git(cwd, 'reset', '-q');
+    git(this.root, 'update-ref', '-d', ref);
+    this.emit(`#${n} uncommitted ${role} work committed on ${branchName(n, role)}`);
   }
 
   /** The ref that holds the role's uncommitted work, or null when it could not be saved. */

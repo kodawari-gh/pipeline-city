@@ -265,5 +265,12 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #295 | 4 | sonnet high | PASS | node --test .claude/skills/ticket-swarm/ : could not run as written (Node 24 takes no directory argument: MODULE_NOT_FOUND before any test loads); ran the glob form below; node --test ... |
 | #114 | 1 | sonnet medium | FAIL | runner check failed: npm run test:fast |
 | #114 | 2 | sonnet medium | PASS | npx vitest run src/features/board/ui/buildhud.test.ts src/features/board/ui/buildtabs.test.ts src/features/board/sim/buildsession src/core/ui/scaling.test.ts: pass (7 files, 451 tests); T44_BROWSER=1 ... |
+| #304 | 1 | haiku medium | FAIL | runner check failed: npm run check |
+| #304 | 2 | haiku medium | PASS | node --test .claude/skills/ticket-swarm/ : FAILED as written. Node 24 does not take a directory argument (MODULE_NOT_FOUND). Same on base; not a branch defect.; node --test ... |
+| #305 | 1 | sonnet medium | FAIL | .claude/skills/ticket-swarm/optimizer.mjs: The trigger names do not match the tests: read the limits as`compactions`, `failRounds`, `cost`(not`maxCompactions`, `maxFails`, `maxCost`), read the FAIL count from `ticketState.failRounds`and the used triggers from`ticketState.triggered` (not ... |
+| #305 | 2 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/ : FAIL to start on Node 24 (a directory argument gives MODULE_NOT_FOUND; not a branch fault), replaced by the glob form below; node --test ... |
+| #306 | 1 | sonnet medium | FAIL | runner check failed: npm run check |
+| #306 | 2 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/ : did not run any tests (Node 24 does not accept a directory, MODULE_NOT_FOUND); replaced by the glob form below; node --test ... |
+| #307 | 1 | opus medium | PASS | node --test ".claude/skills/ticket-swarm/*.test.mjs": pass (292/292); node --test .claude/skills/ticket-swarm/ (literal ticket form): cannot run on Node 24.19, which loads the directory as a module ... |
 | #276 | 1 | sonnet medium | FAIL | src/core/ui/HudPhone.test.ts: The first test takes 1.9-2.3 s alone because it pays the first load of the HUD module graph. Load`@/core/ui/Hud`and`@/app/store`with a top-level`await import` as in HudTabs.test.ts (stub any globals the load needs), then measure it alone.; src/core/ui/Hud.test.ts: ... |
 | #276 | 2 | sonnet medium | PASS | npx vitest run --project fast --reporter=verbose: pass (438 files, 5577 passed, 8 skipped; 29 tests >=1 s under parallel load); same, the 24 files with those tests, --no-file-parallelism: pass (only ... |

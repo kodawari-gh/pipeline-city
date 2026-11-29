@@ -2,38 +2,18 @@
 import { getIssue, setStatus } from '../update-gh-board/board.mjs';
 import { branchName } from './base.mjs';
 import { StopError } from './errors.mjs';
-import { SwarmLand } from './land.mjs';
+import { routed, findingsNote, markRepeat } from './findings.mjs';
 import { ladderTier, softOrHardFail, tierName } from './ladder.mjs';
+import { SwarmOptimize } from './optimizer-run.mjs';
 import { settleWorkers, git, gitOk, cleanWorktree } from './proc.mjs';
 import { WORK_SCHEMA } from './schemas.mjs';
+import { OptimizeSignalError } from './signal.mjs';
 import { clip } from './text.mjs';
-
-/** The roles that work the next round: those the findings name, else every worker. */
-function routed(T, workers) {
-  const r = [...new Set(T.findings.map((f) => (T.noTests ? 'coder' : f.role)))];
-  return r.length > 0 ? r : workers;
-}
-
-function findingLine(f, i) {
-  const at = f.line ? `:${f.line}` : '';
-  const acceptance = f.acceptance ? ` (acceptance: ${f.acceptance})` : '';
-  const repeat = f.repeat ? ' [REPEATED: add a test that proves the fix]' : '';
-  return `${i + 1}. ${f.file}${at} ${f.problem}${acceptance}${repeat}`;
-}
 
 /** The step name of a work round that runs `roles`; null when it runs none. */
 function workStep(roles) {
   const names = ['coder', 'tester'].filter((r) => roles.includes(r)).map((r) => (r === 'coder' ? 'code' : 'test'));
   return names.join('+') || null;
-}
-
-/** The prompt text with the findings of the roles in `relaunch`. */
-function findingsNote(T, relaunch) {
-  if (T.findings.length === 0) {
-    return '';
-  }
-  const lines = T.findings.filter((f) => T.noTests || relaunch.includes(f.role)).map((f, i) => findingLine(f, i));
-  return `Reviewer findings to fix on your branch:\n${lines.join('\n')}\n`;
 }
 
 function workerLine(p, out) {
@@ -43,12 +23,7 @@ function workerLine(p, out) {
   return `${git(p, 'rev-parse', '--short', 'HEAD')}: ${out.summary.split(/\r?\n/u)[0].slice(0, 160)}${unmet}${warning}`;
 }
 
-/** The finding, marked as `repeat` when the last round already had it. */
-function markRepeat(f, prev) {
-  return { ...f, repeat: prev.has(`${f.file}|${f.problem}`) };
-}
-
-export class SwarmTicket extends SwarmLand {
+export class SwarmTicket extends SwarmOptimize {
   /** Mark the ticket running, move it to In progress and make its worktrees. Returns the issue. */
   async startTicket(n) {
     const T = this.t(n);
@@ -58,6 +33,7 @@ export class SwarmTicket extends SwarmLand {
     T.noTests = /^Tests:\s*none\b/imu.test(issue.body ?? '');
     this.save();
     setStatus(this.cfg, n, 'In progress');
+    this.ensureBase(n);
     await this.ensureWorktrees(n);
     return issue;
   }
@@ -75,9 +51,26 @@ export class SwarmTicket extends SwarmLand {
     );
   }
 
+  /** Run ticket `n`: its rounds until it lands or is split, or the landing of a split ticket. */
   async runTicket(n) {
+    if (this.t(n).split) {
+      return this.finishSplit(n);
+    }
+    this.ticketRuns.add(n);
+    try {
+      return await this.runRounds(n);
+    } finally {
+      this.ticketRuns.delete(n);
+    }
+  }
+
+  async runRounds(n) {
     const T = this.t(n);
     const issue = await this.startTicket(n);
+    // A rerun first finishes an optimizer answer that the tracker did not take.
+    if (T.answer && this.applyPending(n)) {
+      return;
+    }
     const planned = issue.item?.planned;
     const workers = this.roles(n).filter((r) => r !== 'merge');
     if (T.noTests) {
@@ -89,40 +82,90 @@ export class SwarmTicket extends SwarmLand {
       return this.land(n, issue, ladderTier(T, planned));
     }
     // A pause cut the workers of this round before a restart: the round goes on, it is not a new one.
-    let held = T.cut && T.rounds > 0 && T.heldRound === T.rounds;
+    let held = T.cut && T.rounds > 0 && T.heldRound === T.rounds ? 'pause' : null;
     let pending = this.reopen(n, workers) && !held;
     for (;;) {
       const tier = ladderTier(T, planned);
       if (!tier) {
         throw new StopError('ladder exhausted', 'exhausted');
       }
-      if (pending) {
-        this.emit(`#${n} round ${T.rounds} resumes at the round merge`);
-        relaunch = [];
-      } else if (held) {
-        relaunch = relaunch.filter((r) => !T.roundDone?.includes(r));
-        this.emit(`#${n} round ${T.rounds} resumes after the pause: ${relaunch.join(' + ') || 'round merge'}`);
-      } else {
-        await this.pauseGate();
-        T.rounds++;
-        this.save();
-        this.emit(`#${n} round ${T.rounds} ${tierName(tier)}: ${relaunch.join(' + ')}`);
-      }
-      pending = false;
-      held = false;
+      relaunch = await this.startRound(n, { tier, relaunch, held, pending });
       const round = { n, issue, tier };
+      const outcome = await this.playRound(round, relaunch, workers);
+      if (outcome === 'passed') {
+        await this.pauseGate();
+        return this.land(n, issue, tier);
+      }
+      if (await this.checkpoint(round, workers)) {
+        return;
+      }
+      // A timeout cut the round: it goes on where it was.
+      held = outcome === 'work' ? 'timeout' : null;
+      pending = outcome === 'merge';
+      relaunch = routed(T, workers);
+    }
+  }
+
+  /** Count a new round, unless a cut one goes on. Returns the roles that run in it. */
+  async startRound(n, { tier, relaunch, held, pending }) {
+    const T = this.t(n);
+    if (pending) {
+      this.emit(`#${n} round ${T.rounds} resumes at the round merge`);
+      return [];
+    }
+    if (held) {
+      const left = relaunch.filter((r) => !T.roundDone?.includes(r));
+      this.emit(`#${n} round ${T.rounds} resumes after the ${held}: ${left.join(' + ') || 'round merge'}`);
+      return left;
+    }
+    await this.pauseGate();
+    T.rounds++;
+    this.save();
+    this.emit(`#${n} round ${T.rounds} ${tierName(tier)}: ${relaunch.join(' + ')}`);
+    return relaunch;
+  }
+
+  /**
+   * Play one round. Returns 'passed' or 'failed', or the stage a timeout cut for the optimizer: 'work' (the
+   * workers) or 'merge' (the round merge, gates and review).
+   */
+  async playRound(round, relaunch, workers) {
+    const { n } = round;
+    const T = this.t(n);
+    let stage = 'work';
+    try {
       await this.workRound(round, relaunch);
       T.cut = false;
       delete T.roundDone;
       delete T.heldRound;
+      delete T.timedOutWork;
+      stage = 'merge';
       await this.holdBefore(n, 'gateHead');
       await this.roundMerge(round, workers);
-      if (await this.roundPasses(round)) {
-        await this.pauseGate();
-        return this.land(n, issue, tier);
+      return (await this.roundPasses(round)) ? 'passed' : 'failed';
+    } catch (error) {
+      if (!(error instanceof OptimizeSignalError)) {
+        throw error;
       }
-      relaunch = routed(T, workers);
+      T.cut = false;
+      T.timedOutWork = stage === 'work';
+      this.save();
+      return stage;
     }
+  }
+
+  /**
+   * Between two rounds, when no agent of the ticket runs: start the optimizer when a trigger fires. True when
+   * it split the ticket.
+   */
+  async checkpoint(round, workers) {
+    const hit = this.dueTrigger(round.n);
+    if (!hit) {
+      return false;
+    }
+    // The integration branch takes the finished work first: it is the base of sub-tickets.
+    await this.roundMerge(round, workers);
+    return this.optimize(round, hit);
   }
 
   /**
@@ -138,7 +181,10 @@ export class SwarmTicket extends SwarmLand {
   /** Run the round's workers side by side. */
   async workRound(round, relaunch) {
     const { n } = round;
-    const note = findingsNote(this.t(n), relaunch);
+    const timedOut = this.t(n).timedOutWork
+      ? 'An earlier run timed out. Its work is committed on the branches (git log): check it, finish it, and commit after each small step.\n'
+      : '';
+    const note = timedOut + findingsNote(this.t(n), relaunch);
     const tip = git(this.wt(n, this.intRole(n)), 'rev-parse', 'HEAD');
     const blockers = [];
     this.setStep(n, workStep(relaunch));
@@ -171,7 +217,7 @@ export class SwarmTicket extends SwarmLand {
     const merge = this.wt(n, int);
     this.setStep(n, 'merge');
     cleanWorktree(merge);
-    await this.mergeBranch({ n, tier, issue, ref: this.base, side: 'base' });
+    await this.mergeBranch({ n, tier, issue, ref: this.baseOf(n), side: 'base' });
     // Merge every role branch the integration branch does not hold yet (covers commits from an earlier, interrupted run).
     for (const role of workers.filter((r) => r !== int)) {
       if (!gitOk(merge, 'merge-base', '--is-ancestor', branchName(n, role), 'HEAD')) {
@@ -235,6 +281,13 @@ export class SwarmTicket extends SwarmLand {
     setStatus(this.cfg, n, 'In progress');
     const prev = new Set(T.findings.map((f) => `${f.file}|${f.problem}`));
     T.findings = rv.findings.map((f) => markRepeat(f, prev));
+    T.failRounds = (T.failRounds ?? 0) + 1;
+    T.unfinished = Boolean(rv.unfinished);
+    // Work left undone because of the size goes to the optimizer before the ladder takes a step.
+    if (T.unfinished && this.cfg.swarm?.optimizer && !T.triggered?.includes('size')) {
+      this.save();
+      return;
+    }
     // Small, new findings need no stronger model: they count as a soft failure, like a gate failure.
     softOrHardFail(
       T,

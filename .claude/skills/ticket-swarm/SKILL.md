@@ -69,7 +69,18 @@ Per ticket, per round:
 
 **Agent failures**: a failed or timed-out agent run gets one retry, then the ticket stops as critical. A timeout that made a new commit costs no retry (at most 3 per agent call). The retry is told to keep the work in its worktree.
 
-**Too big or too weak**: split a ticket whose agents time out or leave work undone because of its size. Do not raise its model for that. A higher model helps only when the work that was done is wrong, forgotten or poor.
+**Too big or too weak**: split a ticket whose agents time out or leave work undone because of its size. Do not raise its model for that. A higher model helps only when the work that was done is wrong, forgotten or poor. With `swarm.optimizer`, the runner does this.
+
+**Optimizer**: the `swarm-optimizer` agent role writes no product code. It returns a split into sub-tickets, one new planned model, or "keep", with the reason. The runner checks the answer, applies it to the tracker and comments the reason and the numbers on the issue. An invalid answer changes nothing.
+
+- Config: `"swarm": { "optimizer": { "compactions": 3, "failRounds": 3, "cost": 15 } }`. Omit `optimizer` to turn it off. `{}` keeps only the triggers with no limit: `timeout` and `size`.
+- Triggers: `timeout` (an agent run timed out), `size` (a review FAIL for work left undone because of the ticket size: `unfinished` in its result), `compactions` (one agent run compacted more than that many times), `failRounds` (that many FAIL rounds), `cost` (that many USD). Each trigger starts the optimizer at most once per ticket. Running agents are not cut.
+- When: a timed-out coder, tester or reviewer starts it in place of the retry, after the other agents of the round finish. Else it starts after a round that did not pass. A `size` FAIL takes no ladder step before it.
+- Model: `sonnet` at effort `medium`; `swarm.roleModels.optimizer` pins another model.
+- Before it runs, the runner commits the uncommitted work of a timed-out coder or tester on its branch (no hooks run) and merges the role branches into the integration branch.
+- `keep`: the ticket goes on (a cut round resumes). `replan`: the ladder starts again at the new model.
+- `split`: the source waits (phase `split`). The run takes the sub-tickets in blocked-by order, with the source integration branch as their base: they squash onto it. When all of them are closed, the runner merges the run base into that branch, runs the gates, squashes it onto the run base and closes the source.
+- A tracker failure stops the ticket as critical; the rerun applies the same answer.
 
 **Big diff**: a review of more than `swarm.reviewMaxLines` changed lines (default 4000) is split by file into parts, one reviewer per part, 3 at a time. A FAIL in any part fails the review.
 
@@ -129,18 +140,22 @@ Decisions: the header badge counts the open decisions, and each new one shows a 
 
 The owner can answer `NEED planned model`, `NEED permission`, `STOP blocked` and `STOP exhausted` in the Decisions inbox. Check that the event is still open before you act.
 
-| Event line               | Action                                                                                                                                                                        |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEED planned model`     | Set the planned model. The run picks it up within 2 minutes.                                                                                                                  |
-| `NEED permission: ...`   | Ask the user to allow the command. Add the rule to `swarm.allow`, then rerun to resume.                                                                                       |
-| `STOP blocked: ...`      | The coder cannot build the ticket as written. Fix the ticket with the user, then `swarm.mjs retry <key> <n>` and rerun.                                                       |
-| `uncommitted work saved` | Read the ref named in the issue comment before you rerun.                                                                                                                     |
-| `STOP exhausted`         | Every tier failed. Report the findings (on the issue) to the user. On their go, `retry` gives one more top-tier round; `retry --model <m>` restarts the ladder at that model. |
-| `STOP critical: ...`     | A git or tool failure. Worktrees are kept. Diagnose, fix, rerun to resume.                                                                                                    |
-| `permission denial(s)`   | An agent was refused a tool. If it repeats, report it to the user.                                                                                                            |
-| `PAUSED ...`             | No action: wait for `RESUMED` (an auto pause ends by itself). Do not restart or kill the run. With `until manual` and your own pause, `resume` when ready.                    |
-| `RESUMED (...)`          | No action: the run goes on.                                                                                                                                                   |
-| `PEER live: ...`         | No action: another run started.                                                                                                                                               |
-| `PEER overlap: ...`      | Report the overlap to the user. The parent that merges second runs `catchup` before its PR.                                                                                   |
-| `PEER done: ...`         | No action. After an overlap, run `catchup` before your PR if that parent merged first.                                                                                        |
-| `FINISHED`               | Report each ticket's result, rounds and cost.                                                                                                                                 |
+| Event line                          | Action                                                                                                                                                                        |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEED planned model`                | Set the planned model. The run picks it up within 2 minutes.                                                                                                                  |
+| `NEED permission: ...`              | Ask the user to allow the command. Add the rule to `swarm.allow`, then rerun to resume.                                                                                       |
+| `STOP blocked: ...`                 | The coder cannot build the ticket as written. Fix the ticket with the user, then `swarm.mjs retry <key> <n>` and rerun.                                                       |
+| `uncommitted work saved`            | Read the ref named in the issue comment before you rerun.                                                                                                                     |
+| `STOP exhausted`                    | Every tier failed. Report the findings (on the issue) to the user. On their go, `retry` gives one more top-tier round; `retry --model <m>` restarts the ladder at that model. |
+| `STOP critical: ...`                | A git or tool failure. Worktrees are kept. Diagnose, fix, rerun to resume.                                                                                                    |
+| `permission denial(s)`              | An agent was refused a tool. If it repeats, report it to the user.                                                                                                            |
+| `PAUSED ...`                        | No action: wait for `RESUMED` (an auto pause ends by itself). Do not restart or kill the run. With `until manual` and your own pause, `resume` when ready.                    |
+| `RESUMED (...)`                     | No action: the run goes on.                                                                                                                                                   |
+| `PEER live: ...`                    | No action: another run started.                                                                                                                                               |
+| `PEER overlap: ...`                 | Report the overlap to the user. The parent that merges second runs `catchup` before its PR.                                                                                   |
+| `PEER done: ...`                    | No action. After an overlap, run `catchup` before your PR if that parent merged first.                                                                                        |
+| `optimizer starts (...)`            | No action: the optimizer looks at the ticket.                                                                                                                                 |
+| `optimizer <action>: ...`           | No action. After a split, `all sub-tickets done` later lands the source.                                                                                                      |
+| `optimizer failed: ...`             | No action: the ticket goes on as it is. Report it if it repeats.                                                                                                              |
+| `optimizer answer not applied: ...` | An invalid answer: the ticket goes on. Report it if it repeats.                                                                                                               |
+| `FINISHED`                          | Report each ticket's result, rounds and cost.                                                                                                                                 |
