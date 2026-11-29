@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 // oxlint-disable-next-line vitest/no-import-node-test -- vitest excludes .claude/; skill scripts run on node:test
 import { test } from 'node:test';
-import { gateTail } from './gates.mjs';
+import { SwarmGates, gateTail } from './gates.mjs';
 import { TIMED_OUT } from './lock.mjs';
 
 void test('gateTail names a failed test that is far above the end of the output', () => {
@@ -36,4 +36,21 @@ void test('a locked check that hangs is killed at its time limit and exits 124',
   assert.equal(r.status, TIMED_OUT);
   assert.match(r.stderr, /ran over 0\.02 min and was killed/u);
   assert.ok(Date.now() - t0 < 20e3);
+});
+
+void test('a gate that fails again after a tester-only round goes to every worker', () => {
+  const T = {};
+  const self = {
+    roles: () => ['coder', 'tester', 'merge'],
+    t: () => T,
+    wt: () => path.dirname(import.meta.dirname),
+    intRole: () => 'merge',
+    testRe: /\.test\.mjs$/u,
+  };
+  const failed = { cmd: 'node --test', tail: '✖ x\n  at ticket-swarm/gates.test.mjs:1:1' };
+  const roles = (f) => SwarmGates.prototype.gateRoles.call(self, 1, f);
+  assert.deepEqual(roles(failed), ['tester']);
+  T.lastGate = { cmd: failed.cmd, roles: ['tester'] };
+  assert.deepEqual(roles(failed), ['coder', 'tester']);
+  assert.deepEqual(roles({ ...failed, cmd: 'npm run check' }), ['tester']);
 });

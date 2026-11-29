@@ -89,7 +89,9 @@ export class SwarmGates extends SwarmWorktrees {
     T.rows.push(
       `| #${n} | ${T.rounds} | ${tierName(tier)} | FAIL | runner check failed: ${failed.cmd.replaceAll('|', '/')} |`,
     );
-    T.findings = this.gateRoles(n, failed).map((role) => ({
+    const roles = this.gateRoles(n, failed);
+    T.lastGate = { cmd: failed.cmd, roles };
+    T.findings = roles.map((role) => ({
       role,
       file: '(repo gate)',
       problem: `"${failed.cmd}" failed after the round merge. ${GATE_SIDE[role] ?? ''} Output tail:\n${failed.tail}`,
@@ -106,10 +108,15 @@ export class SwarmGates extends SwarmWorktrees {
   /**
    * The workers that rerun after a gate failure. Route by the files the output names: when every one is a test
    * file, only the tester reruns. Else the coder adapts its names to the tests' last ones while the tester
-   * adapts to the coder's, round after round.
+   * adapts to the coder's, round after round. When the same gate failed again after only one worker reran, the
+   * cause is on the other side too (a test can fail on a source bug): every worker reruns.
    */
   gateRoles(n, failed) {
     const workers = this.roles(n).filter((r) => r !== 'merge');
+    const last = this.t(n).lastGate;
+    if (last?.cmd === failed.cmd && last.roles.length === 1) {
+      return workers;
+    }
     const wt = this.wt(n, this.intRole(n));
     const paths = (failed.tail.match(/[\w.-]+(?:[/\\][\w.-]+)+\.\w+/gu) ?? []).filter((f) =>
       existsSync(path.join(wt, f)),
