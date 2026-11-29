@@ -1,7 +1,21 @@
 // The action `answer` of the HUD: the commands of a decision's option, then its answer file.
 import path from 'node:path';
-import { allDecisions, writeAnswer } from './decisions.mjs';
+import { allDecisions, answeredIds, writeAnswer } from './decisions.mjs';
 import { ActionError } from './hud-actions.mjs';
+import { readJson, readText } from './hud-files.mjs';
+import { holdId, logLines, ticketAlerts } from './hud-log.mjs';
+
+/** The open stop of run `key` whose Hold is `id`, as a decision: Hold runs nothing. Null with no such stop. */
+function heldStop(dir, key, id) {
+  const lines = logLines(readText(path.join(dir, `${key}.log`)));
+  const tickets = readJson(path.join(dir, `${key}.json`))?.tickets ?? {};
+  const stops = ticketAlerts({ key, lines, tickets, rerun: null }).filter((a) => a.kind !== 'need');
+  const stop = stops.find((a) => holdId(key, lines, a) === id);
+  if (!stop || answeredIds(dir).has(id)) {
+    return null;
+  }
+  return { id, key, ticket: stop.ticket, options: [{ label: 'Hold', action: { run: [] } }] };
+}
 
 /**
  * What `POST /action` `{ key, action: 'answer', args: { id, label } }` runs. `done` writes the answer, once
@@ -10,7 +24,7 @@ import { ActionError } from './hud-actions.mjs';
 export function answerJob(root, { key, args }) {
   const dir = path.join(root, '.claude', 'swarm');
   const { id, label } = args ?? {};
-  const decision = allDecisions(dir, new Date()).find((d) => d.id === id && d.key === key);
+  const decision = allDecisions(dir, new Date()).find((d) => d.id === id && d.key === key) ?? heldStop(dir, key, id);
   if (!decision) {
     throw new ActionError('This decision is not open.');
   }

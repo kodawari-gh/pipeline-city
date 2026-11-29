@@ -38,9 +38,16 @@ export function ladderTier(T, planned) {
   return tierAt(T.restart?.model ?? planned, T.failures - (T.restart?.at ?? 0));
 }
 
-/** Mark a stopped ticket to resume. With a model: restart the ladder there. Without: an exhausted ticket gets one more top-tier round. */
-export function applyRetry(T, { model }) {
-  if (model) {
+/**
+ * Mark a stopped ticket to resume. With a model: restart the ladder there. Without: an exhausted ticket gets one
+ * more top-tier round. With `split`: the optimizer runs first.
+ */
+export function applyRetry(T, { model, split }) {
+  delete T.askSplit;
+  if (split) {
+    // The optimizer looks at the ticket first; the ladder does not move.
+    T.askSplit = true;
+  } else if (model) {
     T.restart = { model, at: T.failures };
   } else if (T.phase === 'exhausted' && T.failures > 0) {
     T.failures--;

@@ -8,7 +8,7 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const money = (usd) => `$${(usd ?? 0).toFixed(2)}`;
 
 /** The number of things that wait for the owner. */
-export const inboxCount = (model) => model.decisions.length + (model.run?.alerts.length ?? 0);
+export const inboxCount = (model) => model.inbox?.length ?? 0;
 
 function redText(model) {
   const died = model.runs.filter((r) => r.died && !r.old).length;
@@ -27,7 +27,9 @@ function amberText(model) {
 
 /** The lead segment: the colour of the worst state, and its words. */
 export function lead(model) {
-  const tone = model.status.lead;
+  const worst = model.status.lead;
+  // An inbox item needs the owner: only a stop is worse.
+  const tone = worst !== 'red' && inboxCount(model) > 0 ? 'amber' : worst;
   const texts = { red: redText, amber: amberText, blue: () => 'Live', grey: () => 'Idle' };
   return { tone, text: texts[tone](model) };
 }

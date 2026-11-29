@@ -125,7 +125,7 @@ async function open(t) {
   });
   // The confirm of the page, if it is a native one.
   page.on('dialog', (dialog) => void dialog.accept('Look at the edges'));
-  await page.goto(`${url}/v2#feature/312?sel=316`);
+  await page.goto(`${url}/#feature/312?sel=316`);
   await page.waitForSelector('body[data-ready]', { state: 'attached' });
   const inspector = page.locator('#inspector');
   await inspector.waitFor({ state: 'visible' });

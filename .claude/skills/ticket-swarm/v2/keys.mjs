@@ -48,7 +48,9 @@ export function listenKeys({ view, busy, perform }) {
       chord = Date.now();
       return;
     }
-    const action = second ?? keyAction([key], view());
+    // In the inbox, any other letter is the key of an answer button. A held key answers once.
+    const letter = view() === 'inbox' && !e.repeat && /^[a-z]$/iu.test(key) ? `answer:${key.toUpperCase()}` : null;
+    const action = second ?? keyAction([key], view()) ?? letter;
     if (action && !isNative(action, e.target) && perform(action)) {
       e.preventDefault();
     }
@@ -116,6 +118,12 @@ export function focusMark(root) {
   }
   if (el.dataset.n && el.matches(NODES)) {
     return `${NODES}[data-n="${el.dataset.n}"]`;
+  }
+  if (el.dataset.item) {
+    return `[data-item="${CSS.escape(el.dataset.item)}"]`;
+  }
+  if (el.dataset.answer) {
+    return `[data-answer="${el.dataset.answer}"]`;
   }
   if (el.dataset.filter) {
     return `[data-filter="${el.dataset.filter}"]`;

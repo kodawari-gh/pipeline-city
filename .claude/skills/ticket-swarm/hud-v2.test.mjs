@@ -1,4 +1,4 @@
-// The HUD v2 shell at /v2: the files, the router and `--shot --view`. The page is in hud-v2-page.test.mjs.
+// The HUD v2 shell at /: the files, the router and `--shot --view`. The page is in hud-v2-page.test.mjs.
 // oxlint-disable-next-line vitest/no-import-node-test -- vitest excludes .claude/; skill scripts run on node:test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -74,15 +74,12 @@ const assets = () =>
     .map((file) => file.replaceAll('\\', '/'))
     .filter((file) => Object.hasOwn(TYPES, path.extname(file)) && !file.endsWith('.test.mjs'));
 
-void test('GET /v2 serves the v2 page and / still serves v1', async (t) => {
+void test('GET / serves the v2 page', async (t) => {
   const url = await hud(t);
-  const page = await rawGet(url, '/v2');
+  const page = await rawGet(url, '/');
   assert.equal(page.status, 200);
   assert.match(page.type, /^text\/html/u);
   assert.equal(page.body, readFileSync(path.join(V2, 'index.html'), 'utf8'));
-  const old = await rawGet(url, '/');
-  assert.equal(old.status, 200);
-  assert.equal(old.body, readFileSync(path.join(HERE, 'hud.html'), 'utf8'));
 });
 
 void test('each module and style of v2/ is served with its type', async (t) => {
@@ -119,7 +116,7 @@ void test('a path outside the v2/ folder, or with no file, gives 404', async (t)
     const answer = await rawGet(url, route);
     assert.equal(answer.status, 404, route);
   }
-  const alive = await rawGet(url, '/v2');
+  const alive = await rawGet(url, '/');
   assert.equal(alive.status, 200, 'the server still answers');
 });
 
@@ -183,15 +180,17 @@ function shot(t, args) {
   return Object.assign({}, ...entries.map((entry) => JSON.parse(entry)));
 }
 
-void test('--shot --view <name> shoots /v2#<name> in the theme', { timeout: 60e3 }, (t) => {
+void test('--shot --view <name> shoots that view of the page in the theme', { timeout: 60e3 }, (t) => {
   const asked = shot(t, ['--view', 'inbox', '--theme', 'dark']);
   const url = new URL(asked.url);
-  assert.equal(`${url.pathname}${url.hash}`, '/v2#inbox');
+  assert.match(url.pathname, /^\/(?:v2)?$/u);
+  assert.equal(url.hash, '#inbox');
   assert.equal(asked.theme, 'dark');
 });
 
-void test('--shot with no --view shoots v1', { timeout: 60e3 }, (t) => {
+void test('--shot with no --view shoots the Map', { timeout: 60e3 }, (t) => {
   const asked = shot(t, []);
   const url = new URL(asked.url);
-  assert.equal(`${url.pathname}${url.hash}`, '/');
+  assert.equal(url.pathname, '/');
+  assert.ok(['', '#map'].includes(url.hash), `hash "${url.hash}"`);
 });

@@ -26,7 +26,8 @@ export function ticketState(t, siblings = []) {
   if (STOPPED.has(t.phase)) {
     return 'stopped';
   }
-  if (t.phase === 'permission') {
+  // `asks`: the inbox has an item of the ticket.
+  if (t.phase === 'permission' || t.asks) {
     return 'need';
   }
   if (t.state === 'In review' || t.status === 'In review') {
@@ -115,10 +116,19 @@ function kindOf({ feature, live, died }) {
   return feature.lane === 'needs-you' ? 'need' : 'planned';
 }
 
+/** The inbox items of `feature`: those of its tickets, and those of its runs that name no ticket. */
+function itemsOf(feature, mine, inbox = []) {
+  const own = new RegExp(`^p${feature.n}(?:-catchup)?$`, 'u');
+  const tickets = new Set(feature.tickets.map((t) => t.n));
+  const keys = new Set(mine.map((r) => r.key));
+  return inbox.filter((i) => (i.ticket ? tickets.has(i.ticket) : own.test(i.key) || keys.has(i.key)));
+}
+
 /**
  * The head of the lane of `feature`.
  * @param {object} feature a feature of the view model
- * @param {{ runs?: object[], run?: object | null, hud?: { selected?: string, orchestrators?: object[] } }} model
+ * @param {{ runs?: object[], run?: object | null, inbox?: object[],
+ *   hud?: { selected?: string, orchestrators?: object[] } }} model
  */
 export function laneInfo(feature, model) {
   const mine = runsOf(feature, model.runs ?? []);
@@ -134,7 +144,7 @@ export function laneInfo(feature, model) {
     live,
     kind: kindOf(context),
     chip: chipOf(context),
-    needs: feature.lane === 'needs-you' ? Math.max(1, asking) : 0,
+    needs: Math.max(feature.lane === 'needs-you' ? Math.max(1, asking) : 0, itemsOf(feature, mine, model.inbox).length),
     agents,
     action: dueAction(context),
   };
@@ -144,7 +154,7 @@ export function laneInfo(feature, model) {
 export const FILTERS = [
   { id: 'all', name: 'All', keeps: () => true },
   { id: 'live', name: 'Live', keeps: (feature, info) => info.live || info.kind === 'live' },
-  { id: 'needs', name: 'Needs you', keeps: (feature) => feature.lane === 'needs-you' },
+  { id: 'needs', name: 'Needs you', keeps: (feature, info) => feature.lane === 'needs-you' || info?.needs > 0 },
   { id: 'planned', name: 'Planned', keeps: (feature) => feature.lane === 'planned' },
   { id: 'shipped', name: 'Shipped', keeps: () => false },
 ];

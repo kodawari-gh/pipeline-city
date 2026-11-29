@@ -74,7 +74,8 @@ function startActions(model) {
 
 const retryActions = (tickets) =>
   tickets
-    .filter(({ t }) => t.run && ['stopped', 'need'].includes(ticketState(t)))
+    // A question of a running ticket is no reason to retry it.
+    .filter(({ t }) => t.run && ['stopped', 'need'].includes(ticketState({ ...t, asks: false })))
     .map(({ t }) => action(`retry:${t.n}`, `Retry ${named(t)}`, { key: t.run, action: 'retry', args: { n: t.n } }));
 
 function actionsOf(model, tickets) {

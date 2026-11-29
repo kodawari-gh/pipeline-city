@@ -166,7 +166,7 @@ async function open(t, { state = { phase: 'running' }, hash = '' } = {}) {
   page.setDefaultTimeout(8e3);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(`${server.url.replace(/\/$/u, '')}/v2${hash}`);
+  await page.goto(`${server.url.replace(/\/$/u, '')}/${hash}`);
   await page.waitForSelector('body[data-ready]', { state: 'attached' });
   return { page, errors };
 }

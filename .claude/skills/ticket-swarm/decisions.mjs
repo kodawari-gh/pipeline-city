@@ -11,7 +11,8 @@ import { MODELS } from './ladder.mjs';
 /** @typedef {{ run?: string[][], url?: string }} Action */
 /**
  * @typedef {{ id: string, source: 'runner' | 'ask' | 'permission', key: string, ticket: number | null,
- *   text: string, options: { label: string, action: Action }[], since: string }} Decision
+ *   text: string, options: { label: string, action: Action }[], since: string, deadline?: string | null,
+ *   fallback?: string }} Decision
  */
 
 export const DEFAULT_TIMEOUT_MIN = 30;
@@ -60,7 +61,7 @@ function permissionOptions({ key, ticket, text }) {
     .replace(/\s*\(add a rule to swarm\.allow[^)]*\)$/u, '')
     .replace(/^\S+ needs permission:\s*/u, '');
   const rule = permissionRule(need);
-  const allow = rule ? [option('Allow', ['allow', rule], ['retry', key, String(ticket)])] : [];
+  const allow = rule ? [option('Always allow', ['allow', rule], ['retry', key, String(ticket)])] : [];
   return [...allow, option('Deny')];
 }
 
@@ -75,7 +76,7 @@ function exhaustedOptions({ key, ticket }) {
 
 function blockedOptions({ key, ticket, repo }) {
   const edit = repo ? [{ label: 'Edit ticket', action: { url: `https://github.com/${repo}/issues/${ticket}` } }] : [];
-  return [...edit, option('Retry', ['retry', key, String(ticket)])];
+  return [...edit, option('Retry', ['retry', key, String(ticket)]), option('Hold')];
 }
 
 const RUNNER = [
@@ -134,7 +135,7 @@ function runKey(dir, lines, { ticket, t, text }) {
 }
 
 /** The time of the stamp `HH:MM`: the last such time up to `now`. */
-function stampTime(t, now) {
+export function stampTime(t, now) {
   const [hours, minutes] = t.split(':').map(Number);
   const at = new Date(now);
   at.setHours(hours, minutes, 0, 0);
@@ -181,12 +182,25 @@ function requested(dir, id, now) {
     return null;
   }
   const { source = 'ask', key, ticket = null, text, options = [], since, timeoutMin = DEFAULT_TIMEOUT_MIN } = request;
-  if (now.getTime() >= Date.parse(since) + timeoutMin * 60e3) {
+  const ends = Date.parse(since) + timeoutMin * 60e3;
+  if (now.getTime() >= ends) {
     return null;
   }
   // An interactive session cannot be answered from the HUD: it has no buttons.
   const labels = request.interactive ? [] : options;
-  return { id, source, key, ticket, text, options: labels.map((label) => option(label)), since };
+  // The default answer applies at `deadline`; a request with no default has none.
+  const deadline = typeof request.default === 'string' ? new Date(ends).toISOString() : null;
+  // "Always allow" of a permission prompt adds its rule before the answer is written.
+  const adds = (label) => (label === 'Always allow' && request.rule ? [['allow', request.rule]] : []);
+  const choices = labels.map((label) => option(label, ...adds(label)));
+  const fallback = deadline ? { fallback: request.default } : {};
+  return { id, source, key, ticket, text, options: choices, since, deadline, ...fallback };
+}
+
+/** The ids that have an answer file in `<dir>/ask/`. */
+export function answeredIds(dir) {
+  const files = listFiles(askDir(dir)).filter((f) => f.endsWith('.answer.json'));
+  return new Set(files.map((f) => f.slice(0, -'.answer.json'.length)));
 }
 
 /**
@@ -198,9 +212,8 @@ function requested(dir, id, now) {
  * @returns {Decision[]}
  */
 export function openDecisions(dir, lines, now) {
-  const files = listFiles(askDir(dir));
-  const answered = new Set(files.filter((f) => f.endsWith('.answer.json')).map((f) => f.slice(0, -12)));
-  const requests = files
+  const answered = answeredIds(dir);
+  const requests = listFiles(askDir(dir))
     .filter((f) => f.endsWith('.json') && !f.endsWith('.answer.json'))
     .map((f) => requested(dir, f.slice(0, -'.json'.length), now))
     .filter(Boolean);

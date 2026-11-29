@@ -76,7 +76,7 @@ async function open(t, { hash = '', theme = 'light' } = {}) {
     }
   });
   page.on('request', (sent) => requests.push(new URL(sent.url()).pathname));
-  await page.goto(`${url}/v2${hash}`);
+  await page.goto(`${url}/${hash}`);
   await page.waitForSelector('body[data-ready]', { state: 'attached' });
   return { page, errors, requests };
 }
