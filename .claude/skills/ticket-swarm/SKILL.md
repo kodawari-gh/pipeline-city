@@ -57,7 +57,7 @@ Per ticket, per round:
 
 **Resume**: after a cut-off run, a role worktree keeps its uncommitted work when the round tip fast-forwards over it, and the agent is told to finish it. The wip ref holds a copy. The runner does not run a ticket whose issue is closed.
 
-State and events live in `.claude/swarm/<key>.{json,log}`. A rerun of the same command resumes from the state file.
+State and events live in `.claude/swarm/<key>.{json,log}`. A rerun of the same command resumes from the state file. Each agent run writes its stream to `.claude/swarm/<key>/<n>-<role>.jsonl` as the lines arrive (a split review adds `-<part>`); the next run of that role resets the file. `stream.mjs` reads it.
 
 ## Events to act on
 

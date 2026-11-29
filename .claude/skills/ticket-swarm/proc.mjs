@@ -34,16 +34,21 @@ process.on('exit', () => {
   }
 });
 
-/** Run a command to its end. Never rejects: the result holds the exit code and the output. */
-export function sh(cmd, args, { cwd, input, timeoutMs, shell = false } = {}) {
+/**
+ * Run a command to its end. Never rejects: the result holds the exit code and the output.
+ * `onOut` gets each piece of stdout as it arrives.
+ */
+export function sh(cmd, args, { cwd, input, timeoutMs, shell = false, onOut } = {}) {
   const { promise, resolve } = Promise.withResolvers();
   const p = spawn(cmd, args, { cwd, shell, windowsHide: true });
   live.add(p);
   let out = '';
   let err = '';
   let timedOut = false;
+  p.stdout.setEncoding('utf8'); // a character split over two pieces stays whole
   p.stdout.on('data', (d) => {
     out += d;
+    onOut?.(d);
   });
   p.stderr.on('data', (d) => {
     err += d;

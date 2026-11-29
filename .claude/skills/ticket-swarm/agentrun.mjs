@@ -1,20 +1,21 @@
 // One agent run: the `claude -p` call with its retries, and the prompt facts every role gets.
-import { existsSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { SELF, AGENT_TOOLS, agentsJson } from './agents.mjs';
 import { branchName } from './base.mjs';
 import { StopError, critical } from './errors.mjs';
 import { tierName } from './ladder.mjs';
 import { sh, git } from './proc.mjs';
+import { readStream } from './stream.mjs';
 import { parseStream } from './usage.mjs';
 import { SwarmUsage } from './usagegate.mjs';
 
 /** Why a run failed, in one line. */
-function failureText(r, j) {
+function failureText(r, s) {
   if (r.timedOut) {
     return 'timed out';
   }
-  return (j?.result || r.err || r.out).toString().trim().split(/\r?\n/u).slice(-3).join(' | ').slice(0, 300);
+  return (s.resultText || r.err || r.out).trim().split(/\r?\n/u).slice(-3).join(' | ').slice(0, 300);
 }
 
 export class SwarmAgents extends SwarmUsage {
@@ -49,8 +50,21 @@ export class SwarmAgents extends SwarmUsage {
     ];
   }
 
-  /** Run agent `role` for ticket `n` until it returns a result; two failed attempts stop the ticket. */
-  async agent({ role, n, cwd, tier, prompt, schema }) {
+  /** The empty stream file of a new agent run: `.claude/swarm/<key>/<n>-<role>[-<part>].jsonl`. */
+  newStreamFile(n, role, part) {
+    const dir = path.join(this.dir, this.key);
+    mkdirSync(dir, { recursive: true });
+    const name = [n, role.replace(/^swarm-/u, ''), part].filter(Boolean).join('-');
+    const file = path.join(dir, `${name}.jsonl`);
+    writeFileSync(file, '');
+    return file;
+  }
+
+  /**
+   * Run agent `role` for ticket `n` until it returns a result; two failed attempts stop the ticket.
+   * `part` keeps the stream files of agents apart that run the same role at the same time.
+   */
+  async agent({ role, n, cwd, tier, prompt, schema, part }) {
     const args = this.agentArgs(role, tier, schema);
     const limit = { who: `#${n} ${role}`, why: '', waits: 0 };
     let ask = prompt;
@@ -59,12 +73,14 @@ export class SwarmAgents extends SwarmUsage {
     while (attempt <= 2) {
       await this.usageGate();
       const head = git(cwd, 'rev-parse', 'HEAD');
-      const r = await sh(this.claude, args, { cwd, input: ask, timeoutMs: this.sw.agentTimeoutMin * 60e3 });
-      const j = this.takeResult(n, r.out);
-      if (r.code === 0 && j?.structured_output && !j.is_error) {
-        return this.accept(n, role, j);
+      const file = this.newStreamFile(n, role, part);
+      const onOut = (d) => appendFileSync(file, d);
+      const r = await sh(this.claude, args, { cwd, input: ask, timeoutMs: this.sw.agentTimeoutMin * 60e3, onOut });
+      const s = this.takeResult(n, r.out);
+      if (r.code === 0 && s.structured && !s.isError) {
+        return this.accept(n, role, s);
       }
-      const why = failureText(r, j);
+      const why = failureText(r, s);
       if (await this.limitWait(why, limit)) {
         continue;
       }
@@ -80,21 +96,21 @@ export class SwarmAgents extends SwarmUsage {
     throw critical(`${role} agent failed twice`);
   }
 
-  /** The result of an agent stream. Notes its usage reading and adds its cost to the ticket. */
+  /** What an agent stream says. Notes its usage reading and adds its cost to the ticket. */
   takeResult(n, out) {
-    const { result: j, limit: usage } = parseStream(out);
-    this.noteUsage(usage);
-    if (j?.total_cost_usd) {
+    const s = readStream(out);
+    this.noteUsage(parseStream(out).limit); // the usage pause needs every window, not the short form
+    if (s.costUsd) {
       const T = this.t(n);
-      T.cost = (T.cost || 0) + j.total_cost_usd;
+      T.cost = (T.cost || 0) + s.costUsd;
       this.save();
     }
-    return j;
+    return s;
   }
 
-  accept(n, role, j) {
-    const so = j.structured_output;
-    this.reportDenials(n, role, j.permission_denials ?? []);
+  accept(n, role, s) {
+    const so = s.structured;
+    this.reportDenials(n, role, s.denials);
     if (so.permission) {
       throw new StopError(`${role} needs permission: ${so.permission}`, 'permission');
     }

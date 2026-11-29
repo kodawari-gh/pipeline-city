@@ -1,6 +1,8 @@
 // Plan-usage reading for the swarm runner: an agent's stream-json output carries a `rate_limit_event`
 // with each usage window's utilization and reset time, so the runner can pause before a limit stops it.
 
+import { streamEvents } from './stream.mjs';
+
 /**
  * @typedef {{ utilization?: number, resetsAt?: number }} UsageWindow
  * @typedef {{ rateLimitType?: string, utilization?: number, resetsAt?: number,
@@ -12,16 +14,7 @@
 export function parseStream(out) {
   let result = null;
   let limit = null;
-  for (const line of String(out).split(/\r?\n/u)) {
-    if (!line.startsWith('{')) {
-      continue;
-    }
-    let j;
-    try {
-      j = JSON.parse(line);
-    } catch {
-      continue;
-    }
+  for (const j of streamEvents(out)) {
     if (j.type === 'result') {
       result = j;
     } else if (j.type === 'rate_limit_event') {
