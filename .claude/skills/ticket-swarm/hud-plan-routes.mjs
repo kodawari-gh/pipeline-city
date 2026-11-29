@@ -1,0 +1,66 @@
+// The plan routes of the HUD (SPEC 5.5): `POST /plan`, `POST /plan/answer` and `GET /plan?id=`.
+import { spawn as nodeSpawn } from 'node:child_process';
+import { homedir } from 'node:os';
+import { ownHost } from './hud-chat.mjs';
+import { guard, readBody, reply } from './hud-control.mjs';
+import { answer, createSession, listSessions, loadSession, reopen } from './hud-plan.mjs';
+
+async function post(req, res, run) {
+  try {
+    guard(req, `http://127.0.0.1:${req.socket.localPort}`);
+    reply(res, 200, await run(await readBody(req)));
+  } catch (error) {
+    reply(res, error.status ?? 500, { error: error.message });
+  }
+}
+
+/** `GET /plan?id=`: one session; with no id, the sessions of the repo. */
+function read({ root, home }, { req, res, url }) {
+  if (!ownHost(req)) {
+    reply(res, 403, { error: 'Only the HUD address can read a plan.' });
+    return;
+  }
+  try {
+    const id = url.searchParams.get('id');
+    if (!id) {
+      reply(res, 200, { sessions: listSessions({ home, root }) });
+      return;
+    }
+    const session = loadSession({ home, id });
+    reply(res, session ? 200 : 404, session ?? { error: 'No such session.' });
+  } catch (error) {
+    reply(res, error.status ?? 500, { error: error.message });
+  }
+}
+
+/**
+ * The plan routes. The handler returns true when it took the request; `changed` runs after a change.
+ * `POST /plan/answer` takes `{ id, answers }`, or `{ id, reopen }` to open a settled decision again.
+ * @param {{ root: string, home?: string, spawn?: Function, changed?: () => void }} options
+ */
+export function planRoutes({ root, home = homedir(), spawn = nodeSpawn, changed }) {
+  const posts = {
+    '/plan': async (body) => createSession({ home, root, idea: body?.idea, issue: body?.issue, spawn }),
+    '/plan/answer': async (body) => {
+      if (typeof body?.reopen === 'string') {
+        return reopen({ home, id: body?.id, decision: body.reopen });
+      }
+      return answer({ home, id: body?.id, answers: body?.answers, spawn });
+    },
+  };
+  return (req, res, url) => {
+    if (req.method === 'POST' && Object.hasOwn(posts, url.pathname)) {
+      void post(req, res, async (body) => {
+        const session = await posts[url.pathname](body);
+        changed?.();
+        return session;
+      });
+      return true;
+    }
+    if (req.method === 'GET' && url.pathname === '/plan') {
+      read({ root, home }, { req, res, url });
+      return true;
+    }
+    return false;
+  };
+}

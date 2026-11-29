@@ -335,3 +335,5 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #342 | 1 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/hud-insights.test.mjs: pass (12/12); npm run check: pass (10/10 gates); hud.mjs --shot --view insights, light: pass (7 d fixtures show empty states) ... |
 | #343 | 1 | opus medium | FAIL | runner check failed: npm run check |
 | #343 | 2 | opus medium | PASS | node --test .claude/skills/ticket-swarm/hud-lessons.test.mjs .claude/skills/ticket-swarm/hud-insights.test.mjs: PASS (26/26); npm run check: run by runner, passed; node ... |
+| #344 | 1 | opus medium | FAIL | .claude/skills/ticket-swarm/hud-plan.test.mjs: The test file is missing, so the ticket's check fails and no acceptance item has a test. Add hud-plan.test.mjs: use a fake spawn with recorded streams, start startServer({ root, port: 0, exec, spawn, home }) and send real HTTP requests to POST /plan, ... |
+| #344 | 2 | opus high | PASS | node --test .claude/skills/ticket-swarm/hud-plan.test.mjs .claude/skills/ticket-swarm/ask-mcp.test.mjs: pass (21/21); npm run check: already run by the runner on this HEAD, passed (not rerun) |
