@@ -40,7 +40,7 @@ Per ticket, per round:
 
 **Ladder**: start at the planned model, effort `medium`. Each hard FAIL raises effort (`medium` → `high` → `xhigh`), then the model (`haiku` → `sonnet` → `opus`) at `medium`. A FAIL at `opus xhigh` stops the ticket. A soft FAIL (a repo gate failure, or a review whose findings are all `small` and new) climbs only every `swarm.gateFailsPerTier`-th time in a row (default 2). `swarm.roleModels` (for example `{"merger": "haiku"}`) pins a role's model; its effort still follows the ladder. The `ladder` of the pipeline file (`models`, `efforts`, `softFailsPerTier`, `pin`) replaces these defaults and `board.json` keys; `back.who` says who works after a FAIL: `roles-in-findings` (a finding with an unknown role goes to all workers) or `all-workers`.
 
-**Pipeline file**: `swarm.mjs pipeline show` prints the loop as data (`docs/agents/pipeline.json`, else the built-in default); `pipeline check` names each wrong field. `run` and `ticket` refuse an invalid file. The runner does not build its rounds from it yet (`docs/swarm-hud/PIPELINE.md`).
+**Pipeline file**: `swarm.mjs pipeline show` prints the loop as data (`docs/agents/pipeline.json`, else the built-in default); `pipeline check` names each wrong field. `run` and `ticket` refuse an invalid file. A run copies it into its state when it starts: resume, retry and restart use the copy, a change applies to later runs (`docs/swarm-hud/PIPELINE.md`).
 
 **Agent context**: each agent gets only the tools in `AGENT_TOOLS`, the MCP servers in the repo's `.mcp.json`, and no skills. A fixed rule tells it to write no text: its output is tool calls and the structured result.
 

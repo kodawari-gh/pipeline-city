@@ -7,7 +7,7 @@ import * as history from './history.mjs';
 import { processAlive, readJson, runnerLive } from './hud-files.mjs';
 import { DEFAULT_LADDER, STOPPED, applyRetry } from './ladder.mjs';
 import { changedFiles, livePeers, peerLines, pidAlive } from './peers.mjs';
-import { DEFAULT_PIPELINE, loadPipeline, resolvePipeline } from './pipeline.mjs';
+import { newState, ticketPipeline } from './pipeline-copy.mjs';
 import { heartbeat } from './stream.mjs';
 
 /**
@@ -57,7 +57,7 @@ export class SwarmBase {
     this.logPath = path.join(this.dir, `${key}.log`);
     this.state = existsSync(this.statePath)
       ? JSON.parse(readFileSync(this.statePath, 'utf8'))
-      : { key, base, tickets: {} };
+      : newState(this.root, this.sw, { key, base });
     if (base && this.state.base && base !== this.state.base) {
       throw new Error(`State ${this.statePath} uses base ${this.state.base}, not ${base}. Delete it to change base.`);
     }
@@ -239,26 +239,16 @@ export class SwarmBase {
   wt(n, role) {
     return path.join(this.root, '.claude', 'worktrees', `t${n}-${role}`);
   }
-  /** The resolved pipeline of ticket `n`: the one `startTicket` set, else the repo's, with `T.noTests`. */
+  /** The resolved pipeline of ticket `n` (see `ticketPipeline`). */
   pipelineOf(n) {
-    const set = this.pipelines?.get(String(n));
-    if (set) {
-      return set;
-    }
-    let pipeline;
-    try {
-      pipeline = loadPipeline(this.root, this.sw);
-    } catch {
-      pipeline = DEFAULT_PIPELINE; // gc and stop paths must work with a broken file: `run` refuses it
-    }
-    return resolvePipeline(pipeline, { body: this.state?.tickets[n]?.noTests ? 'Tests: none' : '' }); // makes no state entry
+    return ticketPipeline(this.state, this.sw, n);
   }
   ladderOf(n) {
     return this.pipelineOf(n).ladder ?? DEFAULT_LADDER;
   }
-  /** Keep the resolved pipeline of ticket `n` for its run. */
+  /** Keep the resolved pipeline of ticket `n` in its state. */
   setPipeline(n, pipeline) {
-    (this.pipelines ??= new Map()).set(String(n), pipeline);
+    this.t(n).pipeline = pipeline;
   }
   /** The agents of the `work` stage of ticket `n`: `{ role, agent, owns }`. */
   workersOf(n, pipeline = this.pipelineOf(n)) {

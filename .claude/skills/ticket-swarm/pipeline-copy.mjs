@@ -1,0 +1,25 @@
+// The pipeline a run keeps: its copy in the state, and the resolved one of each ticket.
+import { defaultPipeline, loadPipeline, resolvePipeline } from './pipeline.mjs';
+
+/**
+ * The state of a new run, with its copy of the pipeline: a later change of the file applies to later runs.
+ * A broken file gives no copy, so gc and stop paths work (`run` and `ticket` refuse it).
+ */
+export function newState(root, sw, { key, base }) {
+  const state = { key, base, tickets: {} };
+  try {
+    state.pipeline = loadPipeline(root, sw);
+  } catch (error) {
+    console.error(`pipeline not copied: ${error.message}`);
+  }
+  return state;
+}
+
+/** The pipeline of `ticket` (`{ body, labels }`), from the copy of the run; from the default with no copy. */
+export const resolveFromCopy = (state, sw, ticket) => resolvePipeline(state?.pipeline ?? defaultPipeline(sw), ticket);
+
+/** The resolved pipeline of ticket `n`: the one in its state, else that of the run, with `T.noTests`. */
+export function ticketPipeline(state, sw, n) {
+  const T = state?.tickets[n]; // makes no state entry
+  return T?.pipeline ?? resolveFromCopy(state, sw, { body: T?.noTests ? 'Tests: none' : '' });
+}

@@ -1,6 +1,6 @@
 # Editable swarm pipeline: scope
 
-Status: tickets 1 to 4 of section 7 are built: the model, `pipeline show` and `check`; the `work` stage; the `merge`, `gates` and `review` stages in the order of the file; the way back and the ladder. The HUD does not read the pipeline yet. Parent ticket 8 of the build order in [`SPEC.md`](SPEC.md).
+Status: tickets 1 to 5 of section 7 are built: the model, `pipeline show` and `check`; the `work` stage; the `merge`, `gates` and `review` stages in the order of the file; the way back and the ladder; the pipeline copy in the state (`pipeline`: of the run, and resolved in each ticket). The HUD does not read the pipeline yet. Parent ticket 8 of the build order in [`SPEC.md`](SPEC.md).
 
 ## 1. Problem
 
@@ -26,7 +26,7 @@ The loop is one data file. The runner reads it. The HUD draws it and edits it. W
 
 - One JSON file per repo, `docs/agents/pipeline.json`, with a version number. The schema is `pipeline.schema.json` in the skill folder; `pipeline.mjs` adds the order and name rules.
 - A file that omits `back`, `ladder` (or a key of it), `commands`, `rerun` or `splitAbove` gets the value of `board.json`, else of the default.
-- `run` and `ticket` refuse an invalid file.
+- `run` and `ticket` refuse an invalid file for a new run. A run with a state does not read the file: it uses its copy, else the default.
 - The runner has a built-in default pipeline that is equal to the loop of today. A repo with no file uses it.
 - `swarm.mjs pipeline show` prints the pipeline in use. `swarm.mjs pipeline check` validates a file and names the field that is wrong.
 - The gate, ladder and role-model keys of `board.json` (`checks`, `rerun`, `gateFailsPerTier`, `roleModels`) move into the pipeline. The runner still reads the old keys when the file has none.

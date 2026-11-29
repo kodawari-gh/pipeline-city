@@ -4,7 +4,7 @@ import { branchName } from './base.mjs';
 import { StopError } from './errors.mjs';
 import { routed, roleNote } from './findings.mjs';
 import { ladderTier, tierName } from './ladder.mjs';
-import { loadPipeline, resolvePipeline } from './pipeline.mjs';
+import { resolveFromCopy } from './pipeline-copy.mjs';
 import { settleWorkers, git, gitOk, cleanWorktree } from './proc.mjs';
 import { WORK_SCHEMA } from './schemas.mjs';
 import { OptimizeSignalError } from './signal.mjs';
@@ -36,7 +36,7 @@ export class SwarmTicket extends SwarmVerdict {
   async startTicket(n) {
     const T = this.t(n);
     const issue = getIssue(this.cfg, n);
-    const pipeline = resolvePipeline(loadPipeline(this.root, this.sw), issue);
+    const pipeline = resolveFromCopy(this.state, this.sw, issue);
     this.setPipeline(n, pipeline);
     T.cut = T.phase === 'resume';
     T.phase = 'running';

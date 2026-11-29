@@ -61,7 +61,7 @@ const boardLadder = (sw) => ({
 });
 
 /** The default, with what `board.json` says. */
-function defaultFor(sw) {
+export function defaultPipeline(sw = {}) {
   const p = structuredClone(DEFAULT_PIPELINE);
   // The default holds no value for these: the board keys replace them.
   const board = {
@@ -80,7 +80,7 @@ function completed(file, sw) {
   if (!isObject(file) || !Array.isArray(file.stages)) {
     return file;
   }
-  const defaults = defaultFor(sw);
+  const defaults = defaultPipeline(sw);
   const stages = file.stages.map((s) => withDefaults(s, defaults));
   const work = stages.find((s) => s?.kind === 'work');
   const ladder = file.ladder ?? {};
@@ -98,7 +98,7 @@ const pipelinePath = (root) => path.join(root, ...PIPELINE_FILE.split('/'));
 export function loadPipeline(root, sw = readJson(path.join(root, 'docs', 'agents', 'board.json'))?.swarm ?? {}) {
   const file = pipelinePath(root);
   if (!existsSync(file)) {
-    return defaultFor(sw);
+    return defaultPipeline(sw);
   }
   let value;
   try {
