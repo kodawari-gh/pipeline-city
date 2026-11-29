@@ -104,7 +104,7 @@ export function ToolsBar({ stage, busy }: { stage: Stage | null; busy: boolean }
       <button
         type="button"
         class="bld-ico"
-        disabled={busy || stage?.canUndo !== true}
+        disabled={busy || stage?.signals.history.value.canUndo !== true}
         title="Undo the last fit or removal (Ctrl+Z)"
         aria-label="Undo"
         onClick={() => {
@@ -116,7 +116,7 @@ export function ToolsBar({ stage, busy }: { stage: Stage | null; busy: boolean }
       <button
         type="button"
         class="bld-ico"
-        disabled={busy || stage?.canRedo !== true}
+        disabled={busy || stage?.signals.history.value.canRedo !== true}
         title="Redo (Ctrl+Y)"
         aria-label="Redo"
         onClick={() => {

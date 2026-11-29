@@ -19,11 +19,11 @@ const doesOf = (id: string, stage: Stage): string => {
     return stage.state.value.on ? 'Click to switch the machine off' : 'Click to switch the machine on';
   }
   if (id.startsWith('cable.')) {
-    return (stage.snapshot.cables.find((c) => c.id === id.slice(6))?.connected ?? true)
+    return (stage.signals.cables.peek().find((c) => c.id === id.slice(6))?.connected ?? true)
       ? 'Drag the plug out'
       : 'Drag the plug to its socket';
   }
-  return stage.board.devices.some((d) => d.id === id)
+  return stage.signals.parts.peek().some((d) => d.id === id)
     ? 'Click to pick it · drag it onto the shelf to take it out'
     : 'Drop a part here to fit it';
 };
@@ -77,7 +77,13 @@ export function BuildPointed({ stage, picked, covered, busy, avoid, sheet }: Poi
     <>
       {picked !== null && picked !== '' && <BuildCard stage={stage} id={picked} avoid={avoid} sheet={sheet} />}
       {hover && !busy && hover.id !== picked && (
-        <TooltipBubble id={hover.id} x={hover.x} y={hover.y} s={stage.snapshot} extra={doesOf(hover.id, stage)} />
+        <TooltipBubble
+          id={hover.id}
+          x={hover.x}
+          y={hover.y}
+          s={stage.signals.snapshot.peek()}
+          extra={doesOf(hover.id, stage)}
+        />
       )}
     </>
   );

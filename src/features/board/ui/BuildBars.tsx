@@ -203,7 +203,7 @@ function MachineSpeeds({ stage, on }: { stage: Stage | null; on: boolean }) {
 }
 
 function RunBar({ stage, busy, bare, onOs }: { stage: Stage | null; busy: boolean; bare: boolean; onOs: () => void }) {
-  const os = stage && !bare ? (stage.snapshot.os?.name ?? null) : null;
+  const os = stage && !bare ? (stage.signals.snapshot.peek().os?.name ?? null) : null;
   return (
     <div class="mode-bar bld-run" role="toolbar" aria-label="Run the machine">
       <RunControls stage={stage} busy={busy} bare={bare} />
