@@ -48,7 +48,7 @@ export const clear = (decisions, ids) => decisions.map((d) => (ids.has(d.id) ? {
 const strings = (value) => (Array.isArray(value) ? value.filter((v) => typeof v === 'string') : []);
 
 /** The decision of one question or lookup of the tool input. */
-function decisionOf(raw, lookup) {
+function decisionOf(raw, lookup, round) {
   const found = lookup && typeof raw.answer === 'string' ? raw.answer : null;
   return {
     id: String(raw.id),
@@ -58,17 +58,22 @@ function decisionOf(raw, lookup) {
     answer: found,
     after: strings(raw.after ?? raw.parents),
     status: 'asking',
+    round,
     ...(lookup && { lookup: true }),
   };
 }
 
-/** The session with the rounds of one turn: a question asked again loses its answer. */
+/**
+ * The session with the rounds of one turn: a question asked again loses its answer. Each decision gets the number
+ * of the round that asked it last.
+ */
 export function merge(session, rounds) {
   let { decisions, outline } = session;
   for (const round of rounds) {
+    const number = Math.max(0, ...decisions.map((d) => d.round ?? 1)) + 1;
     const raws = [
-      ...(Array.isArray(round?.questions) ? round.questions : []).map((q) => decisionOf(q, false)),
-      ...(Array.isArray(round?.lookups) ? round.lookups : []).map((q) => decisionOf(q, true)),
+      ...(Array.isArray(round?.questions) ? round.questions : []).map((q) => decisionOf(q, false, number)),
+      ...(Array.isArray(round?.lookups) ? round.lookups : []).map((q) => decisionOf(q, true, number)),
     ].filter((d) => ID.test(d.id) && d.question);
     for (const d of raws) {
       const at = decisions.findIndex((old) => old.id === d.id);
