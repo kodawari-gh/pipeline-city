@@ -27,10 +27,10 @@ const GATE_SIDE = {
 };
 
 export class SwarmGates extends SwarmWorktrees {
-  /** Run `swarm.checks` in worktree `p`, in order. Returns the first failure, or null when all pass. */
-  async runChecks(n, p) {
-    for (const cmd of this.sw.checks ?? []) {
-      const failed = await this.runCheck(n, p, cmd);
+  /** Run the commands of a `gates` stage in worktree `p`, in order. Returns the first failure, or null when all pass. */
+  async runChecks(n, p, stage = this.boardGates()) {
+    for (const cmd of stage.commands ?? []) {
+      const failed = await this.runCheck(n, p, { cmd, rerun: stage.rerun });
       if (failed) {
         return failed;
       }
@@ -38,11 +38,16 @@ export class SwarmGates extends SwarmWorktrees {
     return null;
   }
 
-  /** Run one gate command. Returns its failure, or null when it passes. */
-  async runCheck(n, p, cmd) {
+  /** The `gates` stage of `board.json`: `swarm.checks` and `swarm.rerun`. */
+  boardGates() {
+    return { commands: this.sw.checks ?? [], rerun: this.sw.rerun ?? [], fail: 'soft' };
+  }
+
+  /** Run one gate command; one in `rerun` runs again once after a failure. Returns its failure, or null when it passes. */
+  async runCheck(n, p, { cmd, rerun = this.sw.rerun }) {
     const shared = this.sw.locked.some((l) => cmd.startsWith(l));
     // `swarm.rerun` gates time out when parallel tickets load the machine: one ticket at a time runs them.
-    const heavy = !shared && (this.sw.rerun ?? []).includes(cmd);
+    const heavy = !shared && (rerun ?? []).includes(cmd);
     let lockName = heavy ? 'gates' : '';
     if (shared) {
       lockName = 'browser';
@@ -68,8 +73,27 @@ export class SwarmGates extends SwarmWorktrees {
     return null;
   }
 
-  /** A repo gate failed: count a FAIL round and send the output to every worker, each for its own files. */
+  /** One `gates` stage: its repo gates run here, by the runner. A failure goes back with no reviewer run. */
+  async gateStage({ n, tier }, stage, merge) {
+    const T = this.t(n);
+    T.gateHead = git(merge, 'rev-parse', 'HEAD');
+    this.setStep(n, 'gates'); // saves the state
+    await this.pauseGate();
+    const failed = await this.runChecks(n, merge, stage);
+    delete T.gateHead;
+    if (failed) {
+      this.gateFail(n, tier, { ...failed, stage });
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * A repo gate failed: count a FAIL round and send the output to every worker, each for its own files. The
+   * `fail` of `failed.stage` says if it counts soft (the default) or hard.
+   */
   gateFail(n, tier, failed) {
+    const { stage = this.boardGates() } = failed;
     const T = this.t(n);
     T.rows.push(
       `| #${n} | ${T.rounds} | ${tierName(tier)} | FAIL | runner check failed: ${failed.cmd.replaceAll('|', '/')} |`,
@@ -81,8 +105,9 @@ export class SwarmGates extends SwarmWorktrees {
     }));
     this.history.recordFindings(T, T.findings);
     // A gate failure is mostly a coder/tester mismatch, not a weak model.
-    softOrHardFail(T, true, this.sw.gateFailsPerTier);
-    this.history.closeRound(T, 'soft');
+    const soft = stage.fail !== 'hard';
+    softOrHardFail(T, soft, this.sw.gateFailsPerTier);
+    this.history.closeRound(T, soft ? 'soft' : 'fail', stage.id);
     T.failRounds = (T.failRounds ?? 0) + 1;
     T.unfinished = false;
     this.save();
@@ -104,24 +129,30 @@ export class SwarmGates extends SwarmWorktrees {
     return only && workers.includes(only) ? [only] : workers;
   }
 
-  /** Review the integration branch: a diff over `swarm.reviewMaxLines` gets one reviewer per part, 3 at a time. */
-  async review({ n, issue, cwd, tier }) {
+  /**
+   * Review the integration branch with the reviewers of `stage` (the first `review` stage when none), all at
+   * the same time. A diff over its `splitAbove` gets one reviewer per part; 3 agents run at a time. `ran`: the
+   * gate commands that passed on this HEAD.
+   */
+  async review({ n, issue, cwd, tier, stage = this.firstReview(n), ran }) {
     const parts = reviewParts(
       git(cwd, 'diff', '--numstat', '--no-renames', `${this.baseOf(n)}...HEAD`),
-      this.sw.reviewMaxLines,
+      stage.splitAbove ?? this.sw.reviewMaxLines,
     );
     const total = Math.max(parts.length, 1);
     if (total > 1) {
       this.emit(`#${n} review split into ${total} parts`);
     }
+    const jobs = stage.agents.flatMap((a) => Array.from({ length: total }, (_, index) => ({ a, index })));
     const reviews = [];
-    for (let i = 0; i < total; i += 3) {
-      const indexes = Array.from({ length: Math.min(3, total - i) }, (_, k) => i + k);
-      const batch = indexes.map(async (index) => {
-        const extra = this.reviewTask(n) + partTask(parts, index);
+    for (let i = 0; i < jobs.length; i += 3) {
+      const batch = jobs.slice(i, i + 3).map(async ({ a, index }) => {
+        const extra = this.reviewTask(n, ran) + partTask(parts, index);
         const prompt = this.facts({ n, issue, role: 'reviewer', tier, extra });
-        const part = total > 1 ? index + 1 : 0; // parallel reviewers write one stream file each
-        return this.agent({ role: 'swarm-reviewer', n, cwd, tier, prompt, schema: REVIEW_SCHEMA, part });
+        // Parallel reviewers write one stream file each.
+        const own = a.agent === `swarm-${a.role}` ? '' : a.role;
+        const part = [own, total > 1 ? index + 1 : 0].filter(Boolean).join('-') || 0;
+        return this.agent({ role: a.agent, n, cwd, tier, prompt, schema: REVIEW_SCHEMA, part });
       });
       // Every part ends before a failure stops the ticket: no reviewer outlives its worktree.
       const settled = await Promise.allSettled(batch);
@@ -134,14 +165,20 @@ export class SwarmGates extends SwarmWorktrees {
     return mergeReviews(reviews);
   }
 
-  reviewTask(n) {
-    const gates = this.gatesList();
-    const ran = gates
+  /** The first `review` stage of ticket `n`. */
+  firstReview(n) {
+    return this.pipelineOf(n).stages.find((s) => s.kind === 'review');
+  }
+
+  /** The task of a reviewer. `ran`: the gate commands that passed on this HEAD; `swarm.checks` when none. */
+  reviewTask(n, ran) {
+    const gates = ran ? ran.map((c) => `"${c}"`).join(', ') : this.gatesList();
+    const done = gates
       ? `The runner ran these repo gates on this HEAD and they passed; do not rerun them: ${gates}. Run only the ticket's other checks.\n`
       : '';
     const tag = this.t(n).noTests
       ? 'The ticket says Tests: none. Tag every finding coder.'
       : 'Tag each finding with the role whose branch must fix it: tester for test files, coder for everything else.';
-    return `Review: git diff ${this.baseOf(n)}...HEAD in your worktree. Do not edit, stage or commit.\n${ran}${tag}\n`;
+    return `Review: git diff ${this.baseOf(n)}...HEAD in your worktree. Do not edit, stage or commit.\n${done}${tag}\n`;
   }
 }

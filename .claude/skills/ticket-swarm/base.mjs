@@ -247,7 +247,7 @@ export class SwarmBase {
     }
     let pipeline;
     try {
-      pipeline = loadPipeline(this.root);
+      pipeline = loadPipeline(this.root, this.sw);
     } catch {
       pipeline = DEFAULT_PIPELINE; // gc and stop paths must work with a broken file: `run` refuses it
     }

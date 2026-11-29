@@ -12,6 +12,9 @@ import { SwarmVerdict } from './verdict.mjs';
 
 const STEP_NAMES = { coder: 'code', tester: 'test' };
 
+/** The stage kinds that check a merged round. */
+const CHECK_KINDS = new Set(['gates', 'review']);
+
 /** The step name of a work round that runs `roles`, in the order of `workers`; null when it runs none. */
 function workStep(roles, workers) {
   const names = workers.filter((r) => roles.includes(r)).map((r) => STEP_NAMES[r] ?? r);
@@ -33,7 +36,7 @@ export class SwarmTicket extends SwarmVerdict {
   async startTicket(n) {
     const T = this.t(n);
     const issue = getIssue(this.cfg, n);
-    const pipeline = resolvePipeline(loadPipeline(this.root), issue);
+    const pipeline = resolvePipeline(loadPipeline(this.root, this.sw), issue);
     this.setPipeline(n, pipeline);
     T.cut = T.phase === 'resume';
     T.phase = 'running';
@@ -257,31 +260,39 @@ export class SwarmTicket extends SwarmVerdict {
     await this.relinkDeps(n, merge);
   }
 
-  /** Gates, then review. True on a PASS; else the ticket holds the findings for the next round. */
+  /**
+   * The check stages of the resolved pipeline, in the order of its `stages`: each `gates` and `review` stage.
+   * The first FAIL ends the round. True on a PASS of all; else the ticket holds the findings for the next round.
+   */
   async roundPasses(round) {
-    const { n, tier } = round;
+    const { n } = round;
     const T = this.t(n);
     const merge = this.wt(n, this.intRole(n));
-    // Repo gates run here, by the runner: a failure goes back to the workers without a reviewer run.
+    const stages = (round.pipeline ?? this.pipelineOf(n)).stages.filter((s) => CHECK_KINDS.has(s.kind));
     this.history.resetGates(T);
-    T.gateHead = git(merge, 'rev-parse', 'HEAD');
-    this.setStep(n, 'gates'); // saves the state
-    await this.pauseGate();
-    const failed = await this.runChecks(n, merge);
-    delete T.gateHead;
-    if (failed) {
-      this.gateFail(n, tier, failed);
-      return false;
+    const ran = [];
+    const commands = [];
+    const findings = [];
+    for (const stage of stages) {
+      const passed =
+        stage.kind === 'gates'
+          ? await this.gateStage(round, stage, merge)
+          : await this.reviewStage(round, { stage, merge, ran });
+      if (!passed) {
+        return false;
+      }
+      if (stage.kind === 'gates') {
+        ran.push(...(stage.commands ?? []));
+      } else {
+        commands.push(...passed.commands);
+        findings.push(...passed.findings);
+      }
     }
-    const rv = await this.reviewMerge(round, merge);
-    if (rv.verdict === 'PASS') {
-      T.commands = [...(this.sw.checks ?? []).map((c) => `${c}: ok (runner)`), ...rv.commands];
-      this.history.recordFindings(T, rv.findings);
-      this.history.closeRound(T, 'pass');
-      this.save();
-      return true;
-    }
-    this.reviewFail(n, rv);
-    return false;
+    this.logRow(n, round.tier, { verdict: 'PASS', commands });
+    T.commands = [...ran.map((c) => `${c}: ok (runner)`), ...commands];
+    this.history.recordFindings(T, findings);
+    this.history.closeRound(T, 'pass');
+    this.save();
+    return true;
   }
 }

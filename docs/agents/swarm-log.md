@@ -341,3 +341,4 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #350 | 1 | opus medium | PASS | node --test pipeline-work, drain, optimizer-loop, land, history .test.mjs: PASS (29/29) |
 | #357 | 1 | haiku medium | FAIL | runner check failed: node --test ".claude/skills/**/*.test.mjs" |
 | #357 | 2 | haiku medium | PASS | node --test .claude/skills/ticket-swarm/health-pipeline.test.mjs .claude/skills/ticket-swarm/health.test.mjs: pass (40 of 40); npm run check: passed on the runner's run, not rerun |
+| #351 | 1 | opus medium | PASS | node --test .claude/skills/ticket-swarm/pipeline-stages.test.mjs .claude/skills/ticket-swarm/review.test.mjs .claude/skills/ticket-swarm/drain.test.mjs .claude/skills/ticket-swarm/land.test.mjs ... |

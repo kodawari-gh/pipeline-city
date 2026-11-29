@@ -94,9 +94,8 @@ function completed(file, sw) {
 
 const pipelinePath = (root) => path.join(root, ...PIPELINE_FILE.split('/'));
 
-/** The pipeline in use in the repo at `root`. It is not checked: see `validatePipeline`. */
-export function loadPipeline(root) {
-  const sw = readJson(path.join(root, 'docs', 'agents', 'board.json'))?.swarm ?? {};
+/** The pipeline in use at `root`, unchecked (see `validatePipeline`). `sw`: the `swarm` block of `board.json`. */
+export function loadPipeline(root, sw = readJson(path.join(root, 'docs', 'agents', 'board.json'))?.swarm ?? {}) {
   const file = pipelinePath(root);
   if (!existsSync(file)) {
     return defaultFor(sw);

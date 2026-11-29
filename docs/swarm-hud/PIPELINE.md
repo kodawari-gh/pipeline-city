@@ -1,6 +1,6 @@
 # Editable swarm pipeline: scope
 
-Status: ticket 1 of section 7 is built (the model, `pipeline show` and `check`). The runner and the HUD do not read the pipeline yet. Parent ticket 8 of the build order in [`SPEC.md`](SPEC.md).
+Status: tickets 1 to 3 of section 7 are built: the model, `pipeline show` and `check`; the `work` stage; the `merge`, `gates` and `review` stages in the order of the file. The HUD does not read the pipeline yet. Parent ticket 8 of the build order in [`SPEC.md`](SPEC.md).
 
 ## 1. Problem
 
