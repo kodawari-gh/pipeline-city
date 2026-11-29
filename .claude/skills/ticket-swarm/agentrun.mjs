@@ -129,11 +129,16 @@ export class SwarmAgents extends SwarmUsage {
     const s = readStream(out);
     this.noteUsage(parseStream(out).limit); // the usage pause needs every window, not the short form
     if (s.costUsd) {
-      const T = this.t(n);
-      T.cost = (T.cost || 0) + s.costUsd;
-      this.save();
+      this.addCost(n, s.costUsd);
     }
     return s;
+  }
+
+  /** Add the cost of an agent run to ticket `n`. */
+  addCost(n, usd) {
+    const T = this.t(n);
+    T.cost = (T.cost || 0) + usd;
+    this.save();
   }
 
   accept(n, role, s) {

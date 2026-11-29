@@ -6,10 +6,15 @@ import path from 'node:path';
 import { loadConfig, repoRoot } from '../update-gh-board/board.mjs';
 import { COMMANDS } from './commands.mjs';
 import { lock, shellJoin } from './lock.mjs';
+import { MANUAL_COMMANDS } from './manual.mjs';
 import { opt } from './options.mjs';
 import { showPeers } from './peers.mjs';
 import { git } from './proc.mjs';
 import { STARTS } from './start.mjs';
+
+export { requestDrain } from './manual.mjs';
+
+const ALL_COMMANDS = { ...COMMANDS, ...MANUAL_COMMANDS };
 
 const HELP = `swarm.mjs: ticket swarm runner (config docs/agents/board.json)
   run <parent> [--base <branch>] [--from <ref>] [--slots <k>]   swarm every ready child until none is left
@@ -19,9 +24,12 @@ const HELP = `swarm.mjs: ticket swarm runner (config docs/agents/board.json)
   retry <key> <n>                                [--model <m>]  resume a stopped ticket from its kept branches (--model: restart the ladder at <m>; else exhausted: one more top-tier round)
   slots <key> <k>                                run k tickets at once in a live run, from its next queue scan
   peers [--json]                                 live runs: key, base, pid, running tickets and the files they change
+  drain <key>                                    the live run starts no new ticket, finishes the running ones and exits
+  debug <key> <n> --prompt <text> [--role coder|tester|merger] [--model <m>] [--effort <e>]
+                                                 one agent in the ticket's worktree with your guidance; no squash, no close
   usage                                          plan usage per window and its reset time (claude -p /usage: no model call, no cost)
   watch <key> [--match <regex>] [--min <m>]      print new event-log lines that match (default: stops, needs, failures); exit at FINISHED or after <m> min (29)
-  gc                                             remove worktrees and branches of closed tickets, and unused shared installs
+  gc [--dry]                                     remove worktrees and branches of closed tickets, and unused shared installs (--dry: list only)
   deps                                           in a swarm worktree: replace shared dependency links with a private install
   lock [--name <name>] -- <command...>           run a command under a machine-wide mutex (default name: browser)
 run: base defaults to parent/<parent>, made from --from (default: the current branch) when missing; gc runs at the end.
@@ -48,7 +56,7 @@ async function main(argv) {
   }
   const root = repoRoot();
   const cfg = loadConfig(root);
-  const commands = { ...COMMANDS, peers: showPeers };
+  const commands = { ...ALL_COMMANDS, peers: showPeers };
   if (Object.hasOwn(commands, cmd)) {
     await commands[cmd](cfg, a);
     return;

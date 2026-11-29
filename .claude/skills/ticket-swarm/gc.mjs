@@ -5,26 +5,46 @@ import { getIssue } from '../update-gh-board/board.mjs';
 import { depsHash, depsMarker, removeWorktree } from './deps.mjs';
 import { git, gitOk } from './proc.mjs';
 
-/** Remove the worktrees and branches of closed tickets; keep those of open ones. */
-export function gc(cfg) {
+/** Remove the worktrees and branches of closed tickets; keep those of open ones. `dry` only lists them. */
+export function gc(cfg, { dry = false } = {}) {
   const { root } = cfg;
-  const out = gcTickets(cfg);
+  const out = gcTickets(cfg, dry);
   const wipRefs = git(root, 'for-each-ref', '--format=%(refname)', 'refs/swarm/wip/');
   for (const ref of wipRefs.split(/\r?\n/u).filter(Boolean)) {
     const n = Number(/wip\/(?<n>\d+)-/u.exec(ref)?.groups?.n);
     if (n && getIssue(cfg, n).state !== 'OPEN') {
-      gitOk(root, 'update-ref', '-d', ref);
-      out.push(`removed ${ref}`);
+      if (!dry) {
+        gitOk(root, 'update-ref', '-d', ref);
+      }
+      out.push(`${dry ? 'would remove' : 'removed'} ${ref}`);
     }
   }
-  gitOk(root, 'worktree', 'prune');
+  if (!dry) {
+    gitOk(root, 'worktree', 'prune');
+  }
   if (cfg.swarm?.shareDeps) {
-    out.push(...gcDeps(cfg));
+    out.push(...gcDeps(cfg, dry));
   }
   return out;
 }
 
-function gcTickets(cfg) {
+function removeTicket(cfg, n, branches) {
+  const { root } = cfg;
+  const out = [];
+  for (const role of ['coder', 'tester', 'merge']) {
+    const p = path.join(root, '.claude', 'worktrees', `t${n}-${role}`);
+    if (!removeWorktree(root, cfg.swarm?.shareDeps, p)) {
+      out.push(`could not remove ${p} (in use)`);
+    }
+  }
+  for (const br of branches.filter((b) => b === `ticket/${n}` || b.startsWith(`ticket/${n}-`))) {
+    gitOk(root, 'branch', '-D', br);
+  }
+  out.push(`removed #${n} worktrees and branches`);
+  return out;
+}
+
+function gcTickets(cfg, dry) {
   const { root } = cfg;
   const out = [];
   const branches = git(root, 'branch', '--format=%(refname:short)')
@@ -36,16 +56,7 @@ function gcTickets(cfg) {
       out.push(`keep #${n} (open)`);
       continue;
     }
-    for (const role of ['coder', 'tester', 'merge']) {
-      const p = path.join(root, '.claude', 'worktrees', `t${n}-${role}`);
-      if (!removeWorktree(root, cfg.swarm?.shareDeps, p)) {
-        out.push(`could not remove ${p} (in use)`);
-      }
-    }
-    for (const br of branches.filter((b) => b === `ticket/${n}` || b.startsWith(`ticket/${n}-`))) {
-      gitOk(root, 'branch', '-D', br);
-    }
-    out.push(`removed #${n} worktrees and branches`);
+    out.push(...(dry ? [`would remove #${n} worktrees and branches`] : removeTicket(cfg, n, branches)));
   }
   return out;
 }
@@ -67,7 +78,7 @@ function usedDeps(cfg, wtDir, names) {
 }
 
 /** Remove shared installs no ticket worktree links to, except the one for the main checkout's key files. */
-function gcDeps(cfg) {
+function gcDeps(cfg, dry) {
   const { root } = cfg;
   const wtDir = path.join(root, '.claude', 'worktrees');
   if (!existsSync(wtDir)) {
@@ -81,8 +92,14 @@ function gcDeps(cfg) {
       continue;
     }
     const p = path.join(wtDir, d);
-    out.push(removeWorktree(root, null, p) ? `removed shared deps ${d.slice(5)}` : `could not remove ${p} (in use)`);
+    if (dry) {
+      out.push(`would remove shared deps ${d.slice(5)}`);
+    } else {
+      out.push(removeWorktree(root, null, p) ? `removed shared deps ${d.slice(5)}` : `could not remove ${p} (in use)`);
+    }
   }
-  gitOk(root, 'worktree', 'prune');
+  if (!dry) {
+    gitOk(root, 'worktree', 'prune');
+  }
   return out;
 }

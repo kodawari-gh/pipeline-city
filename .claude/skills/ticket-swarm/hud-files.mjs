@@ -33,6 +33,23 @@ export function listFiles(dir) {
   }
 }
 
+/** True when process `pid` exists. */
+export function processAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+}
+
+const STALE_MS = 30e3;
+
+/** True when the heartbeat `alive` of a runner is fresh and its process exists. */
+export function runnerLive(alive, now = new Date(), pidAlive = processAlive) {
+  return Boolean(alive && now.getTime() - Date.parse(alive.t) < STALE_MS && pidAlive(alive.pid));
+}
+
 /** When `file` last changed, in ms; 0 when it is missing. */
 export function changedMs(file) {
   try {

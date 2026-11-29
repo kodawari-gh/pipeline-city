@@ -5,7 +5,7 @@ import { findClaude } from './agents.mjs';
 import { privateDeps } from './deps.mjs';
 import { gc } from './gc.mjs';
 import { MODELS, STOPPED } from './ladder.mjs';
-import { opt } from './options.mjs';
+import { opt, REQUEST_FILE } from './options.mjs';
 import { probeUsage } from './proc.mjs';
 import { usageLine } from './usage.mjs';
 import { watch, WATCH_MATCH } from './watch.mjs';
@@ -35,7 +35,7 @@ function retry(cfg, [key, n, ...rest]) {
 function status(cfg, [key]) {
   const dir = stateDir(cfg);
   const files = existsSync(dir)
-    ? readdirSync(dir).filter((f) => f.endsWith('.json') && (!key || f === `${key}.json`))
+    ? readdirSync(dir).filter((f) => f.endsWith('.json') && !REQUEST_FILE.test(f) && (!key || f === `${key}.json`))
     : [];
   for (const f of files) {
     const s = JSON.parse(readFileSync(path.join(dir, f), 'utf8'));
@@ -70,8 +70,8 @@ async function watchRun(cfg, a) {
   await watch(cfg, a[0], { match: opt(a, '--match', WATCH_MATCH), min: Number(opt(a, '--min', '29')) });
 }
 
-function collect(cfg) {
-  for (const line of gc(cfg)) {
+function collect(cfg, a) {
+  for (const line of gc(cfg, { dry: a.includes('--dry') })) {
     console.log(line);
   }
 }

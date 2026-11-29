@@ -13,7 +13,9 @@ export class Swarm extends SwarmTicket {
     for (;;) {
       this.takeRetries(running);
       this.takeSlots();
-      const queue = this.queue(this.readyTickets(parent, only), running, warned);
+      this.takeCosts();
+      this.takeDrain();
+      const queue = this.draining ? [] : this.queue(this.readyTickets(parent, only), running, warned);
       while (running.size < this.sw.slots && queue.length > 0) {
         const n = queue.shift();
         running.set(n, this.runSlot(n, running));
@@ -72,7 +74,9 @@ export class Swarm extends SwarmTicket {
     const resume = Object.entries(this.state.tickets)
       .filter(([, T]) => T.phase === 'resume')
       .map(([n]) => Number(n));
-    return [...new Set([...resume, ...ready])].filter((n) => !running.has(n) && this.canStart(n, warned));
+    return [...new Set([...resume, ...ready])].filter(
+      (n) => !running.has(n) && !this.debugging(n) && this.canStart(n, warned),
+    );
   }
 
   canStart(n, warned) {
@@ -108,6 +112,7 @@ export class Swarm extends SwarmTicket {
   }
 
   finish(warned) {
+    this.takeCosts();
     const ts = Object.entries(this.state.tickets).map(
       ([n, T]) => `#${n} ${T.phase}${T.phase === 'done' ? ` ${T.commit?.slice(0, 8)} r${T.rounds}` : ''}`,
     );

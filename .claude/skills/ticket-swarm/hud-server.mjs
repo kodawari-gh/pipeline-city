@@ -2,6 +2,7 @@
 import { mkdirSync, readFileSync, watch } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
+import { control } from './hud-control.mjs';
 import { dataSource } from './hud-git.mjs';
 import { snapshot } from './hud-model.mjs';
 
@@ -116,7 +117,12 @@ function streams(root, makeCache) {
       }
     }
   };
-  return { add, schedule, refreshBoards, cache, close: () => clearTimeout(timer) };
+  const publish = (event) => {
+    for (const client of clients) {
+      client.res.write(`event: action\ndata: ${JSON.stringify(event)}\n\n`);
+    }
+  };
+  return { add, schedule, publish, refreshBoards, cache, close: () => clearTimeout(timer) };
 }
 
 function serveFile(res, [file, type]) {
@@ -124,9 +130,11 @@ function serveFile(res, [file, type]) {
   res.end(readFileSync(path.join(import.meta.dirname, file)));
 }
 
-function route(hub, req, res) {
+function route({ hub, act }, req, res) {
   const url = new URL(req.url, `http://${HOST}`);
-  if (req.method === 'POST' && url.pathname === '/board') {
+  if (req.method === 'POST' && url.pathname === '/action') {
+    void act(req, res, `http://${HOST}:${req.socket.localPort}`);
+  } else if (req.method === 'POST' && url.pathname === '/board') {
     hub.refreshBoards();
     res.writeHead(204).end();
   } else if (req.method !== 'GET') {
@@ -152,13 +160,15 @@ function watchSwarm(root, changed) {
 
 /**
  * Start the HUD server for the repo `root`. Port 0 takes a free port.
- * @param {{ root: string, port: number }} options
+ * `exec` runs the `swarm.mjs` arguments of an action; the default starts the real command.
+ * @param {{ root: string, port: number, exec?: import('./hud-control.mjs').Exec }} options
  * @returns {Promise<{ url: string, loaded: () => Promise<void>, close: () => void }>}
  */
-export async function startServer({ root, port }) {
+export async function startServer({ root, port, exec }) {
   const source = await dataSource(root);
   const hub = streams(root, (changed) => dataCache(source, changed));
-  const server = createServer((req, res) => route(hub, req, res));
+  const act = control({ root, exec, publish: hub.publish });
+  const server = createServer((req, res) => route({ hub, act }, req, res));
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(port, HOST, resolve);

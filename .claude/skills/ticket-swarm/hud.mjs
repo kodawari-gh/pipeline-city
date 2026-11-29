@@ -9,6 +9,7 @@ import { startServer } from './hud-server.mjs';
 import { shoot } from './hud-shot.mjs';
 
 export { parseWorktrees } from './hud-git.mjs';
+export { startServer } from './hud-server.mjs';
 
 const DEFAULT_PORT = 4471;
 

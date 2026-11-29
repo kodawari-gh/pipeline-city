@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { STATUSES } from '../update-gh-board/board.mjs';
 import { agentList } from './hud-agents.mjs';
-import { changedMs, listFiles, readJson, readLines, readText } from './hud-files.mjs';
+import { changedMs, listFiles, readJson, readLines, readText, runnerLive } from './hud-files.mjs';
 import {
   alertId,
   events,
@@ -18,6 +18,7 @@ import {
 } from './hud-log.mjs';
 import { usageModel } from './hud-usage.mjs';
 import { ladderTier, tierAt, MODELS } from './ladder.mjs';
+import { REQUEST_FILE } from './options.mjs';
 import { overlap, pidAlive as processAlive } from './peers.mjs';
 
 /** @typedef {import('./peers.mjs').Peer} Peer */
@@ -29,15 +30,13 @@ export { newAlerts } from './hud-alerts.mjs';
  *   deleted: number, wipRef: string | null }} Worktree
  */
 
-const STALE_MS = 30e3;
-
 /** Every tier, haiku medium first. */
 const LADDER = Array.from({ length: MODELS.length * 3 }, (_, i) => tierAt(MODELS[0], i));
 
 /** The keys of every run with a state file, a log or a heartbeat. */
 function runKeys(dir) {
   const keys = listFiles(dir)
-    .filter((f) => !/\.(?:retry-\d+|slots)\.json$/u.test(f))
+    .filter((f) => !REQUEST_FILE.test(f))
     .map((f) => /^(?<key>.+)\.(?:json|log|alive)$/u.exec(f)?.groups.key)
     .filter(Boolean);
   return [...new Set(keys)];
@@ -53,7 +52,7 @@ function readRun(dir, key, { now, pidAlive }) {
   );
   const lines = logLines(readText(logFile));
   const alive = readJson(aliveFile);
-  const live = Boolean(alive && now.getTime() - Date.parse(alive.t) < STALE_MS && pidAlive(alive.pid));
+  const live = runnerLive(alive, now, pidAlive);
   // With no log and no heartbeat file there is no sign that a runner ever ran.
   const ran = lines.length > 0 || changedMs(aliveFile) > 0;
   const changed = Math.max(...files.map((f) => changedMs(f)));

@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { AGENT_ALLOW, AGENT_DENY, findClaude } from './agents.mjs';
+import { processAlive, readJson, runnerLive } from './hud-files.mjs';
 import { STOPPED, applyRetry } from './ladder.mjs';
 import { changedFiles, livePeers, peerLines, pidAlive } from './peers.mjs';
 import { heartbeat } from './stream.mjs';
@@ -29,6 +30,11 @@ const DEFAULTS = {
 export const branchName = (n, role) => (role === 'merge' ? `ticket/${n}` : `ticket/${n}-${role}`);
 
 export class SwarmBase {
+  /** True for a process that must not write the state file (`debug`). */
+  readOnly = false;
+  /** True after a `drain` request: no new ticket starts. */
+  draining = false;
+
   constructor(cfg, key, base) {
     this.cfg = cfg;
     /** @type {string} */
@@ -55,7 +61,9 @@ export class SwarmBase {
     this.testRe = new RegExp(this.sw.testFile, 'u');
   }
   save() {
-    writeFileSync(this.statePath, JSON.stringify(this.state, null, 2));
+    if (!this.readOnly) {
+      writeFileSync(this.statePath, JSON.stringify(this.state, null, 2));
+    }
   }
   /** Save what ticket `n` does now (`null`: no step runs) and when that step started. */
   setStep(n, step) {
@@ -75,6 +83,8 @@ export class SwarmBase {
       const content = heartbeat(process.pid, new Date(), cmd);
       writeFileSync(file, JSON.stringify(content));
     };
+    // A drain request is for the run that was live then: a new run does not take an old one.
+    rmSync(path.join(this.dir, `${this.key}.drain.json`), { force: true });
     beat();
     const timer = setInterval(() => {
       try {
@@ -138,6 +148,41 @@ export class SwarmBase {
     if (slots > 0 && slots !== this.sw.slots) {
       this.sw.slots = slots;
       this.emit(`slots now ${slots}`);
+    }
+  }
+  /** Take a `drain` request: from then on this run starts no new ticket. */
+  takeDrain() {
+    const f = path.join(this.dir, `${this.key}.drain.json`);
+    if (!existsSync(f)) {
+      return;
+    }
+    rmSync(f);
+    if (!this.draining) {
+      this.draining = true;
+      this.emit('drain: no new ticket starts; the running ones finish');
+    }
+  }
+  /** True when a runner holds this run now. */
+  runnerLive() {
+    return runnerLive(readJson(path.join(this.dir, `${this.key}.alive`)));
+  }
+  /** True when a `debug` agent works in the worktrees of ticket `n`. */
+  debugging(n) {
+    const lock = readJson(path.join(this.dir, `${this.key}.debug-${n}.json`));
+    return Boolean(lock && processAlive(lock.pid));
+  }
+  /** Add the costs that `debug` runs left in files to their tickets. */
+  takeCosts() {
+    const pre = `${this.key}.cost-`;
+    for (const f of readdirSync(this.dir).filter((x) => x.startsWith(pre) && x.endsWith('.json'))) {
+      const file = path.join(this.dir, f);
+      const cost = readJson(file);
+      const T = this.state.tickets[cost?.n];
+      if (T) {
+        T.cost = (T.cost || 0) + cost.usd;
+        this.save();
+      }
+      rmSync(file);
     }
   }
   takeRetries(running = new Map()) {

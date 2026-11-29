@@ -12,7 +12,9 @@ node .claude/skills/ticket-swarm/swarm.mjs ticket <n>[,<n>...] [--base <branch>]
 node .claude/skills/ticket-swarm/swarm.mjs run <parent> [--base <branch>] [--from <ref>] [--slots <k>]
 node .claude/skills/ticket-swarm/swarm.mjs retry <key> <n> [--model <m>]
 node .claude/skills/ticket-swarm/swarm.mjs slots <key> <k>
-node .claude/skills/ticket-swarm/swarm.mjs status | gc | deps | usage | peers [--json] | lock -- <cmd>
+node .claude/skills/ticket-swarm/swarm.mjs drain <key>
+node .claude/skills/ticket-swarm/swarm.mjs debug <key> <n> --prompt <text> [--role coder|tester|merger] [--model <m>] [--effort <e>]
+node .claude/skills/ticket-swarm/swarm.mjs status | gc [--dry] | deps | usage | peers [--json] | lock -- <cmd>
 ```
 
 `run` base defaults to `parent/<parent>`, which the script makes from `--from` (default: the current branch) when missing. At the end of a run it removes the worktrees and branches of closed tickets. `ticket` base defaults to the current branch: confirm it with the user before the first run.
@@ -55,6 +57,10 @@ Per ticket, per round:
 
 **Big diff**: a review of more than `swarm.reviewMaxLines` changed lines (default 4000) is split by file into parts, one reviewer per part, 3 at a time. A FAIL in any part fails the review.
 
+**Drain**: `drain <key>` writes `<key>.drain.json`. The live run takes it at its next queue scan: it starts no new ticket, finishes the running ones, and ends with `FINISHED`. A new run ignores an old request.
+
+**Debug**: `debug <key> <n> --prompt <text>` runs one agent (default role `coder`, at the ticket's ladder step) in that ticket's worktree. It gets the ticket text, your text as "Guidance from the owner", and the permissions of its role. The command logs `#<n> debug <role>: <summary>` and adds the cost to the ticket (a live run takes it at its next scan). It never squashes or closes: a later `retry` takes the work in. It refuses a done or closed ticket and one that a live run works on; no run starts the ticket while the agent works.
+
 **Resume**: after a cut-off run, a role worktree keeps its uncommitted work when the round tip fast-forwards over it, and the agent is told to finish it. The wip ref holds a copy. The runner does not run a ticket whose issue is closed.
 
 State and events live in `.claude/swarm/<key>.{json,log}`. A rerun of the same command resumes from the state file. Each agent run writes its stream to `.claude/swarm/<key>/<n>-<role>.jsonl` as the lines arrive (a split review adds `-<part>`); the next run of that role resets the file. `stream.mjs` reads it.
@@ -76,11 +82,13 @@ It serves one live page on 127.0.0.1 and opens the browser.
 - `--root`: the repo root. Use `--root .claude/skills/ticket-swarm/fixtures/hud` without a live run.
 - `--shot`: save a screenshot (real GPU) and exit. `--width` and `--theme` set its width and theme.
 
-It reads the run files in `.claude/swarm/`, the git worktrees, the live runs (`peers`) and the parent's board. A root that is no git checkout takes its worktrees, live runs and boards from `<root>/hud-data.json`. It is read-only: it changes no file of a run, no worktree and no board.
+It reads the run files in `.claude/swarm/`, the git worktrees, the live runs (`peers`) and the parent's board. A root that is no git checkout takes its worktrees, live runs and boards from `<root>/hud-data.json`. It is read-only apart from `POST /action`.
 
 The header lists the live runs (key, tickets, pid), with a badge on those that change the same files.
 
 Alerts show as banners and make sounds. The bell menu has the sound switches and asks for desktop notifications ("needs you" and "runner died", while the tab is hidden). `vendor/thinking-orbs/` holds the `thinking-orbs` 0.3.1 engine (MIT): do not edit it.
+
+Manual mode: each ticket row has a menu (Retry, Retry on model, Debug…) and the header has Drain, Catch up and Clean up. They send `POST /action` `{ key, action, args }`: `retry` `{ n, model? }`, `slots` `{ k }` (1 to `swarm.slotsMax`, default 8), `drain`, `catchup` `{ note? }`, `gc` `{ dry? }`, `debug` `{ n, prompt, role?, model?, effort? }`. The server takes only same-origin JSON, checks each argument (`hud-actions.mjs`), runs `swarm.mjs` with no shell, sends the output as `action` events on `/events`, and appends each action to `<key>.actions.jsonl`. One action per run and kind runs at a time.
 
 ## Events to act on
 
