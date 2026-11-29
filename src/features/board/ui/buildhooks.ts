@@ -114,7 +114,7 @@ export function useNotes(stageRef: { current: Stage | null }): Notes {
     if (!st) {
       return;
     }
-    setSaid({ text, swaps: st.swaps });
+    setSaid({ text, swaps: st.signals.history.peek().swaps });
     globalThis.clearTimeout(saidTimer.current);
     // oxlint-disable-next-line react/immutability -- an event handler writes the timer's ref, not the render
     saidTimer.current = globalThis.setTimeout(() => {

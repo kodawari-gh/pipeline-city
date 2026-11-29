@@ -237,3 +237,5 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #139 | 1 | sonnet medium | PASS | npx vitest run src/features/board/render: 943 passed, 8 skipped, 2 timeouts (lowmerge, preview-dispose) in the parallel run; both pass alone below; npx vitest run ... |
 | #168 | 1 | haiku medium | FAIL | docs/agents/coding-standards.md: The sentence 'There are no baselines and no ratchet.' still mentions baselines and the ratchet. Delete the sentence, or reword it to say only that every gate is strict and fails on any violation. |
 | #168 | 2 | haiku medium | PASS | npm run check: passed on runner HEAD (not rerun); npm run test:fast: passed on runner HEAD (not rerun); git diff parent/115...HEAD --stat: reviewed, .baseline/ and .basedpyright/baseline.json removed, ... |
+| #114 | 1 | sonnet medium | FAIL | runner check failed: npm run test:fast |
+| #114 | 2 | sonnet medium | PASS | npx vitest run src/features/board/ui/buildhud.test.ts src/features/board/ui/buildtabs.test.ts src/features/board/sim/buildsession src/core/ui/scaling.test.ts: pass (7 files, 451 tests); T44_BROWSER=1 ... |

@@ -150,7 +150,7 @@ interface ListProps {
 
 function PartList({ list, shown, groups, folded, fold, ctx, onShelf }: ListProps) {
   const { stage, busy } = ctx;
-  const snap = stage?.snapshot;
+  const snap = stage?.signals.snapshot.peek();
   return (
     <ul class="bld-list" ref={list} aria-label="Parts in the machine">
       {snap && <ShellRows snap={snap} shown={shown} onShelf={onShelf} />}
@@ -171,7 +171,7 @@ function PartList({ list, shown, groups, folded, fold, ctx, onShelf }: ListProps
         [0, 1, 2, 3].map((i) => (
           <li class="bld-skel" key={i} aria-hidden="true" style={{ animationDelay: `calc(${i} * var(--d-med))` }} />
         ))}
-      {stage && stage.board.devices.length === 0 && <EmptyNote shown={shown} />}
+      {stage && stage.signals.parts.value.length === 0 && <EmptyNote shown={shown} />}
       {/* (the OS, the router and the internet plan: not parts of the board, so they have rows of their own, and the link they make) */}
       {snap && <BuildNet stage={stage} snap={snap} busy={busy} onShelf={onShelf} />}
     </ul>
@@ -200,8 +200,8 @@ function History({ log }: { log: readonly string[] }) {
 
 /** What the stage holds, as the panel reads it. Until it is open: no parts, and a whole machine is assumed. */
 function readMachine(stage: Stage | null, kinds: readonly string[]) {
-  const devices = stage ? stage.board.devices : [];
-  const snap = stage?.snapshot;
+  const devices = stage ? stage.signals.parts.value : [];
+  const snap = stage?.signals.snapshot.peek();
   // (a bare case has no motherboard in it, and an empty stage has no case: the game's own, with no parts, are held aside and do not count)
   const shown = stage?.shown.value ?? 'machine';
   const sheet = snap

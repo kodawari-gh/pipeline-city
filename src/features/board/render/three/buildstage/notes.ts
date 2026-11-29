@@ -2,15 +2,20 @@
 import { signal } from '@preact/signals';
 import type { Shown } from '@/features/board/sim/buildspecs';
 import { buildAlerts, newAlerts } from '@/features/board/sim/buildalerts';
+import type { BuildSignals } from '@/features/board/sim/buildsignals';
 import { REFUSAL_MS } from './tuning';
 import type { Alert } from './types';
 import { StagePrograms } from './programs';
 
+/** A closed stage has no session, and so no refusal. */
+const NO_REFUSAL: BuildSignals['refusal'] = signal(null);
+
 export abstract class StageNotes extends StagePrograms {
-  /** The last refusal (a part that fits no socket, a removal that cannot be done): the hint line shows it for a few seconds, whatever the log (for `?debug`) holds. */
-  readonly refusal = signal<{ text: string; n: number } | null>(null);
   protected refusalTimer: ReturnType<typeof setTimeout> | undefined;
-  protected refusals = 0;
+  /** The last refusal (a part that fits no socket, a removal that cannot be done): the hint line shows it for a few seconds, whatever the log (for `?debug`) holds. */
+  get refusal(): BuildSignals['refusal'] {
+    return this.session?.signals.refusal ?? NO_REFUSAL;
+  }
   protected alertMemo: { rev: string; shown: Shown; list: readonly Alert[] } | null = null;
 
   protected setStep(step: string): void {
@@ -28,7 +33,7 @@ export abstract class StageNotes extends StagePrograms {
   /** A refusal goes in the log like any step, and is raised for the hint line too (the player does not see the log). */
   protected refuse(line: string): void {
     this.note(line);
-    this.refusal.value = { text: line, n: ++this.refusals };
+    this.session?.refuse(line);
     this.holdRefusal();
   }
 
@@ -37,7 +42,7 @@ export abstract class StageNotes extends StagePrograms {
     clearTimeout(this.refusalTimer);
     if (this.refusal.peek() && !this.status.peek().busy) {
       this.refusalTimer = setTimeout(() => {
-        this.refusal.value = null;
+        this.session?.clearRefusal();
       }, REFUSAL_MS);
     }
   }
@@ -45,9 +50,7 @@ export abstract class StageNotes extends StagePrograms {
   /** Let the refusal go at once (the player dismissed it, or a new job or machine made it stale). */
   clearRefusal(): void {
     clearTimeout(this.refusalTimer);
-    if (this.refusal.peek()) {
-      this.refusal.value = null;
-    }
+    this.session?.clearRefusal();
   }
 
   protected bump(): void {

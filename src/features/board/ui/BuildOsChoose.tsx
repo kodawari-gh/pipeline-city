@@ -98,7 +98,7 @@ function OsCard(props: CardProps) {
 
 /** The page to choose the OS: the processor, then each OS with what it does with its cores. */
 export function Choose({ stage, busy }: { stage: Stage; busy: boolean }): JSX.Element {
-  const s = stage.snapshot,
+  const s = stage.signals.snapshot.peek(),
     now = s.os?.spec ?? null,
     cpu = s.devices.find((d) => d.kind === 'cpu');
   const { hardware, logical } = stage.cpuCores;

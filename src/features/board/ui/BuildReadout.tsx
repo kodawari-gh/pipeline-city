@@ -69,15 +69,18 @@ function PowerFig(d: Draw) {
  */
 export function Readout({ stage, rev }: { stage: Stage; rev: number | undefined }): JSX.Element {
   void rev;
-  const s = stage.snapshot,
+  void stage.status.value; // (the alerts wait while a job runs: they are worked out again at its end)
+  const s = stage.signals.snapshot.peek(),
+    devices = stage.signals.parts.value,
+    board = stage.signals.board.peek(),
     shown = stage.shown.value;
   // (the draw is the machine's own, the one the supply alert quotes: it counts what the regulators waste, which the part list's watts do not)
   const sheet = specSheet({
     boardTier: s.boardTier,
     caseTier: s.caseTier,
-    specs: stage.board.devices.map((d) => d.spec),
+    specs: devices.map((d) => d.spec),
     shown,
-    drawW: shown === 'machine' ? fullDrawW(stage.board) : undefined,
+    drawW: shown === 'machine' ? fullDrawW(board) : undefined,
   });
   const status = pillOf(stage.alerts, shown);
   return (
