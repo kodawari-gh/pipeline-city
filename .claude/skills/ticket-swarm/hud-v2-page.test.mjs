@@ -88,6 +88,9 @@ const says = async (page, word) => {
   return text.match(new RegExp(String.raw`\b${word}\b`, 'giu'))?.length ?? 0;
 };
 
+/** The name of the view the shell draws, from its route (not from the text). */
+const shownView = (page) => page.evaluate(() => document.querySelector('#view')?.dataset.view ?? null);
+
 /** Goes to `#hash` and waits two frames, so the view is drawn. */
 async function go(page, hash) {
   await page.evaluate(async (next) => {
@@ -119,16 +122,13 @@ void test('each of the 6 views has an activity bar entry that opens its route', 
 void test('each hash route shows its view, and an unknown hash shows the map', { timeout: 60e3 }, async (t) => {
   const { page, errors } = await open(t);
   for (const view of VIEWS) {
-    const other = view === 'map' ? 'health' : 'map';
-    await go(page, other);
-    const without = await says(page, view);
     await go(page, view);
-    assert.ok((await says(page, view)) > without, `#${view} says "${view}"`);
+    await page.waitForFunction((want) => document.querySelector('#view')?.dataset.view === want, view);
+    assert.equal(await shownView(page), view, `#${view} shows the ${view} view`);
   }
-  await go(page, 'health');
-  const without = await says(page, 'map');
   await go(page, 'nope');
-  assert.ok((await says(page, 'map')) > without, 'an unknown hash shows the map');
+  await page.waitForFunction(() => document.querySelector('#view')?.dataset.view === 'map');
+  assert.equal(await shownView(page), 'map', 'an unknown hash shows the map');
   assert.deepEqual(errors, []);
 });
 

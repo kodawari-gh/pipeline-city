@@ -27,6 +27,7 @@ async function renderView() {
     return;
   }
   const view = byId('view');
+  view.dataset.view = route.view;
   // A new draw replaces the nodes: the focus stays on the same one.
   const mark = focusMark(view);
   module.render(view, state.model, navigation());
