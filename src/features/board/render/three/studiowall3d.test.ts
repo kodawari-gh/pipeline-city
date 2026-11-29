@@ -124,23 +124,15 @@ function assert_frames_the_plates_and_the_router_and_moves_its_k(): void {
   expect(studiowall3d.wallPlan({ ...IN, caseTop: IN.caseTop + 500 }).key).not.toBe(p.key);
 }
 
-function assert_builds_with_a_router_of_every_tier_and_with_none(): void {
-  for (const router of [null, ...studiowall3d.ROUTER_TIERS]) {
-    const w = new studiowall3d.StudioWall(p, { router, isp: 2 });
-    expect(w.root.children.length, `router ${router}`).toBeGreaterThan(3);
-    const r = w.root.getObjectByName('wall.router');
-    expect(r !== undefined, `router ${router}`).toBe(router !== null);
-    w.dispose();
-  }
-  for (const router of studiowall3d.ROUTER_TIERS) {
-    const w = new studiowall3d.StudioWall(p, { router, isp: 2 });
-    const box = new three.Box3().setFromObject(must(w.root.getObjectByName('wall.router')));
-    expect(box.isEmpty(), `router ${router}`).toBe(false);
-    expect(box.max.x, `router ${router}`).toBeLessThan(IN.caseX);
-    expect(box.min.x, `router ${router}`).toBeGreaterThan(p.isp.x1);
-    expect(box.max.z, `router ${router}`).toBeLessThanOrEqual(p.router.front + 40);
-    w.dispose();
-  }
+function assert_builds_with_a_router_of_every_tier(router: (typeof studiowall3d.ROUTER_TIERS)[number]): void {
+  const w = new studiowall3d.StudioWall(p, { router, isp: 2 });
+  expect(w.root.children.length).toBeGreaterThan(3);
+  const box = new three.Box3().setFromObject(must(w.root.getObjectByName('wall.router')));
+  expect(box.isEmpty()).toBe(false);
+  expect(box.max.x).toBeLessThan(IN.caseX);
+  expect(box.min.x).toBeGreaterThan(p.isp.x1);
+  expect(box.max.z).toBeLessThanOrEqual(p.router.front + 40);
+  w.dispose();
 }
 
 function assert_builds_the_router_that_is_set_another_tier_is_an(): void {
@@ -338,9 +330,19 @@ describe("the tiers of the game's ids", () => {
 });
 
 describe('StudioWall', () => {
-  it('builds with a router of every tier, and with none, all of it west of the case', () => {
-    expect.hasAssertions();
-    assert_builds_with_a_router_of_every_tier_and_with_none();
+  it.each(studiowall3d.ROUTER_TIERS)(
+    'builds with a router of every tier, all of it west of the case (router %s)',
+    (router) => {
+      expect.hasAssertions();
+      assert_builds_with_a_router_of_every_tier(router);
+    },
+  );
+
+  it('builds with no router', () => {
+    const w = new studiowall3d.StudioWall(p, { router: null, isp: 2 });
+    expect(w.root.children.length).toBeGreaterThan(3);
+    expect(w.root.getObjectByName('wall.router')).toBeUndefined();
+    w.dispose();
   });
 
   it("builds the mains plate as a Swiss triple socket: a 91 mm frame standing off the wall to the plan's face", () => {

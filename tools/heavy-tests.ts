@@ -1,12 +1,14 @@
-// The heavy test files: each took 10 s or more in a run of the whole suite (2026-11-23, 24 threads). They build whole 3D scenes,
-// simulate many seeds or run long engine traces. `npm run test:fast` leaves them out; `npm run test:heavy` runs them with few workers,
-// so they do not time out on each other. Add a file here when it takes 10 s or more; remove it when it gets fast.
+// The heavy test files: each took 10 s or more in a run of the whole suite (2026-11-23, 24 threads), or has a test that takes 1 s or
+// more alone and cannot shrink. They build whole 3D scenes or machines, simulate many seeds or run long engine traces.
+// `npm run test:fast` leaves them out; `npm run test:heavy` runs them with few workers, so they do not time out on each other.
+// Add a file here when it takes 10 s or more, or one of its tests 1 s or more; remove it when it gets fast.
 export const HEAVY_TESTS: readonly string[] = [
   'src/core/render/three/cloth/solver.test.ts',
   'src/features/board/render/layout/boardlayout.test.ts',
   'src/features/board/render/three/accelcopper.test.ts',
   'src/features/board/render/three/air/particles.test.ts',
   'src/features/board/render/three/budget.test.ts',
+  'src/features/board/render/three/buildmode3d.leave.test.ts',
   'src/features/board/render/three/buildmode3d.shared.test.ts',
   'src/features/board/render/three/highident.test.ts',
   'src/features/board/render/three/lodreach.test.ts',
@@ -41,11 +43,14 @@ export const HEAVY_TESTS: readonly string[] = [
   'src/features/economy/sim/tradeoff.test.ts',
   'src/features/gpu/sim/gpu.game.test.ts',
   'src/features/gpu/sim/gpujob.test.ts',
+  'src/features/gpu/sim/gpujobtiers.test.ts',
   'src/features/jobs/sim/gen/accelTasks.test.ts',
   'src/features/jobs/sim/gen/gen.test.ts',
+  'src/features/jobs/sim/tasks.trust.test.ts',
   'src/features/memory/sim/bigram.test.ts',
   'src/features/network/sim/net.test.ts',
   'src/features/network/sim/nic.test.ts',
+  'src/features/npu/sim/npu.game.test.ts',
   'src/features/room/render/three/furniture3d.test.ts',
   'src/features/room/render/three/outside/cars.test.ts',
   'src/features/room/render/three/outside/highident.test.ts',
@@ -56,6 +61,7 @@ export const HEAVY_TESTS: readonly string[] = [
   'src/features/room/render/three/room3d.test.ts',
   'src/features/sandbox/sim/pcbench.test.ts',
   'src/features/sandbox/sim/sandbox.test.ts',
+  'src/features/tpm/sim/tpm.game.test.ts',
   'src/worker/game/game.test.ts',
   'tools/bake/scene.test.ts',
 ];

@@ -16,6 +16,7 @@ interface DirEntry {
 interface NodeFs {
   readFileSync: (path: string, encoding: 'utf8') => string;
   readdirSync: (path: string, options: { withFileTypes: true }) => DirEntry[];
+  promises: { readFile: (path: string, encoding: 'utf8') => Promise<string> };
 }
 
 interface NodePath {
@@ -122,12 +123,14 @@ const debugImports = (file: string, text: string, debugDir: string): string[] =>
 describe('the debug overlay is only loaded dynamically', () => {
   const debugDir = path.join(SRC, 'app', 'debug') + path.sep;
 
-  it('no module outside src/app/debug imports it statically', () => {
+  it('no module outside src/app/debug imports it statically', async () => {
     // (`walk` joins with `/`; on Windows the folder has `\`, so the path is normalized first)
-    const offenders = walk(SRC)
-      .filter((file) => !path.normalize(file).startsWith(debugDir))
-      .flatMap((file) => debugImports(file, fs.readFileSync(file, 'utf8'), debugDir));
-    expect(offenders).toStrictEqual([]);
+    const files = walk(SRC).filter((file) => !path.normalize(file).startsWith(debugDir));
+    // read side by side: one at a time, the hundreds of files take about 1 s
+    const found = await Promise.all(
+      files.map(async (file) => debugImports(file, await fs.promises.readFile(file, 'utf8'), debugDir)),
+    );
+    expect(found.flat()).toStrictEqual([]);
   });
 
   it('the 3D world (world/start.ts) loads the overlay by a dynamic import behind whenDebug', () => {

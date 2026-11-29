@@ -88,7 +88,7 @@ describe('3D room plan', () => {
       blocks = eyeBlocks(roomGeo());
     const inRoom = (v: cameraTypes.OrbitView) => keepInside(v, r, { targetZ0: -3000, fovBase: 26, blocks });
     /** Every view from a target anywhere in the room but at a piece or in it (that is the next test), at every angle. */
-    const views = (): cameraTypes.OrbitView[] => {
+    const views = (height: number): cameraTypes.OrbitView[] => {
       const all: cameraTypes.OrbitView[] = [];
       for (let x = r.x0; x <= r.x1; x += 6000) {
         for (let y = r.y0; y <= r.y1; y += 6000) {
@@ -96,9 +96,7 @@ describe('3D room plan', () => {
             if (!blocks.some((b) => inside({ x, y, z }, b, 150))) {
               all.push(
                 ...[-1.1, -0.5, 0, 0.5, 1.1].flatMap((yaw) =>
-                  [-0.08, 0.2, 0.6].flatMap((pitch) =>
-                    [30_000, 6000].map((height) => ({ x, y, z, yaw, pitch, height, fov: 26 })),
-                  ),
+                  [-0.08, 0.2, 0.6].map((pitch) => ({ x, y, z, yaw, pitch, height, fov: 26 })),
                 ),
               );
             }
@@ -110,18 +108,19 @@ describe('3D room plan', () => {
     /** What the near plane meets, unless the wall comes first (then the eye backs out as far as the room lets it). */
     const atWall = (v: cameraTypes.OrbitView): boolean => Math.abs(distanceOf(v) - reach(v, r)) < 1;
     const hitUnlessWall = (v: cameraTypes.OrbitView, at: unknown): unknown => (atWall(v) ? undefined : at);
-    it('keeps the eye and its near plane out of every piece, from anywhere in the room, at any angle', () => {
-      let n = 0;
-      // (a target at a piece or in it: the next test)
-      for (const view of views()) {
-        const { x, y, z, yaw, pitch, height } = view,
-          v = inRoom(view),
-          hit = points(v).find((p) => blocks.some((b) => inside(p, b)));
-        expect(hit, `view ${[x, y, z, yaw, pitch, height].join(',')}`).toBeUndefined();
-        n++;
-      }
-      expect(n).toBeGreaterThan(5000);
-    });
+    // (one test for each eye height: both in one take over 1 s)
+    it.each([30_000, 6000])(
+      'keeps the eye and its near plane out of every piece, from anywhere in the room, at any angle (height %i)',
+      (height) => {
+        // (a target at a piece or in it: the next test; one assertion at the end: one for each view is slow)
+        const all = views(height),
+          hits = all
+            .filter((view) => points(inRoom(view)).some((p) => blocks.some((b) => inside(p, b))))
+            .map(({ x, y, z, yaw, pitch }) => `view ${[x, y, z, yaw, pitch, height].join(',')}`);
+        expect(hits.slice(0, 3)).toStrictEqual([]);
+        expect(all.length).toBeGreaterThan(2500);
+      },
+    );
 
     it('backs the eye out of a piece the target is in: a close look at the pillows, at the bed', () => {
       const cx = BED.x + BED.w / 2;
