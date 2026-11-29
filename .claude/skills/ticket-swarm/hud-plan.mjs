@@ -9,6 +9,7 @@ import path from 'node:path';
 import { readJson } from './hud-files.mjs';
 import { after, clear, ID, merge, readStream, runTurn, withStatus } from './hud-plan-turn.mjs';
 import { PLAN_TOOL } from './plan-mcp.mjs';
+import { RUBRIC } from './v2/rubric.mjs';
 
 const TEXT_MAX = 8000;
 
@@ -17,8 +18,12 @@ in a page, not in this chat: ask only through the tool ${PLAN_TOOL}, never in te
 each question a short stable id, the question, your recommended answer, the options, and "after": the ids of the
 decisions it depends on. Look up facts in the code yourself (Read, Grep, Glob) and give them as "lookups". Give
 "outline": the sections of the spec, each done, waiting or locked. After the call, end your turn: the answers
-come in the next message. When no question is left, end your turn with no call. You cannot change the repo or
-the tracker.
+come in the next message. When no question is left, call the tool once more with no question and with "draft":
+the spec as a parent issue and its tickets (the "to-tickets" skill), each with its blockers and its planned
+model; then end your turn. The owner creates the tickets: you cannot change the repo or the tracker.
+
+PLANNED MODEL:
+${RUBRIC.map(([model, when]) => `- ${model}: ${when}`).join('\n')}
 
 `;
 
@@ -59,7 +64,8 @@ async function turn({ home, spawn }, session, message) {
   try {
     const text = await runTurn({ root: session.root, spawn }, session.claudeSession, message);
     const { rounds, sessionId, result } = readStream(text);
-    const merged = merge(session, rounds);
+    // A turn gives a new draft: an old one does not fit the new answers.
+    const merged = merge({ ...session, draft: null }, rounds);
     const failed = !result || result.is_error;
     const open = merged.decisions.some((d) => d.status !== 'settled');
     const error = failed
@@ -170,6 +176,39 @@ function mustLoad(home, id) {
   return session;
 }
 
+/** A session that may change: one whose tickets are not on the tracker. */
+function mustChange(home, id) {
+  const session = mustLoad(home, id);
+  if (session.published) {
+    throw new PlanError(409, 'The tickets of this session are on the board: start a new session.');
+  }
+  return session;
+}
+
+/**
+ * The session `id` ready to publish: its tree has no open node and it has a draft.
+ * @param {{ home?: string, id: string }} input
+ */
+export function publishable({ home = homedir(), id }) {
+  const session = mustLoad(home, id);
+  const open = session.decisions.filter((d) => d.status !== 'settled');
+  if (session.state !== 'done' || open.length > 0) {
+    throw new PlanError(409, 'The tree has an open node: answer each question first.');
+  }
+  if (!session.draft) {
+    throw new PlanError(409, 'The session has no ticket draft.');
+  }
+  return session;
+}
+
+/**
+ * Save what the publish of session `id` made.
+ * @param {{ home?: string, id: string, published: object }} input
+ */
+export function savePublished({ home = homedir(), id, published }) {
+  return save(home, { ...loadSession({ home, id }), published });
+}
+
 /** The `[id, answer]` pairs of `{ id: answer }` or `[{ id, answer }]`. */
 function answerPairs(answers) {
   const pairs = Array.isArray(answers) ? answers.map((a) => [a?.id, a?.answer]) : Object.entries(answers ?? {});
@@ -199,7 +238,7 @@ function answerMessage(pairs, opened, decisions) {
  *   spawn?: Function }} input
  */
 export async function answer({ home = homedir(), id, answers, spawn = nodeSpawn }) {
-  const session = mustLoad(home, id);
+  const session = mustChange(home, id);
   const pairs = answerPairs(answers);
   let { decisions } = session;
   const opened = new Set();
@@ -230,11 +269,11 @@ export async function answer({ home = homedir(), id, answers, spawn = nodeSpawn 
  * @param {{ home?: string, id: string, decision: string }} input
  */
 export function reopen({ home = homedir(), id, decision }) {
-  const session = mustLoad(home, id);
+  const session = mustChange(home, id);
   if (!session.decisions.some((d) => d.id === decision)) {
     throw new PlanError(400, `No decision ${decision}.`);
   }
   const ids = new Set([decision, ...after(session.decisions, [decision])]);
   const decisions = withStatus(clear(session.decisions, ids));
-  return save(home, { ...session, decisions, state: 'asking' });
+  return save(home, { ...session, decisions, state: 'asking', draft: null });
 }

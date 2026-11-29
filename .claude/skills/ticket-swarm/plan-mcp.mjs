@@ -3,6 +3,7 @@
 // text. The HUD reads the tool input from the stream of the turn; the tool only checks it.
 import path from 'node:path';
 import { createInterface } from 'node:readline';
+import { TICKET_MODELS } from './v2/rubric.mjs';
 
 export const SERVER = 'swarm-plan';
 export const TOOL = 'ask';
@@ -45,6 +46,30 @@ export const ASK_SCHEMA = {
         type: 'object',
         required: ['title', 'status'],
         properties: { title: { type: 'string' }, status: { enum: ['done', 'waiting', 'locked'] } },
+      },
+    },
+    draft: {
+      type: 'object',
+      description: 'The tickets that the decisions give: the parent and its tickets. Send it with no question left.',
+      required: ['title', 'body', 'tickets'],
+      properties: {
+        title: { type: 'string', description: 'The title of the parent issue.' },
+        body: { type: 'string', description: 'The spec: the text of the parent issue.' },
+        tickets: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['id', 'title', 'body', 'model', 'blockedBy'],
+            properties: {
+              id: { type: 'string' },
+              title: { type: 'string' },
+              body: { type: 'string', description: 'What to build, the acceptance criteria and the test seam.' },
+              model: { enum: TICKET_MODELS },
+              why: { type: 'string', description: 'One line: why this planned model.' },
+              blockedBy: { ...ids, description: 'The ids of the tickets that must be done first.' },
+            },
+          },
+        },
       },
     },
   },

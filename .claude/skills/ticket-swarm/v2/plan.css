@@ -512,7 +512,96 @@
   color: var(--muted);
 }
 
+.plan-tickets {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.plan .draft-list,
+.ask .draft-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.draft-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 0.5rem;
+  align-items: start;
+  padding: 0.5rem 0.625rem;
+  border: 1px dashed var(--line);
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.draft-list small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+}
+
+.ask .draft-list {
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.ask .draft-text {
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.plan-quick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.quick-fields {
+  display: grid;
+  gap: 0.375rem;
+  justify-items: start;
+}
+
+.plan .quick-fields input,
+.plan .quick-fields select {
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+}
+
+.plan .quick-fields input {
+  width: 100%;
+}
+
+.plan .rubric {
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+.rubric dt {
+  font-weight: 600;
+}
+
+.plan .rubric dd {
+  margin: 0 0 0.5rem;
+  color: var(--muted);
+}
+
 @media (width <= 48rem) {
+  .plan-quick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .plan.session {
     display: block;
     height: auto;

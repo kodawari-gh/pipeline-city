@@ -96,7 +96,7 @@ async function agentFile({ root }, { req, res, url }) {
 export function pageRoutes({ root, exec = swarmExec(root), orch, health, changed, spawn, home }) {
   const chat = chatRoutes(orch, changed);
   const lessons = lessonRoutes({ root, home, spawn });
-  const plans = planRoutes({ root, home, spawn, changed });
+  const plans = planRoutes({ root, home, exec, spawn, changed });
   const reads = {
     '/ticket': async (request) => ticket({ root, exec }, request),
     '/health-file': async (request) => healthFile({ root, health }, request),

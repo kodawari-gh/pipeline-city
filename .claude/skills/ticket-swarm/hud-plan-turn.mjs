@@ -63,12 +63,27 @@ function decisionOf(raw, lookup, round) {
   };
 }
 
+const asText = (value) => (typeof value === 'string' ? value : '');
+
+/** The ticket draft of the tool input, with each field of the right type; the publish checks its values. */
+function draftOf(raw) {
+  const tickets = (Array.isArray(raw.tickets) ? raw.tickets : []).map((t) => ({
+    id: String(t?.id ?? ''),
+    title: asText(t?.title),
+    body: asText(t?.body),
+    model: asText(t?.model),
+    why: asText(t?.why),
+    blockedBy: strings(t?.blockedBy),
+  }));
+  return { title: asText(raw.title), body: asText(raw.body), tickets };
+}
+
 /**
  * The session with the rounds of one turn: a question asked again loses its answer. Each decision gets the number
- * of the round that asked it last.
+ * of the round that asked it last. The newest draft of a round replaces the one of the session.
  */
 export function merge(session, rounds) {
-  let { decisions, outline } = session;
+  let { decisions, outline, draft = null } = session;
   for (const round of rounds) {
     const number = Math.max(0, ...decisions.map((d) => d.round ?? 1)) + 1;
     const raws = [
@@ -82,8 +97,11 @@ export function merge(session, rounds) {
     if (Array.isArray(round?.outline)) {
       ({ outline } = round);
     }
+    if (round?.draft && typeof round.draft === 'object') {
+      draft = draftOf(round.draft);
+    }
   }
-  return { ...session, decisions: withStatus(decisions), outline };
+  return { ...session, decisions: withStatus(decisions), outline, draft };
 }
 
 /** The tool calls, the Claude session id and the result of the stream-json text of a turn. */

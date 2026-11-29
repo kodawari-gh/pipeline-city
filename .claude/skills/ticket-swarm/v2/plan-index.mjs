@@ -1,5 +1,6 @@
 // The start of the Plan view (SPEC 5.5): the form of a new feature and the saved sessions.
 import { h } from './dom.mjs';
+import { quickForm } from './plan-draft.mjs';
 import { titleOf, writing } from './plan-session.mjs';
 
 const PHASE = { thinking: 'Claude writes', asking: 'Waits for you', done: 'Done' };
@@ -50,5 +51,5 @@ function newFeature({ state, start }) {
 
 export function index(ui, sessions) {
   const first = ui.state.starting ? writing('Claude writes the first round.') : newFeature(ui);
-  return h('div', { class: 'plan-index' }, h('h1', {}, 'New feature'), first, saved(sessions));
+  return h('div', { class: 'plan-index' }, h('h1', {}, 'New feature'), first, quickForm(ui), saved(sessions));
 }

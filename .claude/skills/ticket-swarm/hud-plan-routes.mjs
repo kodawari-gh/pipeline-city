@@ -1,8 +1,10 @@
-// The plan routes of the HUD (SPEC 5.5): `POST /plan`, `POST /plan/answer` and `GET /plan?id=`.
+// The plan routes of the HUD (SPEC 5.5): `POST /plan`, `POST /plan/answer`, `GET /plan?id=` and the tracker
+// writes of `hud-draft-routes.mjs`.
 import { spawn as nodeSpawn } from 'node:child_process';
 import { homedir } from 'node:os';
 import { ownHost } from './hud-chat.mjs';
 import { guard, readBody, reply } from './hud-control.mjs';
+import { draftPosts } from './hud-draft-routes.mjs';
 import { answer, createSession, listSessions, loadSession, reopen } from './hud-plan.mjs';
 
 async function post(req, res, run) {
@@ -10,7 +12,8 @@ async function post(req, res, run) {
     guard(req, `http://127.0.0.1:${req.socket.localPort}`);
     reply(res, 200, await run(await readBody(req)));
   } catch (error) {
-    reply(res, error.status ?? 500, { error: error.message });
+    const { parent, created } = error;
+    reply(res, error.status ?? 500, { error: error.message, parent, created });
   }
 }
 
@@ -36,10 +39,14 @@ function read({ root, home }, { req, res, url }) {
 /**
  * The plan routes. The handler returns true when it took the request; `changed` runs after a change.
  * `POST /plan/answer` takes `{ id, answers }`, or `{ id, reopen }` to open a settled decision again.
- * @param {{ root: string, home?: string, spawn?: Function, changed?: () => void }} options
+ * `POST /plan/publish` takes `{ id, confirm }`; `POST /ticket/quick` takes `{ title, body, model, confirm }`.
+ * `exec` runs the tracker writes.
+ * @param {{ root: string, home?: string, exec: import('./hud-control.mjs').Exec, spawn?: Function,
+ *   changed?: () => void }} options
  */
-export function planRoutes({ root, home = homedir(), spawn = nodeSpawn, changed }) {
+export function planRoutes({ root, home = homedir(), exec, spawn = nodeSpawn, changed }) {
   const posts = {
+    ...draftPosts({ root, home, exec }),
     '/plan': async (body) => createSession({ home, root, idea: body?.idea, issue: body?.issue, spawn }),
     '/plan/answer': async (body) => {
       if (typeof body?.reopen === 'string') {

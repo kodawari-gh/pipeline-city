@@ -218,7 +218,7 @@ const SECTION = {
   locked: () => h('span', {}, 'locked'),
 };
 
-export function outline({ outline: sections }) {
+export function outline({ outline: sections }, ...more) {
   const rows = sections.map(({ title, status }) => {
     const known = Object.hasOwn(SECTION, status) ? status : 'locked';
     const mark = SECTION[known]();
@@ -231,5 +231,6 @@ export function outline({ outline: sections }) {
     { class: 'plan-outline' },
     h('h2', {}, 'Spec draft'),
     rows.length > 0 ? h('ul', {}, ...rows) : empty,
+    ...more,
   );
 }

@@ -1,6 +1,7 @@
 // The Plan view of HUD v2 (SPEC 5.5): the saved sessions, the rounds of one session as question cards, the design
 // tree and the spec outline beside them. `#plan` starts a feature; `#plan/<id>` is one session.
 import { h } from '../dom.mjs';
+import { preview } from '../plan-draft.mjs';
 import { index } from '../plan-index.mjs';
 import { conversation, outline, thinking } from '../plan-session.mjs';
 import { designTree } from '../plan-tree.mjs';
@@ -28,6 +29,12 @@ const state = {
   target: null,
   /** The folded rounds that are open, as `<session>:<round>`. */
   open: new Set(),
+  /** True while a tracker write runs. */
+  publishing: false,
+  /** The fields of the quick ticket; a new draw keeps them. */
+  quick: { title: '', body: '', model: 'Sonnet' },
+  /** What the last quick ticket made. */
+  quickMade: '',
 };
 
 async function read(key) {
@@ -150,7 +157,42 @@ function answerBoxFocus(id) {
   setTimeout(focusReply, 50);
 }
 
-const ui = { state, send, start, other: answerBoxFocus };
+/** Runs a tracker write: one at a time, then reads the data again. */
+async function write(run) {
+  if (state.publishing) {
+    return;
+  }
+  state.publishing = true;
+  redraw();
+  try {
+    await run();
+  } finally {
+    state.publishing = false;
+    state.at = 0;
+    redraw();
+  }
+}
+
+/** Creates the tickets of session `id`, starts the swarm of the parent and moves to the Map. */
+const publish = async (id) =>
+  write(async () => {
+    if (await state.nav.post('/plan/publish', { id, confirm: true })) {
+      const { published } = await read(id);
+      await state.nav.post('/action', { action: 'start', parent: published.parent });
+      state.nav.go('#map');
+    }
+  });
+
+const quick = async () =>
+  write(async () => {
+    state.quickMade = '';
+    if (await state.nav.post('/ticket/quick', { ...state.quick, confirm: true })) {
+      state.quickMade = `Created "${state.quick.title.trim()}" on the board.`;
+      Object.assign(state.quick, { title: '', body: '' });
+    }
+  });
+
+const ui = { state, send, start, publish, quick, other: answerBoxFocus };
 
 function parts() {
   const { data, key } = state;
@@ -160,7 +202,10 @@ function parts() {
   if (data.error && !data.decisions) {
     return [h('p', { class: 'plan-note' }, data.error, ' ', h('a', { href: '#plan' }, 'All sessions'))];
   }
-  return key ? [conversation(ui, data), designTree(ui, data), outline(data)] : [index(ui, data.sessions ?? [])];
+  if (!key) {
+    return [index(ui, data.sessions ?? [])];
+  }
+  return [conversation(ui, data), designTree(ui, data), outline(data, preview(ui, data))];
 }
 
 export function render(el, _model, nav) {
@@ -174,7 +219,8 @@ export function render(el, _model, nav) {
     void load();
   }
   schedule();
-  const seen = JSON.stringify([key, state.data, state.sending, Boolean(state.starting), state.target]);
+  const busy = [state.sending, Boolean(state.starting), state.publishing, state.quickMade];
+  const seen = JSON.stringify([key, state.data, busy, state.target]);
   // An unchanged view stays, so that a box keeps its text cursor and a button its focus.
   if (el.querySelector(':scope > .plan')?.dataset.seen === seen) {
     return;

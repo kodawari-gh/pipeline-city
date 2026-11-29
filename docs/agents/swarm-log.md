@@ -340,3 +340,5 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #345 | 1 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/hud-plan.test.mjs: pass (14/14); npm run check: pass (run by the runner on this HEAD, not rerun); node .claude/skills/ticket-swarm/hud.mjs --shot ... |
 | #346 | 1 | sonnet medium | FAIL | .claude/skills/ticket-swarm/v2/plan-tree.mjs: The confirm counts every descendant, so a change whose later decisions are only locked, asking or lookup (never answered) still shows "Reopen N decisions" and says it removes their answers. Keep`reopens` as is and filter this list to the settled ... |
 | #346 | 2 | sonnet medium | PASS | node --test hud-v2-tree.test.mjs hud-plan.test.mjs: pass (27/27); npm run check: pass (run by the runner on this HEAD); hud.mjs --shot --view plan (light): pass, ... |
+| #347 | 1 | sonnet medium | FAIL | runner check failed: node --test ".claude/skills/**/*.test.mjs" |
+| #347 | 2 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/hud-draft.test.mjs: pass (15/15); npm run check: pass (run by the runner on this HEAD); node .claude/skills/ticket-swarm/hud.mjs --shot ... |
