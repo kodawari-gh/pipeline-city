@@ -278,3 +278,5 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #320 | 1 | sonnet medium | PASS | node --test hud-features/hud-model/hud/hud-post/hud-actions test files: pass (85/85); npm run check: pass (run by the runner on this HEAD, not rerun) |
 | #322 | 1 | sonnet medium | FAIL | .claude/skills/ticket-swarm/v2/marks.mjs:`roundPips`accepts only strings and throws on round history entries`{ round, verdict }`(the #325`history`shape that the tests pass). Map each entry by its`verdict`(values`pass`, `fail`, `soft`, `running`), and update the JSDoc and the `pips` comment ... |
 | #322 | 2 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/hud-v2-marks.test.mjs: pass (10/10); npm run check: pass (run by the runner, not rerun); node .claude/skills/ticket-swarm/hud.mjs --shot ... |
+| #321 | 1 | sonnet medium | FAIL | runner check failed: npm run check |
+| #321 | 2 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/hud-v2-graph.test.mjs: pass (9/9); npm run check: pass (run by the runner on this HEAD, not rerun); node .claude/skills/ticket-swarm/hud.mjs --shot ... |
