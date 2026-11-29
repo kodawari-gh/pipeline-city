@@ -1,6 +1,8 @@
 // The shell of HUD v2: the routes, the view model stream, the bars and the bottom panel. A view is the module
 // `views/<view>.mjs` with `render(el, model, nav)`; the shell needs no change for what a view shows.
 import { perform } from './actions.mjs';
+import { diffModel } from './changes.mjs';
+import * as stage from './choreography.mjs';
 import { commandBox } from './command-box.mjs';
 import { focusMark, listenKeys } from './keys.mjs';
 import { parseHash } from './router.mjs';
@@ -10,13 +12,15 @@ const byId = (id) => document.querySelector(`#${id}`);
 // `focus` is the ticket of a new route that waits for its node.
 const state = { model: null, route: parseHash(location.hash), tab: 'log', actions: new Map(), focus: null };
 
-/** What a view gets besides the model: its route, a way to another one, and the inspector slot. */
+/** What a view gets besides the model: its route, a way to another one, the inspector slot and a redraw. */
 const navigation = () => ({
   ...state.route,
   go: (hash) => {
     location.hash = hash;
   },
   inspector: byId('inspector'),
+  post,
+  redraw: () => void renderView(),
 });
 
 async function renderView() {
@@ -30,8 +34,10 @@ async function renderView() {
   view.dataset.view = route.view;
   // A new draw replaces the nodes: the focus stays on the same one.
   const mark = focusMark(view);
+  stage.before(view);
   module.render(view, state.model, navigation());
-  const wanted = state.focus ? view.querySelector(`.mini[data-n="${CSS.escape(state.focus)}"]`) : null;
+  stage.play(view);
+  const wanted = state.focus ? view.querySelector(`:is(.mini, .node)[data-n="${CSS.escape(state.focus)}"]`) : null;
   if (wanted) {
     state.focus = null;
     wanted.focus();
@@ -104,6 +110,7 @@ function togglePanel() {
 function changeRoute() {
   state.route = parseHash(location.hash);
   state.focus = state.route.query.sel ?? null;
+  stage.clear();
   byId('view').replaceChildren();
   byId('inspector').replaceChildren();
   byId('inspector').hidden = true;
@@ -111,7 +118,7 @@ function changeRoute() {
   void renderView();
 }
 
-/** A request of a command. Its output comes with the stream; a refusal shows in the Output tab. */
+/** A request of a command: true when it ran. Its output comes with the stream; a refusal shows in the Output tab. */
 async function post(path, body) {
   let failure = null;
   try {
@@ -125,11 +132,13 @@ async function post(path, body) {
     failure = { code: 1, out: error.message };
   }
   if (failure) {
-    state.actions.set(`refused-${state.actions.size}`, { action: body.action, done: true, ...failure });
+    const action = body.action ?? path.slice(1);
+    state.actions.set(`refused-${state.actions.size}`, { action, done: true, ...failure });
     state.tab = 'output';
     byId('panel').hidden = false;
     renderPanel();
   }
+  return !failure;
 }
 
 const app = {
@@ -145,7 +154,8 @@ function listenCommands() {
   byId('command').addEventListener('click', () => box.open());
   listenKeys({
     view: () => state.route.view,
-    busy: () => box.isOpen(),
+    // An open dialog keeps its keys.
+    busy: () => box.isOpen() || Boolean(document.querySelector('dialog[open]')),
     perform: (action) => perform(action, { model: state.model, route: state.route, app, box }),
   });
 }
@@ -165,7 +175,9 @@ function listen() {
 function connect() {
   const source = new EventSource('/events');
   source.addEventListener('message', (e) => {
+    const prev = state.model;
     state.model = JSON.parse(e.data);
+    stage.add(diffModel(prev, state.model), prev, state.model);
     renderBars();
     renderPanel();
     void renderView();

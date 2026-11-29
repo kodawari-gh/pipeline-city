@@ -56,7 +56,10 @@ export class SwarmGates extends SwarmWorktrees {
       this.emit(`#${n} check failed, rerun: ${cmd}`);
       r = await sh(line, [], opts);
     }
-    const secs = Math.round((Date.now() - t0) / 1000);
+    const ms = Date.now() - t0;
+    const secs = Math.round(ms / 1000);
+    this.history.recordGate(this.state.tickets[n], { cmd, ok: r.code === 0, ms }); // a catch-up has no ticket
+    this.save();
     if (r.code !== 0) {
       this.emit(`#${n} check failed (${secs}s): ${cmd}`);
       return { cmd, tail: gateTail(`${r.out}${r.err}`) };
@@ -76,8 +79,10 @@ export class SwarmGates extends SwarmWorktrees {
       file: '(repo gate)',
       problem: `"${failed.cmd}" failed after the round merge. ${GATE_SIDE[role] ?? ''} Output tail:\n${failed.tail}`,
     }));
+    this.history.recordFindings(T, T.findings);
     // A gate failure is mostly a coder/tester mismatch, not a weak model.
     softOrHardFail(T, true, this.sw.gateFailsPerTier);
+    this.history.closeRound(T, 'soft');
     T.failRounds = (T.failRounds ?? 0) + 1;
     T.unfinished = false;
     this.save();

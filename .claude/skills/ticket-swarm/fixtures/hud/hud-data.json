@@ -135,7 +135,52 @@
           "planned": "Haiku",
           "rounds": 3,
           "cost": 1.1,
-          "blockedBy": [314]
+          "blockedBy": [314],
+          "step": "review",
+          "stepAt": "2026-11-20T11:57:00.000Z",
+          "agents": [{ "role": "reviewer", "model": "haiku", "tool": { "name": "Bash", "target": "npm run check" } }],
+          "history": [
+            {
+              "round": 1,
+              "tier": { "model": "haiku", "effort": "medium" },
+              "verdict": "fail",
+              "stage": "review",
+              "agents": [
+                { "role": "coder", "model": "haiku", "effort": "medium", "ms": 660000, "costUsd": 0.16 },
+                { "role": "tester", "model": "haiku", "effort": "medium", "ms": 480000, "costUsd": 0.07 },
+                { "role": "reviewer", "model": "haiku", "effort": "medium", "ms": 240000, "costUsd": 0.27 }
+              ],
+              "gates": [{ "cmd": "npm run check", "ok": true, "ms": 27000 }],
+              "findings": [
+                { "role": "coder", "severity": "major", "text": "Edges draw over nodes below zoom 0.5" },
+                { "role": "tester", "severity": "major", "text": "No test for the cycle guard" }
+              ]
+            },
+            {
+              "round": 2,
+              "tier": { "model": "haiku", "effort": "high" },
+              "verdict": "soft",
+              "stage": "gates",
+              "agents": [
+                { "role": "coder", "model": "haiku", "effort": "high", "ms": 540000, "costUsd": 0.3 },
+                { "role": "tester", "model": "haiku", "effort": "high", "ms": 360000, "costUsd": 0.11 }
+              ],
+              "gates": [{ "cmd": "npm run check", "ok": false, "ms": 31000 }],
+              "findings": [{ "role": "coder", "severity": null, "text": "prettier: 1 file not formatted" }]
+            },
+            {
+              "round": 3,
+              "tier": { "model": "haiku", "effort": "high" },
+              "verdict": "running",
+              "stage": "review",
+              "agents": [{ "role": "coder", "model": "haiku", "effort": "high", "ms": 300000, "costUsd": 0.19 }],
+              "gates": [
+                { "cmd": "npm run check", "ok": true, "ms": 25000 },
+                { "cmd": "npm run test:fast", "ok": true, "ms": 34000 }
+              ],
+              "findings": []
+            }
+          ]
         },
         {
           "n": 317,

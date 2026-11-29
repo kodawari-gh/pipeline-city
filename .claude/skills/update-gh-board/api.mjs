@@ -64,6 +64,7 @@ const ISSUE_Q = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$
       ... on ProjectV2ItemFieldSingleSelectValue{name field{... on ProjectV2FieldCommon{id}}}
       ... on ProjectV2ItemFieldNumberValue{number field{... on ProjectV2FieldCommon{id}}}}}}}
   blockedBy(first:50){nodes{number state}}
+  blocking(first:50){nodes{number}}
   subIssues(first:100){nodes{number state}}}}}`;
 
 /** One issue with its board item, blockers and children. */
@@ -95,6 +96,7 @@ export function getIssue(cfg, n) {
     blockers: is.blockedBy.nodes,
     openBlockers: is.blockedBy.nodes.filter((b) => b.state === 'OPEN').map((b) => b.number),
     children: is.subIssues.nodes,
+    blocks: (is.blocking?.nodes ?? []).map((b) => b.number),
   };
 }
 

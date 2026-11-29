@@ -80,6 +80,11 @@ function dueAction({ feature, live, died, orchestrated }) {
 }
 
 function chipOf({ feature, mine, live, died }) {
+  const pause = died ? null : mine.find((r) => r.pause)?.pause;
+  if (pause) {
+    const why = pause.reason || (pause.by === 'auto' ? 'waits for a slot' : `by ${pause.by ?? 'you'}`);
+    return { tone: 'grey', text: `paused: ${why}` };
+  }
   if (live) {
     return { tone: 'blue', text: 'live' };
   }

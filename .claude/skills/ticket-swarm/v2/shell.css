@@ -689,3 +689,38 @@ main:has(> .hive) > .map {
     opacity: 0.35;
   }
 }
+
+/* The motion of a change (`choreography.mjs`): an orb in flight, a dot on an edge and the toasts. */
+.flight {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pass-dot {
+  fill: var(--green);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.toasts {
+  position: fixed;
+  right: 1rem;
+  bottom: 2.5rem;
+  z-index: 30;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.toast {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--green);
+  border-radius: 0.5rem;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 25%);
+}

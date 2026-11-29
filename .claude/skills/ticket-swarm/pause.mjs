@@ -2,6 +2,7 @@
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { readJson } from './hud-files.mjs';
+import { limitPercent } from './usage.mjs';
 
 /**
  * @typedef {{ mode: 'soft' | 'hard', until: string | null, reason: string, by: 'user' | 'auto' }} Pause
@@ -117,7 +118,8 @@ function resetOf(text, now) {
 
 /**
  * The pause a usage reading or an agent error asks for; null for none. `swarm.autoPause` of the board config
- * turns it on. A usage-limit error pauses hard; a reading at `atPercent` pauses in the configured mode.
+ * turns it on. A usage-limit error pauses hard; a reading at its limit percent
+ * (`atPercent` for the 5-hour window, 100 for each other one) pauses in the configured mode.
  * A reset time in an error text is read from the current time.
  * @param {PlanLimit | null} rateLimit
  * @param {string | null} errorText
@@ -135,7 +137,7 @@ export function autoPauseFor(rateLimit, errorText, cfg) {
     const window = g?.hit ?? g?.reached ?? 'plan';
     return { mode: 'hard', until: resetOf(errorText, now), reason: `usage 100% of ${window}`, by: 'auto' };
   }
-  if (!rateLimit || !(rateLimit.percent >= (auto.atPercent ?? 95))) {
+  if (!rateLimit || !(rateLimit.percent >= limitPercent(rateLimit.window, auto.atPercent ?? 95))) {
     return null;
   }
   return {
