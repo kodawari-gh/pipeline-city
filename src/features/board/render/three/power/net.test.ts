@@ -342,10 +342,13 @@ function assert_a_plate_is_out_with_the_cable_that_feeds_it_the_(): void {
     r.d.nodeState[r.sh.nodes.findIndex((n) => n.id === id)];
   expect(stateOfNode(out('pcmains'), 'node.wall')).toBe(2);
   expect(stateOfNode(out('monmains'), 'node.wall')).toBe(2);
-  expect(stateOfNode(out('cpu'), 'node.vrm')).toBe(2);
-  expect(stateOfNode(out('cpu'), 'node.dvrm')).toBe(1);
-  expect(stateOfNode(out('atx'), 'node.dvrm')).toBe(2);
-  expect(stateOfNode(out('atx'), 'node.vrm')).toBe(1);
+  // (each unplugged machine is drawn once: a draw takes about 0.2 s)
+  const cpu = out('cpu');
+  expect(stateOfNode(cpu, 'node.vrm')).toBe(2);
+  expect(stateOfNode(cpu, 'node.dvrm')).toBe(1);
+  const atx = out('atx');
+  expect(stateOfNode(atx, 'node.dvrm')).toBe(2);
+  expect(stateOfNode(atx, 'node.vrm')).toBe(1);
 }
 
 function assert_a_cable_that_is_out_is_missing_with_a_ring_and_i(): void {

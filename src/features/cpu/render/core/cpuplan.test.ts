@@ -258,6 +258,13 @@ const sig = (i: planTypes.PlanInput) => JSON.stringify(cpuPlan(i).blocks.map((b)
 /** The plan of a catalog CPU, with its TLB when it has an MMU. */
 const specPlan = (s: specTypes.CpuSpec) => cpuPlan(planInput(s.engine, s.mmu ? { tlbEntries: s.mmu.tlb } : {}));
 
+/** Every catalog CPU with its two plans (bare and with its TLB), laid out once at load: a layout takes about 0.1 s. */
+const CATALOG = specsOfKind('cpu').map((spec) => ({
+  spec,
+  bare: cpuPlan(planInput(spec.engine)),
+  full: specPlan(spec),
+}));
+
 const get = (plan: planTypes.CpuPlan, id: string): planTypes.Block => {
   const b = plan.blocks.find((x) => x.id === id);
   if (!b) {
@@ -433,10 +440,8 @@ describe('cpu floorplans', () => {
   });
 
   it('plans every CPU in the catalog from its engine config', () => {
-    const cpus = specsOfKind('cpu');
-    expect(cpus.length).toBeGreaterThanOrEqual(5);
-    for (const s of cpus) {
-      const plan = cpuPlan(planInput(s.engine));
+    expect(CATALOG.length).toBeGreaterThanOrEqual(5);
+    for (const { spec: s, bare: plan } of CATALOG) {
       expect(check(plan), `spec ${s.id}`).toStrictEqual([]);
       expect(plan.arch, `spec ${s.id}`).toBe(archOf(s.engine.kind));
     }
@@ -547,14 +552,15 @@ describe('channel router', () => {
 });
 
 describe('the TLB', () => {
-  it('is drawn when the CPU has an MMU, with one cell per entry and the links of translation and the page walk, and not otherwise', () => {
-    for (const [tlb, l2Lines] of [
-      [4, 0],
-      [8, 64],
-      [16, 64],
-      [32, 64],
-    ] as const) {
-      for (const arch of ['inorder', 'inorder2', 'ooo'] as const) {
+  it.each(['inorder', 'inorder2', 'ooo'] as const)(
+    'is drawn when the %s CPU has an MMU, with one cell per entry and the links of translation and the page walk',
+    (arch) => {
+      for (const [tlb, l2Lines] of [
+        [4, 0],
+        [8, 64],
+        [16, 64],
+        [32, 64],
+      ] as const) {
         const p = cpuPlan({ arch, cacheLines: 16, tlbEntries: tlb, l2Lines });
         const b = p.blocks.find((x) => x.kind === 'tlb');
         expect(b, `${arch} ${tlb}`).toBeDefined();
@@ -566,15 +572,17 @@ describe('the TLB', () => {
           ).toBe(true);
         }
       }
-    }
+    },
+  );
+
+  it('is not drawn without an MMU', () => {
     for (const arch of ['unpipelined', 'inorder', 'ooo'] as const) {
       expect(cpuPlan({ arch, cacheLines: 8 }).blocks.some((x) => x.kind === 'tlb')).toBe(false);
     }
   });
 
   it('every shipped CPU with an MMU draws its TLB at the size of its spec', () => {
-    for (const s of specsOfKind('cpu')) {
-      const p = specPlan(s);
+    for (const { spec: s, full: p } of CATALOG) {
       expect(p.blocks.find((x) => x.kind === 'tlb')?.grid?.count, `spec ${s.id}`).toBe(s.mmu?.tlb);
     }
   });

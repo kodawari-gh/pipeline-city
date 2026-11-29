@@ -1,5 +1,5 @@
 /* oxlint-disable import/max-dependencies -- the board model reads the layout, the theme, the art sets and the room's plan, each in its own module */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import * as three from 'three';
 import { lerpHex, mat } from '@/core/render/three/materials';
 import { BakeQueue } from '@/core/render/three/artlod';
@@ -127,10 +127,21 @@ describe("the board model's Ethernet chip", () => {
     return boardModel(new ArtSet(new BakeQueue()), T, tier, feat ? { feat } : {});
   };
 
+  /** A board of `tier`, with the chip's rectangle of its layout. */
+  const standing = (tier: number) => {
+    const b = model(tier);
+    return { tier, b, g: must(GEO.phy) };
+  };
+  // the shared boards, built once outside the tests (one takes over 0.5 s)
+  let boards: ReturnType<typeof standing>[], fast: ReturnType<typeof model>, gig: ReturnType<typeof model>;
+  beforeAll(() => {
+    boards = [1, 2, 3].map((tier) => standing(tier));
+    fast = model(2, { ethernetMbps: 100, usbPorts: 2, displayPorts: 1 });
+    gig = model(2, { ethernetMbps: 1000, usbPorts: 2, displayPorts: 1 });
+  }, 60_000);
+
   function assert_stands_on_every_board_that_has_the_chip_among_th(): void {
-    for (const tier of [1, 2, 3]) {
-      const b = model(tier),
-        g = must(GEO.phy);
+    for (const { tier, b, g } of boards) {
       expect(b.phy, `tier ${tier}`).not.toBeNull();
       expect(must(b.phy).root.parent, `tier ${tier}`).toBe(b.small);
       expect(must(b.phy).root.userData['id'], `tier ${tier}`).toBe('board.nic-ctl');
@@ -147,7 +158,7 @@ describe("the board model's Ethernet chip", () => {
   it('stands on every board that has the chip, among the small parts, over its rectangle with a die of its own', () => {
     expect.hasAssertions();
     assert_stands_on_every_board_that_has_the_chip_among_th();
-  }, 20_000); // a long run: the default 5 s timed out when the whole suite ran in CI
+  });
 
   it("is on no board that has none (the first tier's)", () => {
     const b = model(0);
@@ -156,8 +167,6 @@ describe("the board model's Ethernet chip", () => {
   });
 
   it("takes its look from the board's port speed: two plans, not one", () => {
-    const fast = model(2, { ethernetMbps: 100, usbPorts: 2, displayPorts: 1 }),
-      gig = model(2, { ethernetMbps: 1000, usbPorts: 2, displayPorts: 1 });
     // (same body, another die: the marking and the floorplan differ, the package does not)
     expect(must(fast.phy).rect).toStrictEqual(must(gig.phy).rect);
     expect(must(fast.phy).plan).not.toBe(must(gig.phy).plan);

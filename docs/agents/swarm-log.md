@@ -272,3 +272,5 @@ Escalation table: see `.claude/skills/ticket-swarm/SKILL.md`.
 | #306 | 1 | sonnet medium | FAIL | runner check failed: npm run check |
 | #306 | 2 | sonnet medium | PASS | node --test .claude/skills/ticket-swarm/ : did not run any tests (Node 24 does not accept a directory, MODULE_NOT_FOUND); replaced by the glob form below; node --test ... |
 | #307 | 1 | opus medium | PASS | node --test ".claude/skills/ticket-swarm/*.test.mjs": pass (292/292); node --test .claude/skills/ticket-swarm/ (literal ticket form): cannot run on Node 24.19, which loads the directory as a module ... |
+| #276 | 1 | sonnet medium | FAIL | src/core/ui/HudPhone.test.ts: The first test takes 1.9-2.3 s alone because it pays the first load of the HUD module graph. Load`@/core/ui/Hud`and`@/app/store`with a top-level`await import` as in HudTabs.test.ts (stub any globals the load needs), then measure it alone.; src/core/ui/Hud.test.ts: ... |
+| #276 | 2 | sonnet medium | PASS | npx vitest run --project fast --reporter=verbose: pass (438 files, 5577 passed, 8 skipped; 29 tests >=1 s under parallel load); same, the 24 files with those tests, --no-file-parallelism: pass (only ... |

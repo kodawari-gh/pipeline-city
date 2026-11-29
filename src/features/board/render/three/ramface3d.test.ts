@@ -44,6 +44,18 @@ const turn = (p: ramface3d.Pt, q: ramface3d.Pt, r: ramface3d.Pt) =>
 /** Whether two segments cross. */
 const cross = ([a, b]: Seg, [c, d]: Seg): boolean =>
   turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
+/** The pairs of lines, as `i x j`, that have two segments that cross. */
+function crossingPairs(lines: Seg[][]): string[] {
+  const found: string[] = [];
+  for (const [i, one] of lines.entries()) {
+    for (let j = i + 1; j < lines.length; j++) {
+      if (one.some((s) => must(lines[j]).some((t) => cross(s, t)))) {
+        found.push(`${i} x ${j}`);
+      }
+    }
+  }
+  return found;
+}
 
 function assert_puts_the_fingers_in_an_even_row_with_a_gap_at_th(): void {
   const f = ramface3d.fingerCentres(L, notchU, 144);
@@ -72,18 +84,9 @@ describe("the memory stick's copper", () => {
           expect(p[1]).toBeLessThan(H);
         }
       }
-      for (let i = 0; i < r.lines.length; i++) {
-        for (let j = i + 1; j < r.lines.length; j++) {
-          for (let a = 1; a < must(r.lines[i]).length; a++) {
-            for (let b = 1; b < must(r.lines[j]).length; b++) {
-              const lineI = must(r.lines[i]);
-              const lineJ = must(r.lines[j]);
-              const crosses = cross([must(lineI[a - 1]), must(lineI[a])], [must(lineJ[b - 1]), must(lineJ[b])]);
-              expect(crosses, `${i} x ${j}`).toBe(false);
-            }
-          }
-        }
-      }
+      // one assertion for all the pairs: an `expect` for each pair of segments takes seconds
+      const segs = r.lines.map((l) => l.slice(1).map((p, a): Seg => [must(l[a]), p]));
+      expect(crossingPairs(segs)).toStrictEqual([]);
       // the data chips are fed: a pad under each
       expect(r.pads.length).toBeGreaterThan(100);
     },

@@ -88,6 +88,10 @@ function textOf(v: unknown): string {
 const menuRow = (tree: unknown, label: string): VEl | undefined =>
   all(tree).find((el) => el.props.role === 'menuitem' && textOf(el.props.children).includes(label));
 
+// The first import of the HUD transforms its whole module graph (over 1 s): done at load, so no test pays for it.
+await import('@/core/ui/Hud');
+await import('@/app/store');
+
 const importPaused = async () => import('@/core/ui/panels/Paused');
 /** Opens the Paused menu and returns the text of its Save now row. */
 const saveRowText = async (): Promise<string> => {
