@@ -122,7 +122,7 @@ export function lookOf(ticket, siblings) {
 
 /** The agents at work on `ticket`, the reviewer first. */
 export function agentsOf(ticket, model) {
-  const mine = (model.hive?.agents ?? []).filter((a) => a.ticket === ticket.n && a.key === ticket.run);
+  const mine = ticket.agents ?? (model.hive?.agents ?? []).filter((a) => a.ticket === ticket.n && a.key === ticket.run);
   return mine.toSorted((a, b) => Number(b.role === 'reviewer') - Number(a.role === 'reviewer'));
 }
 

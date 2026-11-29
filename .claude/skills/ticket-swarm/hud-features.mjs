@@ -6,10 +6,13 @@ import { roundHistory } from './hud-history.mjs';
 import { loggedTier, logLines, ticketAlerts } from './hud-log.mjs';
 import { ladderTier, MODELS } from './ladder.mjs';
 
+/** @typedef {{ role: string, model: string | null, tool: { name: string, target: string } | null }} Worker */
 /**
- * A ticket as GitHub has it. `blockedBy` holds issue numbers.
+ * A ticket as GitHub has it. `blockedBy` holds issue numbers. A recorded board also gives the work of a run:
+ * `step`, `stepAt`, `history` and `agents`.
  * @typedef {{ n: number, title?: string, state?: string, status?: string | null, planned?: string | null,
- *   rounds?: number | null, cost?: number | null, blockedBy?: number[], openBlockers?: number[] }} Card
+ *   rounds?: number | null, cost?: number | null, blockedBy?: number[], openBlockers?: number[],
+ *   step?: string, stepAt?: string, history?: import('./hud-history.mjs').Round[], agents?: Worker[] }} Card
  */
 /**
  * A parent with its children. A board with no parent holds the loose tickets.
@@ -24,7 +27,7 @@ import { ladderTier, MODELS } from './ladder.mjs';
  *   phase: string | null, run: string | null, planned: string | null, round: number, costUsd: number,
  *   tier: { model: string, effort: string } | null, blockedBy: number[], openBlockers: number[],
  *   step: string | null, stepAt: string | null, reason: string | null,
- *   history: import('./hud-history.mjs').Round[] }} Ticket
+ *   history: import('./hud-history.mjs').Round[], noTests: boolean, agents?: Worker[] }} Ticket
  */
 /** @typedef {'needs-you' | 'live' | 'pr' | 'planned'} Lane */
 /**
@@ -74,7 +77,19 @@ const runFields = (T) => ({
   stepAt: T?.stepAt ?? null,
   reason: T?.reason ?? null,
   history: roundHistory(T),
+  noTests: Boolean(T?.noTests),
 });
+
+/**
+ * The work on a ticket: what its run says. With no run, a recorded board (a fixture) can hold it, with the
+ * agents at work.
+ */
+function workOf(card, T) {
+  if (T || !card.agents) {
+    return runFields(T ?? card);
+  }
+  return { ...runFields(card), agents: card.agents };
+}
 
 /** The first run holds the ticket: the runs come newest first and the old ones last. */
 function ticketOf(card, { runs, closed }) {
@@ -94,7 +109,7 @@ function ticketOf(card, { runs, closed }) {
     round: T?.rounds ?? card.rounds ?? 0,
     costUsd: T?.cost ?? card.cost ?? 0,
     blockedBy: card.blockedBy ?? card.openBlockers ?? [],
-    ...runFields(T),
+    ...workOf(card, T),
   };
 }
 

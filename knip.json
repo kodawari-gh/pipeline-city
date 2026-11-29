@@ -9,7 +9,7 @@
     "src/features/room/render/three/hoodiecloth.ts"
   ],
   "project": ["src/**/*.{ts,tsx}", "tools/**/*.{ts,mjs}", "e2e/**/*.mjs"],
-  "ignoreUnresolved": ["^/src/", "^/tools/"],
+  "ignoreUnresolved": ["^/src/", "^/tools/", "^/v2/"],
   "ignoreBinaries": ["uvx"],
   "ignoreDependencies": ["@gltf-transform/cli", "cspell", "markdownlint-cli2"]
 }

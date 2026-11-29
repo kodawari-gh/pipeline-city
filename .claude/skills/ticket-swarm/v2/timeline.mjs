@@ -1,5 +1,6 @@
 // The timeline of the inspector: one card per round of a ticket, newest first. SPEC section 5.3.
 import { h } from './dom.mjs';
+import { roundFlow } from './flow.mjs';
 import { orb, tierBadge } from './marks.mjs';
 import { elapsed } from './node.mjs';
 
@@ -150,7 +151,8 @@ function verdictChip({ verdict, stage }) {
   return h('span', { class: 'verdict', 'data-tone': own.tone }, own.text);
 }
 
-function card(round, { next, planned, live, stepAt }) {
+function card(round, { ticket, next, live }) {
+  const { planned, stepAt } = ticket;
   const running = round.verdict === 'running';
   return h(
     'section',
@@ -164,6 +166,7 @@ function card(round, { next, planned, live, stepAt }) {
       verdictChip(round),
     ),
     softNote(round, next),
+    running ? roundFlow(ticket, { agents: live }) : null,
     h('ul', { class: 'events' }, ...rowsOf(round), ...(running ? liveRows(live, stepAt) : [])),
     findingList(round.findings),
   );
@@ -177,9 +180,7 @@ function card(round, { next, planned, live, stepAt }) {
  */
 export function timeline(ticket, live) {
   const history = ticket.history ?? [];
-  const cards = history.map((round, i) =>
-    card(round, { next: history[i + 1], planned: ticket.planned, live, stepAt: ticket.stepAt }),
-  );
+  const cards = history.map((round, i) => card(round, { ticket, next: history[i + 1], live }));
   const none = h('p', { class: 'muted' }, 'No round is recorded.');
   return h('div', { class: 'timeline' }, ...(cards.length > 0 ? cards.toReversed() : [none]));
 }
