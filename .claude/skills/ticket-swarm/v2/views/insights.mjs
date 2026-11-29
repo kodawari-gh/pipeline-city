@@ -1,8 +1,10 @@
 // The Insights view of HUD v2: the tiles and the charts of SPEC section 5.7, each with a tooltip and a table view,
-// for a time range and a scope. The numbers come from `GET /insights`; the styles are in `insights.css`.
+// for a time range and a scope, and the Retro card with its lessons. The numbers come from `GET /insights`; the
+// styles are in `insights.css`.
 import { h } from '../dom.mjs';
 import { charts } from '../insights-charts.mjs';
 import { tileBlock } from '../insights-tiles.mjs';
+import { retroCard, retroSeen } from '../retro.mjs';
 import { emptyText, listenTips } from '../viz.mjs';
 
 /** The id, the label and the span in words of each time range. */
@@ -81,7 +83,7 @@ export function render(el, model, nav) {
   const scope = SCOPES.some(({ id }) => id === nav.query.scope) ? nav.query.scope : 'repo';
   const query = { range: range.id, scope };
   const { data, error } = entryOf(query, nav.redraw);
-  const seen = JSON.stringify([query, page.tables, error, data]);
+  const seen = JSON.stringify([query, page.tables, error, data, retroSeen()]);
   // An unchanged view stays, so that a mark keeps its focus and its tooltip.
   if (el.querySelector(':scope > .insights')?.dataset.seen === seen) {
     return;
@@ -89,7 +91,9 @@ export function render(el, model, nav) {
   const parts = data
     ? [tileBlock(data, range.span, page.tables), ...charts(data, page.tables)]
     : [emptyText(error ?? 'Reading the numbers.')];
-  const body = h('div', { class: 'insights', 'data-seen': seen }, ...parts);
+  const main = h('div', { class: 'insights-main' }, ...parts);
+  const retro = retroCard({ range: range.id, redraw: nav.redraw });
+  const body = h('div', { class: 'insights', 'data-seen': seen }, main, retro);
   const tip = h('div', { class: 'viz-tip', role: 'tooltip', hidden: true });
   listenTips(body, tip);
   el.replaceChildren(headOf(query, nav.redraw), body, tip);

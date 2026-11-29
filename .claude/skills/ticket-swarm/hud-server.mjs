@@ -214,7 +214,7 @@ async function parts({ root, exec, spawn, kill, home }) {
   const health = () => hub.cache.health.first();
   const start = (parent, model) => orch.act({ action: 'start', parent, model });
   const act = control({ root, exec, publish: hub.publish, health, start });
-  return { hub, act, chat: pageRoutes({ root, exec, orch, health, changed: hub.schedule }) };
+  return { hub, act, chat: pageRoutes({ root, exec, orch, health, changed: hub.schedule, spawn, home }) };
 }
 
 /**

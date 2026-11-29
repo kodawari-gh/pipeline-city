@@ -6,6 +6,7 @@ import path from 'node:path';
 import { chatRoutes, ownHost } from './hud-chat.mjs';
 import { reply, swarmExec } from './hud-control.mjs';
 import { insightsOf, RANGES } from './hud-insights.mjs';
+import { lessonRoutes } from './hud-lesson-routes.mjs';
 import { definitions } from './hud-roster.mjs';
 import { ticketDetail } from './hud-ticket.mjs';
 
@@ -85,14 +86,15 @@ async function agentFile({ root }, { req, res, url }) {
 }
 
 /**
- * The chat routes, `GET /ticket`, `GET /health-file` and `GET /agent-file`. The handler returns true when it took
- * the request.
+ * The chat routes, the lesson routes, `GET /ticket`, `GET /health-file` and `GET /agent-file`. The handler
+ * returns true when it took the request. `spawn` runs the retro; `home` holds the lessons for all repos.
  * @param {{ root: string, exec?: import('./hud-control.mjs').Exec,
  *   orch: ReturnType<import('./hud-orch.mjs').orchestrators>, changed: () => void,
- *   health: () => Promise<import('./health/index.mjs').Health | null> }} options
+ *   health: () => Promise<import('./health/index.mjs').Health | null>, spawn?: Function, home?: string }} options
  */
-export function pageRoutes({ root, exec = swarmExec(root), orch, health, changed }) {
+export function pageRoutes({ root, exec = swarmExec(root), orch, health, changed, spawn, home }) {
   const chat = chatRoutes(orch, changed);
+  const lessons = lessonRoutes({ root, home, spawn });
   const reads = {
     '/ticket': async (request) => ticket({ root, exec }, request),
     '/health-file': async (request) => healthFile({ root, health }, request),
@@ -104,6 +106,6 @@ export function pageRoutes({ root, exec = swarmExec(root), orch, health, changed
       void reads[url.pathname]({ req, res, url });
       return true;
     }
-    return chat(req, res, url);
+    return lessons(req, res, url) || chat(req, res, url);
   };
 }

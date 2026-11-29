@@ -48,9 +48,85 @@
 
 .insights {
   display: grid;
-  align-content: start;
+  grid-template-columns: minmax(0, 1fr) 21rem;
+  align-items: start;
   gap: 1rem;
   padding: 1rem 1.25rem;
+}
+
+.insights-main {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-width: 0;
+}
+
+/* The Retro card: what the last retro read, then its lessons. */
+.retro .retro-read,
+.retro .retro-error {
+  padding: 0.625rem 0.875rem;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.retro .retro-error {
+  color: var(--red);
+}
+
+.lesson {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.75rem 0.875rem;
+}
+
+.lesson + .lesson {
+  border-top: 1px solid var(--line-soft);
+}
+
+.lesson h3 {
+  flex: 1;
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.lesson p,
+.lesson-done {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.lesson-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.lesson-row .grow {
+  flex: 1;
+}
+
+.lesson button.accent {
+  border-color: transparent;
+  background: var(--blue);
+  color: #fff;
+}
+
+.lesson-change {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--raised);
+}
+
+.lesson-change pre {
+  margin: 0;
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .insights h2,
@@ -429,6 +505,10 @@
 }
 
 @media (width < 1100px) {
+  .insights {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .tiles {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
