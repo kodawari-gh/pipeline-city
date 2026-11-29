@@ -45,13 +45,14 @@ function message({ root, cache, orch }, key) {
   const now = new Date();
   const closed = new Set(cache.closed.items());
   const lists = { worktrees: cache.worktrees() ?? [], peers: cache.peers(), stale: cache.stale.items() ?? [] };
-  const git = { ...lists, closed, branches: cache.branches.items() ?? [] };
+  const features = { boards: cache.features.items() ?? [], boardsError: cache.features.error() };
+  const git = { ...lists, ...features, closed, branches: cache.branches.items() ?? [] };
   const first = snapshot(root, now, { key, ...git });
   const selected = key ?? first.runs[0]?.key ?? null;
   const parent = parentOf(first.runs.find((r) => r.key === selected)?.base);
   const board = parent === null ? null : cache.board(parent);
   const model = board?.data ? snapshot(root, now, { key, ...git, board: board.data }) : first;
-  const lazy = [cache.stale, cache.closed, cache.branches].map((c) => c.items());
+  const lazy = [cache.stale, cache.closed, cache.branches, cache.features].map((c) => c.items());
   const read = [cache.worktrees(), ...lazy].every((list) => list !== null);
   const ready = read && (parent === null || Boolean(board && !board.pending));
   const auto = { chats: orch.chats(), orchestrators: orch.list() };
@@ -140,6 +141,7 @@ function streams(root, makeCache, orch) {
   };
   const refreshBoards = () => {
     void cache.closed.refresh(true);
+    void cache.features.refresh(true);
     for (const client of clients) {
       const { parent } = message({ root, cache, orch }, client.key).hud;
       if (parent !== null) {
@@ -242,7 +244,7 @@ export async function startServer({ root, port, ...options }) {
   });
   const stopWatch = watchSwarm(root, hub.schedule);
   const { cache } = hub;
-  const timed = [cache.stale, cache.closed, cache.branches];
+  const timed = [cache.stale, cache.closed, cache.branches, cache.features];
   const loaded = Promise.all([cache.refreshWorktrees(), ...timed.map((c) => c.refresh(true))]);
   // The tick also shows a runner whose heartbeat grew stale: no file changes then.
   const timer = setInterval(() => {

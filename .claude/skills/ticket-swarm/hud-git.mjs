@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { text as readAll } from 'node:stream/consumers';
 import { readJson } from './hud-files.mjs';
+import { readFeatures } from './hud-github.mjs';
 
 /** @typedef {import('./hud-model.mjs').Worktree} Worktree */
 
@@ -195,6 +196,7 @@ function liveSource(root) {
     board: readBoard.bind(null, root),
     closed: readClosed.bind(null, root),
     branches: readBranches.bind(null, root),
+    features: async () => readFeatures(root, { output, git, base: await defaultRef(root) }),
   };
 }
 
@@ -229,6 +231,10 @@ function recordedSource(root) {
       const { branches = [] } = await read();
       return branches;
     },
+    features: async () => {
+      const { features = [] } = await read();
+      return features;
+    },
   };
 }
 
@@ -236,7 +242,8 @@ function recordedSource(root) {
  * Where the worktrees, live runs, boards and closed issues of `root` come from.
  * @returns {Promise<{ worktrees: () => Promise<Worktree[]>, peers: () => Promise<import('./peers.mjs').Peer[]>,
  *   stale: () => Promise<import('./stale.mjs').StaleItem[]>, board: (n: number) => Promise<object | null>,
- *   closed: () => Promise<number[]>, branches: () => Promise<import('./hud-leftovers.mjs').MergedBranch[]> }>}
+ *   closed: () => Promise<number[]>, branches: () => Promise<import('./hud-leftovers.mjs').MergedBranch[]>,
+ *   features: () => Promise<import('./hud-features.mjs').FeatureBoard[]> }>}
  */
 export async function dataSource(root) {
   return (await isCheckout(root)) ? liveSource(root) : recordedSource(root);

@@ -84,5 +84,161 @@
         { "n": 207, "title": "Merge the two ledgers", "state": "OPEN", "status": "Backlog" }
       ]
     }
-  }
+  },
+  "features": [
+    {
+      "parent": {
+        "n": 312,
+        "title": "Swarm HUD v2: Map and Feature views",
+        "state": "OPEN",
+        "status": "In progress",
+        "base": "parent/312",
+        "behind": 3,
+        "pr": null
+      },
+      "children": [
+        {
+          "n": 313,
+          "title": "Shell: activity bar and status bar",
+          "state": "CLOSED",
+          "status": "Done",
+          "planned": "Sonnet",
+          "rounds": 1,
+          "cost": 1.42,
+          "blockedBy": []
+        },
+        {
+          "n": 314,
+          "title": "Snapshot: features and blocked-by edges",
+          "state": "CLOSED",
+          "status": "Done",
+          "planned": "Haiku",
+          "rounds": 2,
+          "cost": 0.61,
+          "blockedBy": []
+        },
+        {
+          "n": 315,
+          "title": "Map: feature lanes on the trunk",
+          "state": "OPEN",
+          "status": "In progress",
+          "planned": "Sonnet",
+          "rounds": 1,
+          "cost": 0.38,
+          "blockedBy": [313, 314]
+        },
+        {
+          "n": 316,
+          "title": "Feature graph: ticket nodes and edges",
+          "state": "OPEN",
+          "status": "In review",
+          "planned": "Haiku",
+          "rounds": 3,
+          "cost": 1.1,
+          "blockedBy": [314]
+        },
+        {
+          "n": 317,
+          "title": "Ticket inspector",
+          "state": "OPEN",
+          "status": "Ready",
+          "planned": "Sonnet",
+          "rounds": null,
+          "cost": null,
+          "blockedBy": [313]
+        },
+        {
+          "n": 318,
+          "title": "Branches of a ticket",
+          "state": "OPEN",
+          "status": "Backlog",
+          "planned": "Haiku",
+          "rounds": null,
+          "cost": null,
+          "blockedBy": [316, 317]
+        }
+      ]
+    },
+    {
+      "parent": {
+        "n": 290,
+        "title": "Usage records per run",
+        "state": "OPEN",
+        "status": "In review",
+        "base": "parent/290",
+        "behind": 0,
+        "pr": { "n": 309, "url": "https://github.com/example/repo/pull/309", "state": "OPEN" }
+      },
+      "children": [
+        {
+          "n": 291,
+          "title": "Write the usage file",
+          "state": "CLOSED",
+          "status": "Done",
+          "planned": "Haiku",
+          "rounds": 1,
+          "cost": 0.31,
+          "blockedBy": []
+        },
+        {
+          "n": 292,
+          "title": "Show the spend per day",
+          "state": "CLOSED",
+          "status": "Done",
+          "planned": "Sonnet",
+          "rounds": 2,
+          "cost": 0.88,
+          "blockedBy": [291]
+        }
+      ]
+    },
+    {
+      "parent": {
+        "n": 330,
+        "title": "Health view",
+        "state": "OPEN",
+        "status": "Ready",
+        "base": "parent/330",
+        "behind": null,
+        "pr": null
+      },
+      "children": [
+        {
+          "n": 331,
+          "title": "Check registry",
+          "state": "OPEN",
+          "status": "Ready",
+          "planned": "Sonnet",
+          "rounds": null,
+          "cost": null,
+          "blockedBy": []
+        },
+        {
+          "n": 332,
+          "title": "Gate on Start",
+          "state": "OPEN",
+          "status": "Backlog",
+          "planned": "Haiku",
+          "rounds": null,
+          "cost": null,
+          "blockedBy": [331]
+        }
+      ]
+    },
+    {
+      "parent": null,
+      "children": [
+        {
+          "n": 276,
+          "title": "Tests: heavy sim tests time out under load",
+          "state": "OPEN",
+          "status": "In review",
+          "planned": "Sonnet",
+          "rounds": 2,
+          "cost": 0.92,
+          "blockedBy": []
+        }
+      ]
+    }
+  ]
 }

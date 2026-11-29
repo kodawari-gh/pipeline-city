@@ -4,6 +4,7 @@ import { loadConfig } from '../update-gh-board/board.mjs';
 import { slotsMax } from './hud-actions.mjs';
 import { changedMs, listFiles, readJson, readText } from './hud-files.mjs';
 import { slotCount } from './hud-log.mjs';
+import { overlap } from './peers.mjs';
 import { readStream, streamEvents } from './stream.mjs';
 
 export { pauseModel } from './pause.mjs';
@@ -128,4 +129,17 @@ export function agentList({ dir, tickets, slots, board, pause = null }) {
     next: next[i] ?? null,
   }));
   return [...agents, ...free];
+}
+
+/** Each live run, with the files it shares with each other live run. */
+export function liveRuns(peers) {
+  return peers.map(({ key, pid, running, files }) => ({
+    key,
+    pid,
+    running,
+    overlaps: peers
+      .filter((p) => p.key !== key)
+      .map((p) => ({ key: p.key, files: overlap(files, p.files) }))
+      .filter((o) => o.files.length > 0),
+  }));
 }

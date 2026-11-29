@@ -2,8 +2,9 @@
 // arguments.
 import path from 'node:path';
 import { STATUSES } from '../update-gh-board/board.mjs';
-import { agentList, pauseModel, slotsModel } from './hud-agents.mjs';
-import { changedMs, listFiles, readJson, readLines, readText, runnerLive } from './hud-files.mjs';
+import { agentList, liveRuns, pauseModel, slotsModel } from './hud-agents.mjs';
+import { featuresModel } from './hud-features.mjs';
+import { changedMs, listFiles, processAlive, readJson, readLines, readText, runnerLive } from './hud-files.mjs';
 import {
   alertId,
   events,
@@ -19,7 +20,6 @@ import { leftoverWarnings } from './hud-leftovers.mjs';
 import { usageModel } from './hud-usage.mjs';
 import { ladderTier, tierAt, MODELS, STOPPED } from './ladder.mjs';
 import { REQUEST_FILE } from './options.mjs';
-import { overlap, pidAlive as processAlive } from './peers.mjs';
 
 /** @typedef {import('./peers.mjs').Peer} Peer */
 
@@ -212,41 +212,32 @@ function runModel(root, run, { now, board, worktrees, stale }) {
   };
 }
 
-/** Each live run, with the files it shares with each other live run. */
-function liveRuns(peers) {
-  return peers.map(({ key, pid, running, files }) => ({
-    key,
-    pid,
-    running,
-    overlaps: peers
-      .filter((p) => p.key !== key)
-      .map((p) => ({ key: p.key, files: overlap(files, p.files) }))
-      .filter((o) => o.files.length > 0),
-  }));
-}
-
 /**
  * Everything the HUD page shows: every run, newest change first and the old ones last, the run `key`
  * (default: the first), the live runs (`peers`) and the stale and kept items of `gc` (`stale`). `closed` holds
- * the closed issues and `branches` the merged branches. `warnings` names what is left behind. `run` is null
- * when there is no such run.
+ * the closed issues and `branches` the merged branches. `boards` holds every parent of the GitHub board, for
+ * `features`, `loose` and `shipped`. `warnings` names what is left behind and a failed read of the boards
+ * (`boardsError`). `run` is null when there is no such run.
  * @param {string} root the repo root
  * @param {Date} now
  * @param {{ key?: string, board?: object | null, worktrees?: Worktree[], peers?: Peer[],
  *   stale?: import('./stale.mjs').StaleItem[], closed?: Set<number>,
- *   branches?: import('./hud-leftovers.mjs').MergedBranch[], pidAlive?: (pid: number) => boolean }} opts
+ *   branches?: import('./hud-leftovers.mjs').MergedBranch[], pidAlive?: (pid: number) => boolean,
+ *   boards?: import('./hud-features.mjs').FeatureBoard[], boardsError?: string | null }} opts
  */
 export function snapshot(root, now, opts = {}) {
   const { key, board = null, worktrees = [], peers = [], stale, closed = new Set(), pidAlive = processAlive } = opts;
-  const { branches = [] } = opts;
+  const { branches = [], boards, boardsError } = opts;
   const dir = path.join(root, '.claude', 'swarm');
   const found = runKeys(dir)
     .map((k) => readRun(dir, k, { now, pidAlive, closed }))
     .toSorted((a, b) => Number(a.old) - Number(b.old) || b.changedAt.localeCompare(a.changedAt));
   const selected = key ? found.find((r) => r.key === key) : found[0];
   const liveBases = new Set(found.filter((r) => r.live).map((r) => r.base));
+  const unread = boardsError ? [{ id: 'features', text: boardsError, command: null }] : [];
   return {
-    warnings: leftoverWarnings({ stale: stale ?? [], branches, closed, liveBases }),
+    ...featuresModel({ root, runs: found, boards, closed }),
+    warnings: [...leftoverWarnings({ stale: stale ?? [], branches, closed, liveBases }), ...unread],
     runs: found.map((r) => summary(r)),
     run: selected ? runModel(root, selected, { now, board, worktrees, stale }) : null,
     peers: liveRuns(peers),
