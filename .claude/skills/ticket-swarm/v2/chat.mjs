@@ -173,13 +173,16 @@ function elements(chat, post) {
   };
 }
 
-function build(inspector, parent, post) {
+function build({ inspector, post, redraw: redrawView }, parent) {
   const chat = { parent, hud: null, data: null, sessions: [], opened: new Set(), seen: null, source: null };
   const parts = elements(chat, post);
   chat.parts = parts;
   const close = () => {
     dismissChat(inspector);
+    chat.el.remove();
     inspector.hidden = true;
+    // A selected ticket comes back at once.
+    redrawView();
   };
   chat.el = h(
     'section',
@@ -201,10 +204,11 @@ function build(inspector, parent, post) {
   return chat;
 }
 
-function show(inspector, parent, post) {
+function show(nav, parent) {
+  const { inspector } = nav;
   if (current?.parent !== parent) {
     current?.source.close();
-    current = build(inspector, parent, post);
+    current = build(nav, parent);
     showDraft(current);
     redraw(current);
     connect(current);
@@ -216,16 +220,19 @@ function show(inspector, parent, post) {
   inspector.hidden = false;
 }
 
-/** Opens the chat of `parent` in the aside `inspector`. `post(path, body)` resolves to true when it ran. */
-export function openChat(inspector, parent, post) {
+/**
+ * Opens the chat of `parent` in the aside `nav.inspector`. `nav.post(path, body)` resolves to true when it ran;
+ * `nav.redraw()` draws the view again after a close.
+ */
+export function openChat(nav, parent) {
   memory(parent).open = true;
-  show(inspector, parent, post);
+  show(nav, parent);
 }
 
 /** Shows the chat of `parent` again when the owner left it open. */
-export function restoreChat(inspector, parent, post) {
+export function restoreChat(nav, parent) {
   if (memory(parent).open) {
-    show(inspector, parent, post);
+    show(nav, parent);
   }
 }
 

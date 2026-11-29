@@ -12,7 +12,7 @@ const byId = (id) => document.querySelector(`#${id}`);
 // `focus` is the ticket of a new route that waits for its node.
 const state = { model: null, route: parseHash(location.hash), tab: 'log', actions: new Map(), focus: null };
 
-/** What a view gets besides the model: its route, a way to another one, and the inspector slot. */
+/** What a view gets besides the model: its route, a way to another one, the inspector slot and a redraw. */
 const navigation = () => ({
   ...state.route,
   go: (hash) => {
@@ -20,6 +20,7 @@ const navigation = () => ({
   },
   inspector: byId('inspector'),
   post,
+  redraw: () => void renderView(),
 });
 
 async function renderView() {

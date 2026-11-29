@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, statSync, watch } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
-import { allDecisions } from './decisions.mjs';
+import { allDecisions, repoOf } from './decisions.mjs';
 import { dataCache } from './hud-cache.mjs';
 import { chatRoutes, ownHost } from './hud-chat.mjs';
 import { control } from './hud-control.mjs';
@@ -58,8 +58,10 @@ function message({ root, cache, orch }, key) {
   const read = [cache.worktrees(), ...lazy].every((list) => list !== null);
   const ready = read && (parent === null || Boolean(board && !board.pending));
   const auto = { chats: orch.chats(), orchestrators: orch.list() };
-  const decisions = allDecisions(path.join(root, '.claude', 'swarm'), now, closed);
-  return { ...model, decisions, hud: { selected, parent, ...boardState(board), ...auto, ready } };
+  const dir = path.join(root, '.claude', 'swarm');
+  const decisions = allDecisions(dir, now, closed);
+  const hud = { selected, parent, repo: repoOf(dir), ...boardState(board), ...auto, ready };
+  return { ...model, decisions, hud };
 }
 
 function boardState(board) {

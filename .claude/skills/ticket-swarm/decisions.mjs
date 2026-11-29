@@ -144,7 +144,8 @@ function stampTime(t, now) {
   return at.toISOString();
 }
 
-function repoOf(dir) {
+/** `owner/name` of the repo of the swarm folder `dir`; null with no board config. */
+export function repoOf(dir) {
   try {
     return loadConfig(path.resolve(dir, '..', '..')).repo ?? null;
   } catch {

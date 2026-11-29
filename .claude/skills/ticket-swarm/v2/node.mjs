@@ -101,7 +101,7 @@ export function phaseOf(ticket, now = Date.now(), halt = null) {
  * The look of a node, one per row of the table of SPEC 4.5.
  * @returns {'blocked' | 'held' | 'ready' | 'progress' | 'review' | 'done' | 'needs' | 'stopped'}
  */
-function lookOf(ticket, siblings) {
+export function lookOf(ticket, siblings) {
   const state = ticketState(ticket, siblings);
   if (state === 'need') {
     return 'needs';
@@ -121,7 +121,7 @@ function lookOf(ticket, siblings) {
 }
 
 /** The agents at work on `ticket`, the reviewer first. */
-function agentsOf(ticket, model) {
+export function agentsOf(ticket, model) {
   const mine = (model.hive?.agents ?? []).filter((a) => a.ticket === ticket.n && a.key === ticket.run);
   return mine.toSorted((a, b) => Number(b.role === 'reviewer') - Number(a.role === 'reviewer'));
 }

@@ -4,6 +4,7 @@ import { openChat, restoreChat } from '../chat.mjs';
 import { h } from '../dom.mjs';
 import { empty } from '../empty.mjs';
 import { hiveBar } from '../hive.mjs';
+import { showTicket } from '../inspector.mjs';
 import { laneInfo } from '../lanes.mjs';
 import { elapsed, haltOf, ticketNode } from '../node.mjs';
 
@@ -75,7 +76,7 @@ function headOf(feature, model, nav) {
     h('span', { class: 'numbers' }, `${done} of ${total} done · $${(costUsd ?? 0).toFixed(2)}`),
     behind > 0 ? button(`${behind} behind main · Catch up`, { kind: 'behind', click: catchUp }) : null,
     pauseControl(key, run, nav.post),
-    button('Chat', { click: () => openChat(nav.inspector, n, nav.post) }),
+    button('Chat', { click: () => openChat(nav, n) }),
   ].filter(Boolean);
 }
 
@@ -122,9 +123,13 @@ export function render(el, model, nav) {
   const graph = JSON.stringify([feature, minute, selected, mine, model.run?.agents, run?.pause, halts]);
   const node = (ticket) => ticketNode(ticket, { feature, model, selected });
   canvases.get(box).update(feature, node, graph);
+  const ticket = feature.tickets.find((t) => t.n === selected);
+  if (ticket) {
+    showTicket(ticket, { feature, model, nav });
+  }
   hiveBar(el, model);
   // A selected ticket has the inspector; the chat comes back after it.
   if (!selected) {
-    restoreChat(nav.inspector, n, nav.post);
+    restoreChat(nav, n);
   }
 }
