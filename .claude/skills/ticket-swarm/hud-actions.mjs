@@ -6,6 +6,12 @@ const DEFAULT_SLOTS_MAX = 8;
 /** Keeps a command line under the limit of Windows. */
 const TEXT_MAX = 8000;
 
+/**
+ * The highest slot count the HUD sets: `swarm.slotsMax` of the board config.
+ * @param {{ swarm?: { slotsMax?: number } } | null | undefined} cfg
+ */
+export const slotsMax = (cfg) => cfg?.swarm?.slotsMax ?? DEFAULT_SLOTS_MAX;
+
 /** Bad input; the message is for the owner. */
 export class ActionError extends Error {
   constructor(message) {
@@ -47,8 +53,11 @@ function textArg(value, name) {
 
 const ACTIONS = {
   retry: ({ key, args, run }) => ['retry', key, ticketArg(args, run), ...choiceArg(args, 'model', MODELS)],
-  slots: ({ key, args, cfg }) => {
-    const max = cfg?.swarm?.slotsMax ?? DEFAULT_SLOTS_MAX;
+  slots: ({ key, args, run, cfg }) => {
+    if (!run.live) {
+      throw new ActionError('Only a live run can change its slots.');
+    }
+    const max = slotsMax(cfg);
     if (!Number.isInteger(args.k) || args.k < 1 || args.k > max) {
       throw new ActionError(`The slots must be a number from 1 to ${max}.`);
     }

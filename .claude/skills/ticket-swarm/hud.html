@@ -318,6 +318,49 @@
         height: 1.75rem;
       }
 
+      .stepper {
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        min-width: 0;
+      }
+
+      .stepper button {
+        min-width: 1.75rem;
+      }
+
+      #slots-apply {
+        margin-left: 0.25rem;
+      }
+
+      #slots-count {
+        min-width: 2.5ch;
+        text-align: center;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+
+      #slots-count.draft {
+        color: var(--blue);
+        font-weight: 600;
+      }
+
+      #slots-count.pending {
+        color: var(--muted);
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        :root:not([data-still]) #slots-count.pending {
+          animation: pulse 1.6s ease-in-out infinite;
+        }
+      }
+
+      @keyframes pulse {
+        50% {
+          opacity: 0.4;
+        }
+      }
+
       .wide {
         grid-column: span 8;
       }
@@ -916,7 +959,15 @@
 
     <main>
       <section class="panel">
-        <header><h2>Agents</h2></header>
+        <header>
+          <h2>Agents</h2>
+          <div class="stepper" id="slots" role="group" aria-label="Slots">
+            <button id="slots-less" aria-label="One slot less">−</button>
+            <output id="slots-count" aria-live="polite">–</output>
+            <button id="slots-more" aria-label="One slot more">+</button>
+            <button id="slots-apply">Apply</button>
+          </div>
+        </header>
         <div id="agents"></div>
       </section>
       <section class="panel wide">
@@ -1600,6 +1651,7 @@
         const focused = document.activeElement?.dataset?.focus;
         header(model);
         runActions(model);
+        slotStepper(model);
         peers(model);
         banners(model.run);
         usage(model.run?.usage);
@@ -1764,14 +1816,55 @@
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ key, action, args }),
           });
-          if (!response.ok) {
-            const { error } = await response.json();
-            toast(`${ACTION_NAMES[action]}: refused`, 'red', error, true);
-          }
+          if (response.ok) return true;
+          const { error } = await response.json();
+          toast(`${ACTION_NAMES[action]}: refused`, 'red', error, true);
         } catch (error) {
           toast(`${ACTION_NAMES[action]}: no answer`, 'red', error.message, true);
         }
+        return false;
       }
+
+      // Slots: the stepper keeps the owner's count as a draft until Apply, then the model shows it as pending
+
+      /** `{ key, k }`: a count the owner chose for run `key` and the model does not show yet. */
+      let slotDraft = null;
+
+      function slotStepper({ run, hud }) {
+        $('slots').hidden = !run;
+        if (!run) return;
+        const { now, pending, max } = run.slots;
+        const asked = pending ?? now;
+        if (slotDraft && (slotDraft.key !== hud.selected || slotDraft.k === asked || !run.live)) slotDraft = null;
+        const k = slotDraft?.k ?? asked;
+        const waits = !slotDraft && pending !== null;
+        const count = $('slots-count');
+        count.textContent = slotDraft ? String(k) : waits ? `${now} → ${pending}` : String(now);
+        count.className = slotDraft ? 'draft' : waits ? 'pending' : '';
+        count.title = waits ? 'waiting for the next queue scan' : '';
+        $('slots').title = run.live
+          ? 'Lowering slots does not stop running agents: the extra agents finish their round first.'
+          : 'Only a live run can change its slots.';
+        $('slots-less').disabled = !run.live || k <= 1;
+        $('slots-more').disabled = !run.live || k >= max;
+        $('slots-apply').disabled = !run.live || !slotDraft;
+      }
+
+      function stepSlots(by) {
+        const { run, hud } = view.model;
+        const k = (slotDraft?.k ?? run.slots.pending ?? run.slots.now) + by;
+        slotDraft = { key: hud.selected, k: Math.max(1, Math.min(k, run.slots.max)) };
+        slotStepper(view.model);
+      }
+
+      $('slots-less').addEventListener('click', () => stepSlots(-1));
+      $('slots-more').addEventListener('click', () => stepSlots(1));
+      $('slots-apply').addEventListener('click', async () => {
+        const draft = slotDraft;
+        if (!draft || (await act('slots', { k: draft.k }))) return;
+        if (slotDraft === draft) slotDraft = null;
+        slotStepper(view.model);
+      });
 
       /** Show the dialog. `submit` runs when the owner presses the main button. */
       function ask(title, body, label, submit) {
@@ -1925,6 +2018,7 @@
         $('animations').setAttribute('aria-checked', String(view.animations));
         $('animations').setAttribute('aria-pressed', String(view.animations));
         $('animations').textContent = view.animations ? 'On' : 'Off';
+        document.documentElement.toggleAttribute('data-still', !view.animations);
         redraw();
       }
 

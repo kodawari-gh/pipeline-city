@@ -48,16 +48,6 @@ function status(cfg, [key]) {
   }
 }
 
-function slots(cfg, [key, count]) {
-  const k = Number(count);
-  if (!key || !(k > 0)) {
-    throw new Error('slots needs a run key and a number, like: slots p115 3');
-  }
-  // A request file, as for retry: the live runner takes it at its next queue scan.
-  writeFileSync(path.join(stateDir(cfg), `${key}.slots.json`), JSON.stringify({ slots: k }));
-  console.log(`${key}: ${k} slots from the next queue scan (within 2 min); a new run uses swarm.slots or --slots`);
-}
-
 async function usage(cfg) {
   const claude = findClaude(cfg);
   console.log(usageLine(await probeUsage(claude)));
@@ -79,7 +69,6 @@ function collect(cfg, a) {
 export const COMMANDS = {
   status,
   retry,
-  slots,
   usage,
   watch: watchRun,
   gc: collect,

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {
   appendFileSync,
   cpSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -231,8 +232,75 @@ void test('agents holds one entry per running role, and the free slot with the n
   assert.equal(tester.lastTool.name, 'Bash');
   assert.match(tester.lastTool.target, /lock -- npm run shot/u);
   const free = agents.filter((a) => a.state === 'free');
-  assert.equal(free.length, 1);
+  assert.equal(free.length, 2);
   assert.equal(free[0].next, 205);
+});
+
+const freeCount = (v) => v.run.agents.filter((a) => a.state === 'free').length;
+
+/** Write the board config of `root`, with the `swarm` part. */
+function boardConfig(root, swarm) {
+  mkdirSync(path.join(root, 'docs', 'agents'), { recursive: true });
+  writeFileSync(path.join(root, 'docs', 'agents', 'board.json'), JSON.stringify({ repo: 'o/r', swarm }));
+}
+
+void test('slots.now comes from the slots now line, with no pending request', (t) => {
+  assert.deepEqual(view(fixture(t).root).run.slots, { now: 3, pending: null, max: 8 });
+});
+
+void test('slots.now comes from the START line when the log has no slots now line', (t) => {
+  const fx = fixture(t);
+  fx.write('p200.log', '09:55 START parent #200 base parent/200 slots 5\n10:05 #201 round 1 sonnet medium: coder\n');
+  assert.equal(view(fx.root).run.slots.now, 5);
+});
+
+void test('slots.now is the last slots now line', (t) => {
+  const fx = fixture(t);
+  appendFileSync(fx.file('p200.log'), '11:50 slots now 6\n11:55 slots now 4\n');
+  assert.equal(view(fx.root).run.slots.now, 4);
+});
+
+void test('slots.pending is the count of an untaken request file', (t) => {
+  const { root } = fixture(t);
+  assert.deepEqual(view(root, { key: 'p100' }).run.slots, { now: 2, pending: 4, max: 8 });
+});
+
+void test('a request file gives pending until the runner takes it', (t) => {
+  const fx = fixture(t);
+  fx.write('p200.slots.json', JSON.stringify({ slots: 5 }));
+  assert.deepEqual(view(fx.root).run.slots, { now: 3, pending: 5, max: 8 });
+  assert.deepEqual(
+    view(fx.root)
+      .runs.map((r) => r.key)
+      .toSorted((a, b) => a.localeCompare(b)),
+    ['p100', 'p200'],
+  );
+  rmSync(fx.file('p200.slots.json'));
+  appendFileSync(fx.file('p200.log'), '11:50 slots now 5\n');
+  assert.deepEqual(view(fx.root).run.slots, { now: 5, pending: null, max: 8 });
+});
+
+void test('a half-written slots request file gives no pending count', (t) => {
+  const fx = fixture(t);
+  fx.write('p200.slots.json', '{"slots":');
+  assert.equal(view(fx.root).run.slots.pending, null);
+});
+
+void test('slots.max is swarm.slotsMax of the board config, else 8', (t) => {
+  const { root } = fixture(t);
+  boardConfig(root, { slotsMax: 4 });
+  assert.equal(view(root).run.slots.max, 4);
+  boardConfig(root, { slots: 3 });
+  assert.equal(view(root).run.slots.max, 8);
+});
+
+void test('the free slots follow slots.now, not the pending count', (t) => {
+  const fx = fixture(t);
+  fx.write('p200.slots.json', JSON.stringify({ slots: 5 }));
+  assert.equal(freeCount(view(fx.root)), 2);
+  rmSync(fx.file('p200.slots.json'));
+  appendFileSync(fx.file('p200.log'), '11:50 slots now 5\n');
+  assert.equal(freeCount(view(fx.root)), 4);
 });
 
 void test('a role whose stream has its result is no longer an agent', (t) => {
@@ -312,7 +380,7 @@ void test('failures keeps only the last 20', (t) => {
 
 void test('events gives the log lines with their ticket and kind', (t) => {
   const { events } = view(fixture(t).root).run;
-  assert.equal(events.length, 18);
+  assert.equal(events.length, 19);
   const at = (time) => events.find((e) => clock(e.t) === time);
   assert.equal(at('10:12').ticket, 206);
   assert.equal(at('10:12').kind, 'pass');

@@ -88,6 +88,19 @@ void test('slots refuses a k outside 1..slotsMax', () => {
   }
 });
 
+/** The slots request with no slotsMax in the board config. */
+const plainSlots = (k) => toArgv({ key: 'p200', action: 'slots', args: { k } }, RUN, {});
+
+void test('slots takes 1 to 8 when the board config has no slotsMax', () => {
+  assert.deepEqual(plainSlots(8), ['slots', 'p200', '8']);
+  assert.throws(() => plainSlots(9), { name: 'ActionError' });
+});
+
+void test('slots refuses a run that is not live', () => {
+  const dead = { ...RUN, live: false };
+  assert.throws(() => toArgv({ key: 'p200', action: 'slots', args: { k: 2 } }, dead, CFG), { name: 'ActionError' });
+});
+
 void test('debug refuses a bad ticket, prompt, role, model or effort', () => {
   const good = { n: 201, prompt: 'look' };
   refused('debug', { ...good, n: 999 });

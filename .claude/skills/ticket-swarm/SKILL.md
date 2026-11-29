@@ -88,6 +88,8 @@ The header lists the live runs (key, tickets, pid), with a badge on those that c
 
 Alerts show as banners and make sounds. The bell menu has the sound switches and asks for desktop notifications ("needs you" and "runner died", while the tab is hidden). `vendor/thinking-orbs/` holds the `thinking-orbs` 0.3.1 engine (MIT): do not edit it.
 
+Slots: the Agents header has a stepper (`−` count `+`, Apply) for a live run, from 1 to `swarm.slotsMax`. Apply writes the same request file as `swarm.mjs slots` (`<key>.slots.json`); the count shows `now → pending` until the runner logs `slots now <k>` at its next queue scan (within 2 min). Lowering slots stops no agent: the extra agents finish their round first.
+
 Manual mode: each ticket row has a menu (Retry, Retry on model, Debug…) and the header has Drain, Catch up and Clean up. They send `POST /action` `{ key, action, args }`: `retry` `{ n, model? }`, `slots` `{ k }` (1 to `swarm.slotsMax`, default 8), `drain`, `catchup` `{ note? }`, `gc` `{ dry? }`, `debug` `{ n, prompt, role?, model?, effort? }`. The server takes only same-origin JSON, checks each argument (`hud-actions.mjs`), runs `swarm.mjs` with no shell, sends the output as `action` events on `/events`, and appends each action to `<key>.actions.jsonl`. One action per run and kind runs at a time.
 
 ## Events to act on

@@ -13,6 +13,13 @@ export function requestDrain(root, key) {
   writeFileSync(path.join(dir, `${key}.drain.json`), JSON.stringify({ t: new Date().toISOString() }));
 }
 
+/** Ask the runner of run `key` to run `k` tickets at once: it takes the file at its next queue scan. */
+export function requestSlots(root, key, k) {
+  const dir = stateDir(root);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, `${key}.slots.json`), JSON.stringify({ slots: k }));
+}
+
 function drain(cfg, [key]) {
   const alive = key ? readJson(path.join(stateDir(cfg.root), `${key}.alive`)) : null;
   if (!runnerLive(alive)) {
@@ -22,4 +29,14 @@ function drain(cfg, [key]) {
   console.log(`${key}: no new ticket from the next queue scan (within 2 min); the run ends when its tickets end`);
 }
 
-export const MANUAL_COMMANDS = { drain, debug };
+function slots(cfg, [key, count]) {
+  const k = Number(count);
+  if (!key || !(k > 0)) {
+    throw new Error('slots needs a run key and a number, like: slots p115 3');
+  }
+  // A request file, as for retry: the live runner takes it at its next queue scan.
+  requestSlots(cfg.root, key, k);
+  console.log(`${key}: ${k} slots from the next queue scan (within 2 min); a new run uses swarm.slots or --slots`);
+}
+
+export const MANUAL_COMMANDS = { drain, slots, debug };

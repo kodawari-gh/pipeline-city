@@ -12,7 +12,7 @@ import { showPeers } from './peers.mjs';
 import { git } from './proc.mjs';
 import { STARTS } from './start.mjs';
 
-export { requestDrain } from './manual.mjs';
+export { requestDrain, requestSlots } from './manual.mjs';
 
 const ALL_COMMANDS = { ...COMMANDS, ...MANUAL_COMMANDS };
 

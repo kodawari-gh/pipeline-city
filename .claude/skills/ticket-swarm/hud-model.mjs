@@ -1,7 +1,8 @@
 // The view model of the swarm HUD, built from the files in `.claude/swarm/`. Git and board data come in as
 // arguments.
 import path from 'node:path';
-import { STATUSES } from '../update-gh-board/board.mjs';
+import { loadConfig, STATUSES } from '../update-gh-board/board.mjs';
+import { slotsMax } from './hud-actions.mjs';
 import { agentList } from './hud-agents.mjs';
 import { changedMs, listFiles, readJson, readLines, readText, runnerLive } from './hud-files.mjs';
 import {
@@ -157,14 +158,33 @@ function alerts({ key, base, lines, tickets, died }) {
   return list;
 }
 
-function runModel(dir, run, { now, board, worktrees }) {
+/** The slot limit of the board config; a root with no config has the default one. */
+function maxSlots(root) {
+  try {
+    return slotsMax(loadConfig(root));
+  } catch {
+    return slotsMax(null);
+  }
+}
+
+/** The slot count the runner has, the one an untaken request asks for, and the limit. */
+function slotsModel(root, dir, { key, lines }) {
+  const asked = readJson(path.join(dir, `${key}.slots.json`))?.slots;
+  const pending = Number.isInteger(asked) && asked > 0 ? asked : null;
+  return { now: slotCount(lines), pending, max: maxSlots(root) };
+}
+
+function runModel(root, run, { now, board, worktrees }) {
+  const dir = path.join(root, '.claude', 'swarm');
   const { key, lines, tickets: states, live, died } = run;
   const cards = new Map((board?.children ?? []).map((c) => [c.n, c]));
   const tickets = Object.entries(states).map((entry) => ticketModel(lines, entry, cards));
-  const agents = live ? agentList({ dir: path.join(dir, key), tickets, slots: slotCount(lines), board }) : [];
+  const slots = slotsModel(root, dir, run);
+  const agents = live ? agentList({ dir: path.join(dir, key), tickets, slots: slots.now, board }) : [];
   return {
     live,
     died,
+    slots,
     startedAt: startedAt(lines),
     tickets,
     agents,
@@ -206,7 +226,7 @@ export function snapshot(root, now, { key, board = null, worktrees = [], peers =
   const selected = key ? found.find((r) => r.key === key) : found[0];
   return {
     runs: found.map((r) => summary(r)),
-    run: selected ? runModel(dir, selected, { now, board, worktrees }) : null,
+    run: selected ? runModel(root, selected, { now, board, worktrees }) : null,
     peers: liveRuns(peers),
   };
 }
