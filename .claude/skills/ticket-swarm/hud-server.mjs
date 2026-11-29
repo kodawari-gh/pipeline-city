@@ -19,6 +19,8 @@ const FILES = {
   '/': ['hud.html', 'text/html; charset=utf-8'],
   '/alerts.mjs': ['hud-alerts.mjs', 'text/javascript; charset=utf-8'],
   '/orbs.js': ['vendor/thinking-orbs/engine.es.js', 'text/javascript; charset=utf-8'],
+  // `v2/marks.mjs` imports it as `../ladder.mjs`.
+  '/ladder.mjs': ['ladder.mjs', 'text/javascript; charset=utf-8'],
 };
 const V2 = path.join(import.meta.dirname, 'v2');
 const V2_TYPES = {
