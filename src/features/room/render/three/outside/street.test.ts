@@ -46,16 +46,16 @@ const meshes = (o: Out): number => {
 };
 
 describe('street detail', () => {
-  let k: kitTypes.Kit, ts: planTypes.Tree[], high: Out, low: Out;
+  let k: kitTypes.Kit, ts: planTypes.Tree[], high: Out, low: Out, again: Out;
   beforeAll(() => {
     k = makeKit();
     ts = trees();
     high = street(k, ts);
     low = withDetail(k, ts, 'low');
+    again = withDetail(k, ts, 'high');
   }, 60_000);
 
   it('lock: High is the same with the detail omitted or "high"', () => {
-    const again = withDetail(k, ts, 'high');
     expect(meshes(again)).toBe(meshes(high));
     expect(furniture(again, k)).toStrictEqual(furniture(high, k));
   }, 60_000);

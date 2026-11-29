@@ -52,6 +52,11 @@ const census = (level: fans3d.FanLevel, tier = 0) => {
   };
   return { root, all, still: all.filter((m) => !inRotor(m)), triangles: all.reduce((n, m) => n + tris(m.geometry), 0) };
 };
+/** The 180 directions of the outline, worked out once (a call to Math for each vertex is slow in the test's VM). */
+const DIRS = Array.from({ length: 180 }, (_, k) => {
+  const a = (k / 180) * Math.PI * 2;
+  return [Math.cos(a), Math.sin(a)] as const;
+});
 /** The outline seen along z, as its reach in 180 directions (the support function of the vertices), in units. */
 function reach(geos: readonly { g: three.BufferGeometry; m: three.Mesh }[]): number[] {
   const out = Array.from({ length: 180 }, () => -Infinity),
@@ -60,12 +65,14 @@ function reach(geos: readonly { g: three.BufferGeometry; m: three.Mesh }[]): num
     const p = g.getAttribute('position');
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
-      for (let k = 0; k < 180; k++) {
-        const a = (k / 180) * Math.PI * 2,
-          r = v.x * Math.cos(a) + v.y * Math.sin(a);
-        if (r > must(out[k])) {
+      const { x, y } = v;
+      let k = 0;
+      for (const [cos, sin] of DIRS) {
+        const r = x * cos + y * sin;
+        if (r > (out[k] ?? -Infinity)) {
           out[k] = r;
         }
+        k++;
       }
     }
   }

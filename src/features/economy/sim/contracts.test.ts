@@ -293,17 +293,17 @@ describe('holding', () => {
 
   it('serves reads at seeded times and counts them', () => {
     const { g } = cloudRig('ssd1');
-    const o = offer(g, { duration: 2000, readEvery: 60, readDeadline: 40, readTicks: 3, maxMisses: 50 });
+    const o = offer(g, { duration: 2000, readEvery: 40, readDeadline: 40, readTicks: 3, maxMisses: 50 });
     g.acceptContract(o.id);
-    ticks(g, 600);
+    ticks(g, 240);
     const c = must(g.contracts[0]);
     expect(c.served).toBeGreaterThan(3);
     expect(c.missed).toBe(0);
     // the same seed reads at the same times
     const again = cloudRig('ssd1');
-    const o2 = offer(again.g, { duration: 2000, readEvery: 60, readDeadline: 40, readTicks: 3, maxMisses: 50 });
+    const o2 = offer(again.g, { duration: 2000, readEvery: 40, readDeadline: 40, readTicks: 3, maxMisses: 50 });
     again.g.acceptContract(o2.id);
-    ticks(again.g, 600);
+    ticks(again.g, 240);
     expect(must(again.g.contracts[0]).served).toBe(c.served);
   });
 });

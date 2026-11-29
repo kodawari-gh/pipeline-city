@@ -8,7 +8,7 @@ Incremental game about building computing hardware. TypeScript, Vite, PixiJS (bo
 - Standards: `npm run check` (every lint, type, format, spelling and dead-code gate, about 30 s; run it before a commit), `npm run fix` (auto-fix, then check). Rules and suppressions: `docs/agents/coding-standards.md`. Every gate is strict: fix each violation.
 - Default tests: only what you touched (`npx vitest run <path>`), then `npm run test:fast` (about 30 s) before a commit. Nothing longer by default.
 - Long runs only when the change needs them, never as routine: `npm run test:q` (heavy files whose imports changed) when you touched code a heavy test imports; `npm run test:heavy` (about 13 min) for a repo-wide change (reformat, rename, a file a test reads as text) or when the user asks; `T44_BROWSER=1 npm run test:browser` (one Chrome at a time), `npm run e2e:*` (tutorial, errors) and benches only when the change touches what they cover.
-- A test file that takes 10 s or more goes in `tools/heavy-tests.ts` (the `heavy` project in `vite.config.ts`).
+- A test file that takes 10 s or more, or has a test of 1 s or more alone that cannot shrink, goes in `tools/heavy-tests.ts` (the `heavy` project in `vite.config.ts`).
 
 ## Where to look
 

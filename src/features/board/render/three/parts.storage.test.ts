@@ -2,7 +2,7 @@
 // here, and the build lists what the part adds (its rails, reveals, fades, skins and a SATA drive's sockets).
 /* oxlint-disable import/max-dependencies -- one test of three builders, each on its own model */
 /* oxlint-disable eslint/no-duplicate-imports -- types in an import of their own */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { DeviceSnap, Snapshot } from '@/worker/game/types';
 import { BakeQueue } from '@/core/render/three/artlod';
 import { builtinTheme } from '@/core/render/theme';
@@ -114,12 +114,21 @@ describe.each(['ssd1', 'hdd0'])('the SATA drive builder (%s)', (spec) => {
     expect(b.stick).toBeNull();
     expect(b.card).toBeNull();
   });
+});
 
-  it('is the only builder to list sockets', () => {
+describe('the SATA drive builder among the others', () => {
+  // every other part of a machine with a SATA drive, built once outside the test (all of them take about 1 s)
+  let others: PartBuild[];
+  beforeAll(() => {
     const s = maxed('ssd1'),
       c = context(s);
-    for (const x of s.devices.filter((y) => !sata(y))) {
-      expect(buildPart(x, c).drive).toBeNull();
+    others = s.devices.filter((y) => !sata(y)).map((x) => buildPart(x, c));
+  }, 60_000);
+
+  it('is the only builder to list sockets', () => {
+    expect(others.length).toBeGreaterThan(0);
+    for (const b of others) {
+      expect(b.drive).toBeNull();
     }
   });
 });

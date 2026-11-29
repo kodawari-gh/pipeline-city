@@ -210,6 +210,12 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+// (the first load of the audio module graph takes about 1 s: it goes with the file's load, not with the first test; each test
+// still gets fresh modules)
+await import('../boot');
+await import('../store');
+await import('./index');
+
 describe('loading starts at booted', () => {
   it('fetches nothing before booted, then one file at a time, starting with the F roots', async () => {
     const idx = await import('./index');

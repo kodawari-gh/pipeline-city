@@ -93,6 +93,9 @@ const square = (pts: planTypes.Pt[]): boolean =>
 /** The plan of a catalog CPU, with its TLB when it has an MMU. */
 const specPlan = (s: specTypes.CpuSpec) => cpuPlan(planInput(s.engine, s.mmu ? { tlbEntries: s.mmu.tlb } : {}));
 
+/** Every catalog CPU's plan, laid out once at load: the layouts alone take about 1 s. */
+const CATALOG = specsOfKind('cpu').map((spec) => ({ spec, plan: specPlan(spec) }));
+
 describe('block symbols', () => {
   it('every symbol block of every architecture has room for its symbol, which is drawn without error', () => {
     for (const i of INPUTS) {
@@ -183,10 +186,8 @@ describe('block symbols', () => {
   });
 
   it('every CPU the game ships draws every symbol, docks every link into a pin or an edge, and fills its decoders', () => {
-    const cpus = specsOfKind('cpu');
-    expect(cpus.length).toBeGreaterThanOrEqual(10);
-    for (const spec of cpus) {
-      const plan = specPlan(spec);
+    expect(CATALOG.length).toBeGreaterThanOrEqual(10);
+    for (const { spec, plan } of CATALOG) {
       const symbols = plan.blocks.filter((b) => hasSymbol(b));
       expect(symbols.length, `spec ${spec.id}`).toBeGreaterThan(8);
       for (const b of symbols) {

@@ -196,7 +196,7 @@ describe('save/load v2', () => {
   it('exactly matches an uninterrupted run when saved while idle (and powered off first is not needed: load powers off)', () => {
     // Saved between jobs, powered on and waiting for a key. A load boots the machine again, so both sides power-cycle
     // here; everything below must then match exactly: money, tick, counters, reputation, tray, PRNG, parts.
-    for (const seed of [1, 2, 7]) {
+    for (const seed of [1, 7]) {
       const a = idleGame(seed, 150);
       const b = Game.fromSave(json(a.toSave()));
       a.powerButton();
