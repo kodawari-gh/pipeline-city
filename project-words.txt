@@ -561,6 +561,7 @@ kmigr
 knic
 knoev
 kodawari
+kmhirsi
 kpgo
 kphave
 kpick
